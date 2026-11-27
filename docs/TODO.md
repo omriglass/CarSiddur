@@ -2206,3 +2206,7 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 - DB2 (2026-11-07) handled this for **drafts** on a single-day drop: the refusal names the draft and offers "פתח טיוטה". It did not cover **sent** proposals, or the multi-day path (`place_series_on_car`), which raises only `series_car_unavailable` with `detail = 'car_busy'`.
 - Wanted: while a sent proposal is unanswered, the board shows that the car is still held. Every refusal caused by it, multi-day included, names the proposal and what to do: record the answer if you already talked, or wait.
 - Owner 2026-11-27, wording: a multi-day refusal names **the first ride that blocks**, its day, whose it is and its hours, e.g. "הרכב לא פנוי בחמישי בגלל נסיעה של טל מנור 8:15–15:00". The same applies to the other `series_car_unavailable` reasons: a טיפול, or the car not at home.
+
+## The ride sheet's summary shows the hours and the day (owner 2026-11-27, RS2) — not started
+
+- "פרטי הנסיעה": the summary section should show the ride's hours together with its day, e.g. "8:00–14:00, יום ד׳". Per CLAUDE.md, no date is shown without its weekday (`formatDayDate`), so check with the owner whether the date belongs there too (e.g. "יום ד׳ 2.12").
