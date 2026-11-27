@@ -2209,4 +2209,4 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 
 ## The ride sheet's summary shows the hours and the day (owner 2026-11-27, RS2) — not started
 
-- "פרטי הנסיעה": the summary section should show the ride's hours together with its day, e.g. "8:00–14:00, יום ד׳". Per CLAUDE.md, no date is shown without its weekday (`formatDayDate`), so check with the owner whether the date belongs there too (e.g. "יום ד׳ 2.12").
+- "פרטי הנסיעה": the summary section shows the ride's hours together with its day **and date**, e.g. "8:00–14:00, יום ד׳ 2.12" (owner 2026-11-27: day and date; render with `formatDayDate`).
