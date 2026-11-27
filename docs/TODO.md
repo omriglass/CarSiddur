@@ -2198,3 +2198,10 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 - When I have two rides on the same car and one lies inside the other's hours (the owner's case: next Wednesday's הלוך to רעננה plus a "הרכב זמן לשימוש ביעד" hold), /my should draw them as **one striped ride**, so it is clear they are the same trip.
 - Anything else on that car during my span shows inside the stripes: someone else's ride, a טיפול, a שמירת זמן, and so on. Then I can see that something else uses the car within my ride's hours.
 - To decide with the owner first: mock(s) of the striped block (phone and desktop /my week view), whether the siddur and board do the same, and the wording of the inner item.
+
+## A sent proposal hides the ride that still holds the car (owner 2026-11-27, DB3; follow-up of DB2) — not started
+
+- Production, Thursday 3.12: the owner could not put מאי's three-day trip (Thu 09:00 to Sat 20:00) on חושי. The message was "הרכב לא פנוי לכל ימי הבקשה הרב-יומית", although the car looked free on the board.
+- Cause: טל מנור's own ride on חושי that Thursday, 08:15–16:45, still holds the car. A merge proposal sent to her at 09:58 would make her a passenger in another ride, and the board draws a sent proposal as if it were already done. So her ride shows in the other car and חושי looks empty until she answers.
+- DB2 (2026-11-07) handled this for **drafts** on a single-day drop: the refusal names the draft and offers "פתח טיוטה". It did not cover **sent** proposals, or the multi-day path (`place_series_on_car`), which raises only `series_car_unavailable` with `detail = 'car_busy'`.
+- Wanted: while a sent proposal is unanswered, the board shows that the car is still held. Every refusal caused by it, multi-day included, names the proposal and what to do: record the answer if you already talked, or wait.
