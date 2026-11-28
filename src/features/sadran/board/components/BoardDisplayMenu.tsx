@@ -2,6 +2,7 @@ import { Eye, List, RotateCw, Table2, ZoomIn, ZoomOut } from "lucide-react";
 
 import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN, zoomIn, zoomOut } from "@/components/pinchZoom";
 import { Button } from "@/components/ui/button";
+import { useIsDesktop } from "@/components/useIsDesktop";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -41,6 +42,8 @@ export function BoardDisplayMenu({
   table, onTableChange, zoom, onZoomChange, showEarlyHours, onShowEarlyHoursChange, showLegend, onShowLegendChange,
 }: BoardDisplayMenuProps) {
   const { landscape, rotateHint, enterLandscape, exitLandscape } = useLandscapeToggle(onTableChange);
+  // SB1 (owner 2026-11-25): a computer shows only the table, so the view choice and "landscape" are phone options.
+  const desktop = useIsDesktop();
 
   return (
     <DropdownMenu>
@@ -56,20 +59,24 @@ export function BoardDisplayMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>{he.tableView.label}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={table ? "table" : "cards"}
-          onValueChange={(value) => {
-            if (value === "table") onTableChange(true);
-            else { onTableChange(false); void exitLandscape(); }
-          }}
-        >
-          <DropdownMenuRadioItem value="cards"><List className="me-2 size-4" aria-hidden="true" />{he.tableView.cards}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="table"><Table2 className="me-2 size-4" aria-hidden="true" />{he.tableView.table}</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        {table ? (
+        {desktop ? null : (
           <>
-            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{he.tableView.label}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={table ? "table" : "cards"}
+              onValueChange={(value) => {
+                if (value === "table") onTableChange(true);
+                else { onTableChange(false); void exitLandscape(); }
+              }}
+            >
+              <DropdownMenuRadioItem value="cards"><List className="me-2 size-4" aria-hidden="true" />{he.tableView.cards}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="table"><Table2 className="me-2 size-4" aria-hidden="true" />{he.tableView.table}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
+        {table || desktop ? (
+          <>
+            {desktop ? null : <DropdownMenuSeparator />}
             <DropdownMenuItem
               disabled={zoom <= PINCH_ZOOM_MIN}
               onSelect={(e) => { e.preventDefault(); onZoomChange(zoomOut(zoom)); }}
@@ -85,9 +92,11 @@ export function BoardDisplayMenu({
             >
               <ZoomIn className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomIn}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); void (landscape ? exitLandscape() : enterLandscape()); }}>
-              <RotateCw className="me-2 size-4" aria-hidden="true" />{landscape ? he.tableView.exitLandscape : he.tableView.landscape}
-            </DropdownMenuItem>
+            {desktop ? null : (
+              <DropdownMenuItem onSelect={(e) => { e.preventDefault(); void (landscape ? exitLandscape() : enterLandscape()); }}>
+                <RotateCw className="me-2 size-4" aria-hidden="true" />{landscape ? he.tableView.exitLandscape : he.tableView.landscape}
+              </DropdownMenuItem>
+            )}
           </>
         ) : null}
         <DropdownMenuSeparator />
