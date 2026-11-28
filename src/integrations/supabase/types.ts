@@ -8343,6 +8343,16 @@ export type Database = {
         Args: { p_expected_version?: number; p_ride: Json }
         Returns: string
       }
+      edit_ride_over_reservation: {
+        Args: {
+          p_expected_version: number
+          p_reservation_id: string
+          p_reservation_version: number
+          p_ride: Json
+          p_trimmed?: Json
+        }
+        Returns: string
+      }
       eligible_leg_driver: { Args: { p_request_id: string }; Returns: string }
       enqueue_notification: {
         Args: {

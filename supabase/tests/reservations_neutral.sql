@@ -90,4 +90,41 @@ begin
   set constraints all immediate;
   raise notice 'reservations_neutral.sql: all assertions passed';
 end $$;
+
+-- SB5 (owner 2026-11-28): a ride moved onto a reservation shortens or removes it in the same transaction.
+do $$
+declare
+  dept uuid:='00000000-0000-0000-0000-000000000001';
+  manager uuid:='00000000-0000-0000-0000-000000000102';
+  m1 uuid:='00000000-0000-0000-0000-000000000103';
+  home uuid:='00000000-0000-0000-0000-000000000010';
+  car1 uuid:='00000000-0000-0000-0000-000000000040';
+  car2 uuid:='00000000-0000-0000-0000-000000000041';
+  w date:=public.current_week_start()+917;
+  d date; ride uuid; held uuid; moved jsonb; short jsonb;
+begin
+  d:=w+1;
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at)
+    values(dept,w,'open',now()-interval '2 days',now()+interval '1 day',now()+interval '2 days');
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',manager,'role','authenticated')::text,true);
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car2,(d+time '08:00') at time zone 'Asia/Jerusalem',(d+time '10:00') at time zone 'Asia/Jerusalem',home,home,m1,'draft',manager,true,'RESERVATION','SB5') returning id into ride;
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car1,(d+time '08:00') at time zone 'Asia/Jerusalem',(d+time '14:00') at time zone 'Asia/Jerusalem',home,home,null,'draft',manager,true,'RESERVATION','SB5') returning id into held;
+  moved:=jsonb_build_object('id',ride,'department_id',dept,'week_start',w,'car_id',car1,'origin_id',home,'destination_id',home,'driver_id',m1,
+    'starts_at',(d+time '08:00') at time zone 'Asia/Jerusalem','ends_at',(d+time '10:00') at time zone 'Asia/Jerusalem','served','[]'::jsonb,'notes','SB5');
+  short:=jsonb_build_object('id',held,'department_id',dept,'week_start',w,'car_id',car1,'origin_id',home,'destination_id',home,'driver_id',null,
+    'starts_at',(d+time '10:30') at time zone 'Asia/Jerusalem','ends_at',(d+time '14:00') at time zone 'Asia/Jerusalem','served','[]'::jsonb,'notes','SB5');
+
+  perform public.edit_ride_over_reservation(moved,(select version from public.rides where id=ride),held,(select version from public.rides where id=held),short);
+  assert (select car_id from public.rides where id=ride)=car1, 'the ride moved onto the reserved car';
+  assert (select starts_at from public.rides where id=held)=(d+time '10:30') at time zone 'Asia/Jerusalem', 'the reservation was shortened';
+
+  moved:=moved||jsonb_build_object('ends_at',(d+time '11:00') at time zone 'Asia/Jerusalem');
+  perform public.edit_ride_over_reservation(moved,(select version from public.rides where id=ride),held,(select version from public.rides where id=held));
+  assert (select status from public.rides where id=held)='cancelled', 'the reservation was removed';
+  assert (select ends_at from public.rides where id=ride)=(d+time '11:00') at time zone 'Asia/Jerusalem', 'the ride took the new hours';
+  set constraints all immediate;
+  raise notice 'reservations_neutral.sql: SB5 assertions passed';
+end $$;
 rollback;

@@ -63,10 +63,12 @@ import { isoToDayMinutes, slotToIso, wouldOverlap } from "../geometry";
 import { parseRideRoute } from "@/lib/rideRoute";
 import { guestRoutePoints } from "@/features/rides/offRoute";
 import { useAskRidersLosingPlaces } from "@/features/rides/useAskRidersLosingPlaces";
+import { trimmedReservation } from "../reservationOverride";
 import { guestDropQuestion, movedPastStopHour, rideDropAsksMerge, splitOutcome, type DropAnswer, type DropAsk, type DropAskSpec } from "../dropQuestions";
 import { planBSwitchPrefill } from "../planBSwitch";
 import { seriesSpanSuggestionPrefill } from "../seriesSpan";
 import { buildDisplacementSteps, checklistRideIds, isDisplacementSuggestion, type ChecklistStep, type DisplacementSuggestion } from "../displacementChecklist";
+import { peopleNames, peopleOf } from "@/features/rides/ridePeople";
 import { isReservation } from "@/features/rides/servedOf";
 import { buildRidePassengerInputs, splitReservationDriverAndPassengers } from "../reservationPeople";
 import {
@@ -81,6 +83,7 @@ import {
   useSetRidePassengersMutation,
   useJoinDropOffLegsMutation,
   useUnassignRideMutation,
+  useEditRideOverReservationMutation,
   useRestoreRemovedReservationMutation,
   useUnmergeRequestMutation,
   useCancelRideMutation,
@@ -219,6 +222,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   const undoStack = useUndoStack<void>();
   // TODO UN1: every other board action records its own server-side undo (`boardUndo.tsx`).
   const recordUndo = useBoardUndoRecorder(departmentId, weekStart, undoStack);
+  const overReservationMutation = useEditRideOverReservationMutation();
   const U = he.sadranBoard.undoLabel;
   // REQ §13.111 (a): "צריך תא מטען גדול ... לשבץ בכל זאת?" - asked before a hand placement that would put a
   // large-luggage request on a car without a large trunk (the server stays the decider: `needs_large_trunk`;
@@ -839,6 +843,37 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
   }
 
+  /**
+   * SB5: a published ride moved onto hours where only one "שמירת זמן" stands on the car: ask what to do with it and do
+   * both at once. `null` = not this case (the caller saves as usual); `"nothing"` = the Sadran left everything as it was.
+   */
+  async function moveOverReservation(nextInput: EditRideInput, expectedVersion: number | undefined, label: string): Promise<"done" | "nothing" | null> {
+    const moving = rides.find((r) => r.id === nextInput.id);
+    if (!moving || moving.status === "draft" || expectedVersion == null) return null;
+    const inTheWay = rides.filter((r) => r.id !== moving.id && r.car_id === nextInput.car_id && r.starts_at && r.ends_at
+      && Date.parse(r.starts_at) < Date.parse(nextInput.ends_at) && Date.parse(nextInput.starts_at) < Date.parse(r.ends_at));
+    const held = inTheWay[0];
+    if (inTheWay.length !== 1 || !held || !isReservation(held) || !held.id || held.version == null || !held.starts_at || !held.ends_at
+      || !held.car_id || !held.origin_id || !held.destination_id) return null;
+    const left = trimmedReservation({ startsAt: held.starts_at, endsAt: held.ends_at }, { startsAt: nextInput.starts_at, endsAt: nextInput.ends_at }, dropCtx.turnaroundMinutes ?? 30);
+    const answer = await askDrop({ kind: "reservation", car: carsData.find((c) => c.id === held.car_id)?.name ?? "",
+      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left });
+    if (answer === "no") return "nothing";
+    const trimmed: EditRideInput | null = answer === "yes" && left ? {
+      id: held.id, department_id: departmentId, week_start: weekStart, car_id: held.car_id, starts_at: left.startsAt, ends_at: left.endsAt,
+      origin_id: held.origin_id, destination_id: held.destination_id, driver_id: held.driver_id, needs_driver: !!held.needs_driver,
+      notes: held.notes ?? undefined, is_pinned: !!held.is_pinned, pin_reason: held.pin_reason, served: [],
+    } : null;
+    try {
+      await recordUndo(label, () => overReservationMutation.mutateAsync({
+        input: nextInput, expectedVersion, reservation: { id: held.id!, version: held.version!, trimmed }, departmentId, weekStart }));
+      toast.success(he.sadranBoard.dragAppliedToast);
+    } catch {
+      return "nothing"; // toast already shown by the mutation
+    }
+    return "done";
+  }
+
   async function handleUnassignRide(rideId: string) {
     const ride = rides.find((r) => r.id === rideId);
     if (!ride?.version) return;
@@ -1080,6 +1115,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       // Captured outside `applyMove` (a closure): TS's property-narrowing from the early
       // `!ride?.id` guard above does not carry into a nested function body.
       const undoLabel = ride.destination_name ?? ride.id;
+      if (hasCollision && await moveOverReservation(nextInput, planningChange?.expected_version ?? ride.version ?? undefined, undoLabel)) return;
       const applyMove = async () => {
         try {
           await editRideMutation.mutateAsync({ input: nextInput, expectedVersion: planningChange?.expected_version ?? ride.version ?? undefined, departmentId, weekStart, explainRefusal: explainRefusalFor(carId, { startsAt: newStartsAt, endsAt: newEndsAt }, rideId) });
@@ -1332,6 +1368,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   const selectedWaitlistGroup = (board.waitlistGroupsQuery.data ?? []).find((group) => group.id === selectedGroupId) ?? null;
 
   return {
+    moveOverReservation,
     selectedRideId,
     setSelectedRideId,
     selectedGroupId,

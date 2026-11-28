@@ -1025,6 +1025,14 @@ export const heSadran = {
   },
   /** REQ §13.161 (c), docs/UX_FLOWS.md "Board drag questions": merge and split ask in words first. */
   dropAsk: {
+    override: {
+      title: "לדרוס אותה?",
+      body: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}}.",
+      bodyNamed: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}} ({{names}}).",
+      trim: "לקצר את שמירת הזמן",
+      remove: "לבטל את שמירת הזמן",
+      nothing: "לא לעשות כלום",
+    },
     /** Silent drops item 5 (owner-approved 2026-11-24): a board move that takes a stop past its stated hour asks first. */
     stopHour: {
       title: "לו״ז צפוף",

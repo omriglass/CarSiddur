@@ -573,6 +573,20 @@ export async function fetchRideVersion(rideId: string): Promise<number> {
   return data.version;
 }
 
+/**
+ * SB5: move a ride onto a reservation - the reservation is removed (`trimmed` null) or shortened to it, in the same
+ * transaction as the move.
+ */
+export async function editRideOverReservation(input: EditRideInput, expectedVersion: number, reservation: { id: string; version: number; trimmed: EditRideInput | null }): Promise<string> {
+  return withSmallTrunkRetry((allowSmallTrunk) => rpc("edit_ride_over_reservation", {
+    p_ride: { ...input, ...(allowSmallTrunk ? { allow_small_trunk: true } : {}) } as unknown as Json,
+    p_expected_version: expectedVersion,
+    p_reservation_id: reservation.id,
+    p_reservation_version: reservation.version,
+    ...(reservation.trimmed ? { p_trimmed: reservation.trimmed as unknown as Json } : {}),
+  }));
+}
+
 export async function unassignRide(rideId: string, expectedVersion: number): Promise<void> {
   await rpc("unassign_ride", { p_ride_id: rideId, p_expected_version: expectedVersion });
 }

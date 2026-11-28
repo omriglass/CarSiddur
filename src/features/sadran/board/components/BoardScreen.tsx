@@ -1022,9 +1022,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
             toast.error(he.sadranBoard.seatMismatchToast);
             return;
           }
-          void dnd.editRideMutation
-            .mutateAsync({
-              input: {
+          const nextInput = {
                 id: selectedRide.id,
                 department_id: departmentId,
                 week_start: weekStart,
@@ -1046,12 +1044,17 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
                 is_pinned: true,
                 pin_reason: selectedRide.pin_reason ?? "SADRAN_MANUAL",
                 served: servedToEditRideLegs(servedOf(selectedRide)),
-              },
-              expectedVersion: selectedPlanningChange?.expected_version ?? selectedRide.version ?? undefined,
-              departmentId,
-              weekStart,
-            })
-            .then(() => { if (hasCollision && selectedRide.status !== "draft") toast.success(he.boardCoordination.planningSaved); dnd.setSelectedRideId(null); })
+              };
+          const expectedVersion = selectedPlanningChange?.expected_version ?? selectedRide.version ?? undefined;
+          void (async () => {
+            // SB5: only a reservation in the way - ask about it instead of saving a pending change.
+            const over = hasCollision ? await dnd.moveOverReservation(nextInput, expectedVersion, selectedRide.destination_name ?? selectedRide.id!) : null;
+            if (over === "done") dnd.setSelectedRideId(null);
+            if (over) return;
+            await dnd.editRideMutation.mutateAsync({ input: nextInput, expectedVersion, departmentId, weekStart });
+            if (hasCollision && selectedRide.status !== "draft") toast.success(he.boardCoordination.planningSaved);
+            dnd.setSelectedRideId(null);
+          })()
             .catch(() => {
               // Toast already shown by the mutation's onError; keep the
               // sheet open (not closed) so the Sadran can adjust and retry,

@@ -737,6 +737,7 @@
         "supabase/migrations/**/*ride_edit*",
         "supabase/migrations/**/*day_readiness*",
         "supabase/migrations/**/*car_chain*",
+        "supabase/tests/reservations_neutral.sql",
         "supabase/tests/board_undo.sql",
         "supabase/tests/board_live_events.sql",
         "e2e/board-live-events.spec.ts",
