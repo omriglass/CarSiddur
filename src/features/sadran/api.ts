@@ -587,6 +587,13 @@ export async function editRideOverReservation(input: EditRideInput, expectedVers
   }));
 }
 
+/** SB7: a reservation's people join a ride and the reservation is removed, in one transaction. */
+export async function reservationIntoRide(reservationId: string, reservationVersion: number, rideId: string, rideVersion: number): Promise<void> {
+  await withPersonBusyRetry((allowBusy) => rpc("reservation_into_ride", {
+    p_reservation_id: reservationId, p_reservation_version: reservationVersion, p_ride_id: rideId, p_ride_version: rideVersion, p_allow_busy: allowBusy,
+  }));
+}
+
 export async function unassignRide(rideId: string, expectedVersion: number): Promise<void> {
   await rpc("unassign_ride", { p_ride_id: rideId, p_expected_version: expectedVersion });
 }

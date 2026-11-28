@@ -118,6 +118,20 @@ export function DropAskDialog({ ask, onAnswer }: DropAskDialogProps) {
           extraAction={ask.canTrim ? <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={() => onAnswer("alt")}>{he.dropAsk.override.remove}</Button> : undefined}
         />
       );
+    case "join":
+      return (
+        <ConfirmDialog
+          open
+          onOpenChange={close}
+          title={tv("dropAsk.join.title", { host: ask.host })}
+          description={tv(ask.names.length > 1 ? "dropAsk.join.body" : "dropAsk.join.bodyOne", { names: ask.names.join(", "), host: ask.host })}
+          confirmLabel={he.dropAsk.join.yes}
+          onConfirm={() => onAnswer("yes")}
+          extraAction={<Button type="button" variant="secondary" className="w-full sm:w-auto" data-testid="drop-ask-move-only" onClick={() => onAnswer("alt")}>{he.dropAsk.merge.moveOnly}</Button>}
+        >
+          <p className="text-sm text-muted-foreground">{tv("dropAsk.merge.moveHelp", { car: ask.car })}</p>
+        </ConfirmDialog>
+      );
     case "unplace":
       return (
         <ConfirmDialog

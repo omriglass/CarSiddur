@@ -84,6 +84,7 @@ import {
   useJoinDropOffLegsMutation,
   useUnassignRideMutation,
   useEditRideOverReservationMutation,
+  useReservationIntoRideMutation,
   useRestoreRemovedReservationMutation,
   useUnmergeRequestMutation,
   useCancelRideMutation,
@@ -223,6 +224,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   // TODO UN1: every other board action records its own server-side undo (`boardUndo.tsx`).
   const recordUndo = useBoardUndoRecorder(departmentId, weekStart, undoStack);
   const overReservationMutation = useEditRideOverReservationMutation();
+  const reservationIntoRideMutation = useReservationIntoRideMutation();
   const U = he.sadranBoard.undoLabel;
   // REQ §13.111 (a): "צריך תא מטען גדול ... לשבץ בכל זאת?" - asked before a hand placement that would put a
   // large-luggage request on a car without a large trunk (the server stays the decider: `needs_large_trunk`;
@@ -994,6 +996,23 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       toast.error(he.sadranBoard.privateCarNotTarget); return;
     }
     if (carId !== ride.car_id && !(await confirmOwnCarMove(carId, ride.driver_id, ride.driver_name ?? servedOf(ride).find((entry) => entry.requester)?.requester, !ride.driver_id))) return;
+    // SB7: a "שמירת זמן" with people dropped on a ride offers them seats on it instead of the reservation.
+    const joinHost = droppedOnRideId && droppedOnRideId !== rideId ? rides.find((candidate) => candidate.id === droppedOnRideId) : undefined;
+    if (!skipMergeAsk && !planningChange && isReservation(ride) && joinHost?.id && joinHost.version != null && joinHost.car_id === carId
+      && joinHost.driver_id && joinHost.status !== "cancelled" && !isReservation(joinHost) && peopleOf(ride).length > 0) {
+      const answer = await askDrop({ kind: "join", host: rideTitleName(joinHost), car: carNameOf(carId), names: peopleNames(peopleOf(ride)) });
+      if (answer === "alt") await handleRideDrop(originalRideId, carId, startMinutes, droppedOnRideId, resizedEndMinutes, true);
+      if (answer !== "yes" || ride.version == null) return;
+      try {
+        await recordUndo(U.passengers, () => reservationIntoRideMutation.mutateAsync({
+          reservationId: ride.id as string, reservationVersion: ride.version as number,
+          rideId: joinHost.id as string, rideVersion: joinHost.version as number, departmentId, weekStart }));
+        toast.success(he.sadranBoard.dragAppliedToast);
+      } catch {
+        // toast already shown by the mutation
+      }
+      return;
+    }
     // R3B2: a needs-driver ride dropped on another ride is always a merge attempt (the host may itself
     // need a driver: refused below), never a plain move.
     if (ride.needs_driver && droppedOnRideId && droppedOnRideId !== rideId && rides.some((other) => other.id === droppedOnRideId && other.car_id === carId)) {

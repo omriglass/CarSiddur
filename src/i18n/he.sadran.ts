@@ -1032,6 +1032,13 @@ export const heSadran = {
       remove: "לבטל את שמירת הזמן",
       nothing: "לא לעשות כלום",
     },
+    /** SB7 (owner-approved 2026-11-28): a reservation with people dragged onto a ride. */
+    join: {
+      title: "לצרף לנסיעה של {{host}}?",
+      body: "{{names}} יתווספו כנוסעים ושמירת הזמן תבוטל. שעות הנסיעה של {{host}} לא משתנות.",
+      bodyOne: "{{names}} יתווסף/תתווסף כנוסע/ת ושמירת הזמן תבוטל. שעות הנסיעה של {{host}} לא משתנות.",
+      yes: "לצרף ולבטל את שמירת הזמן",
+    },
     /** Silent drops item 5 (owner-approved 2026-11-24): a board move that takes a stop past its stated hour asks first. */
     stopHour: {
       title: "לו״ז צפוף",

@@ -9322,6 +9322,16 @@ export type Database = {
         Args: { p_department_id: string; p_week_start: string }
         Returns: number
       }
+      reservation_into_ride: {
+        Args: {
+          p_allow_busy?: boolean
+          p_reservation_id: string
+          p_reservation_version: number
+          p_ride_id: string
+          p_ride_version: number
+        }
+        Returns: undefined
+      }
       reserve_live_one_way_slot: {
         Args: { p_request_id: string }
         Returns: Json

@@ -309,6 +309,17 @@ export function useCancelSeriesDayBoardMutation(departmentId: string, weekStart:
   });
 }
 
+export function useReservationIntoRideMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reservationId, reservationVersion, rideId, rideVersion }: {
+      reservationId: string; reservationVersion: number; rideId: string; rideVersion: number; departmentId: string; weekStart: string;
+    }) => api.reservationIntoRide(reservationId, reservationVersion, rideId, rideVersion),
+    onSuccess: (_result, { departmentId, weekStart, reservationId, rideId }) => invalidateBoard(queryClient, departmentId, weekStart, [rideId, reservationId]),
+    onError: showErrorToast,
+  });
+}
+
 export function useEditRideOverReservationMutation() {
   const queryClient = useQueryClient();
   return useMutation({

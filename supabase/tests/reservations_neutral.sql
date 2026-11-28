@@ -133,4 +133,43 @@ begin
   set constraints all immediate;
   raise notice 'reservations_neutral.sql: SB5 assertions passed';
 end $$;
+-- SB7 (owner 2026-11-28): a reservation with people dragged onto a ride - they ride along and it is removed.
+do $$
+declare
+  dept uuid:='00000000-0000-0000-0000-000000000001';
+  manager uuid:='00000000-0000-0000-0000-000000000102';
+  m1 uuid:='00000000-0000-0000-0000-000000000103';
+  m2 uuid:='00000000-0000-0000-0000-000000000104';
+  home uuid:='00000000-0000-0000-0000-000000000010';
+  car1 uuid:='00000000-0000-0000-0000-000000000040';
+  car2 uuid:='00000000-0000-0000-0000-000000000041';
+  w date:=public.current_week_start()+924;
+  d date; ride uuid; held uuid; tx bigint;
+begin
+  d:=w+1;
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at)
+    values(dept,w,'open',now()-interval '2 days',now()+interval '1 day',now()+interval '2 days');
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',manager,'role','authenticated')::text,true);
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car2,(d+time '08:00') at time zone 'Asia/Jerusalem',(d+time '10:00') at time zone 'Asia/Jerusalem',home,home,manager,'draft',manager,true,'RESERVATION','SB7') returning id into ride;
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car1,(d+time '08:00') at time zone 'Asia/Jerusalem',(d+time '09:00') at time zone 'Asia/Jerusalem',home,home,m1,'draft',manager,true,'RESERVATION','SB7') returning id into held;
+  -- a ride that is not itself a reservation: it carries a request
+  insert into public.requests(department_id,week_start,requester_id,filed_by,origin_id,destination_id,ride_type_id,depart_at,return_at,trip_shape,trip_type,needs_car_at_destination,status)
+    values(dept,w,manager,manager,home,home,(select id from public.ride_types where department_id=dept order by id limit 1),
+      (d+time '08:00') at time zone 'Asia/Jerusalem',(d+time '10:00') at time zone 'Asia/Jerusalem','round_trip','round_trip',true,'assigned');
+  insert into public.ride_requests(ride_id,request_id,role,leg,car_mode)
+    select ride,q.id,'driver','both','keep' from public.requests q where q.week_start=w;
+  insert into public.ride_passengers(ride_id,department_id,week_start,person_id,display_name,seat_kind,added_by)
+    values(held,dept,w,m2,'m2','adult',manager);
+
+  perform public.reservation_into_ride(held,(select version from public.rides where id=held),ride,(select version from public.rides where id=ride));
+  assert (select status from public.rides where id=held)='cancelled', 'the reservation was removed';
+  assert (select count(*) from public.ride_passengers where ride_id=ride and person_id in (m1,m2))=2, 'its driver and passenger ride along';
+  assert not exists(select 1 from public.notifications where recipient_id in (m1,m2) and data->>'variant'='ride_cancelled' and data->>'ride_id'=held::text),
+    'moved people are not told of a cancellation';
+  tx:=public._audit_txid();
+  set constraints all immediate;
+  raise notice 'reservations_neutral.sql: SB7 assertions passed';
+end $$;
 rollback;
