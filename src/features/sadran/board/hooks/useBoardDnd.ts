@@ -664,8 +664,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
     // R2B7: a drop ON a ride (any trip type) is a merge attempt: the merge flow when valid, else the reason.
     const dropHost = droppedOnRideId ? rides.find((ride) => ride.id === droppedOnRideId && ride.status !== "cancelled" && ride.car_id === carId && !servedOf(ride).some((entry) => entry.request_id === req.id)) : undefined;
-    if (dropHost?.id && dropHost.starts_at && dropHost.ends_at) {
-      if (isReservation(dropHost)) { toast.error(he.sadranBoard.dropOnReservation); return; }
+    if (dropHost?.id && dropHost.starts_at && dropHost.ends_at && !isReservation(dropHost)) {
       // R3B20: a round-trip guest (no preset leg, not a single-leg card) joins both legs when both fit.
       let mergeLeg = mergeLegForCard(req, item.leg ?? null);
       if (!item.leg && !mergeLegOptions(req).preset && mergeRefusalReason(dropCtx, dropHost, req, "both") === null) mergeLeg = "both";
@@ -689,8 +688,11 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     if (unavailable(dropCtx, carId, window.startsAt, window.endsAt)) { toast.error(he.sadranBoard.maintenanceUnavailable); return; }
     // R2B7: never create a ride that overlaps another ride on the car (reservations and blocks included).
     // R16B1: the drop checks' view - a drafted ride stands at its draft's time, its old time is free.
-    if (wouldOverlap(window, dropCtx.rides.filter((ride) => ride.car_id === carId && ride.status !== "cancelled" && ride.starts_at && ride.ends_at)
-      .map((ride) => ({ startsAt: ride.starts_at!, endsAt: ride.ends_at! })), 0)) {
+    const inTheWay = dropCtx.rides.filter((ride) => ride.car_id === carId && ride.status !== "cancelled" && ride.starts_at && ride.ends_at
+      && wouldOverlap(window!, [{ startsAt: ride.starts_at, endsAt: ride.ends_at }], 0));
+    // SB5: only one "שמירת זמן" in the way is asked about below; anything else is refused.
+    const held = inTheWay.length === 1 ? rides.find((ride) => ride.id === inTheWay[0]!.id && isReservation(ride)) : undefined;
+    if (inTheWay.length && !held) {
       // R7B10: a plain placement (nothing to merge into) - never worded as a merged ride.
       toast.error(he.sadranBoard.placementOverlap); return;
     }
@@ -750,6 +752,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
     if (!(await askSmallTrunk())) return;
     if (!requestWithinFlex(req, window.startsAt, window.endsAt)) {
+      if (held) { toast.error(he.sadranBoard.placementOverlap); return; }
       goToComposer({ requestId: req.id, rideId: null, type: "shift", payload: { ...unmetShiftPayload(req, carId, window, placement, item.leg), ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}), ...(allowChainBreak ? { allow_chain_break: true } : {}) } });
       return;
     }
@@ -771,6 +774,14 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
         served: [{ request_id: req.id, ...placement.served }],
         ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}),
       };
+      if (held) {
+        const reservation = await askAboutReservation(held, placeInput);
+        if (!reservation) return;
+        // one transaction, so the board's own undo restores both
+        await recordUndo(req.requester_full_name ?? "", () => overReservationMutation.mutateAsync({ input: placeInput, reservation, departmentId, weekStart }));
+        toast.success(he.sadranBoard.dragAppliedToast);
+        return;
+      }
       let placedRideId = await editRideMutation.mutateAsync({ input: placeInput, departmentId, weekStart, explainRefusal: explainRefusalFor(carId, window) });
       // R2B7: undo works after a drop from the unmet list - it takes the placed ride back out (the request returns to the list).
       const undoEntry = {
@@ -843,6 +854,21 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
   }
 
+  /** SB5: "לדרוס אותה?" - what to do with the reservation in the way of `window`; `null` = the Sadran does nothing. */
+  async function askAboutReservation(held: (typeof rides)[number], window: { starts_at: string; ends_at: string }) {
+    if (!held.id || held.version == null || !held.starts_at || !held.ends_at || !held.car_id || !held.origin_id || !held.destination_id) return null;
+    const left = trimmedReservation({ startsAt: held.starts_at, endsAt: held.ends_at }, { startsAt: window.starts_at, endsAt: window.ends_at }, dropCtx.turnaroundMinutes ?? 30);
+    const answer = await askDrop({ kind: "reservation", car: carsData.find((c) => c.id === held.car_id)?.name ?? "",
+      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left });
+    if (answer === "no") return null;
+    const trimmed: EditRideInput | null = answer === "yes" && left ? {
+      id: held.id, department_id: departmentId, week_start: weekStart, car_id: held.car_id, starts_at: left.startsAt, ends_at: left.endsAt,
+      origin_id: held.origin_id, destination_id: held.destination_id, driver_id: held.driver_id, needs_driver: !!held.needs_driver,
+      notes: held.notes ?? undefined, is_pinned: !!held.is_pinned, pin_reason: held.pin_reason, served: [],
+    } : null;
+    return { id: held.id, version: held.version, trimmed };
+  }
+
   /**
    * SB5: a published ride moved onto hours where only one "שמירת זמן" stands on the car: ask what to do with it and do
    * both at once. `null` = not this case (the caller saves as usual); `"nothing"` = the Sadran left everything as it was.
@@ -855,18 +881,11 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     const held = inTheWay[0];
     if (inTheWay.length !== 1 || !held || !isReservation(held) || !held.id || held.version == null || !held.starts_at || !held.ends_at
       || !held.car_id || !held.origin_id || !held.destination_id) return null;
-    const left = trimmedReservation({ startsAt: held.starts_at, endsAt: held.ends_at }, { startsAt: nextInput.starts_at, endsAt: nextInput.ends_at }, dropCtx.turnaroundMinutes ?? 30);
-    const answer = await askDrop({ kind: "reservation", car: carsData.find((c) => c.id === held.car_id)?.name ?? "",
-      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left });
-    if (answer === "no") return "nothing";
-    const trimmed: EditRideInput | null = answer === "yes" && left ? {
-      id: held.id, department_id: departmentId, week_start: weekStart, car_id: held.car_id, starts_at: left.startsAt, ends_at: left.endsAt,
-      origin_id: held.origin_id, destination_id: held.destination_id, driver_id: held.driver_id, needs_driver: !!held.needs_driver,
-      notes: held.notes ?? undefined, is_pinned: !!held.is_pinned, pin_reason: held.pin_reason, served: [],
-    } : null;
+    const reservation = await askAboutReservation(held, nextInput);
+    if (!reservation) return "nothing";
     try {
       await recordUndo(label, () => overReservationMutation.mutateAsync({
-        input: nextInput, expectedVersion, reservation: { id: held.id!, version: held.version!, trimmed }, departmentId, weekStart }));
+        input: nextInput, expectedVersion, reservation, departmentId, weekStart }));
       toast.success(he.sadranBoard.dragAppliedToast);
     } catch {
       return "nothing"; // toast already shown by the mutation

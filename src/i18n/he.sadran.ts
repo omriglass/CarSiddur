@@ -208,7 +208,6 @@ export const heSadran = {
     placementOverlap: "אי אפשר לשבץ שם — הבקשה מתנגשת בנסיעה אחרת באותו רכב",
     dragInvalidSeatsToast: "לרכב הזה אין מספיק מקומות לנוסעי הבקשה הזו",
     dropOnDraftBlock: "זו טיוטה שעדיין לא נשלחה — אפשר לשחרר על נסיעה אחרת, או לפתוח את הטיוטה",
-    dropOnReservation: "אי אפשר לצרף בקשה לשמירת זמן — אפשר לשחרר על נסיעה אחרת או על שעה פנויה",
     dragInvalidOverlapToast: "הזמן מתנגש עם נסיעה אחרת ברכב הזה",
     passengerNeedsHost: "אין נסיעה מתאימה ברכב הזה — נפתחת הצעה להסעה חלופית",
     relayNeedsCoordination: "השיבוץ דורש תיאום של מסלול הרכב — נפתחת הצעה לשינוי השעות",

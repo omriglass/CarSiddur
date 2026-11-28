@@ -124,6 +124,12 @@ begin
   perform public.edit_ride_over_reservation(moved,(select version from public.rides where id=ride),held,(select version from public.rides where id=held));
   assert (select status from public.rides where id=held)='cancelled', 'the reservation was removed';
   assert (select ends_at from public.rides where id=ride)=(d+time '11:00') at time zone 'Asia/Jerusalem', 'the ride took the new hours';
+  -- a new ride (a request dropped from the unplaced list): no id and no expected version
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car1,(d+time '15:00') at time zone 'Asia/Jerusalem',(d+time '17:00') at time zone 'Asia/Jerusalem',home,home,null,'draft',manager,true,'RESERVATION','SB5') returning id into held;
+  moved:=(moved-'id')||jsonb_build_object('starts_at',(d+time '15:00') at time zone 'Asia/Jerusalem','ends_at',(d+time '17:00') at time zone 'Asia/Jerusalem');
+  ride:=public.edit_ride_over_reservation(moved,null,held,(select version from public.rides where id=held));
+  assert (select status from public.rides where id=held)='cancelled' and (select car_id from public.rides where id=ride)=car1, 'a new ride replaced the reservation';
   set constraints all immediate;
   raise notice 'reservations_neutral.sql: SB5 assertions passed';
 end $$;

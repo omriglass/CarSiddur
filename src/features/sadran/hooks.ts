@@ -313,7 +313,7 @@ export function useEditRideOverReservationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ input, expectedVersion, reservation }: {
-      input: api.EditRideInput; expectedVersion: number; reservation: { id: string; version: number; trimmed: api.EditRideInput | null };
+      input: api.EditRideInput; expectedVersion?: number; reservation: { id: string; version: number; trimmed: api.EditRideInput | null };
       departmentId: string; weekStart: string;
     }) => api.editRideOverReservation(input, expectedVersion, reservation),
     onSuccess: (rideId, { departmentId, weekStart, input, reservation }) => invalidateBoard(queryClient, departmentId, weekStart, [rideId, input.id, reservation.id]),
