@@ -109,6 +109,8 @@ export function rideBlocks(
     handoverLines?: ReadonlyMap<string, readonly string[]>;
     /** REQ item 248: rides with more people than seats (already worded). */
     seatsShort?: ReadonlyMap<string, string>;
+    /** NS1: other people's rides on my car while it waits for my way back — an ordinary card, not mine. */
+    others?: ReadonlySet<string>;
     /** R22U10: the signed-in member - their trip on a ride decides its "יום 1/2" marker. */
     viewerId?: string;
   } = {},
@@ -121,6 +123,7 @@ export function rideBlocks(
     const filedForNames = extras.filedFor?.get(ride.id);
     const relatedNames = filedForNames !== undefined ? undefined : extras.related?.get(ride.id)?.map((entry) => entry.name).join(", ");
     const notMine = !!relatedNames || filedForNames !== undefined;
+    const other = !!extras.others?.has(ride.id);
     const segments = daySegments(ride.starts_at, ride.ends_at, dayKeys);
     const label = filedForNames !== undefined
       ? `${tv("request.filedFor", { name: filedForNames })} · ${labelOf(ride)}`
@@ -148,9 +151,9 @@ export function rideBlocks(
           label,
           description,
           descriptionLines: descriptionLines.length ? descriptionLines : undefined,
-          isMine: !notMine,
+          isMine: !notMine && !other,
           muted: notMine,
-          tightSchedule: !notMine && !!extras.tightIds?.has(ride.id!),
+          tightSchedule: !notMine && !other && !!extras.tightIds?.has(ride.id!),
           needsDriver: !!ride.needs_driver,
           handoverLines: !notMine ? extras.handoverLines?.get(ride.id!) : undefined,
           seatsShortWarning: extras.seatsShort?.get(ride.id!),

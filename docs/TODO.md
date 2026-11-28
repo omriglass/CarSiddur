@@ -2193,7 +2193,7 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
   - **Wave 3:** DP1-2 — **owner: merge silently, count the person once** (seats by distinct person on a leg; `_merge_check`, solver merge hosts, board twins agree; health check "person twice"); DP1-3 (wording to approve); repair SQL for ride 17139e16 for the owner.
   - **Lifecycle (DP1-8), alongside:** `test-api.mjs` runs every request-form path as the Sadran / a filer for others / an anyone-edits member; e2e "sign in as X, edit Y's request" helper; QA generator: companions with their own requests, filing for others, anyone-edits on; QA Sadran "act on others" + "fix it from the app" checklist, side-effect check (QS1, folded in), "Silent changes" findings heading; docs QA_SIMULATION, qa-week skill, TEST_MAP.
 
-## My own rides on one car within each other show as one striped ride on /my (owner 2026-11-27, NS1) — not started
+## My own rides on one car within each other show as one striped ride on /my (owner 2026-11-27, NS1) — BUILT 2026-11-28 (/my week view only, REQ item 270), not seen on screen
 
 - When I have two rides on the same car and one lies inside the other's hours (the owner's case: next Wednesday's הלוך to רעננה plus a "הרכב זמן לשימוש ביעד" hold), /my should draw them as **one striped ride**, so it is clear they are the same trip.
 - Anything else on that car during my span shows inside the stripes: someone else's ride, a טיפול, a שמירת זמן, and so on. Then I can see that something else uses the car within my ride's hours.

@@ -10,8 +10,8 @@ import { todayInJerusalem } from "@/components/dateFieldDates";
 import { ErrorState } from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import { formatMinutes, MAX_MINUTES } from "@/components/timeField15Format";
-import { WeekGrid, type WeekGridCar } from "@/components/WeekGrid";
-import { useCars } from "@/features/fleet/hooks";
+import { WeekGrid, type WeekGridBlock, type WeekGridCar } from "@/components/WeekGrid";
+import { useCars, useMaintenanceBlocks } from "@/features/fleet/hooks";
 import { useDepartmentSettings } from "@/features/sadran/hooks";
 import { parseTimeToMinutes } from "@/features/solverBridge/buildSolverInput";
 import { CalendarDialog } from "@/features/calendar/CalendarDialog";
@@ -31,7 +31,7 @@ import { pastWeeks, isPastWeek } from "@/features/siddur/pastWeeks";
 import { resolveThisNextWeek } from "@/features/siddur/thisNextWeek";
 import { useSiddurDisplayPrefs } from "@/features/siddur/useSiddurDisplayPrefs";
 import type { BoardRide, Week } from "@/features/siddur/api";
-import { he, t } from "@/i18n/he";
+import { tv, he, t } from "@/i18n/he";
 import { formatDayDate } from "@/lib/dayLabels";
 import { dateKey } from "@/lib/time";
 
@@ -39,7 +39,8 @@ import type { HostGuestDecision, HostGuestQuestion, MyRequestRow, TemplateSugges
 import { HostGuestsDialog } from "../components/HostGuestsDialog";
 import { useMoveRequestMutation, useTemplateSuggestionsQuery } from "../hooks";
 import { hostGuestsConfirmation, toastSubmitOutcome } from "../submitOutcome";
-import { minutesOfDay, weekDayKeys } from "./dayColumns";
+import { inGap, myAwayGaps } from "./awayGaps";
+import { daySegments, minutesOfDay, weekDayKeys } from "./dayColumns";
 import { useNowQuarter } from "./useNowQuarter";
 import {
   isMyBoardRide,
@@ -119,6 +120,7 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
   const carsQuery = useCars(departmentId);
   const settingsQuery = useDepartmentSettings(departmentId);
   const suggestionsQuery = useTemplateSuggestionsQuery();
+  const maintenanceQuery = useMaintenanceBlocks(departmentId);
   // Experimental (owner 2026-10-12): the member's Google calendar behind the week, current weeks only.
   const calendar = useGoogleCalendar();
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -180,7 +182,11 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
       const lines = carHandoverLines(carHandoverNotes(neighbours, profileId, profileId ? [profileId] : []), { startsAt: ride.starts_at, endsAt: ride.ends_at });
       if (lines.length) handoverLines.set(ride.id, lines.map((line) => `${line.before}${line.day ? `${line.day} ` : ""}${line.time}${line.after}`));
     }
-    const blocks = rideBlocks(mine, dayKeys, (ride) => rideWithCarLabel(ride.car_id ? carNameById.get(ride.car_id) ?? "" : "", rideRouteLabel(ride, homeDestinationId)), myRequestsById, { tightIds, related, filedFor, handoverLines, viewerId: profileId,
+    // NS1: what else uses my car while it waits for my way back is drawn inside that gap, like any ride.
+    const gaps = myAwayGaps((ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, myRequestIds)), homeDestinationId, carsQuery.data ?? []);
+    const shownIds = new Set(mine.map((ride) => ride.id));
+    const inside = (ridesQuery.data ?? []).filter((ride) => !shownIds.has(ride.id) && gaps.some((gap) => inGap(gap, ride.car_id, ride.starts_at, ride.ends_at)));
+    const blocks = rideBlocks([...mine, ...inside], dayKeys, (ride) => rideWithCarLabel(ride.car_id ? carNameById.get(ride.car_id) ?? "" : "", rideRouteLabel(ride, homeDestinationId)), myRequestsById, { tightIds, related, filedFor, handoverLines, viewerId: profileId, others: new Set(inside.map((ride) => ride.id!)),
       seatsShort: new Map([...seatShortfalls].flatMap(([id, short]) => { const text = seatsShortText(short); return text ? [[id, text] as const] : []; })) });
     if (!isPast) {
       const sameDepartment = requests.filter((row) => row.departmentId === departmentId && row.weekStart === weekStart);
@@ -191,6 +197,23 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
     }
     return withLanes(blocks);
   }, [carsQuery.data, childIds, dayKeys, guardianIds, departmentId, homeDestinationId, isPast, profileId, requests, ridesQuery.data, showKidsRides, showCoParentRides, serverNeighbours, settingsQuery.data, suggestionsQuery.data, week, weekStart, seatShortfalls]);
+
+  // NS1: the hatched "the car is at X" band between my way there and my way back; a טיפול inside it shows too.
+  const awayBlocks = useMemo((): WeekGridBlock[] => {
+    const ids = ownRequestIds(requests, profileId);
+    const mine = (ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, ids));
+    return myAwayGaps(mine, homeDestinationId, carsQuery.data ?? []).flatMap((gap) => {
+      const maintenance = (maintenanceQuery.data ?? []).filter((block) => inGap(gap, block.car_id, block.starts_at, block.ends_at));
+      return [
+        ...daySegments(gap.from, gap.until, dayKeys).map((segment) => ({ id: `away:${gap.rideId}`, carId: segment.dayKey, startMinutes: segment.startMinutes, endMinutes: segment.endMinutes, kind: "away" as const, label: tv("siddur.awayBand", { place: gap.place }) })),
+        ...maintenance.flatMap((block) => daySegments(
+          Date.parse(block.starts_at) > Date.parse(gap.from) ? block.starts_at : gap.from,
+          Date.parse(block.ends_at) < Date.parse(gap.until) ? block.ends_at : gap.until,
+          dayKeys,
+        ).map((segment) => ({ id: `maintenance:${gap.rideId}:${block.id}`, carId: segment.dayKey, startMinutes: segment.startMinutes, endMinutes: segment.endMinutes }))),
+      ];
+    });
+  }, [carsQuery.data, dayKeys, homeDestinationId, maintenanceQuery.data, profileId, requests, ridesQuery.data]);
 
   const targetById = useMemo(() => new Map(entries.map((entry) => [entry.block.id, entry.target])), [entries]);
   // Owner 2026-10-26: in a partly published week, a day not published yet carries a stamp over its column (a week
@@ -355,6 +378,7 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
           onRideClick={(id) => { const target = targetById.get(id); if (target) onTarget(target); }}
           onSlotRange={acceptsRequests ? startRequest : undefined}
           rangeResetKey={weekStart}
+          blocks={awayBlocks}
           ambientBlocks={ambientBlocks}
           itemVisibility={calendarPrefs.itemVisibility}
           renderCarName={(column) => <span>{column.name}</span>}
