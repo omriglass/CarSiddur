@@ -169,16 +169,17 @@ test.describe("request sentence layout", { tag: ["@request-form"] }, () => {
     await stops.getByTestId("stop-option-add").first().click();
     await expect(stops.getByTestId("stop-block")).toContainText("בנימינה");
 
-    // tap "at the destination by": the way there's own time editor opens here, with its second hour
+    // SB3 (b): each box sets its own hour only - arrive-by on the destination, then the departure on the home box
     await stops.getByTestId("end-hour-dest").click();
     const editor = stops.getByTestId("stops-end-hours-out");
-    const depart = editor.getByLabel(he.field.depart);
-    await depart.fill("08:00");
-    await depart.blur();
-    await editor.getByTestId("second-hour-add-out").click();
-    const arrive = editor.getByTestId("second-hour-out").getByLabel(he.requestSentence.anchor.outArrive);
+    const arrive = editor.getByLabel(he.requestSentence.anchor.outArrive);
     await arrive.fill("10:00");
     await arrive.blur();
+    await stops.getByRole("button", { name: he.request.stopBackToList }).click();
+    await stops.getByTestId("end-hour-start").click();
+    const depart = editor.getByLabel(he.requestSentence.anchor.outLeave);
+    await depart.fill("08:00");
+    await depart.blur();
     await stops.getByRole("button", { name: he.request.stopBackToList }).click();
     await expect(stops.getByTestId("end-hour-dest")).toContainText("10:00");
     await expect(stops.getByTestId("end-hour-start")).toContainText("08:00");

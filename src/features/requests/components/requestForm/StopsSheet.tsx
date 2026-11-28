@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { RequestFormValues } from "../../schema";
 import { stopHoursOf, withStopHours, type StopHoursRecord } from "../../stopHours";
 import { timeToMinutes } from "../../duration";
+import type { EndHourKey } from "./StopsEndHour";
 import { AddStopOptions, HourChip, StopHoursEditor, type PickedOption } from "./StopHours";
 import { clock, durationLabel } from "./stopHoursLabels";
 import { useStopSchedule } from "./useStopSchedule";
@@ -38,7 +39,7 @@ interface StopsSheetProps {
    * route's ends - leave home, at the destination by, leave it at, home by - are edited from here too. Absent = the
    * end hours are shown only (the classic form).
    */
-  renderEndHours?: (end: "out" | "return") => ReactNode;
+  renderEndHours?: (end: "out" | "return", box: EndHourKey, suggestedMinutes: number) => ReactNode;
 }
 
 export function StopsSheet({ form, places, hasReturn, open, onOpenChange, renderEndHours }: StopsSheetProps) {
@@ -52,7 +53,7 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
   // REQ item 246: the stop whose hours are being edited, and a picked place waiting for "where on the route?".
   const [editingHours, setEditingHours] = useState<number | null>(null);
   const [addingPlace, setAddingPlace] = useState<DestinationValue | null>(null);
-  const [editingEnd, setEditingEnd] = useState<"out" | "return" | null>(null);
+  const [editingEnd, setEditingEnd] = useState<{ box: EndHourKey; minutes: number } | null>(null);
   const stopHours = useWatch({ control: form.control, name: "stopHours" }) as StopHoursRecord | undefined;
   const timing = useStopSchedule(form, hasReturn, open);
   const [drag, setDrag] = useState<{ from: number; at: number } | null>(null);
@@ -133,7 +134,13 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
       />
     );
   }
-  const editEnd = (end: "out" | "return") => (renderEndHours ? () => setEditingEnd(end) : undefined);
+  const wayOf = (box: EndHourKey) => (box === "start" || box === "dest" ? "out" : "return");
+  const editEnd = (box: EndHourKey) => {
+    const point = pointOf(box);
+    if (!renderEndHours || !point) return undefined;
+    const minutes = fixedOf(box)?.at ?? (box === "start" || box === "back" ? point.leave : point.arrive);
+    return () => setEditingEnd({ box, minutes });
+  };
   function applyPicked(picked: PickedOption) {
     if (!addingPlace) return;
     const blockIndex = picked.leg === "out" ? picked.beforeIndex : picked.beforeIndex - 1;
@@ -179,8 +186,8 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
           </button>
         </div>
       ) : editingEnd && renderEndHours ? (
-        <div className="space-y-2" data-testid={`stops-end-hours-${editingEnd}`}>
-          {renderEndHours(editingEnd)}
+        <div className="space-y-2" data-testid={`stops-end-hours-${wayOf(editingEnd.box)}`}>
+          {renderEndHours(wayOf(editingEnd.box), editingEnd.box, editingEnd.minutes)}
           <button type="button" className="text-sm text-muted-foreground underline-offset-2 hover:underline" onClick={() => setEditingEnd(null)}>
             {he.request.stopBackToList}
           </button>
@@ -289,12 +296,12 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
                       </button>
                       {/* REQ item 246: the ends' hours are the form's own times; REQ item 249: tapping one opens that
                           way's time editor here (sentence form). */}
-                      {block.kind === "origin" ? chipFor("start", "leave", "end-hour-start", editEnd("out"))
-                        : block.kind === "originEnd" ? chipFor("end", "arrive", "end-hour-end", editEnd("return"))
+                      {block.kind === "origin" ? chipFor("start", "leave", "end-hour-start", editEnd("start"))
+                        : block.kind === "originEnd" ? chipFor("end", "arrive", "end-hour-end", editEnd("end"))
                         : (
                           <>
-                            {chipFor("dest", "arrive", "end-hour-dest", editEnd("out"))}
-                            {hasReturn ? chipFor("back", "leave", "end-hour-back", editEnd("return")) : null}
+                            {chipFor("dest", "arrive", "end-hour-dest", editEnd("dest"))}
+                            {hasReturn ? chipFor("back", "leave", "end-hour-back", editEnd("back")) : null}
                           </>
                         )}
                       </div>

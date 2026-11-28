@@ -262,6 +262,8 @@ export const heMember = {
     stopHoursApplyFixed: "לקבוע — השעה לא תזוז",
     stopHoursApply: "שמירה",
     stopHoursBack: "חזרה",
+    /** SB3 (b), owner wording 2026-11-28. */
+    stopHourWhenever: "לא משנה - לפי הערכה אוטומטית",
     stopHoursLegend: "שעה עם מנעול קבועה ולא זזה; שעה עם ~ משוערת. כדאי לקבוע רק מה שחייבים — כל שעה קבועה מצמצמת את מי שאפשר לצרף בדרך.",
     stopHoursCountNone: "בנסיעה הזאת אין שעות קבועות.",
     stopHoursCountOne: "בנסיעה הזאת שעה קבועה אחת.",

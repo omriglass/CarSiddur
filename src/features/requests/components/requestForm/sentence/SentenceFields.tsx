@@ -27,7 +27,7 @@ import { whoText } from "../../../whoLabel";
 import type { RequestFormValues } from "../../../schema";
 import type { RushWindows } from "../../../rushHours";
 import { canSwapPlaces, dropOffMode, nonDriverStart, swapRequestPlaces } from "../../../dropOffMode";
-import { anchorLabelKey, bothOutHours, bothReturnHours, endEstimate, enteredOutTime, enteredReturnTime, minutesAtDestination, tooLittleTimeAtDestination } from "../../../timeAnchors";
+import { anchorLabelKey, bothOutHours, bothReturnHours, clampedTime, floorToQuarter, endEstimate, enteredOutTime, enteredReturnTime, minutesAtDestination, tooLittleTimeAtDestination } from "../../../timeAnchors";
 import {
   WINDOW_EARLIEST_START,
   WINDOW_LATEST_END,
@@ -55,6 +55,7 @@ import { SentenceChip } from "./SentenceChip";
 import { StageTwo } from "./StageTwo";
 import { estimateLine } from "./estimateLine";
 import { TimeAnchorSheet } from "./TimeAnchorSheet";
+import { StopsEndHour } from "../StopsEndHour";
 import { StopsSheet } from "../StopsSheet";
 import { TimeField15 } from "@/components/TimeField15";
 import { WhoSheet } from "./WhoSheet";
@@ -773,7 +774,10 @@ export function SentenceFields(props: SentenceFieldsProps) {
       {variant !== "carNow" ? (
         <StopsSheet
           form={form} places={placeOptions} hasReturn={hasReturn} open={stopsOpen} onOpenChange={setStopsOpen}
-          renderEndHours={(end) => (
+          renderEndHours={(end, box, minutes) => anchorsEnabled && !(end === "out" ? pickupOnlyOn : isPickup) ? (
+            // SB3 (b): the box that was tapped sets its own hour only.
+            <StopsEndHour form={form} box={box} suggested={clampedTime(floorToQuarter(minutes))} flexEnabled={flexEnabled} />
+          ) : (
             <TimeAnchorSheet
               form={form}
               end={end}
