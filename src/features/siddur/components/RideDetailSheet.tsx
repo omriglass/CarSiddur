@@ -218,9 +218,13 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                 <TabsContent value="summary" className="space-y-4">
                   {/* Owner 2026-11-17: the hours under the tabs, on the summary only. */}
                   <div className="flex items-center justify-between gap-2" data-testid="ride-detail-hours">
-                    <span dir="ltr" className="font-medium tabular-nums">
-                      {formatTime(new Date(ride.starts_at ?? ""))}
-                      {ride.ends_at ? `–${formatTime(new Date(ride.ends_at))}` : " →"}
+                    <span className="font-medium">
+                      <span dir="ltr" className="tabular-nums">
+                        {formatTime(new Date(ride.starts_at ?? ""))}
+                        {ride.ends_at ? `–${formatTime(new Date(ride.ends_at))}` : " →"}
+                      </span>
+                      {/* RS2 (owner 2026-11-27): the day and date beside the hours. */}
+                      {ride.starts_at ? `, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}` : null}
                     </span>
                     {locationBadge ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">

@@ -309,6 +309,13 @@ export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenCha
 
                 {/* ── סיכום ── */}
                 <TabsContent value="summary" className="space-y-4">
+                  {/* RS2 (owner 2026-11-27): the hours with the day and date. */}
+                  {ride.starts_at && ride.ends_at ? (
+                    <p className="font-medium" data-testid="ride-sheet-hours">
+                      <span dir="ltr" className="tabular-nums">{`${formatTime(new Date(ride.starts_at))}–${formatTime(new Date(ride.ends_at))}`}</span>
+                      {`, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}`}
+                    </p>
+                  ) : null}
                   {tightSchedule ? <p className="text-xs text-amber-700">{he.boardCoordination.tight} · {he.boardCoordination.tightHelp}</p> : null}
                   {/* R17B9: a warning only — the route's times are estimates. */}
                   {routeOverrunsWindow(ride.route, ride.ends_at) ? <p className="text-xs text-amber-700" data-testid="route-overrun">{he.boardCoordination.routeOverrun}</p> : null}

@@ -611,6 +611,8 @@ export const heMember = {
     toSiddur: "לסידור",
   },
   rideDetail: {
+    /** RS2 (owner 2026-11-27): the summary's day and date beside the hours. */
+    onDay: "יום {{date}}",
     /** REQ §13.169 (a): one edit entry per request on a ride serving several. */
     editRequestOf: "עריכת הבקשה של {{name}}",
     /** REQ §13.171: the summary sheet's main action. */
