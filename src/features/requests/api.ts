@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchEditorLinkRows } from "@/features/member/api";
 import { ageFromBirthYear, isAdultPassenger } from "@/lib/childAge";
 import { isActiveStop, parseRouteStops, type RouteStop } from "@/lib/routeStops";
 import { AppError, rpc, toAppError } from "@/lib/rpc";
@@ -782,7 +783,7 @@ export async function fetchMyRequests(profileId: string, departmentId?: string):
   if (companionError) throw toAppError(companionError);
   const companionIds = (companionLinks ?? []).map((link) => link.request_id);
   // REQ §13.202: and the requests of the people who named me an editor of their rides or share a child with me (RLS lets them read).
-  const links = await rpc("my_ride_editor_links", undefined as never);
+  const links = await fetchEditorLinkRows();
   const owners = new Map<string, { named: boolean; coParent: boolean }>();
   for (const link of links ?? []) {
     if (link.direction !== "granted" || (departmentId && link.department_id !== departmentId)) continue;

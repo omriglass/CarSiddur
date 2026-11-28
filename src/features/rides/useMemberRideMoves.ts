@@ -59,7 +59,7 @@ export function useMemberRideMoves({ departmentId, weekStart, week, profileId, m
   const changesQuery = useRideChanges(departmentId, weekStart, { scoped: true });
   const carsQuery = useCars(departmentId);
   // PE1 (REQ item 263): besides the owners, whoever the private car's level lets use it moves its rides
-  const privateCarUsers = usePrivateCarUsers(departmentId, weekStart);
+  const privateCarUsers = usePrivateCarUsers(weekStart ? departmentId : undefined, weekStart) // SW1: not first without the week;
   const maintenanceQuery = useMaintenanceBlocks(departmentId);
   const seatsQuery = useCarSeatConfigs(departmentId);
   const settingsQuery = useDepartmentSettings(departmentId);

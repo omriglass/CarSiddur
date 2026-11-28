@@ -40,8 +40,21 @@ export interface RideEditors {
 }
 
 /** My editor links both ways (`my_ride_editor_links`): the people I named or share a child with, and those who named me or share one. */
+/**
+ * SW1: `my_ride_editor_links` rows; callers asking at the same moment (the editors list and my-requests read both
+ * want it on page load) share one call. Nothing is kept once it settles.
+ */
+let editorLinksInFlight: ReturnType<typeof fetchEditorLinkRowsNow> | null = null;
+function fetchEditorLinkRowsNow() {
+  return rpc("my_ride_editor_links", undefined as never);
+}
+export function fetchEditorLinkRows(): ReturnType<typeof fetchEditorLinkRowsNow> {
+  editorLinksInFlight ??= fetchEditorLinkRowsNow().finally(() => { editorLinksInFlight = null; });
+  return editorLinksInFlight;
+}
+
 export async function fetchRideEditors(): Promise<RideEditors> {
-  const rows = await rpc("my_ride_editor_links", undefined as never);
+  const rows = await fetchEditorLinkRows();
   const link = (row: (typeof rows)[number]): RideEditorLink => ({
     departmentId: row.department_id, person: { id: row.person_id, name: row.person_name }, named: row.named, coParent: row.co_parent,
   });

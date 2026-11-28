@@ -86,8 +86,10 @@ export function useMaintenanceBlocks(departmentId: string | undefined) {
 export function useMyTemporaryCars(ownerId: string | undefined) {
   const { departmentId } = useActiveDepartment();
   return useQuery({
-    queryKey: [...fleetKeys.myTemporaryCars(ownerId), departmentId],
-    queryFn: async () => (await fetchMyTemporaryCars(ownerId as string)).filter((car) => car.department_id === departmentId),
+    // SW1: one call whatever the department (it was one per department value while the page loaded); filtered here.
+    queryKey: fleetKeys.myTemporaryCars(ownerId),
+    queryFn: () => fetchMyTemporaryCars(ownerId as string),
+    select: (cars) => cars.filter((car) => car.department_id === departmentId),
     enabled: !!ownerId,
     staleTime: 60_000,
   });

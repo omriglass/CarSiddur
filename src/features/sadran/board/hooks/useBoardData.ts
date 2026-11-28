@@ -19,9 +19,8 @@ import { requestsRidingAsAdded } from "@/features/rides/ridingAsAdded";
 import { addedPeopleNames, riderShortNames } from "@/features/rides/ridePeople";
 import { rideCardLabel } from "@/features/rides/rideGridLabel";
 import { useRideSummaries } from "@/features/rides/useRideSummaries";
-import { fetchCarSeatConfigs } from "@/features/fleet/api";
 import { usePrivateCarUsers } from "@/features/cars/hooks";
-import { useDestinations, useRideTypes } from "@/features/fleet/hooks";
+import { useCarSeatConfigs, useDestinations, useRideTypes } from "@/features/fleet/hooks";
 import { buildWeek } from "@/features/solverBridge/buildSolverInput";
 import { useCarLocations, useDepartments } from "@/features/siddur/hooks";
 import { useRideChanges } from "@/features/rides/hooks";
@@ -126,11 +125,8 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
   const departmentSettingsQuery = useDepartmentSettings(departmentId);
   const activePolicyQuery = useActivePolicy(departmentId);
   const policyOptionsQuery = usePolicyOptions(departmentId);
-  const seatConfigsQuery = useQuery({
-    queryKey: sadranKeys.seatConfigs(departmentId),
-    queryFn: () => fetchCarSeatConfigs(departmentId),
-    enabled: !!departmentId,
-  });
+  // SW1: the same cache as the rest of the app (it was a second identical call).
+  const seatConfigsQuery = useCarSeatConfigs(departmentId);
   // The solver preview (`computePreview` below) needs destinations too, but
   // the board itself never otherwise reads them — cached here (60s) rather
   // than fetched fresh on every debounced preview run the way

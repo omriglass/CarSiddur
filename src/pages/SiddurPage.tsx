@@ -184,7 +184,7 @@ export function SiddurPage() {
   const waitlistGroupsQuery = useWaitlistGroupsQuery(departmentId, weekStart);
   const carsQuery = useCars(departmentId);
   // PE1 (REQ item 263): who besides the owners may use each private car this week
-  const privateCarUsers = usePrivateCarUsers(departmentId, weekStart);
+  const privateCarUsers = usePrivateCarUsers(weekStart ? departmentId : undefined, weekStart) // SW1: not first without the week;
   const maintenanceQuery = useMaintenanceBlocks(departmentId);
   const carLocationsQuery = useCarLocations(departmentId, weekStart);
   const carStartLocationsQuery = useCarStartLocations(departmentId, weekStart);
