@@ -2223,3 +2223,29 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 ## The ride sheet's summary shows the hours and the day (owner 2026-11-27, RS2) — built 2026-11-28 (siddur and board ride sheets)
 
 - "פרטי הנסיעה": the summary section shows the ride's hours together with its day **and date**, e.g. "8:00–14:00, יום ד׳ 2.12" (owner 2026-11-27: day and date; render with `formatDayDate`).
+
+## QA run 23 findings (2026-11-28; seed 3954, department `qa-s3954`, QA week 29.11–5.12; main @ 1d7e614; two Sonnet agents on the disposable stack; Monday 30.11 only, through the board UI) — **awaiting owner triage**
+
+Scope: everything unreleased since v2026.11.27-1 (DB3, NS1, SB1–SB7, RS2, SW1). The lead added a טיפול period (קורולה לבנה, Mon 09:00–13:00), and after the run, rides for the NS1 and DB3 /my screenshots. Monday published and put live; 4 live events (cancel, edit, 2 late requests) all reached the right members. Screenshots: artifact "CarSiddur — unreleased features".
+
+### Bugs
+- **R23B1 (SB5)** — moving a **draft** ride (unpublished day) onto a שמירת זמן does not ask "לדרוס אותה?": the ride is placed and both blocks show CONFLICT (`moveOverReservation` returns null for `status === 'draft'`, `useBoardDnd.ts`). A drop from the unplaced list, and a published ride, do ask. (Mon, סיאט איביזה 10:00–11:30.)
+- **R23B2 (SB5)** — "לקצר" / "להסיר" during a ride **move** skips the car-chain question: the ride moved where the car would not be (`car_not_at_origin` / `next_ride_not_here` publish blocker on a published day). (Mon, סיאט איביזה 11:00–12:00 over "שמירה ג".)
+- **R23B3 (SB7)** — a reservation whose people are free-text names (no `person_id`): "לצרף ולבטל את שמירת הזמן" fails with "פרטי הנוסע/ת אינם תקינים". Probably only reachable through the CLI (the UI picker offers members only). (Mon, פיג'ו 12:30–13:30.)
+- **R23B4 (SB5/SB7)** — the toast after a reservation choice says "הוזז בתוך הגמישות — יעודכן בפרסום" even on a published day, after joining people (nothing moved) and after removing the reservation.
+- **R23B5 (DB3, RS2)** — bidi: the multi-day refusal shows the blocker's hours reversed ("11:30–16:30" reads 16:30–11:30, no `dir=ltr` span); a ride sheet summary reads ",07:15–09:15, יום ב׳ 30.11" (stray leading comma).
+
+### UI changes
+- R23U1 — the "הרכב בטיפול" dialog shows neither the טיפול hours nor its note; "לדרוס אותה?" shows hours but not the reservation's note.
+- R23U2 — a ride whose shift proposal is sent and unanswered shows at the new hours on the published siddur with no "pending" cue (the board shows the held ghost). Intended?
+- R23U3 — stops sheet: opening the arrival hour box shows 09:45 while the estimate was ~09:52 (rounds down to the grid).
+- R23U4 — /my: the floating "סידור בהכנה..." button covers the bottom of the last card (not checked by the lead).
+- R23U5 — a shift proposal's "שלח עכשיו" opens the full "הצעה חדשה" page and needs another "הצע".
+
+### Missing obvious features
+- R23M1 (SB6) — the day car swap gives no warning when the result leaves a car away from where its next ride starts (it produced a chain break and a publish blocker).
+
+### Additional features
+- R23A1 — preview the chain impact in the car swap dialog; a "who is held" list of sent, unanswered proposals on the board.
+
+Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא שובצו", "חסר/ה נהג/ת"); the /my טיפול card shows only when the טיפול overlaps the member's own ride on that car (lead's screenshot confirms it).
