@@ -8250,6 +8250,44 @@ end $$;
 ALTER FUNCTION "public"."_send_held"("h" "public"."held_notices") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_series_blocked_detail"("p_reason" "text", "p_series_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_origin" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare r public.rides%rowtype; m public.car_maintenance_blocks%rowtype; v_kind text;
+begin
+  if p_reason = 'ride_conflicts_with_maintenance' then
+    select b.* into m from public.car_maintenance_blocks b
+    where b.car_id = p_car_id and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(p_from, p_to, '[)')
+    order by b.starts_at, b.id limit 1;
+    if m.id is null then return p_reason; end if;
+    return jsonb_build_object('kind', 'maintenance', 'starts_at', m.starts_at, 'ends_at', m.ends_at)::text;
+  end if;
+  if p_reason = 'car_busy' then
+    select x.* into r from public.rides x
+    where x.car_id = p_car_id and x.status <> 'cancelled' and not x.draft_hold and not x.planning_conflict
+      and x.series_id is distinct from p_series_id
+      and tstzrange(x.starts_at, x.blocked_until, '[)') && tstzrange(p_from, p_to, '[)')
+    order by x.starts_at, x.id limit 1;
+    v_kind := 'ride';
+  else
+    -- car_not_home: the last ride before the series, the one that leaves the car elsewhere (p_from = the series' start)
+    select x.* into r from public.rides x
+    where x.car_id = p_car_id and x.status <> 'cancelled' and not x.draft_hold and not x.planning_conflict
+      and x.series_id is distinct from p_series_id and x.starts_at < p_from and not public.ride_is_reservation(x.id)
+    order by x.starts_at desc, x.id limit 1;
+    v_kind := 'away';
+  end if;
+  if r.id is null then return p_reason; end if;
+  return jsonb_build_object('kind', v_kind, 'starts_at', r.starts_at, 'ends_at', r.ends_at,
+    'name', (select p.full_name from public.profiles p where p.id = public._ride_owner_id(r.id)),
+    'place', (select d.name from public.destinations d where d.id = r.destination_id))::text;
+end $$;
+
+
+ALTER FUNCTION "public"."_series_blocked_detail"("p_reason" "text", "p_series_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_origin" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_series_span_blocker"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_ta" interval, "p_exclude" "uuid"[], "p_requester" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -18226,18 +18264,18 @@ begin
       where r.car_id = p_new_car_id and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
         and r.series_id is distinct from p_series_id
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'car_busy';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_new_car_id, v_first, v_last + v_turnaround, v_home);
     end if;
     if exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_new_car_id
       and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'ride_conflicts_with_maintenance';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('ride_conflicts_with_maintenance', p_series_id, p_new_car_id, v_first, v_last + v_turnaround, v_home);
     end if;
     if coalesce((select r.destination_id from public.rides r
       where r.car_id = p_new_car_id and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
         and r.series_id is distinct from p_series_id and r.starts_at < v_first
         and not public.ride_is_reservation(r.id)
       order by r.starts_at desc limit 1), v_home) <> v_home then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'car_not_home';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_not_home', p_series_id, p_new_car_id, v_first, v_last, v_home);
     end if;
 
     perform set_config('app.audit_reason', 'move_series', true);
@@ -19961,11 +19999,11 @@ begin
       where r.car_id = p_car_id and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
         and r.series_id is distinct from p_series_id
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_after, '[)')) then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'car_busy';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_car_id, v_first, v_last + v_after, v_origin);
     end if;
     if exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_car_id
       and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'ride_conflicts_with_maintenance';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('ride_conflicts_with_maintenance', p_series_id, p_car_id, v_first, v_last + v_turnaround, v_origin);
     end if;
     -- The car must be at the series' own origin when the series starts (own legs ignored so
     -- re-runs are idempotent).
@@ -19974,7 +20012,7 @@ begin
         and r.series_id is distinct from p_series_id and r.starts_at < v_first
         and not public.ride_is_reservation(r.id)
       order by r.starts_at desc limit 1), v_origin) <> v_origin then
-      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = 'car_not_home';
+      raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_not_home', p_series_id, p_car_id, v_first, v_last, v_origin);
     end if;
 
     perform set_config('app.audit_reason', 'place_series', true);
@@ -41995,6 +42033,11 @@ GRANT ALL ON FUNCTION "public"."_send_draft_proposals"("p_department_id" "uuid",
 
 REVOKE ALL ON FUNCTION "public"."_send_held"("h" "public"."held_notices") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_send_held"("h" "public"."held_notices") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_series_blocked_detail"("p_reason" "text", "p_series_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_origin" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_series_blocked_detail"("p_reason" "text", "p_series_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_origin" "uuid") TO "service_role";
 
 
 

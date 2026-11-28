@@ -2672,7 +2672,9 @@ that falls in the next week is simply a request of that week. Fairness needed no
 `WAITLISTED_SERIES_NO_CAR` (mirrored in `src/i18n/he.ts` `STATUS_REASON_CODES`/`he.statusReason`).
 `pin_reason`: `SERIES_CARRY_OVER`. `cancel_reason`: `SERIES_WITHDRAWN`, `SERIES_CANCELLED`.
 SQLSTATEs (mapped in `src/lib/rpc.ts`): `MDR01` `series_week_not_open`, `MDR02`
-`series_edit_not_supported`, `MDR03` `series_car_unavailable`. `submit_series_request` also raises
+`series_edit_not_supported`, `MDR03` `series_car_unavailable` (DETAIL: for a busy car, a maintenance block or a car
+left elsewhere, JSON `{kind: ride|maintenance|away, starts_at, ends_at, name, place}` from the internal
+`_series_blocked_detail()`, worded by `src/lib/seriesBlocked.ts`; otherwise a machine reason). `submit_series_request` also raises
 the plain `P0001` message `invalid_series_request` for a non-round-trip or same-day span — a
 defensive guard the UI cannot reach, deliberately left to fall through to `he.errors.unknown`.
 

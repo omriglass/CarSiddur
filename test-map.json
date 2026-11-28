@@ -127,6 +127,8 @@
         "src/lib/routeStops.ts",
         "src/lib/routeLabel.ts",
         "src/lib/routeLabel.test.ts",
+        "src/lib/seriesBlocked.ts",
+        "src/lib/seriesBlocked.test.ts",
         "e2e/multi-stop.spec.ts",
         "e2e/request-sentence.spec.ts",
         "e2e/request-rush-hours.spec.ts",

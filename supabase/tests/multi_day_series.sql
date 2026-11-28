@@ -68,6 +68,7 @@ end $$;
 -- seams and an intact location chain, and (d) refuses a car that is busy on a middle day.
 do $$
 declare
+  v_detail text;
   dept uuid := '00000000-0000-0000-0000-000000000001';
   sadran uuid := '00000000-0000-0000-0000-000000000102';
   home uuid := '00000000-0000-0000-0000-000000000010';
@@ -88,7 +89,12 @@ begin
   begin
     perform public.place_series(s1, busy, false, null);
     raise exception 'place_series accepted a car busy in the middle of the span';
-  exception when sqlstate 'MDR03' then null; end;
+  exception when sqlstate 'MDR03' then
+    -- DB3: the refusal names the blocking ride
+    get stacked diagnostics v_detail = pg_exception_detail;
+    assert v_detail::jsonb ->> 'kind' = 'ride' and v_detail::jsonb ->> 'starts_at' is not null,
+      format('busy-car refusal names no ride: %s', v_detail);
+  end;
 
   result := public.place_series(s1, car, true, 'SERIES_PLACED');
   assert jsonb_array_length(result -> 'ride_ids') = 3, 'place_series did not create one ride per leg';

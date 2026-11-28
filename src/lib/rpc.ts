@@ -4,6 +4,7 @@ import { isUnexpectedErrorCode } from "@/features/diagnostics/report";
 import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
 import { supabase } from "@/integrations/supabase/client";
 import { he } from "@/i18n/he";
+import { seriesBlockedText } from "@/lib/seriesBlocked";
 
 import type { Database } from "@/integrations/supabase/types";
 
@@ -730,7 +731,8 @@ export function toAppError(error: unknown): AppError {
   reportUnexpected(code, error);
   const baseMessage = CODE_TO_MESSAGE[code];
   const message =
-    CODES_NAMING_THE_RIDE.has(code) && pgError?.details ? `${baseMessage} (${pgError.details})` : baseMessage;
+    (code === "series_car_unavailable" ? seriesBlockedText(pgError?.details) : null) ??
+    (CODES_NAMING_THE_RIDE.has(code) && pgError?.details ? `${baseMessage} (${pgError.details})` : baseMessage);
   if (code === "unknown") {
     // Never let a real Postgres error disappear behind "אירעה שגיאה" without
     // a trace: log it for dev tools and, when the server left a `details`/

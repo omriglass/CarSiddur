@@ -2199,7 +2199,11 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 - Anything else on that car during my span shows inside the stripes: someone else's ride, a טיפול, a שמירת זמן, and so on. Then I can see that something else uses the car within my ride's hours.
 - To decide with the owner first: mock(s) of the striped block (phone and desktop /my week view), whether the siddur and board do the same, and the wording of the inner item.
 
-## A sent proposal hides the ride that still holds the car (owner 2026-11-27, DB3; follow-up of DB2) — not started
+## A sent proposal hides the ride that still holds the car (owner 2026-11-27, DB3; follow-up of DB2) — the refusal names the blocker (built 2026-11-28); the rest open
+
+- Built 2026-11-28: a multi-day refusal (`place_series`, `move_series`) names the first blocking ride, time reservation, טיפול, or the ride that leaves the car away. Not seen on screen.
+- Open: the board showing that a sent proposal still holds the car, and the refusal naming that proposal.
+- Open (owner 2026-11-28): a טיפול and a שמירת זמן should be **warnings**, not refusals — a car may be taken for two days while a טיפול also happens. Today the database forbids both overlaps (`rides_no_overlap_per_car`, the maintenance trigger), so this needs a design first.
 
 - Production, Thursday 3.12: the owner could not put מאי's three-day trip (Thu 09:00 to Sat 20:00) on חושי. The message was "הרכב לא פנוי לכל ימי הבקשה הרב-יומית", although the car looked free on the board.
 - Cause: טל מנור's own ride on חושי that Thursday, 08:15–16:45, still holds the car. A merge proposal sent to her at 09:58 would make her a passenger in another ride, and the board draws a sent proposal as if it were already done. So her ride shows in the other car and חושי looks empty until she answers.

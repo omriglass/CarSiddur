@@ -7663,6 +7663,17 @@ export type Database = {
         Args: { h: Database["public"]["Tables"]["held_notices"]["Row"] }
         Returns: undefined
       }
+      _series_blocked_detail: {
+        Args: {
+          p_car_id: string
+          p_from: string
+          p_origin: string
+          p_reason: string
+          p_series_id: string
+          p_to: string
+        }
+        Returns: string
+      }
       _series_span_blocker: {
         Args: {
           p_car_id: string
