@@ -198,7 +198,7 @@ export function AppShell() {
           ) : null}
         </header>
         <OfflineNotice />
-        <main id="main-content" className="min-w-0 flex-1 overflow-x-clip pb-16 md:pb-0 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden">
+        <main id="main-content" className="min-w-0 flex-1 overflow-x-clip pb-16 md:pb-0 lg:relative lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden">
           <DepartmentContextSelector />
           <div key={context.departmentId}><RideTypeColorsProvider><CalendarProvider><Outlet /></CalendarProvider></RideTypeColorsProvider></div>
         </main>
