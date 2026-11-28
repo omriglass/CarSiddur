@@ -4145,8 +4145,8 @@ begin
 
   -- REQ item 108 (2026-10-07): a merge that grows the window may not push the ride over a car
   -- maintenance block - the same rule as rides_before_write (the ride's own turnaround counts after
-  -- the end, none before; admins are exempt). A window that does not grow was already accepted.
-  if v_err is null and not (v_start >= v_ride.starts_at and v_end <= v_ride.ends_at) and not public.is_admin()
+  -- the end, none before; admins too, DB3). A window that does not grow was already accepted.
+  if v_err is null and not (v_start >= v_ride.starts_at and v_end <= v_ride.ends_at)
      and exists(select 1 from public.car_maintenance_blocks b where b.car_id = v_ride.car_id
        and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_start, v_end + (v_ride.blocked_until - v_ride.ends_at), '[)')) then
     v_err := 'ride_conflicts_with_maintenance';
@@ -26103,7 +26103,7 @@ begin
     -- status / flag / driver update on a ride that already sits inside a period (e.g. `flag_rides_in_maintenance`
     -- flagging it when someone extends the period) must not be refused — that made every non-admin who created or
     -- extended a period over a booked ride fail with `ride_conflicts_with_maintenance`.
-    if not public.is_admin() and not public.overlap_confirmed()
+    if not public.overlap_confirmed()
        and (tg_op='INSERT' or new.car_id is distinct from old.car_id or new.starts_at is distinct from old.starts_at
             or new.blocked_until is distinct from old.blocked_until)
        and exists(select 1 from public.car_maintenance_blocks b where b.car_id=new.car_id

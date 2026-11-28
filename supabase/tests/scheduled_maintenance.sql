@@ -110,6 +110,9 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',resp,'role','authenticated')::text,true);
   refused:=false; begin update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride; exception when others then refused:=sqlerrm='ride_conflicts_with_maintenance'; end;
   assert refused,'(d2) unconfirmed: refused';
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin,'role','authenticated')::text,true);
+  refused:=false; begin update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride; exception when others then refused:=sqlerrm='ride_conflicts_with_maintenance'; end;
+  assert refused,'(d2) unconfirmed: refused for an admin too';
   perform set_config('request.headers','{"x-confirm-overlap":"1"}',true);
   update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride;
   assert (select starts_at=day0+interval '14 hours' from public.rides where id=ride),'(d2) confirmed: placed';

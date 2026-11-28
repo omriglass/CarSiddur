@@ -141,13 +141,6 @@ describe("unavailable - maintenance follows SQL rides_before_write (REQ item 108
     expect(unavailable(ctx, "car1", RIDE_START, RIDE_END)).toBe(false);
   });
 
-  it("an admin may place the ride over a maintenance block", () => {
-    const ctx = baseContext({ isAdmin: true, maintenanceBlocks: [block("2026-09-13T09:00:00.000Z", "2026-09-13T12:00:00.000Z")] });
-    expect(unavailable(ctx, "car1", RIDE_START, RIDE_END)).toBe(false);
-    // ... but an inactive car is still refused for everyone
-    expect(unavailable({ ...ctx, cars: [car("car1", "retired" as Car["status"])] }, "car1", RIDE_START, RIDE_END)).toBe(true);
-  });
-
   it("ignores another car's block", () => {
     const ctx = baseContext({ maintenanceBlocks: [{ ...block("2026-09-13T09:00:00.000Z", "2026-09-13T12:00:00.000Z"), car_id: "car2" } as MaintenanceBlockRow] });
     expect(unavailable(ctx, "car1", RIDE_START, RIDE_END)).toBe(false);

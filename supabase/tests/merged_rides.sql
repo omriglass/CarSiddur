@@ -395,7 +395,7 @@ begin
   assert (pv->>'added_out_km')::numeric>0, 'added km reported';
 
   -- M1 (REQ item 108): a merge whose grown window would overlap a car maintenance block is refused with
-  -- code 'maintenance' (same rule as rides_before_write); an admin is exempt; a block outside the window is fine.
+  -- code 'maintenance' (same rule as rides_before_write), for admins too (DB3); a block outside the window is fine.
   insert into public.car_maintenance_blocks(car_id, starts_at, ends_at, reason, created_by)
     values (car1, d0-interval '3 hours', d0, 'merge fixture', manager);
   pv:=public.merge_preview(rA,g2,'out');
@@ -408,7 +408,7 @@ begin
   exception when others then if sqlerrm<>'ride_conflicts_with_maintenance' then raise; end if; end;
   perform set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-000000000101','role','authenticated')::text,true);
   pv:=public.merge_preview(rA,g2,'out');
-  assert (pv->>'ok')::boolean, format('an admin may merge over a maintenance block, got %s',pv);
+  assert (pv->>'ok')::boolean=false and pv->>'code'='maintenance', format('an admin may not merge over a maintenance block either, got %s',pv);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',manager,'role','authenticated')::text,true);
   delete from public.car_maintenance_blocks where car_id=car1 and reason='merge fixture';
   -- a block that ends before the grown start does not matter (TE1: the grown start is 45 min earlier with the real distance)

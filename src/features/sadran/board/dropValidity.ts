@@ -62,11 +62,6 @@ export interface BoardDropContext {
   chauffeurDwellMinutes: number;
   /** The week's turnaround buffer (REQ item 108 a) - the maintenance check counts it after a ride's end. Default 30. */
   turnaroundMinutes?: number;
-  /**
-   * The viewer is an admin: an admin may place a ride over a maintenance block (SQL
-   * `rides_before_write`, REQ item 108 c). Everyone else is refused.
-   */
-  isAdmin?: boolean;
   /** The signed-in profile: the owner of a private car may place anything on their own car (REQ §13.129). */
   viewerId?: string;
   /** PE1 (REQ item 263): who besides the owners may use each private car (`private_car_users`). */
@@ -246,10 +241,8 @@ export function carInactive(ctx: BoardDropContext, carId: string): boolean {
 
 export function unavailable(ctx: BoardDropContext, carId: string, startsAt: string, endsAt: string): boolean {
   if (ctx.cars.find((car) => car.id === carId)?.status !== "active") return true;
-  // Same rule as SQL `rides_before_write` (REQ item 108 c): an admin may place over a maintenance
-  // block; for everyone else the ride blocks the car until its end PLUS the turnaround buffer
+  // Same rule as SQL `rides_before_write` (REQ item 108 c): the ride blocks the car until its end PLUS the turnaround buffer
   // (a block may not start within the turnaround after the ride), and nothing before its start.
-  if (ctx.isAdmin) return false;
   const bufferedEnd = new Date(Date.parse(endsAt) + (ctx.turnaroundMinutes ?? 30) * 60_000).toISOString();
   if (wouldOverlap({ startsAt, endsAt: bufferedEnd }, ctx.maintenanceBlocks.filter((block) => block.car_id === carId)
     .map((block) => ({ startsAt: block.starts_at, endsAt: block.ends_at })), 0)) return true;

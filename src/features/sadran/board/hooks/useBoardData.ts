@@ -101,9 +101,7 @@ import { he } from "@/i18n/he";
 export function useBoardData(departmentId: string, weekStart: string, focusedConflictRideId: string | undefined) {
   const departmentsQuery = useDepartments();
   const department = (departmentsQuery.data ?? []).find((d) => d.id === departmentId);
-  // REQ item 108 c: an admin may place over a maintenance block (SQL `rides_before_write`), so the drop checks let them.
   const profileData = useProfile().data;
-  const isAdmin = !!profileData?.is_admin;
   const myProfileId = profileData?.id ?? null;
   // Mobile title switcher subtitle (UX_FLOWS.md §4.2): the department name only
   // shows there when the Sadran actually manages more than one.
@@ -1059,7 +1057,6 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     chauffeurDwellMinutes: weekSettings.chauffeurDwellMinutes,
     // REQ item 108 c/D3: the maintenance check follows SQL (admin exempt, turnaround counted after the ride only).
     turnaroundMinutes: weekSettings.turnaroundMinutes,
-    isAdmin,
     viewerId: profileData?.id,
     privateCarUsers,
     awayByCarId: conflictScan?.awayByCarId,
