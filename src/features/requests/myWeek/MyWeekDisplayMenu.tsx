@@ -1,6 +1,7 @@
 import { Eye, List, Table2, ZoomIn, ZoomOut } from "lucide-react";
 
 import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN, zoomIn, zoomOut } from "@/components/pinchZoom";
+import { useIsDesktop } from "@/components/useIsDesktop";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,6 +41,8 @@ interface MyWeekDisplayMenuProps {
  * list / week choice (remembered on this device; `?view=` wins for one visit) and, in the week view, the zoom out / reset / in items.
  */
 export function MyWeekDisplayMenu({ view, onViewChange, zoom, onZoomChange, showKidsRides, onShowKidsRidesChange, showCoParentRides, onShowCoParentRidesChange, showFiledForOthers, onShowFiledForOthersChange, showEditorRides, onShowEditorRidesChange }: MyWeekDisplayMenuProps) {
+  // SB1 (owner 2026-11-28): a computer has the browser's zoom; only a reset stays, for a level saved earlier.
+  const desktop = useIsDesktop();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -76,18 +79,24 @@ export function MyWeekDisplayMenu({ view, onViewChange, zoom, onZoomChange, show
             ) : null}
           </>
         ) : null}
-        {view === "week" && zoom !== undefined && onZoomChange ? (
+        {view === "week" && zoom !== undefined && onZoomChange && !(desktop && zoom === 1) ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={zoom <= PINCH_ZOOM_MIN} onSelect={(e) => { e.preventDefault(); onZoomChange(zoomOut(zoom)); }}>
-              <ZoomOut className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomOut}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); onZoomChange(1); }}>
-              <span className="me-2" dir="ltr">{Math.round(zoom * 100)}%</span>{he.tableView.resetZoom}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={zoom >= PINCH_ZOOM_MAX} onSelect={(e) => { e.preventDefault(); onZoomChange(zoomIn(zoom)); }}>
-              <ZoomIn className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomIn}
-            </DropdownMenuItem>
+            {desktop ? null : (
+              <DropdownMenuItem disabled={zoom <= PINCH_ZOOM_MIN} onSelect={(e) => { e.preventDefault(); onZoomChange(zoomOut(zoom)); }}>
+                <ZoomOut className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomOut}
+              </DropdownMenuItem>
+            )}
+            {desktop && zoom === 1 ? null : (
+              <DropdownMenuItem onSelect={(e) => { e.preventDefault(); onZoomChange(1); }}>
+                <span className="me-2" dir="ltr">{Math.round(zoom * 100)}%</span>{he.tableView.resetZoom}
+              </DropdownMenuItem>
+            )}
+            {desktop ? null : (
+              <DropdownMenuItem disabled={zoom >= PINCH_ZOOM_MAX} onSelect={(e) => { e.preventDefault(); onZoomChange(zoomIn(zoom)); }}>
+                <ZoomIn className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomIn}
+              </DropdownMenuItem>
+            )}
           </>
         ) : null}
       </DropdownMenuContent>

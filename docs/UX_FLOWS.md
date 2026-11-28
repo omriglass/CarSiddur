@@ -225,7 +225,7 @@ Each `RequestCard` shows: day + date, time range (a one-way leg shows a single t
 
 **Stops sheet footer (SB3 a, 2026-11-28).** While an end's hours are open in the stops sheet, "אישור" returns to the stops list; while a stop's hour editor is open the footer is hidden (the editor's own "שמירה" / "חזרה" apply).
 
-**Eye menus on a computer (SB1, 2026-11-28).** From `lg` up (the table is the only view) the siddur and board eye menus offer no כרטיסיות/טבלה choice and no "landscape"; zoom, early hours and the board legend stay.
+**Eye menus on a computer (SB1, 2026-11-28).** From `lg` up (the table is the only view) the siddur and board eye menus offer no כרטיסיות/טבלה choice and no "landscape"; early hours and the board legend stay. The zoom −/+ items are hidden too (all three eye menus, /my included, owner 2026-11-28 — the browser zooms); the reset item shows only while a level saved earlier is not 100%.
 
 **Hours with day and date (RS2, owner 2026-11-27).** The summary of both ride sheets (siddur and board) shows the hours with the day and date of the ride's start: "08:00–14:00, יום ד׳ 2.12".
 

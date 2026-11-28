@@ -44,6 +44,7 @@ export function BoardDisplayMenu({
   const { landscape, rotateHint, enterLandscape, exitLandscape } = useLandscapeToggle(onTableChange);
   // SB1 (owner 2026-11-25): a computer shows only the table, so the view choice and "landscape" are phone options.
   const desktop = useIsDesktop();
+  // Zoom (owner 2026-11-28): a computer has the browser's zoom; only a reset stays, for a level saved earlier.
 
   return (
     <DropdownMenu>
@@ -77,21 +78,27 @@ export function BoardDisplayMenu({
         {table || desktop ? (
           <>
             {desktop ? null : <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              disabled={zoom <= PINCH_ZOOM_MIN}
-              onSelect={(e) => { e.preventDefault(); onZoomChange(zoomOut(zoom)); }}
-            >
-              <ZoomOut className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomOut}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); onZoomChange(1); }}>
-              <span className="me-2" dir="ltr">{Math.round(zoom * 100)}%</span>{he.tableView.resetZoom}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={zoom >= PINCH_ZOOM_MAX}
-              onSelect={(e) => { e.preventDefault(); onZoomChange(zoomIn(zoom)); }}
-            >
-              <ZoomIn className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomIn}
-            </DropdownMenuItem>
+            {desktop ? null : (
+              <DropdownMenuItem
+                disabled={zoom <= PINCH_ZOOM_MIN}
+                onSelect={(e) => { e.preventDefault(); onZoomChange(zoomOut(zoom)); }}
+              >
+                <ZoomOut className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomOut}
+              </DropdownMenuItem>
+            )}
+            {desktop && zoom === 1 ? null : (
+              <DropdownMenuItem onSelect={(e) => { e.preventDefault(); onZoomChange(1); }}>
+                <span className="me-2" dir="ltr">{Math.round(zoom * 100)}%</span>{he.tableView.resetZoom}
+              </DropdownMenuItem>
+            )}
+            {desktop ? null : (
+              <DropdownMenuItem
+                disabled={zoom >= PINCH_ZOOM_MAX}
+                onSelect={(e) => { e.preventDefault(); onZoomChange(zoomIn(zoom)); }}
+              >
+                <ZoomIn className="me-2 size-4" aria-hidden="true" />{he.tableView.zoomIn}
+              </DropdownMenuItem>
+            )}
             {desktop ? null : (
               <DropdownMenuItem onSelect={(e) => { e.preventDefault(); void (landscape ? exitLandscape() : enterLandscape()); }}>
                 <RotateCw className="me-2 size-4" aria-hidden="true" />{landscape ? he.tableView.exitLandscape : he.tableView.landscape}
