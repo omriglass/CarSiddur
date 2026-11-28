@@ -57,7 +57,7 @@ describe("query cache policy: key factories", () => {
   checkFactory("siddurKeys", siddurKeys, {
     departments: "permissions", currentWeekStart: "live", weeks: "weeks", boardRides: "live", boardRideById: "live",
     carForRide: "live", carStartLocations: "live", carLocations: "live", myUpcomingRides: "live", myChildren: "live",
-    myChildrenRides: "live", myCoGuardians: "live", weekExport: "live",
+    myChildrenRides: "live", myCoGuardians: "live", weekExport: "live", ridesOnCars: "live",
   });
   checkFactory("ridesKeys", ridesKeys, { rideChanges: "live", carNeighbours: "live", stretches: "live", stretchesBatch: "live", offRoute: "live" });
   checkFactory("sadranKeys", sadranKeys, {

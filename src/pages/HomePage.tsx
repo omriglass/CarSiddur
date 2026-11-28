@@ -28,7 +28,7 @@ import { useCarsByIdsQuery, useMyResponsibleCarsQuery } from "@/features/cars/ho
 import { relevantCarIds } from "@/features/cars/lib/relevantCars";
 import { useNowQuarter } from "@/features/requests/myWeek/useNowQuarter";
 import { isMergedRide, isRideRelated, relatedRequestIdToEdit, rideMovableByMember } from "@/features/rides/relatedRide";
-import { useCars, useMyTemporaryCars, useRideTypes } from "@/features/fleet/hooks";
+import { useCars, useMaintenanceBlocks, useMyTemporaryCars, useRideTypes } from "@/features/fleet/hooks";
 import { AddRideFab } from "@/features/requests/components/AddRideFab";
 import { RequestDeadlineNote } from "@/features/requests/components/RequestDeadlineNote";
 import { CarNowButton } from "@/features/requests/components/CarNowButton";
@@ -69,10 +69,11 @@ import {
   type DisplayRow,
   type ConfirmAction,
 } from "@/features/requests/myRequestsRows";
+import { alongsideLine, alongsideMyRides } from "@/features/requests/alongside";
 import { buildTripWeeks, ridesByRequestRow } from "@/features/requests/myTrips";
 import { isTodayOrLater } from "@/features/requests/upcoming";
 import { useCollapsedWeeks } from "@/features/requests/useCollapsedWeeks";
-import { useBoardRides, useWeeks, useMyUpcomingRides, useMyChildrenQuery, useMyChildrenRidesQuery, useMyCoGuardiansQuery } from "@/features/siddur/hooks";
+import { useBoardRides, useWeeks, useMyUpcomingRides, useRidesOnCarsQuery, useMyChildrenQuery, useMyChildrenRidesQuery, useMyCoGuardiansQuery } from "@/features/siddur/hooks";
 import { useCarNeighboursQuery, useRideChanges, useRemoveRidePassengerMutation } from "@/features/rides/hooks";
 import { useMakeRoom } from "@/features/rides/useMakeRoom";
 import { isRideDayEditable } from "@/features/rides/rideDayEditable";
@@ -181,6 +182,8 @@ export function HomePage() {
   const watchedWeeks = (weeksQuery.data ?? []).filter((week) => week.phase !== "archived" && week.phase !== "upcoming").map((week) => week.week_start);
   useWeekChangeWatch(defaultDepartmentId, watchedWeeks, "public", { realtime: active.canSubmit, gate: !sadranAnywhere.isLoading && !sadranAnywhere.isSadran });
   const carsQuery = useCars(defaultDepartmentId);
+  const maintenanceQuery = useMaintenanceBlocks(defaultDepartmentId);
+  const ridesOnMyCarsQuery = useRidesOnCarsQuery([...new Set((upcomingRidesQuery.data ?? []).flatMap((ride) => (ride.car_id ? [ride.car_id] : [])))].sort());
   const settingsQuery = useDepartmentSettings(defaultDepartmentId);
   // Owner 2026-10-16: list/table choice and the "children's rides" option are remembered on this device.
   const displayPrefs = useMyDisplayPrefs();
@@ -353,7 +356,7 @@ export function HomePage() {
     if (target.type === "ride") setSelectedMyRide(target.ride);
     else if (target.type === "request") setSelectedRequestId(target.row.id);
     else if (target.type === "suggestion") setSelectedSuggestion(target.suggestion);
-    else if (target.row.pendingProposal) void openProposal.open(target.row.pendingProposal.id);
+    else if (target.type !== "maintenance" && target.row.pendingProposal) void openProposal.open(target.row.pendingProposal.id);
   }
 
   const nextAction = requests.find((r) => r.status === "proposed" && r.pendingProposal && isAwaitingAnswer(r.pendingProposal));
@@ -398,6 +401,8 @@ export function HomePage() {
   const openIssuesByCar = countByCar(openCarIssuesQuery.data ?? []);
   const missingGuidesByCar = new Map<string, string[]>();
   for (const row of missingGuidesQuery.data ?? []) missingGuidesByCar.set(row.car_id, [...(missingGuidesByCar.get(row.car_id) ?? []), row.title]);
+  // DB3/NS1: a טיפול, a time reservation or another ride on my car during my ride is said on its card.
+  const alongsideByRide = alongsideMyRides(upcomingRides, ridesOnMyCarsQuery.data ?? [], maintenanceQuery.data ?? []);
   const rideCardOf = (ride: (typeof upcomingRides)[number]) => {
     const related = ride.id ? relatedByRide.get(ride.id) : undefined;
     const card = myRideCard(ride, requests, rideTypesQuery.data ?? [], {
@@ -411,9 +416,10 @@ export function HomePage() {
     // CR1 (REQ item 257): the car's open issues, on every ride of mine.
     const openIssues = ride.car_id && !related ? openIssuesByCar.get(ride.car_id) : undefined;
     if (!card) return card;
+    const alongside = ride.id ? alongsideByRide.get(ride.id)?.map(alongsideLine) : undefined;
     // REQ item 259: the car's "איך עושים…" guides, one tap away.
     const hasGuides = !!ride.car_id && !related && !!carsWithGuides?.has(ride.car_id);
-    return { ...card, ...(seatsShort ? { seatsShort } : {}), ...(openIssues ? { openIssues } : {}), ...(hasGuides ? { hasGuides } : {}) };
+    return { ...card, ...(alongside ? { alongside } : {}), ...(seatsShort ? { seatsShort } : {}), ...(openIssues ? { openIssues } : {}), ...(hasGuides ? { hasGuides } : {}) };
   };
   const rideCardsOf = (rides: readonly (typeof upcomingRides)[number][] | undefined) =>
     (rides ?? []).flatMap((ride) => { const data = rideCardOf(ride); return data ? [data] : []; });

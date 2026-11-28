@@ -62,6 +62,13 @@ async function fetchMyRideParts(rideIds: string[]): Promise<Map<string, { starts
   return parts;
 }
 
+/** DB3/NS1: the rides still ahead on these cars — what else is on my car during my ride. */
+export async function fetchRidesOnCars(carIds: readonly string[]): Promise<BoardRide[]> {
+  const { data, error } = await supabase.from("v_board_rides").select("*").in("car_id", [...carIds]).gte("ends_at", new Date().toISOString()).neq("status", "cancelled");
+  if (error) throw toAppError(error);
+  return data ?? [];
+}
+
 async function withCarNames(rideList: BoardRide[], departmentId?: string): Promise<MyUpcomingRide[]> {
   const rides = new Map<string, BoardRide>();
   for (const ride of rideList) if (ride.id) rides.set(ride.id, ride);

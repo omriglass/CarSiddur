@@ -39,12 +39,14 @@ import type { HostGuestDecision, HostGuestQuestion, MyRequestRow, TemplateSugges
 import { HostGuestsDialog } from "../components/HostGuestsDialog";
 import { useMoveRequestMutation, useTemplateSuggestionsQuery } from "../hooks";
 import { hostGuestsConfirmation, toastSubmitOutcome } from "../submitOutcome";
+import { alongsideMyRides } from "../alongside";
 import { inGap, myAwayGaps } from "./awayGaps";
 import { daySegments, minutesOfDay, weekDayKeys } from "./dayColumns";
 import { useNowQuarter } from "./useNowQuarter";
 import {
   isMyBoardRide,
   requestBlocks,
+  maintenanceCards,
   rideBlocks,
   rideRouteLabel,
   rideWithCarLabel,
@@ -185,9 +187,13 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
     // NS1: what else uses my car while it waits for my way back is drawn inside that gap, like any ride.
     const gaps = myAwayGaps((ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, myRequestIds)), homeDestinationId, carsQuery.data ?? []);
     const shownIds = new Set(mine.map((ride) => ride.id));
-    const inside = (ridesQuery.data ?? []).filter((ride) => !shownIds.has(ride.id) && gaps.some((gap) => inGap(gap, ride.car_id, ride.starts_at, ride.ends_at)));
+    // The same for whatever overlaps one of my rides themselves (a time reservation, a טיפול): beside it.
+    const alongside = [...alongsideMyRides((ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, myRequestIds)), ridesQuery.data ?? [], maintenanceQuery.data ?? []).values()].flat();
+    const alongsideIds = new Set(alongside.map((item) => item.id));
+    const inside = (ridesQuery.data ?? []).filter((ride) => !shownIds.has(ride.id) && (alongsideIds.has(ride.id!) || gaps.some((gap) => inGap(gap, ride.car_id, ride.starts_at, ride.ends_at))));
     const blocks = rideBlocks([...mine, ...inside], dayKeys, (ride) => rideWithCarLabel(ride.car_id ? carNameById.get(ride.car_id) ?? "" : "", rideRouteLabel(ride, homeDestinationId)), myRequestsById, { tightIds, related, filedFor, handoverLines, viewerId: profileId, others: new Set(inside.map((ride) => ride.id!)),
       seatsShort: new Map([...seatShortfalls].flatMap(([id, short]) => { const text = seatsShortText(short); return text ? [[id, text] as const] : []; })) });
+    blocks.push(...maintenanceCards((maintenanceQuery.data ?? []).filter((period) => alongsideIds.has(period.id)), dayKeys, he.myWeek.maintenanceBlock));
     if (!isPast) {
       const sameDepartment = requests.filter((row) => row.departmentId === departmentId && row.weekStart === weekStart);
       const servedRequestIds = new Set(mine.flatMap((ride) => servedOf(ride).flatMap((entry) => (entry.request_id ? [entry.request_id] : []))));
@@ -196,14 +202,15 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
       blocks.push(...suggestionBlocks(suggestions, dayKeys, homeDestinationId));
     }
     return withLanes(blocks);
-  }, [carsQuery.data, childIds, dayKeys, guardianIds, departmentId, homeDestinationId, isPast, profileId, requests, ridesQuery.data, showKidsRides, showCoParentRides, serverNeighbours, settingsQuery.data, suggestionsQuery.data, week, weekStart, seatShortfalls]);
+  }, [carsQuery.data, childIds, dayKeys, guardianIds, departmentId, homeDestinationId, isPast, maintenanceQuery.data, profileId, requests, ridesQuery.data, showKidsRides, showCoParentRides, serverNeighbours, settingsQuery.data, suggestionsQuery.data, week, weekStart, seatShortfalls]);
 
   // NS1: the hatched "the car is at X" band between my way there and my way back; a טיפול inside it shows too.
   const awayBlocks = useMemo((): WeekGridBlock[] => {
     const ids = ownRequestIds(requests, profileId);
     const mine = (ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, ids));
+    const carded = new Set([...alongsideMyRides(mine, [], maintenanceQuery.data ?? []).values()].flat().map((item) => item.id));
     return myAwayGaps(mine, homeDestinationId, carsQuery.data ?? []).flatMap((gap) => {
-      const maintenance = (maintenanceQuery.data ?? []).filter((block) => inGap(gap, block.car_id, block.starts_at, block.ends_at));
+      const maintenance = (maintenanceQuery.data ?? []).filter((block) => !carded.has(block.id) && inGap(gap, block.car_id, block.starts_at, block.ends_at));
       return [
         ...daySegments(gap.from, gap.until, dayKeys).map((segment) => ({ id: `away:${gap.rideId}`, carId: segment.dayKey, startMinutes: segment.startMinutes, endMinutes: segment.endMinutes, kind: "away" as const, label: tv("siddur.awayBand", { place: gap.place }) })),
         ...maintenance.flatMap((block) => daySegments(

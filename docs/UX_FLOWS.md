@@ -2299,3 +2299,5 @@ The shell selector switches Home and all operational catalogs together. A view-o
 - **"My rides" cards** of a ride I am on for part of it (a way-back pickup, a guest dropped off on the way) show my own part (`my_ride_parts` -> `MyUpcomingRide.my_part` -> `myRideCard` times).
 
 **"My rides" week view: the waiting car (NS1, 2026-11-28, REQ item 270).** Between my out and return rides on one car and one day, the day column shows the siddur's hatched band (`siddur.awayBand`; `myWeek/awayGaps.ts`); other rides of that car inside the gap are ordinary cards (not violet), a טיפול is its usual band, clipped to the gap.
+
+**Alongside my ride (DB3, 2026-11-28, REQ item 271).** `features/requests/alongside.ts` finds the טיפול periods, reservations and other rides on my ride's car during it. Week view: each is a card beside mine (טיפול: a muted card, a tap does nothing). List view: amber "שימו לב: …" lines on the ride card (`myWeek.alongside*`).

@@ -458,6 +458,11 @@ export const heMember = {
     hintNotYours: "אי אפשר לגרור את הנסיעה הזו — היא לא שלך",
   },
   myWeek: {
+    /** DB3/NS1: what else is on my car during my ride. */
+    maintenanceBlock: "טיפול",
+    alongsideMaintenance: "שימו לב: טיפול {when}",
+    alongsideReservation: "שימו לב: שמירת זמן {when}",
+    alongsideRide: "שימו לב: נסיעה של {name} {when}",
     kind: {
       suggestion: "הצעה",
       proposal: "מחכה לתשובה שלך",

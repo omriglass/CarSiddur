@@ -14,6 +14,7 @@ export const siddurKeys = {
     ["siddur", "carLocations", departmentId, weekStart] as const,
   myUpcomingRides: (profileId: string | undefined, departmentId: string | undefined) =>
     ["siddur", "myUpcomingRides", profileId, departmentId] as const,
+  ridesOnCars: (carIds: readonly string[]) => ["siddur", "ridesOnCars", ...carIds] as const,
   myChildren: (profileId: string | undefined) => ["siddur", "myChildren", profileId] as const,
   myChildrenRides: (departmentId: string | undefined, childIds: readonly string[], guardianIds: readonly string[] = []) =>
     ["siddur", "myChildrenRides", departmentId, ...childIds, "g", ...guardianIds] as const,

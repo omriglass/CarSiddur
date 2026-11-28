@@ -28,7 +28,8 @@ export type MyWeekTarget =
   | { type: "ride"; ride: BoardRide }
   | { type: "request"; row: MyRequestRow }
   | { type: "proposal"; row: MyRequestRow }
-  | { type: "suggestion"; suggestion: TemplateSuggestion };
+  | { type: "suggestion"; suggestion: TemplateSuggestion }
+  | { type: "maintenance" };
 
 export interface MyWeekBlock {
   block: WeekGridRide;
@@ -274,6 +275,18 @@ export function suggestionBlocks(
 }
 
 /** Adds `lane`/`laneCount` to every block so items overlapping in one day sit side by side. */
+/** A טיפול during one of my rides: a card of its own beside the ride (a tap does nothing). */
+export function maintenanceCards(
+  periods: readonly { id: string; starts_at: string; ends_at: string }[],
+  dayKeys: readonly string[],
+  label: string,
+): MyWeekBlock[] {
+  return periods.flatMap((period) => daySegments(period.starts_at, period.ends_at, dayKeys).map((segment, index) => ({
+    target: { type: "maintenance" as const },
+    block: { id: `upkeep:${period.id}~${index}`, carId: segment.dayKey, startMinutes: segment.startMinutes, endMinutes: segment.endMinutes, label, muted: true },
+  })));
+}
+
 export function withLanes(blocks: readonly MyWeekBlock[]): MyWeekBlock[] {
   const lanes = assignLanes(blocks.map(({ block }) => ({ id: block.id, carId: block.carId, startMinutes: block.startMinutes, endMinutes: block.endMinutes })));
   return blocks.map((entry) => {

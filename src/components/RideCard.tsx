@@ -77,6 +77,8 @@ export interface RideCardData {
   hasGuides?: boolean;
   /** REQ item 248: more people than seats (already worded, `seatsShortLabel`) - a warning until someone fixes it. */
   seatsShort?: string;
+  /** DB3/NS1: what else is on the car during this ride (already worded) — "שימו לב: …" lines. */
+  alongside?: readonly string[];
 }
 
 interface RideCardProps {
@@ -188,6 +190,11 @@ export function RideCard({ ride, onClick }: RideCardProps) {
                 {ride.seatsShort}
               </span>
             ) : null}
+            {ride.alongside?.map((line) => (
+              <span key={line} className="rounded bg-amber-100 px-1 font-medium text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" data-testid="ride-alongside">
+                <bdi>{line}</bdi>
+              </span>
+            ))}
             {ride.openIssues && ride.carId ? (
               <Link
                 to={paths.car(ride.carId)}

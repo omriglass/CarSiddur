@@ -8,7 +8,7 @@ import {
   fetchMyChildren,
   fetchMyChildrenRides,
   fetchMyCoGuardianIds,
-  fetchMyUpcomingRides,
+  fetchMyUpcomingRides, fetchRidesOnCars,
   fetchBoardRides,
   fetchCarForRide,
   fetchCarLocations,
@@ -22,6 +22,14 @@ import { siddurKeys } from "./queryKeys";
 // The ride-change/passenger-list/notes/driver-claim mutations (and `useRideChanges`) moved to
 // `src/features/rides/hooks.ts` along with their `api.ts` functions (R8: break the siddur ⇄
 // sadran import cycle) — they are shared by both the siddur and sadran board, not siddur-specific.
+
+export function useRidesOnCarsQuery(carIds: readonly string[]) {
+  return useQuery({
+    queryKey: siddurKeys.ridesOnCars(carIds),
+    queryFn: () => fetchRidesOnCars(carIds),
+    enabled: carIds.length > 0,
+  });
+}
 
 export function useMyUpcomingRides() {
   const { departmentId, isLoading: departmentLoading } = useActiveDepartment();
