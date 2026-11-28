@@ -6,6 +6,7 @@ import { RouterProvider } from "react-router-dom";
 import { toast } from "sonner";
 
 import { router } from "@/app/router";
+import { OverlapConfirmHost } from "@/components/OverlapConfirmHost";
 import { PersonBusyHost } from "@/components/PersonBusyHost";
 import { RideMoveAgreementHost } from "@/components/RideMoveAgreementHost";
 import { DriverReminderHost } from "@/components/DriverReminderHost";
@@ -130,6 +131,7 @@ createRoot(rootElement).render(
           <ShortTurnaroundHost />
           <DriverReminderHost />
           <PersonBusyHost />
+          <OverlapConfirmHost />
           <RideMoveAgreementHost />
         </SessionProvider>
       </QueryClientProvider>

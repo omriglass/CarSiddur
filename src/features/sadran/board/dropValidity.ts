@@ -239,6 +239,11 @@ export function seatsFit(ctx: BoardDropContext, carId: string, need: SeatNeed): 
  * The origin-at-this-time check for a genuinely new placement lives in `isUnmetDropValid`
  * (`carLocationAt`) — only an *unmet request* card is location-gated on drop.
  */
+/** A drop a person makes by hand: only an inactive car refuses it - maintenance asks when saving (DB3). */
+export function carInactive(ctx: BoardDropContext, carId: string): boolean {
+  return ctx.cars.find((car) => car.id === carId)?.status !== "active";
+}
+
 export function unavailable(ctx: BoardDropContext, carId: string, startsAt: string, endsAt: string): boolean {
   if (ctx.cars.find((car) => car.id === carId)?.status !== "active") return true;
   // Same rule as SQL `rides_before_write` (REQ item 108 c): an admin may place over a maintenance
@@ -278,7 +283,7 @@ export function isDropTargetValid(ctx: BoardDropContext, rideId: string, carId: 
     const item = ctx.unmetItems.find((item) => unmetItemId(item) === rideId);
     return !!item && isUnmetDropValid(ctx, item, carId, startMinutes, hostRideId);
   }
-  if (startMinutes < 0 || endMinutes > 1439 || endMinutes <= startMinutes || unavailable(ctx, carId, minutesIso(ctx, startMinutes), minutesIso(ctx, endMinutes))) return false;
+  if (startMinutes < 0 || endMinutes > 1439 || endMinutes <= startMinutes || carInactive(ctx, carId)) return false;
   const ride = ctx.rides.find((r) => r.id === rideId);
   if (ride && privateCarBlocksRide(ctx, ride, carId)) return false;
   if (!ride?.starts_at || !ride.ends_at) return true;

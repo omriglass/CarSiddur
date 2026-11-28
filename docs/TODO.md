@@ -2204,6 +2204,7 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 - Built 2026-11-28: a multi-day refusal (`place_series`, `move_series`) names the first blocking ride, time reservation, טיפול, or the ride that leaves the car away. Not seen on screen.
 - Built 2026-11-28: the board draws the ride a sent proposal still holds (faded, "ממתין לתשובה") and the refusal says so (REQ item 272). Not seen on screen.
 - Built 2026-11-28: /my shows what else is on my car during my ride (REQ item 271). Not seen on screen.
+- Built 2026-11-28: a טיפול is a warning ("לשבץ בכל זאת?") and no longer blocks publishing (REQ item 273). Not seen on screen. Still refused: merging onto a ride during a טיפול; adding a טיפול over rides asks nothing (it flags them, as before). **שמירת זמן is still a refusal** (parts 1, 2, 4 below).
 - Open (owner 2026-11-28): a טיפול and a שמירת זמן should be **warnings**, not refusals — a car may be taken for two days while a טיפול also happens. Today the database forbids both overlaps (`rides_no_overlap_per_car`, the maintenance trigger), so this needs a design first.
   - Decided 2026-11-28: **everyone** (members too) may go ahead after a warning; auto-fill and auto-approve keep avoiding the overlap; two real rides never share a car. Not started. Parts:
     1. `rides_no_overlap_per_car` must leave reservations out (a trigger-kept column: a ride with no request and not `auto_relocation`).

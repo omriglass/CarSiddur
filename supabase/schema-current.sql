@@ -15184,7 +15184,7 @@ begin
       and (type='shared' or public.may_use_private_car(id, existing.driver_id, v_week))) then raise exception 'car_unavailable'; end if;
     if (v_start at time zone 'Asia/Jerusalem')::date<>(existing.starts_at at time zone 'Asia/Jerusalem')::date then raise exception 'ride_request_day_mismatch'; end if;
     if not public.is_quarter_hour(v_start) or not(public.is_quarter_hour(v_end) or public.is_same_day_end(v_end)) then raise exception 'invalid_ride_window'; end if;
-    if exists(select 1 from public.car_maintenance_blocks b where b.car_id=v_car
+    if not public.overlap_confirmed() and exists(select 1 from public.car_maintenance_blocks b where b.car_id=v_car
       and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(v_start,v_end,'[)')) then raise exception 'ride_conflicts_with_maintenance'; end if;
     -- Seat counts already include request owners. Add the volunteer only if not
     -- represented in this leg; never double count a driver/requester.
@@ -18315,7 +18315,7 @@ begin
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_new_car_id, v_first, v_last + v_turnaround, v_home);
     end if;
-    if exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_new_car_id
+    if not public.overlap_confirmed() and exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_new_car_id
       and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('ride_conflicts_with_maintenance', p_series_id, p_new_car_id, v_first, v_last + v_turnaround, v_home);
     end if;
@@ -19201,6 +19201,17 @@ $$;
 ALTER FUNCTION "public"."open_week"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."overlap_confirmed"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-confirm-overlap', '') = '1'
+$$;
+
+
+ALTER FUNCTION "public"."overlap_confirmed"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."pair_one_way_legs"("p_dept" "uuid", "p_week" "date") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -20050,7 +20061,7 @@ begin
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_after, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_car_id, v_first, v_last + v_after, v_origin);
     end if;
-    if exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_car_id
+    if not public.overlap_confirmed() and exists (select 1 from public.car_maintenance_blocks b where b.car_id = p_car_id
       and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('ride_conflicts_with_maintenance', p_series_id, p_car_id, v_first, v_last + v_turnaround, v_origin);
     end if;
@@ -21649,8 +21660,6 @@ begin
        order by nx.starts_at, nx.id limit 1;
       if v_tight is not null then reason:='turnaround'; other_ride_id:=v_tight; return next; other_ride_id:=null; end if;
     end if;
-    if exists(select 1 from public.car_maintenance_blocks b where b.car_id=r.car_id
-      and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(r.starts_at,r.ends_at,'[)')) then reason:='maintenance'; return next; end if;
     if not exists(select 1 from public.cars c where c.id=r.car_id and c.department_id=p_department_id and c.status='active') then
       reason:='car_unavailable'; return next;
     end if;
@@ -26094,7 +26103,7 @@ begin
     -- status / flag / driver update on a ride that already sits inside a period (e.g. `flag_rides_in_maintenance`
     -- flagging it when someone extends the period) must not be refused — that made every non-admin who created or
     -- extended a period over a booked ride fail with `ride_conflicts_with_maintenance`.
-    if not public.is_admin()
+    if not public.is_admin() and not public.overlap_confirmed()
        and (tg_op='INSERT' or new.car_id is distinct from old.car_id or new.starts_at is distinct from old.starts_at
             or new.blocked_until is distinct from old.blocked_until)
        and exists(select 1 from public.car_maintenance_blocks b where b.car_id=new.car_id
@@ -43592,6 +43601,11 @@ GRANT ALL ON FUNCTION "public"."one_way_partner"("p_request_id" "uuid", "p_car_i
 REVOKE ALL ON FUNCTION "public"."open_week"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."open_week"("p_department_id" "uuid", "p_week_start" "date") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."open_week"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."overlap_confirmed"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."overlap_confirmed"() TO "service_role";
 
 
 

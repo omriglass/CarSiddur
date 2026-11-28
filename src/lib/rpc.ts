@@ -1,5 +1,7 @@
 import { toast } from "sonner";
 
+import { isOverlapConfirmed, withOverlapConfirmed } from "@/lib/appSurface";
+import { askMaintenanceOverlap, isMaintenanceRefusal } from "@/lib/overlapConfirm";
 import { isUnexpectedErrorCode } from "@/features/diagnostics/report";
 import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
 import { supabase } from "@/integrations/supabase/client";
@@ -745,7 +747,7 @@ export function toAppError(error: unknown): AppError {
     const description = pgError?.details || pgError?.hint || bareCode || undefined;
     return new AppError(code, message, description ?? undefined);
   }
-  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" ? (pgError?.details ?? undefined) : undefined);
+  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" ? (pgError?.details ?? undefined) : undefined);
 }
 
 /**
@@ -809,6 +811,11 @@ export async function rpc<Name extends keyof Functions & string>(
     const appError = toAppError(error);
     const retryArgs = refusalAsker ? await refusalAsker(name, args, appError) : null;
     if (retryArgs) return rpc(name, retryArgs as Functions[Name]["Args"]);
+    // DB3: a car in maintenance is a question, not a refusal - a yes calls again, confirmed.
+    if (!appError.declined && !isOverlapConfirmed() && isMaintenanceRefusal(appError)) {
+      if (await askMaintenanceOverlap()) return withOverlapConfirmed(() => rpc(name, args));
+      appError.declined = true;
+    }
     throw appError;
   }
   return data as Functions[Name]["Returns"];

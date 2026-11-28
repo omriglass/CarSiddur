@@ -48,7 +48,7 @@ import {
   towCountOf,
   towWarns,
   mergeRefusalReason,
-  unavailable,
+  carInactive,
   unmetCandidateWindow,
   placedStartVersusDrop,
   unmetPlacement,
@@ -689,7 +689,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     const connects = connectsOtherLeg(dropCtx, item, carId);
     window = unmetCandidateWindow(dropCtx, item, minutes, !connects, carId);
     if (!window) { toast.error(he.sadranBoard.invalidWindow); return; }
-    if (unavailable(dropCtx, carId, window.startsAt, window.endsAt)) { toast.error(he.sadranBoard.maintenanceUnavailable); return; }
+    if (carInactive(dropCtx, carId)) { toast.error(he.sadranBoard.maintenanceUnavailable); return; }
     // R2B7: never create a ride that overlaps another ride on the car (reservations and blocks included).
     // R16B1: the drop checks' view - a drafted ride stands at its draft's time, its old time is free.
     const inTheWay = dropCtx.rides.filter((ride) => ride.car_id === carId && ride.status !== "cancelled" && ride.starts_at && ride.ends_at
@@ -1057,7 +1057,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     const driverRequest = driverEntry ? requestsData.find((r) => r.id === driverEntry.request_id) : undefined;
     const newStartsAt = minutesIso(dropCtx, startMinutes);
     const newEndsAt = minutesIso(dropCtx, newEndMinutes);
-    if (unavailable(dropCtx, carId, newStartsAt, newEndsAt)) { toast.error(he.sadranBoard.maintenanceUnavailable); return; }
+    if (carInactive(dropCtx, carId)) { toast.error(he.sadranBoard.maintenanceUnavailable); return; }
     const servedRequests = servedOf(ride).map((entry) => requestsData.find((req) => req.id === entry.request_id)).filter((req): req is WeekRequestRow => !!req);
     const withinDepartFlex = servedRequests.every((req) => requestWithinFlex(req, newStartsAt, newEndsAt, servedOf(ride).find((entry) => entry.request_id === req.id)?.leg, ride.driver_id !== req.requester_id));
     // Owner 2026-10-11: my own ride (every request on it is mine) moves like a member's own drag — applied, never a

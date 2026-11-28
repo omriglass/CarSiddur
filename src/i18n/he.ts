@@ -247,6 +247,11 @@ export const he = {
     dropWarning: "אין תא מטען גדול ברכב — יידרש אישור",
   },
   // REQ §13.176: someone already on another ride (their own part of it) at that time - asked, never refused.
+  overlapConfirm: {
+    title: "הרכב בטיפול",
+    body: "הרכב רשום לטיפול בזמן הזה. לשבץ בכל זאת?",
+    confirm: "לשבץ בכל זאת",
+  },
   personBusy: {
     title: "כבר בנסיעה אחרת בשעות האלה",
     bodySelfRide: "יש לך כבר נסיעה בשעות האלה: {{ride}}. להמשיך בכל זאת?",

@@ -1554,6 +1554,9 @@
         "src/features/admin/cars/components/MaintenanceScreen.tsx",
         "src/features/admin/cars/components/IssuesScreen.tsx",
         "src/components/WeekGrid.maintenance.test.tsx",
+        "src/components/OverlapConfirmHost.tsx",
+        "src/lib/overlapConfirm.ts",
+        "src/lib/overlapConfirm.test.ts",
         "supabase/migrations/**/*maintenance*",
         "supabase/tests/scheduled_maintenance.sql",
         "e2e/maintenance.spec.ts"

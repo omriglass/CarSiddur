@@ -211,11 +211,15 @@ export function useMemberRideMoves({ departmentId, weekStart, week, profileId, m
     // REQ §13.175 (d): onto someone's pickup / drop-off = take them along (my ride itself does not move there)
     if (conflicts.length && ownsEditableRide(rideId) && memberMergeTarget(conflicts, profileId)) return true;
     if (conflicts.length && !(ownsEditableRide(rideId) && shortTurnaroundNeighbours(move, rides, buffer))) return false;
-    if ((maintenanceQuery.data ?? []).some((block) => block.car_id === carId && Date.parse(move.startsAt) < Date.parse(block.ends_at)
-      && Date.parse(move.endsAt) + buffer * 60_000 > Date.parse(block.starts_at))) return false;
     const served = servedOf(ride);
     const need = served.reduce((sum, entry) => ({ adults: sum.adults + entry.adults, child: sum.child + entry.child_seats, boosters: sum.boosters + entry.boosters }), { adults: served.length && !served.some((entry) => entry.role === "driver") ? 1 : 0, child: 0, boosters: 0 });
     return (seatsQuery.data ?? []).some((config) => config.car_id === carId && config.adults >= Math.max(1, need.adults) && config.child_seats >= need.child && config.boosters >= need.boosters);
+  }
+
+  /** Never offered as a free car; moving there by hand asks instead (DB3). */
+  function inMaintenance(carId: string, move: RideMove): boolean {
+    return (maintenanceQuery.data ?? []).some((block) => block.car_id === carId && Date.parse(move.startsAt) < Date.parse(block.ends_at)
+      && Date.parse(move.endsAt) + turnaroundMinutes * 60_000 > Date.parse(block.starts_at));
   }
 
   /** REQ §13.203 (a): another shared car free for the same hours (the first by name), offered before asking anyone. */
@@ -225,7 +229,7 @@ export function useMemberRideMoves({ departmentId, weekStart, week, profileId, m
     const endMinutes = Math.round((Date.parse(move.endsAt) - dayStart) / 60_000);
     const car = (carsQuery.data ?? []).filter((c) => c.type === "shared" && c.id !== move.carId)
       .sort((a, b) => a.name.localeCompare(b.name, "he"))
-      .find((c) => isValidTarget(move.rideId, c.id, startMinutes, endMinutes));
+      .find((c) => !inMaintenance(c.id, move) && isValidTarget(move.rideId, c.id, startMinutes, endMinutes));
     return car ? { name: car.name, use: () => void persistMove({ ...move, carId: car.id }) } : null;
   }
 

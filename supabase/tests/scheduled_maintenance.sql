@@ -105,6 +105,20 @@ begin
   assert not exists(select 1 from public.car_maintenance_blocks where id=blk),'(d) removal works for the responsible member';
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin,'role','authenticated')::text,true);
 
+  -- (d2) DB3: a person may place a ride over a period after confirming; without the confirmation it is refused
+  blk:=public.create_car_maintenance(car_a,day0+interval '14 hours',day0+interval '16 hours');
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',resp,'role','authenticated')::text,true);
+  refused:=false; begin update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride; exception when others then refused:=sqlerrm='ride_conflicts_with_maintenance'; end;
+  assert refused,'(d2) unconfirmed: refused';
+  perform set_config('request.headers','{"x-confirm-overlap":"1"}',true);
+  update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride;
+  assert (select starts_at=day0+interval '14 hours' from public.rides where id=ride),'(d2) confirmed: placed';
+  assert not exists(select 1 from public.publication_conflict_details(dept,w,array[w+1]) where ride_id=ride and reason='maintenance'),'(d2) it does not block publishing';
+  perform set_config('request.headers','',true);
+  update public.rides set starts_at=day0+interval '9 hours',ends_at=day0+interval '11 hours' where id=ride;
+  perform public.delete_car_maintenance(blk);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin,'role','authenticated')::text,true);
+
   -- (e) from a car issue (unsafe: start = now, the end chosen); legacy hours entry still works -------
   insert into public.car_issues(car_id,department_id,reported_by,description,is_unsafe,category) values(car_a,dept,other,'בלמים',true,'mechanical') returning id into issue;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated')::text,true);
