@@ -560,8 +560,8 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
             holdToDrag={!editMode}
             // Rides the board never drags (merges, drafts) are not "someone else's": only the "turn on edit mode" hint.
             onDragHint={(hint) => { if (hint === "locked") dragHint(hint); }}
-            canDragRide={(ride) => !ride.id.startsWith("merge:") && !ride.id.startsWith("draft:") && (!ride.id.startsWith("change:") || !!(board.rideChangesQuery.data ?? []).find((change) => change.is_planning && `change:${change.id}` === ride.id))}
-            canResizeRide={(ride) => !ride.id.startsWith("request:") && !ride.id.startsWith("change:") && !ride.id.startsWith("merge:") && !ride.id.startsWith("draft:")}
+            canDragRide={(ride) => !ride.id.startsWith("held:") && !ride.id.startsWith("merge:") && !ride.id.startsWith("draft:") && (!ride.id.startsWith("change:") || !!(board.rideChangesQuery.data ?? []).find((change) => change.is_planning && `change:${change.id}` === ride.id))}
+            canResizeRide={(ride) => !ride.id.startsWith("held:") && !ride.id.startsWith("request:") && !ride.id.startsWith("change:") && !ride.id.startsWith("merge:") && !ride.id.startsWith("draft:")}
             // Owner 2026-10-11: a two-tap span (first tap = start, second = end) prefills the reservation dialog; the same slot twice keeps the 1-hour default.
             onSlotRange={(carId, startMinutes, endMinutes) => !carId.startsWith("phantom:") && dnd.setReservation({ carId, start: formatMinutes(startMinutes), end: formatMinutes(Math.min(1439, endMinutes > startMinutes ? endMinutes : startMinutes + 60)), notes: "", memberIds: [], childIds: [], kind: "reservation", toPlaceId: "" })}
             rangeResetKey={board.selectedDay}

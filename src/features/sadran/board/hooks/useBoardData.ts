@@ -49,6 +49,7 @@ import { isUnmetStatus } from "../../unmetStatuses";
 import { requestRouteLine, tripTypeLabel } from "../requestRoute";
 import { driverOverlapRideIds } from "../driverBusy";
 import { resolveDraftPlacements } from "../draftOverlay";
+import { heldRides } from "../heldRides";
 import { awayLocationAt } from "../geometry";
 import { packPhantomLanes, requestStart, requestWindow, standaloneChauffeurWindow, withRouteTravelMinutes } from "../phantomLanes";
 import type { BoardDropContext } from "../dropValidity";
@@ -913,6 +914,17 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     if ((draftHiddenRideIds.has(id) && !draftByRideId.has(id)) || mergeHiddenRideIds.has(id)) weekGridRides.splice(index, 1);
   }
 
+  // DB3: a ride a sent proposal would move still holds its car until the answer - drawn faded where it really is.
+  const held = heldRides(proposalsQuery.data ?? [], rides, draftPlacements);
+  for (const { proposalId, ride } of held) {
+    if (dateKey(ride.starts_at!) !== selectedDay) continue;
+    weekGridRides.push({ id: `held:${proposalId}:${ride.id}`, carId: ride.car_id!,
+      startMinutes: isoToDayMinutes(ride.starts_at!, selectedDay),
+      endMinutes: isoToDayMinutes(ride.ends_at!, selectedDay),
+      label: tv("sadranBoard.heldLabel", { name: servedOf(ride)[0]?.requester ?? ride.driver_name ?? "" }),
+      muted: true, pendingConsent: true, needsDriver: false });
+  }
+
   for (const change of rideChangesQuery.data ?? []) {
     if (dateKey(change.starts_at) !== selectedDay) continue;
     const original = weekGridRides.find((ride) => ride.id === change.ride_id);
@@ -1109,6 +1121,7 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     pendingMerges,
     draftPlacements,
     draftByRideId,
+    heldRides: held,
     shadowedRideIds,
     weekGridRides,
     namesEveryoneRideIds,

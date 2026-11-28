@@ -632,6 +632,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
     // R2B7: a drop on a draft block is refused; a drop on a pending-merge block means its ride.
     if (droppedOnRideId?.startsWith("draft:")) { toast.error(he.sadranBoard.dropOnDraftBlock); return; }
+    // DB3: dropping onto a held (faded) ride is an ordinary drop on the car; the refusal names the proposal.
+    if (droppedOnRideId?.startsWith("held:")) droppedOnRideId = undefined;
     if (droppedOnRideId?.startsWith("merge:")) {
       droppedOnRideId = proposals.find((p) => p.id === droppedOnRideId!.slice(6))?.ride_id ?? undefined;
     }
@@ -826,6 +828,10 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   function explainRefusalFor(carId: string, window: { startsAt: string; endsAt: string }, ignoreRideId?: string) {
     return (error: AppError): RefusalToast | null => {
       const blocks: CarBlock[] = [
+        // DB3: first, so a ride a sent proposal still holds is named as such.
+        ...board.heldRides.flatMap(({ proposalId, ride }): CarBlock[] => ride.car_id === carId && ride.id !== ignoreRideId
+          ? [{ startsAt: ride.starts_at!, endsAt: ride.ends_at!, isDraft: false, heldBy: proposalId, name: servedOf(ride)[0]?.requester ?? ride.driver_name ?? "" }]
+          : []),
         ...dropCtx.rides.flatMap((ride): CarBlock[] => ride.car_id === carId && ride.id !== ignoreRideId && ride.status !== "cancelled" && ride.starts_at && ride.ends_at
           ? [{ startsAt: ride.starts_at, endsAt: ride.ends_at, isDraft: !!ride.id && board.draftByRideId.has(ride.id), openId: ride.id ?? undefined, name: servedOf(ride)[0]?.requester ?? ride.driver_name ?? "" }]
           : []),
@@ -839,6 +845,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       if (!line) return null;
       // DB2: a draft in the way can be opened straight from the refusal.
       const openId = obstacle?.isDraft ? obstacle.openId : undefined;
+      if (obstacle?.heldBy) return { line, action: { label: he.sadranBoard.refusal.openProposal, onClick: () => setSelectedProposalId(obstacle.heldBy!) } };
       return { line, action: openId ? { label: he.sadranBoard.refusal.openDraft, onClick: () => handleRideClick(openId) } : undefined };
     };
   }
@@ -935,6 +942,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       return;
     }
     if (id.startsWith("draft:")) { setSelectedProposalId(id.slice(6)); return; }
+    // DB3: the faded ride a sent proposal still holds opens that proposal.
+    if (id.startsWith("held:")) { setSelectedProposalId(id.split(":")[1]!); return; }
     // O28-5 (REQ §13.161 b): a drafted ride opens like any ride; its sheet carries the draft banner.
     if (board.draftByRideId.has(id)) { setSelectedRideId(id); return; }
     // A ride with a sent/accepted shift proposal waiting for an answer: its proposal sheet (withdraw) (REQ §13.94).

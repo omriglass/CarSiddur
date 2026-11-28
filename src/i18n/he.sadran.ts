@@ -204,7 +204,11 @@ export const heSadran = {
       turnaround: "אין מספיק זמן בין הנסיעות: {{name}} ברכב ב־{{start}}–{{end}}",
       /** DB2: the refusal toast's action when a draft is in the way. */
       openDraft: "פתח טיוטה",
+      /** DB3: the ride in the way is one a sent proposal would move. */
+      held: "הרכב עדיין תפוס בגלל הצעה שטרם נענתה: {{name}}, {{day}} {{start}}–{{end}}",
+      openProposal: "פתח הצעה",
     },
+    heldLabel: "{{name}} · ממתין לתשובה",
     placementOverlap: "אי אפשר לשבץ שם — הבקשה מתנגשת בנסיעה אחרת באותו רכב",
     dragInvalidSeatsToast: "לרכב הזה אין מספיק מקומות לנוסעי הבקשה הזו",
     dropOnDraftBlock: "זו טיוטה שעדיין לא נשלחה — אפשר לשחרר על נסיעה אחרת, או לפתוח את הטיוטה",

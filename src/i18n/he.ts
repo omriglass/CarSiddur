@@ -953,6 +953,7 @@ export const he = {
     seriesBlockedRide: "הרכב לא פנוי ביום {{day}} בגלל נסיעה של {{name}} {{from}}–{{to}}",
     seriesBlockedReservation: "הרכב לא פנוי ביום {{day}} בגלל שמירת זמן {{from}}–{{to}}",
     seriesBlockedMaintenance: "הרכב לא פנוי ביום {{day}} בגלל טיפול מ־{{from}}",
+    seriesBlockedHeld: "הרכב עדיין תפוס בגלל הצעה שטרם נענתה: {{name}}, {{day}} {{from}}–{{to}}",
     seriesBlockedAway: "הרכב לא נמצא בבית: הנסיעה של {{name}} ביום {{day}} {{from}}–{{to}} משאירה אותו ב{{place}}",
     handoverNotPossible: "אי אפשר להעביר את הנסיעה הזו לנהג/ת אחר/ת",
     handoverDriverInvalid: "האדם שנבחר אינו יכול לנהוג בנסיעה הזו",

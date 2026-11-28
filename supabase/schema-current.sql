@@ -8273,6 +8273,15 @@ begin
       and tstzrange(x.starts_at, x.blocked_until, '[)') && tstzrange(p_from, p_to, '[)')
     order by x.starts_at, x.id limit 1;
     v_kind := 'ride';
+    -- a ride a sent proposal would move still holds the car until the answer
+    if r.id is not null and exists (
+      select 1 from public.proposals p
+      where p.status in ('sent', 'accepted')
+        and ((p.type = 'merge' and p.ride_id is distinct from r.id
+              and exists (select 1 from public.ride_requests x where x.ride_id = r.id and x.request_id = p.request_id)
+              and not exists (select 1 from public.ride_requests x where x.ride_id = r.id and x.request_id <> p.request_id))
+          or (p.type in ('shift', 'origin') and p.ride_id = r.id))
+    ) then v_kind := 'held'; end if;
   else
     -- car_not_home: the last ride before the series, the one that leaves the car elsewhere (p_from = the series' start)
     select x.* into r from public.rides x

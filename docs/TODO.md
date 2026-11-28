@@ -2202,7 +2202,8 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 ## A sent proposal hides the ride that still holds the car (owner 2026-11-27, DB3; follow-up of DB2) — the refusal names the blocker (built 2026-11-28); the rest open
 
 - Built 2026-11-28: a multi-day refusal (`place_series`, `move_series`) names the first blocking ride, time reservation, טיפול, or the ride that leaves the car away. Not seen on screen.
-- Open: the board showing that a sent proposal still holds the car, and the refusal naming that proposal.
+- Built 2026-11-28: the board draws the ride a sent proposal still holds (faded, "ממתין לתשובה") and the refusal says so (REQ item 272). Not seen on screen.
+- Built 2026-11-28: /my shows what else is on my car during my ride (REQ item 271). Not seen on screen.
 - Open (owner 2026-11-28): a טיפול and a שמירת זמן should be **warnings**, not refusals — a car may be taken for two days while a טיפול also happens. Today the database forbids both overlaps (`rides_no_overlap_per_car`, the maintenance trigger), so this needs a design first.
 
 - Production, Thursday 3.12: the owner could not put מאי's three-day trip (Thu 09:00 to Sat 20:00) on חושי. The message was "הרכב לא פנוי לכל ימי הבקשה הרב-יומית", although the car looked free on the board.

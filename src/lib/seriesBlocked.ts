@@ -5,7 +5,7 @@ import { formatDayDate } from "@/lib/dayLabels";
 import { formatTime } from "@/lib/time";
 
 interface SeriesBlockedDetail {
-  kind: "ride" | "maintenance" | "away";
+  kind: "ride" | "held" | "maintenance" | "away";
   starts_at: string;
   ends_at: string;
   name?: string | null;
@@ -29,6 +29,7 @@ export function seriesBlockedText(detail: string | null | undefined): string | n
     name: d.name ?? "",
     place: d.place ?? "",
   };
+  if (d.kind === "held") return tv("errors.seriesBlockedHeld", vars);
   if (d.kind === "maintenance") return tv("errors.seriesBlockedMaintenance", vars);
   if (d.kind === "ride") return tv(d.name ? "errors.seriesBlockedRide" : "errors.seriesBlockedReservation", vars);
   if (d.kind === "away" && d.name && d.place) return tv("errors.seriesBlockedAway", vars);
