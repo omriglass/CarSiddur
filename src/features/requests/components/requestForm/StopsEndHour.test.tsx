@@ -44,4 +44,10 @@ describe("StopsEndHour (SB3 b): a box sets its own hour only", () => {
     fireEvent.click(screen.getByTestId("stops-end-hour-clear"));
     expect(state()).toBe("arrive 08:00 09:30");
   });
+
+  it("an hour never lands on the wrong side of the way's other hour", () => {
+    render(<Harness box="dest" values={{ departAnchor: "leave", departTime: "08:00" }} />);
+    type(he.requestSentence.anchor.outArrive, "07:00");
+    expect(state()).toBe("leave 08:00 08:15");
+  });
 });

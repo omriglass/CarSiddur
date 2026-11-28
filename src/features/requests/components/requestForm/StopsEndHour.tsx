@@ -7,7 +7,9 @@ import { TimeField15 } from "@/components/TimeField15";
 import { Button } from "@/components/ui/button";
 import { he } from "@/i18n/he";
 
+import { timeToMinutes } from "../../duration";
 import type { RequestFormValues } from "../../schema";
+import { clampedTime } from "../../timeAnchors";
 import { FlexibilityRow } from "./sentence/FlexibilityRow";
 
 /** The stops list's hour boxes: home at the start, the destination there and back, home at the end. */
@@ -31,6 +33,13 @@ export function StopsEndHour({ form, box, suggested, flexEnabled }: StopsEndHour
   const stated = atHome ? (homeStated ? (out ? values.departTime : values.returnTime) : undefined) : atDestination;
   const label = he.requestSentence.anchor[({ start: "outLeave", dest: "outArrive", back: "returnLeave", end: "returnArrive" } as const)[box]];
   const options = { shouldDirty: true, shouldValidate: true } as const;
+
+  // Never on the wrong side of the way's other hour.
+  const other = atHome ? atDestination : homeStated ? (out ? values.departTime : values.returnTime) : undefined;
+  const earlier = box === "start" || box === "back";
+  const min = other && !earlier ? clampedTime(timeToMinutes(other) + 15) : "06:00";
+  const max = other && earlier ? clampedTime(timeToMinutes(other) - 15) : out ? undefined : "23:59";
+  const shown = stated ?? (suggested < min ? min : max && suggested > max ? max : suggested);
 
   function change(next: string) {
     if (box === "dest") form.setValue("arriveByTime", next, options);
@@ -60,7 +69,7 @@ export function StopsEndHour({ form, box, suggested, flexEnabled }: StopsEndHour
     <div className="space-y-3" data-testid={`stops-end-hour-${box}`}>
       <p className="text-center text-sm font-medium">{label}</p>
       <div className="flex justify-center">
-        <TimeField15 min="06:00" max={out ? undefined : "23:59"} value={stated ?? suggested} onChange={change} aria-label={label} />
+        <TimeField15 min={min} max={max} value={shown} onChange={change} aria-label={label} />
       </div>
       {homeStated && atDestination ? (
         <div className="text-center">
