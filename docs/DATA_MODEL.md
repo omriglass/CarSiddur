@@ -1005,6 +1005,8 @@ Bumps the ride's `version` (`update rides set updated_at = now()`) in every case
 
 *2026-11-13 (REQ item 216 c, `20261113100100`):* `preview_day_car_swap().chain` = every ride of the closed set outside the day itself (chain rides and the other days' legs of the day's series), so it matches `chain_rides`; `_day_car_swap_rides_json().label` = the first requester's destination (as the siddur names the ride), else the ride's end place.
 
+*2026-11-28 (SB6, REQ item 180, `20261128110000`, down script in `supabase/rollback/`):* `preview_day_car_swap` / `swap_day_cars` take `p_until time` — only rides ending by it (and starting from `p_from`) move.
+
 No new table — two RPCs over `rides`/`requests`. Dragging one car's name onto another on the board or the siddur grid swaps all of both cars' non-cancelled rides for the selected day (a car with none simply receives the other's schedule one-way).
 
 **`preview_day_car_swap(p_department_id uuid, p_week_start date, p_day date, p_car_a uuid, p_car_b uuid) returns jsonb`** (SECURITY DEFINER, `stable`, `grant execute … to authenticated`) — read-only dry run for the confirmation dialog; never mutates. Every check is a plain read-only query (no attempt-and-rollback trick): authorization/timing blockers first (`_day_car_swap_authorize`), then, only if those pass, private-car ownership (`_day_car_swap_private_car_blockers`) and seats/maintenance (`_day_car_swap_physical_blockers`), evaluated against the **`'whole'`-mode superset** (the day's own rides plus every other leg of any multi-day series touched by them, `_day_car_swap_expand_whole`) so the same preview already covers whichever choice ("whole"/"day") the confirmation dialog offers. Returns:

@@ -41,6 +41,12 @@ begin
   assert (select car_id from public.rides where id=ww)=a and (select car_id from public.rides where id=z)=a
      and (select car_id from public.rides where id=x)=a and (select car_id from public.rides where id=y)=b, 'from 14:00: only W moves';
 
+  -- SB6: 13:00 until 15:00 - Z (13:00-14:00) only; W (14:30-16:00) starts before the end hour but ends after it
+  update public.rides set car_id=b where id=ww;
+  pv:=public.preview_day_car_swap(dept,w,d,a,b,time '13:00',time '15:00');
+  assert jsonb_array_length(pv->'rides')=1 and pv->'rides'->0->>'ride_id'=z::text, format('13:00-15:00 preview: %s',pv);
+  update public.rides set car_id=a where id=ww;
+
   -- back, then from 13:00: Z to B and W to A
   update public.rides set car_id=b where id=ww;
   pv:=public.preview_day_car_swap(dept,w,d,a,b,time '13:00');

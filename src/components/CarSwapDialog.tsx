@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { carSwapBlockerMessage, carSwapRideLabel } from "@/features/carSwap/blockerMessages";
-import { carSwapAskedForCar, carSwapConfirmDisabled, carSwapFromOptions, carSwapSeriesRangeLabel, groupCarSwapRidesByCar } from "@/features/carSwap/dialogView";
+import { carSwapAskedForCar, carSwapConfirmDisabled, carSwapFromOptions, carSwapSeriesRangeLabel, carSwapUntilOptions, groupCarSwapRidesByCar } from "@/features/carSwap/dialogView";
 import { useCarSwapMutation, useCarSwapPreviewQuery } from "@/features/carSwap/hooks";
 import { he, tv } from "@/i18n/he";
 import { appSurface } from "@/lib/appSurface";
@@ -43,6 +43,8 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
   const [seriesMode, setSeriesMode] = useState<CarSwapSeriesMode>("whole");
   // REQ §13.180: swap only the rides starting at or after this hour (`HH:mm`); null = the whole day.
   const [from, setFrom] = useState<string | null>(null);
+  // SB6: and only the rides ending by this hour; null = to the end of the day.
+  const [until, setUntil] = useState<string | null>(null);
   // Resets the one-off UI choice for a fresh open/pair — the React-sanctioned "adjust state
   // during render" pattern (react.dev "You Might Not Need an Effect"), not a `useEffect`, so
   // there is no extra render between the pair changing and the radio resetting.
@@ -52,16 +54,18 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
     setResetKey(openKey);
     setSeriesMode("whole");
     setFrom(null);
+    setUntil(null);
   }
 
   const previewArgs: CarSwapArgs | null = open ? { departmentId, weekStart, day, carA: carA.id, carB: carB.id } : null;
   // The whole day's preview always runs: its rides give the hours to swap from.
   const dayPreviewQuery = useCarSwapPreviewQuery(previewArgs);
-  const fromPreviewQuery = useCarSwapPreviewQuery(previewArgs && from ? { ...previewArgs, from } : null);
-  const previewQuery = from ? fromPreviewQuery : dayPreviewQuery;
+  const hoursPreviewQuery = useCarSwapPreviewQuery(previewArgs && (from || until) ? { ...previewArgs, from, until } : null);
+  const previewQuery = from || until ? hoursPreviewQuery : dayPreviewQuery;
   const mutation = useCarSwapMutation();
   const fromOptions = carSwapFromOptions(dayPreviewQuery.data?.rides ?? []);
 
+  const untilOptions = carSwapUntilOptions(dayPreviewQuery.data?.rides ?? [], from);
   const preview = previewQuery.data;
   const staying = preview?.staying ?? [];
   // A series leg colliding with the target car on another day (REQ §13.92, 2026-10-16) leaves only "day".
@@ -82,6 +86,7 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
         expectedFingerprint: preview.fingerprint,
         seriesMode: effectiveMode,
         from,
+        until,
         skipSeats: staying.length > 0,
         allowShortTurnaround: preview.needs_short_turnaround === true,
       }));
@@ -120,13 +125,31 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
         {fromOptions.length > 0 ? (
           <label className="flex items-center justify-between gap-2">
             <span className="font-medium">{he.carSwap.fromLabel}</span>
-            <Select value={from ?? "day"} onValueChange={(value) => setFrom(value === "day" ? null : value)}>
+            <Select value={from ?? "day"} onValueChange={(value) => {
+              const next = value === "day" ? null : value;
+              setFrom(next);
+              if (next && until && until <= next) setUntil(null);
+            }}>
               <SelectTrigger className="w-32" data-testid="car-swap-from" aria-label={he.carSwap.fromLabel}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="day">{he.carSwap.fromWholeDay}</SelectItem>
                 {fromOptions.map((time) => <SelectItem key={time} value={time}>{tv("carSwap.fromTime", { time })}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </label>
+        ) : null}
+        {untilOptions.length > 0 ? (
+          <label className="flex items-center justify-between gap-2">
+            <span className="font-medium">{he.carSwap.untilLabel}</span>
+            <Select value={until ?? "day"} onValueChange={(value) => setUntil(value === "day" ? null : value)}>
+              <SelectTrigger className="w-32" data-testid="car-swap-until" aria-label={he.carSwap.untilLabel}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="day">{he.carSwap.untilEndOfDay}</SelectItem>
+                {untilOptions.map((time) => <SelectItem key={time} value={time}>{tv("carSwap.untilTime", { time })}</SelectItem>)}
               </SelectContent>
             </Select>
           </label>

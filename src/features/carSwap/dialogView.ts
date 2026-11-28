@@ -51,6 +51,12 @@ export function carSwapFromOptions(rides: readonly CarSwapRide[]): string[] {
   return times.slice(1);
 }
 
+/** SB6: the hours a swap can stop at — the day's ride end hours after the chosen start, without the last one (that is "the end of the day"). */
+export function carSwapUntilOptions(rides: readonly CarSwapRide[], from: string | null): string[] {
+  const times = [...new Set(rides.map((ride) => formatTime(new Date(ride.ends_at))))].sort();
+  return times.slice(0, -1).filter((time) => !from || time > from);
+}
+
 /** SW2 (REQ item 213): everyone on the moving rides who asked for their current car specifically — once each, in ride order. */
 export function carSwapAskedForCar(rides: readonly CarSwapRide[]): string[] {
   return [...new Set(rides.flatMap((ride) => ride.asked_for_car ?? []))];

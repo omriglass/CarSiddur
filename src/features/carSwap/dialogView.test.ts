@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { carSwapAskedForCar, carSwapConfirmDisabled, carSwapFromOptions, carSwapSeriesRangeLabel, groupCarSwapRidesByCar } from "./dialogView";
+import { carSwapAskedForCar, carSwapConfirmDisabled, carSwapFromOptions, carSwapUntilOptions, carSwapSeriesRangeLabel, groupCarSwapRidesByCar } from "./dialogView";
 
 import type { CarSwapPreview, CarSwapRide, CarSwapSeries } from "./schema";
 
@@ -92,5 +92,14 @@ describe("carSwapAskedForCar (REQ item 213)", () => {
     const rides = [ride({ ride_id: "x", asked_for_car: ["דנה"] }), ride({ ride_id: "y" }), ride({ ride_id: "z", asked_for_car: ["דנה", "יואב"] })];
     expect(carSwapAskedForCar(rides)).toEqual(["דנה", "יואב"]);
     expect(carSwapAskedForCar([ride({ ride_id: "y" })])).toEqual([]);
+  });
+});
+
+describe("carSwapUntilOptions (SB6)", () => {
+  const ride = (from: string, to: string) => ({ starts_at: `2026-11-30T${from}:00+02:00`, ends_at: `2026-11-30T${to}:00+02:00` }) as CarSwapRide;
+  it("offers the day's end hours after the start, without the last", () => {
+    const rides = [ride("08:00", "12:00"), ride("13:00", "14:00"), ride("14:30", "16:00")];
+    expect(carSwapUntilOptions(rides, null)).toEqual(["12:00", "14:00"]);
+    expect(carSwapUntilOptions(rides, "13:00")).toEqual(["14:00"]);
   });
 });

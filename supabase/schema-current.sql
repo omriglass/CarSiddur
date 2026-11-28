@@ -2082,18 +2082,21 @@ $$;
 ALTER FUNCTION "public"."_day_car_swap_ride_days"("p_ride_ids" "uuid"[]) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone) RETURNS "uuid"[]
+CREATE OR REPLACE FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone, "p_until" time without time zone) RETURNS "uuid"[]
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
   select coalesce(array_agg(id order by id), '{}')
   from public.rides
   where id = any(p_ride_ids)
-    and (p_from is null or (starts_at at time zone 'Asia/Jerusalem')::time >= p_from);
+    and (p_from is null or (starts_at at time zone 'Asia/Jerusalem')::time >= p_from)
+    -- SB6: with an end hour only the rides that also END by it (one running past it stays)
+    and (p_until is null or ((ends_at at time zone 'Asia/Jerusalem')::date = (starts_at at time zone 'Asia/Jerusalem')::date
+      and (ends_at at time zone 'Asia/Jerusalem')::time <= p_until));
 $$;
 
 
-ALTER FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone) OWNER TO "postgres";
+ALTER FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone, "p_until" time without time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_day_car_swap_rides_json"("p_ride_ids" "uuid"[]) RETURNS "jsonb"
@@ -20683,7 +20686,7 @@ end $$;
 ALTER FUNCTION "public"."prepare_manual_ride_window_before_planning"("p_car_id" "uuid", "p_week_start" "date", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_ride_id" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone DEFAULT NULL::time without time zone) RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone DEFAULT NULL::time without time zone, "p_until" time without time zone DEFAULT NULL::time without time zone) RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
@@ -20706,10 +20709,10 @@ begin
 
   if jsonb_array_length(v_blockers) = 0 then
     v_all_ids := public._day_car_swap_day_ride_ids(p_department_id, p_week_start, p_day, p_car_a, p_car_b);
-    v_day_ids := public._day_car_swap_ride_ids_from(v_all_ids, p_from);
+    v_day_ids := public._day_car_swap_ride_ids_from(v_all_ids, p_from, p_until);
     -- REQ §13.186: the fingerprint covers the closed set of the cutoff's rides (same computation in swap_day_cars).
     v_fp_ids := v_all_ids || public._day_car_swap_close_set(p_department_id, p_day, v_day_ids, p_car_a, p_car_b);
-    if p_from is not null then
+    if p_from is not null or p_until is not null then
       v_skip := public._day_car_swap_seat_skips(v_day_ids, p_car_a, p_car_b);
       v_day_ids := array(select x from unnest(v_day_ids) x where x <> all (v_skip) order by x);
     end if;
@@ -20763,7 +20766,7 @@ begin
 end $$;
 
 
-ALTER FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone) OWNER TO "postgres";
+ALTER FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone, "p_until" time without time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."preview_send_all"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[] DEFAULT NULL::"date"[]) RETURNS "jsonb"
@@ -30836,7 +30839,7 @@ end $$;
 ALTER FUNCTION "public"."suggest_destination"("p_department_id" "uuid", "p_name" "text", "p_zone" "text") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text" DEFAULT 'whole'::"text", "p_allow_small_trunk" boolean DEFAULT false, "p_from" time without time zone DEFAULT NULL::time without time zone, "p_skip_seats" boolean DEFAULT false, "p_allow_short_turnaround" boolean DEFAULT false) RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text" DEFAULT 'whole'::"text", "p_allow_small_trunk" boolean DEFAULT false, "p_from" time without time zone DEFAULT NULL::time without time zone, "p_skip_seats" boolean DEFAULT false, "p_allow_short_turnaround" boolean DEFAULT false, "p_until" time without time zone DEFAULT NULL::time without time zone) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
@@ -30872,14 +30875,14 @@ begin
 
   v_all_ids := public._day_car_swap_day_ride_ids(p_department_id, p_week_start, p_day, p_car_a, p_car_b);
   -- REQ §13.180: with a cutoff only the rides starting at or after it; seat-blocked ones stay when the caller agreed.
-  v_day_ids := public._day_car_swap_ride_ids_from(v_all_ids, p_from);
+  v_day_ids := public._day_car_swap_ride_ids_from(v_all_ids, p_from, p_until);
   -- REQ §13.186: same fingerprint as preview_day_car_swap (the day's rides + the closed set of the cutoff's rides).
   v_fp := public._day_car_swap_fingerprint(
     v_all_ids || public._day_car_swap_close_set(p_department_id, p_day, v_day_ids, p_car_a, p_car_b));
   if p_expected_fingerprint is null or v_fp <> p_expected_fingerprint then
     perform public.raise_stale_version();
   end if;
-  if p_from is not null and coalesce(p_skip_seats, false) then
+  if (p_from is not null or p_until is not null) and coalesce(p_skip_seats, false) then
     v_skip := public._day_car_swap_seat_skips(v_day_ids, p_car_a, p_car_b);
     v_day_ids := array(select x from unnest(v_day_ids) x where x <> all (v_skip) order by x);
   end if;
@@ -31046,7 +31049,7 @@ begin
 end $$;
 
 
-ALTER FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean) OWNER TO "postgres";
+ALTER FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean, "p_until" time without time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."switch_request_plan"("p_request_id" "uuid", "p_to" "text", "p_expected_version" integer) RETURNS "jsonb"
@@ -40997,8 +41000,8 @@ GRANT ALL ON FUNCTION "public"."_day_car_swap_ride_days"("p_ride_ids" "uuid"[]) 
 
 
 
-REVOKE ALL ON FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone) TO "service_role";
+REVOKE ALL ON FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone, "p_until" time without time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_day_car_swap_ride_ids_from"("p_ride_ids" "uuid"[], "p_from" time without time zone, "p_until" time without time zone) TO "service_role";
 
 
 
@@ -43651,9 +43654,9 @@ GRANT ALL ON FUNCTION "public"."prepare_manual_ride_window_before_planning"("p_c
 
 
 
-REVOKE ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone) TO "service_role";
-GRANT ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone) TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone, "p_until" time without time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone, "p_until" time without time zone) TO "service_role";
+GRANT ALL ON FUNCTION "public"."preview_day_car_swap"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_from" time without time zone, "p_until" time without time zone) TO "authenticated";
 
 
 
@@ -44833,9 +44836,9 @@ GRANT ALL ON FUNCTION "public"."suggest_destination"("p_department_id" "uuid", "
 
 
 
-REVOKE ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean) TO "service_role";
-GRANT ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean) TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean, "p_until" time without time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean, "p_until" time without time zone) TO "service_role";
+GRANT ALL ON FUNCTION "public"."swap_day_cars"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_expected_fingerprint" "text", "p_series_mode" "text", "p_allow_small_trunk" boolean, "p_from" time without time zone, "p_skip_seats" boolean, "p_allow_short_turnaround" boolean, "p_until" time without time zone) TO "authenticated";
 
 
 

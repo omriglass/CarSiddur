@@ -15,6 +15,8 @@ export interface CarSwapArgs {
   carB: string;
   /** REQ §13.180: `HH:mm` — only the rides starting at or after it change car; absent = the whole day. */
   from?: string | null;
+  /** SB6: `HH:mm` — only the rides ending by it change car; absent = to the end of the day. */
+  until?: string | null;
 }
 
 export async function previewDayCarSwap(args: CarSwapArgs): Promise<CarSwapPreview> {
@@ -25,6 +27,7 @@ export async function previewDayCarSwap(args: CarSwapArgs): Promise<CarSwapPrevi
     p_car_a: args.carA,
     p_car_b: args.carB,
     ...(args.from ? { p_from: args.from } : {}),
+    ...(args.until ? { p_until: args.until } : {}),
   });
   return carSwapPreviewSchema.parse(data);
 }
@@ -49,7 +52,9 @@ export async function swapDayCars(args: SwapDayCarsArgs): Promise<CarSwapResult>
     p_expected_fingerprint: args.expectedFingerprint,
     p_series_mode: args.seriesMode,
     p_allow_small_trunk: allowSmallTrunk,
-    ...(args.from ? { p_from: args.from, p_skip_seats: !!args.skipSeats } : {}),
+    ...(args.from ? { p_from: args.from } : {}),
+    ...(args.until ? { p_until: args.until } : {}),
+    ...(args.from || args.until ? { p_skip_seats: !!args.skipSeats } : {}),
     ...(args.allowShortTurnaround ? { p_allow_short_turnaround: true } : {}),
   }));
   return carSwapResultSchema.parse(data);

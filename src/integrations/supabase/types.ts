@@ -6775,7 +6775,7 @@ export type Database = {
         Returns: string[]
       }
       _day_car_swap_ride_ids_from: {
-        Args: { p_from: string; p_ride_ids: string[] }
+        Args: { p_from: string; p_ride_ids: string[]; p_until: string }
         Returns: string[]
       }
       _day_car_swap_rides_json: {
@@ -8977,6 +8977,7 @@ export type Database = {
           p_day: string
           p_department_id: string
           p_from?: string
+          p_until?: string
           p_week_start: string
         }
         Returns: Json
@@ -9802,6 +9803,7 @@ export type Database = {
           p_from?: string
           p_series_mode?: string
           p_skip_seats?: boolean
+          p_until?: string
           p_week_start: string
         }
         Returns: Json
