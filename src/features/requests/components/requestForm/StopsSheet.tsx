@@ -154,7 +154,12 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
   const pickerPlaces = picking && picking.kind === "origin" ? places : placesWithoutOrigin;
 
   return (
-    <FieldSheet open={open} onOpenChange={close} title={he.request.stopsEditorTitle} testId="stops-sheet">
+    <FieldSheet
+      open={open} onOpenChange={close} title={he.request.stopsEditorTitle} testId="stops-sheet"
+      // SB3 (owner 2026-11-25): "אישור" on an end's hours goes back to the list; a stop's hour editor has its own buttons.
+      onDone={editingEnd ? () => setEditingEnd(null) : undefined}
+      hideFooter={editingHours !== null && !editingEnd && !picking && !addingPlace}
+    >
       {addingPlace && timing.schedule && timing.hops && timing.values ? (
         <div className="space-y-2">
           <AddStopOptions

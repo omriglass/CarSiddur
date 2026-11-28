@@ -124,6 +124,17 @@ describe("StopsField / StopsSheet (REQUIREMENTS §13.93, TODO ST1 rework)", () =
       hops.value = undefined;
     });
 
+    it("SB3: while a stop's hour is edited the sheet has no אישור that would close it", () => {
+      withHops();
+      render(<Harness hasReturn outStops={[binyamina]} extra={priced} />);
+      fireEvent.click(screen.getByTestId("add-stop"));
+      expect(screen.getByRole("button", { name: he.requestSentence.sheetDone })).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("stop-hour"));
+      expect(screen.queryByRole("button", { name: he.requestSentence.sheetDone })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: he.request.stopHoursBack }));
+      expect(screen.getByRole("button", { name: he.requestSentence.sheetDone })).toBeInTheDocument();
+    });
+
     it("fixes a stop's hour with its flexibility and stay; an impossible hour is a warning", () => {
       withHops();
       render(<Harness hasReturn outStops={[binyamina]} extra={priced} />);
