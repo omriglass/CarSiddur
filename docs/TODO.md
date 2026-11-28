@@ -2205,6 +2205,12 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 - Built 2026-11-28: the board draws the ride a sent proposal still holds (faded, "ממתין לתשובה") and the refusal says so (REQ item 272). Not seen on screen.
 - Built 2026-11-28: /my shows what else is on my car during my ride (REQ item 271). Not seen on screen.
 - Open (owner 2026-11-28): a טיפול and a שמירת זמן should be **warnings**, not refusals — a car may be taken for two days while a טיפול also happens. Today the database forbids both overlaps (`rides_no_overlap_per_car`, the maintenance trigger), so this needs a design first.
+  - Decided 2026-11-28: **everyone** (members too) may go ahead after a warning; auto-fill and auto-approve keep avoiding the overlap; two real rides never share a car. Not started. Parts:
+    1. `rides_no_overlap_per_car` must leave reservations out (a trigger-kept column: a ride with no request and not `auto_relocation`).
+    2. `rides_before_write` and the RPC pre-checks (`edit_ride`, `place_series`, `move_series`, `edit_ride_before_planning`, ride shorten) ask unless the call carries a confirmation (a request header, so signatures stay); the app asks "לשבץ בכל זאת?" and retries.
+    3. Adding a טיפול over a ride asks too.
+    4. What assumes no overlap: board and siddur lanes (one block would hide the other), conflict stripes, publish blockers, ride flags, solver fixed rides, day car swap, health check.
+    5. Warning wordings need the owner's approval.
 
 - Production, Thursday 3.12: the owner could not put מאי's three-day trip (Thu 09:00 to Sat 20:00) on חושי. The message was "הרכב לא פנוי לכל ימי הבקשה הרב-יומית", although the car looked free on the board.
 - Cause: טל מנור's own ride on חושי that Thursday, 08:15–16:45, still holds the car. A merge proposal sent to her at 09:58 would make her a passenger in another ride, and the board draws a sent proposal as if it were already done. So her ride shows in the other car and חושי looks empty until she answers.
