@@ -643,6 +643,8 @@
       "title": "My rides — week view (/my?view=week), profile default, experimental Google calendar",
       "paths": [
         "src/features/requests/myWeek/**",
+        "src/features/requests/alongside.ts",
+        "src/features/requests/alongside.test.ts",
         "src/features/calendar/**",
         "src/features/member/useExperimentalFeatures.ts",
         "src/features/requests/editRowValues.ts",
@@ -681,7 +683,8 @@
         "src/components/itemVisibility.test.ts",
         "src/features/requests/myWeek/requestMove.test.ts",
         "src/features/requests/myWeek/MyWeekView.test.tsx",
-        "src/features/requests/myWeek/MyWeekView.drag.test.tsx"
+        "src/features/requests/myWeek/MyWeekView.drag.test.tsx",
+        "src/features/requests/alongside.test.ts"
       ],
       "sql": [
         "request_anchors.sql",
