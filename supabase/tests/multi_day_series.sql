@@ -96,7 +96,20 @@ begin
       format('busy-car refusal names no ride: %s', v_detail);
   end;
 
+  -- DB3 (owner 2026-11-28): a טיפול during the span is a question - refused (naming it) until confirmed.
+  insert into public.car_maintenance_blocks(car_id, department_id, starts_at, ends_at, reason, created_by)
+    values (car, dept, ((w+2) + time '12:00') at time zone 'Asia/Jerusalem', ((w+2) + time '13:00') at time zone 'Asia/Jerusalem', 'series fixture', sadran);
+  begin
+    perform public.place_series(s1, car, true, 'SERIES_PLACED');
+    raise exception 'place_series accepted a car in maintenance without the confirmation';
+  exception when sqlstate 'MDR03' then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    assert v_detail::jsonb ->> 'kind' = 'maintenance', format('maintenance refusal names no טיפול: %s', v_detail);
+  end;
+  perform set_config('request.headers', '{"x-confirm-overlap":"1"}', true);
   result := public.place_series(s1, car, true, 'SERIES_PLACED');
+  perform set_config('request.headers', '', true);
+  delete from public.car_maintenance_blocks where reason = 'series fixture';
   assert jsonb_array_length(result -> 'ride_ids') = 3, 'place_series did not create one ride per leg';
 
   select count(*) as n, count(distinct car_id) as cars,

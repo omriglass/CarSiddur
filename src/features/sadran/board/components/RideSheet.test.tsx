@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { he, tv } from "@/i18n/he";
+import { formatDayDate } from "@/lib/dayLabels";
 
 import type { BoardRide } from "../../api";
 
@@ -60,6 +61,11 @@ describe("RideSheet tabs (REQ §13.201)", () => {
     expect(screen.getByTestId("ride-car-select")).toBeInTheDocument();
     expect(screen.queryByTestId("stub-driver-picker")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ride-sheet-cancel")).not.toBeInTheDocument();
+  });
+
+  it("RS2: the summary shows the hours with the day and date", () => {
+    renderSheet();
+    expect(screen.getByTestId("ride-sheet-hours")).toHaveTextContent(`07:00–11:00, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at!) })}`);
   });
 
   it("each tab shows its own part", () => {

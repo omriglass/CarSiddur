@@ -5,7 +5,7 @@ import { tv } from "@/i18n/he";
 
 import type { MyRequestRow, TemplateSuggestion } from "../api";
 import { weekDayKeys } from "./dayColumns";
-import { isMyBoardRide, requestBlockKind, requestBlocks, rideBlocks, rideWithCarLabel, suggestionBlocks, visibleStartMinutes, withLanes } from "./myWeekItems";
+import { isMyBoardRide, maintenanceCards, requestBlockKind, requestBlocks, rideBlocks, rideWithCarLabel, suggestionBlocks, visibleStartMinutes, withLanes } from "./myWeekItems";
 
 const week = weekDayKeys("2026-10-11");
 const NOW = Date.parse("2026-10-11T06:00:00Z");
@@ -196,5 +196,15 @@ describe("visibleStartMinutes", () => {
     expect(visibleStartMinutes(early, 360)).toBe(300);
     expect(visibleStartMinutes(rideBlocks([ride({})], week, () => "x"), 360)).toBe(360);
     expect(visibleStartMinutes([], 360)).toBe(360);
+  });
+});
+
+describe("maintenanceCards (DB3)", () => {
+  it("a טיפול across two days is one muted card per day, and a tap does nothing", () => {
+    // 2026-10-13 10:00 to 2026-10-14 12:00 Jerusalem (UTC+3)
+    const cards = maintenanceCards([{ id: "m1", starts_at: "2026-10-13T07:00:00Z", ends_at: "2026-10-14T09:00:00Z" }], week, "טיפול");
+    expect(cards.map((c) => [c.block.carId, c.block.startMinutes, c.block.endMinutes])).toEqual([["2026-10-13", 600, 1440], ["2026-10-14", 0, 720]]);
+    expect(cards.every((c) => c.target.type === "maintenance" && c.block.muted && c.block.label === "טיפול")).toBe(true);
+    expect(new Set(cards.map((c) => c.block.id)).size).toBe(2);
   });
 });
