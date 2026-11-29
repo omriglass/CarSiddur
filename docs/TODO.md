@@ -2249,3 +2249,11 @@ Scope: everything unreleased since v2026.11.27-1 (DB3, NS1, SB1–SB7, RS2, SW1)
 - R23A1 — preview the chain impact in the car swap dialog; a "who is held" list of sent, unanswered proposals on the board.
 
 Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא שובצו", "חסר/ה נהג/ת"); the /my טיפול card shows only when the טיפול overlaps the member's own ride on that car (lead's screenshot confirms it).
+
+**Owner decisions 2026-11-29 (QA run 23 open points) — to build:**
+- R23U1 — the "הרכב בטיפול" question names the טיפול's hours and note, e.g. "הרכב רשום לטיפול 09:00–13:00 (טיפול 30,000). לשבץ בכל זאת?" (wording approved). The "לדרוס אותה?" question also shows the reservation's note.
+- R23U2 — a published ride with a sent, unanswered shift proposal: the siddur keeps the current hours and marks the ride "ממתין לתשובה" until the member answers (wording approved).
+- R23M1 — car location: a plain board drag that puts a ride where the car is not standing asks "לשבץ בכל זאת?" (existing wording), and the day car swap asks the same when it leaves a car where its next ride does not start.
+- R23U3 — stops sheet: an hour box opens at the estimate rounded to the nearest quarter, not down.
+- R23U4 — /my: room under the last card so the floating "סידור בהכנה..." button never covers it.
+- R23U5 — a shift proposal's "שלח עכשיו" sends from the board in one step.
