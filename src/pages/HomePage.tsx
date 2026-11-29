@@ -568,7 +568,7 @@ export function HomePage() {
   ) : null;
 
   return (
-    <div className={cn("mx-auto space-y-6 p-4 pb-24", weekView ? "max-w-5xl lg:max-w-none" : "max-w-2xl")}>
+    <div className={cn("mx-auto space-y-6 p-4 pb-[calc(7rem+env(safe-area-inset-bottom))]", weekView ? "max-w-5xl lg:max-w-none" : "max-w-2xl")}>
       <PageHeader
         title={t("screen.home.title")}
         subtitle={

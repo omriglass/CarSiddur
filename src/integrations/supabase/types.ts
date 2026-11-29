@@ -6717,6 +6717,15 @@ export type Database = {
         }
         Returns: Json
       }
+      _day_car_swap_chain_breaks: {
+        Args: {
+          p_car_a: string
+          p_car_b: string
+          p_day: string
+          p_moved: string[]
+        }
+        Returns: Json
+      }
       _day_car_swap_close_set: {
         Args: {
           p_car_a: string
@@ -6991,6 +7000,10 @@ export type Database = {
         Returns: Json
       }
       _long_detour_mode: { Args: { p_allow: boolean }; Returns: undefined }
+      _maintenance_conflict_detail: {
+        Args: { p_car_id: string; p_from: string; p_to: string }
+        Returns: string
+      }
       _maintenance_quarter_ceil: { Args: { p_t: string }; Returns: string }
       _maintenance_quarter_floor: { Args: { p_t: string }; Returns: string }
       _may_use_ownerless_car: {
@@ -8836,6 +8849,7 @@ export type Database = {
         Args: { p_department_id: string; p_week_start: string }
         Returns: string
       }
+      overlap_confirmed: { Args: never; Returns: boolean }
       pair_one_way_legs: {
         Args: { p_dept: string; p_week: string }
         Returns: undefined
@@ -9466,6 +9480,12 @@ export type Database = {
         Returns: {
           name: string
           place: string
+        }[]
+      }
+      rides_awaiting_answer: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: {
+          ride_id: string
         }[]
       }
       rides_stretches: { Args: { p_ride_ids: string[] }; Returns: Json }

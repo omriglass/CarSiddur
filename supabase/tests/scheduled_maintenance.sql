@@ -10,7 +10,7 @@ declare
   car_a uuid; car_b uuid; home uuid; typ uuid:='00000000-0000-0000-0000-000000000021';
   w date:=public.current_week_start()+119; day0 timestamptz;
   published uuid; blk uuid; blk2 uuid; res jsonb; n int; ride uuid; ride_v int; issue uuid; q jsonb; offer uuid;
-  refused boolean; cars_n int;
+  refused boolean; cars_n int; v_detail jsonb;
 begin
   select home_destination_id into home from public.departments where id=dept;
   -- fixture: car A (responsible = resp), car B (no responsible), both shared + active
@@ -113,6 +113,13 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin,'role','authenticated')::text,true);
   refused:=false; begin update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride; exception when others then refused:=sqlerrm='ride_conflicts_with_maintenance'; end;
   assert refused,'(d2) unconfirmed: refused for an admin too';
+  -- R23U1: the refusal names the period and its note, for the question
+  begin update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride;
+  exception when others then get stacked diagnostics v_detail = pg_exception_detail; end;
+  assert v_detail->>'kind'='maintenance' and (v_detail->>'starts_at')::timestamptz=day0+interval '14 hours'
+    and (v_detail->>'ends_at')::timestamptz=day0+interval '16 hours'
+    and v_detail->>'note'=(select reason from public.car_maintenance_blocks where id=blk),
+    format('(d2) R23U1: the refusal carries the period and note, got %s',v_detail);
   perform set_config('request.headers','{"x-confirm-overlap":"1"}',true);
   update public.rides set starts_at=day0+interval '14 hours',ends_at=day0+interval '15 hours' where id=ride;
   assert (select starts_at=day0+interval '14 hours' from public.rides where id=ride),'(d2) confirmed: placed';

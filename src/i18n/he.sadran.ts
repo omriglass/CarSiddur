@@ -1032,6 +1032,8 @@ export const heSadran = {
       title: "לדרוס אותה?",
       body: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}}.",
       bodyNamed: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}} ({{names}}).",
+      /** R23U1 (owner 2026-11-29): the reservation's note after the hours. */
+      note: "הערה: {{note}}",
       trim: "לקצר את שמירת הזמן",
       remove: "לבטל את שמירת הזמן",
       nothing: "לא לעשות כלום",

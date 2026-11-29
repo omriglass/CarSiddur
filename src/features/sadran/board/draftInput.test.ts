@@ -73,3 +73,17 @@ describe("buildDraftInput: alternative (REQ §13.112 a)", () => {
     expect(alternativeTextInput(undefined)).toBeUndefined();
   });
 });
+
+import { shiftCarriesHours } from "./draftInput";
+
+describe("shiftCarriesHours (R23U5)", () => {
+  const shift = (payload: Record<string, unknown>, proposalId?: string) => ({ requestId: "r", rideId: null, type: "shift" as const, payload, proposalId });
+  it("a shift with its new hours is sent from the board; without them the composer picks them", () => {
+    expect(shiftCarriesHours(shift({ car_id: "c", depart_at: "2026-11-30T07:00:00Z", return_at: "2026-11-30T09:00:00Z" }))).toBe(true);
+    expect(shiftCarriesHours(shift({ car_id: "c", return_at: "2026-11-30T09:00:00Z" }))).toBe(true);
+    expect(shiftCarriesHours(shift({ car_id: "c", series_span: { depart_at: "a", return_at: "b" } }))).toBe(true);
+    expect(shiftCarriesHours(shift({}))).toBe(false);
+    expect(shiftCarriesHours(shift({ depart_at: "x" }, "p1"))).toBe(false);
+    expect(shiftCarriesHours({ requestId: "r", rideId: "x", type: "merge", payload: { depart_at: "x" } })).toBe(false);
+  });
+});

@@ -213,3 +213,13 @@ describe("both hours of a way (REQ item 249 a)", () => {
     expect(bothReturnHours({ returnAnchor: "leave", leaveDestTime: "14:00" })).toBe(false);
   });
 });
+
+import { nearestQuarter } from "./timeAnchors";
+
+describe("nearestQuarter (R23U3)", () => {
+  it("rounds an estimate to the nearest quarter, not down", () => {
+    expect(nearestQuarter(9 * 60 + 52)).toBe(9 * 60 + 45);
+    expect(nearestQuarter(9 * 60 + 53)).toBe(10 * 60);
+    expect(nearestQuarter(9 * 60 + 45)).toBe(9 * 60 + 45);
+  });
+});

@@ -20,6 +20,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { TimeField15 } from "@/components/TimeField15";
 import { useCars, useDestinations } from "@/features/fleet/hooks";
+import { rememberSentTokens, sentTokenFor } from "@/features/sadran/proposals/sentTokens";
 import { useActiveDepartment } from "@/features/auth/useActiveDepartment";
 import { useProfile } from "@/features/auth/useProfile";
 import { ProposalSummary } from "@/features/proposals/components/ProposalSummary";
@@ -67,7 +68,6 @@ import type { ProposalType } from "@/lib/enums";
 
 // Keep freshly issued links available when the coordinator revisits a sent proposal.
 // Actor-scoped memory only: never localStorage or an unscoped cross-account lookup.
-const sentTokensByActorAndProposal = new Map<string, Record<string, string>>();
 
 interface ComposerPrefill {
   returnTo?: string;
@@ -350,9 +350,7 @@ export function ProposalComposerScreen({ departmentId, weekStart }: ProposalComp
         proposalId: draftId, departmentId, weekStart,
         replacement: pendingProposal ? { id: pendingProposal.id, version: pendingProposal.version } : undefined,
       });
-      if (profileQuery.data?.id) {
-        sentTokensByActorAndProposal.set(`${profileQuery.data.id}:${draftId}`, sendResult.party_tokens);
-      }
+      if (profileQuery.data?.id) rememberSentTokens(profileQuery.data.id, draftId, sendResult.party_tokens);
       navigate(returnTo, { replace: true });
       toast.success(he.sadranProposal.sentMark, {
         duration: 12000,
@@ -397,7 +395,7 @@ export function ProposalComposerScreen({ departmentId, weekStart }: ProposalComp
   }
 
   function waButtonFor(contact: { id: string; full_name: string; phone: string | null }) {
-    const token = profileQuery.data?.id && proposalId ? sentTokensByActorAndProposal.get(`${profileQuery.data.id}:${proposalId}`)?.[contact.id] : undefined;
+    const token = profileQuery.data?.id && proposalId ? sentTokenFor(profileQuery.data.id, proposalId, contact.id) : undefined;
     if (!token || !contact.phone) return null;
     const link = `${env.VITE_APP_URL}/p/${token}`;
     const text = renderTemplate(partyTexts?.[contact.id] ?? previewText, { link });

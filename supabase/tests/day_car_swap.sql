@@ -795,6 +795,49 @@ begin
   set constraints all deferred;
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- (R23M1) a swap that leaves a car where its next ride does not start names the break (asked, never refused);
+-- the whole day's swap, which keeps both rides together, names none.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  dept uuid := '00000000-0000-0000-0000-000000000001';
+  home uuid := '00000000-0000-0000-0000-000000000010';
+  haifa uuid := '00000000-0000-0000-0000-000000000011';
+  sadran uuid := '00000000-0000-0000-0000-000000000102';
+  car_a uuid := '00000000-0000-0000-0000-000000000040';
+  car_b uuid := '00000000-0000-0000-0000-000000000041';
+  w date := public.current_week_start() + 574;
+  day date := w + 1;
+  m_out uuid; m_back uuid; preview jsonb;
+begin
+  insert into public.weeks(department_id, week_start, phase, open_at, close_at, publish_at)
+    values (dept, w, 'solving', now() - interval '3 days', now() - interval '2 days', now() - interval '1 day');
+  insert into public.rides(department_id, week_start, car_id, starts_at, ends_at, origin_id, destination_id, status, created_by,
+    auto_relocation, is_pinned, pin_reason, notes)
+  values (dept, w, car_a, (day + time '08:00') at time zone 'Asia/Jerusalem', (day + time '09:00') at time zone 'Asia/Jerusalem',
+    home, haifa, 'draft', sadran, true, true, 'CAR_MOVE', 'move out') returning id into m_out;
+  insert into public.rides(department_id, week_start, car_id, starts_at, ends_at, origin_id, destination_id, status, created_by,
+    auto_relocation, is_pinned, pin_reason, notes)
+  values (dept, w, car_a, (day + time '14:00') at time zone 'Asia/Jerusalem', (day + time '15:00') at time zone 'Asia/Jerusalem',
+    haifa, home, 'draft', sadran, true, true, 'CAR_MOVE', 'move back') returning id into m_back;
+  set constraints all immediate;
+  set constraints all deferred;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', sadran, 'role', 'authenticated')::text, true);
+
+  preview := public.preview_day_car_swap(dept, w, day, car_a, car_b, time '12:00');
+  assert jsonb_array_length(preview -> 'chain_breaks') = 1
+    and preview -> 'chain_breaks' -> 0 ->> 'ride_id' = m_back::text
+    and preview -> 'chain_breaks' -> 0 ->> 'car_id' = car_b::text
+    and preview -> 'chain_breaks' -> 0 ->> 'next_place' = (select name from public.destinations where id = haifa),
+    format('(R23M1) the afternoon ride moved to a car standing at home is a break, got %s', preview -> 'chain_breaks');
+  assert (preview ->> 'can_swap')::boolean, '(R23M1) a break is a question, not a blocker';
+
+  preview := public.preview_day_car_swap(dept, w, day, car_a, car_b);
+  assert jsonb_array_length(preview -> 'chain_breaks') = 0,
+    format('(R23M1) the whole day moves both rides together: no break, got %s', preview -> 'chain_breaks');
+end $$;
+
 -- Flush deferred constraint triggers here, exactly where a committing request would hit
 -- them; this suite never commits.
 set constraints all immediate;

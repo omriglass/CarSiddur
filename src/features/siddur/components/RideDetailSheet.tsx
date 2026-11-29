@@ -226,6 +226,11 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                       {/* RS2 (owner 2026-11-27): the day and date beside the hours. */}
                       {ride.starts_at ? ` · ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}` : null}
                     </span>
+                    {ride.awaiting_answer ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" data-testid="ride-detail-awaiting-answer">
+                        {he.rideDetail.awaitingAnswer}
+                      </span>
+                    ) : null}
                     {locationBadge ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                         {tv("rideDetail.locationBadge", { location: locationBadge })}

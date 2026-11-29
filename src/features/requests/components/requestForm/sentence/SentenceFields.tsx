@@ -27,7 +27,7 @@ import { whoText } from "../../../whoLabel";
 import type { RequestFormValues } from "../../../schema";
 import type { RushWindows } from "../../../rushHours";
 import { canSwapPlaces, dropOffMode, nonDriverStart, swapRequestPlaces } from "../../../dropOffMode";
-import { anchorLabelKey, bothOutHours, bothReturnHours, clampedTime, floorToQuarter, endEstimate, enteredOutTime, enteredReturnTime, minutesAtDestination, tooLittleTimeAtDestination } from "../../../timeAnchors";
+import { anchorLabelKey, bothOutHours, bothReturnHours, clampedTime, LAST_QUARTER, nearestQuarter, endEstimate, enteredOutTime, enteredReturnTime, minutesAtDestination, tooLittleTimeAtDestination } from "../../../timeAnchors";
 import {
   WINDOW_EARLIEST_START,
   WINDOW_LATEST_END,
@@ -776,7 +776,7 @@ export function SentenceFields(props: SentenceFieldsProps) {
           form={form} places={placeOptions} hasReturn={hasReturn} open={stopsOpen} onOpenChange={setStopsOpen}
           renderEndHours={(end, box, minutes) => anchorsEnabled && !(end === "out" ? pickupOnlyOn : isPickup) ? (
             // SB3 (b): the box that was tapped sets its own hour only.
-            <StopsEndHour form={form} box={box} suggested={clampedTime(floorToQuarter(minutes))} flexEnabled={flexEnabled} />
+            <StopsEndHour form={form} box={box} suggested={clampedTime(Math.min(nearestQuarter(minutes), LAST_QUARTER))} flexEnabled={flexEnabled} />
           ) : (
             <TimeAnchorSheet
               form={form}

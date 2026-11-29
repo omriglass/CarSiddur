@@ -401,6 +401,8 @@ begin
   perform pg_temp.expect_refused('waitlist.waitlist_group_holds', format('select * from public.waitlist_group_holds(%L, %L)', dept_b, week_b));
   -- REQ §13.182: the siddur's waiting list is for the department's own members.
   perform pg_temp.expect_refused('waitlist.siddur_waitlist', format('select * from public.siddur_waitlist(%L, %L)', dept_b, week_b));
+  -- R23U2: which rides wait for an answer is for the department's own members.
+  perform pg_temp.expect_refused('siddur.rides_awaiting_answer', format('select * from public.rides_awaiting_answer(%L, %L)', dept_b, week_b));
   perform pg_temp.expect_refused('waitlist.place_waiting_request', format('select public.place_waiting_request(%L, %L, now() + interval ''1 day'', now() + interval ''1 day 2 hours'', 1)', req_b_wl1, car_b));
 
   -----------------------------------------------------------------------
@@ -490,7 +492,7 @@ declare
     'publication_readiness','publication_conflicts','publish_siddur','record_solver_preview','form_waitlist_groups',
     'publish_scores_fingerprint','solver_state_fingerprint','sadran_contact_of','fairness_stats','department_stats','joinable_rides_for_request',
     'planning_month','typical_usage','save_reservation',
-    'create_policy_version','set_policy_active','policy_week_alignment','resolve_waitlist_group','cancel_waitlist_group','join_waitlist_discussion','waitlist_group_holds','siddur_waitlist','place_waiting_request',
+    'create_policy_version','set_policy_active','policy_week_alignment','resolve_waitlist_group','cancel_waitlist_group','join_waitlist_discussion','waitlist_group_holds','siddur_waitlist','rides_awaiting_answer','place_waiting_request',
     'place_travel_for_week','car_start_locations','set_my_default_origin','set_my_preferred_car','route_minutes_preview','route_hops_preview','request_notes','request_skipped_stops','riders_losing_places','ride_off_route_marks','request_history',
     'my_co_guardians','set_ride_driver','withdraw_duplicate_request','restore_duplicate_request','close_request','restore_closed_request','sadran_cancel_ride','place_on_own_car','set_own_private_car','add_car_owner','remove_car_owner','set_car_use_scope','child_request_overlaps',
     'mark_car_move','shorten_series','split_series','leave_merged_ride','leave_merged_ride_fit','leave_ride_fit_preview','ride_busy_people','cancel_series_day','one_way_partner','place_one_way_pair','join_drop_off_legs','place_series_on_car',

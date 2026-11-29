@@ -49,7 +49,8 @@ export function NewRequestButton({ variant, className }: NewRequestButtonProps) 
   const navigate = useNavigate();
   const linkProps = useRequestLinkProps();
 
-  const fabClassName = cn("fixed bottom-20 end-4 z-30 gap-1.5 rounded-full shadow-lg md:bottom-6", className);
+  // R23U4: above the bottom bar on a phone with a home indicator too
+  const fabClassName = cn("fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] end-4 z-30 gap-1.5 rounded-full shadow-lg md:bottom-6", className);
 
   if (state.kind === "preparing" || state.kind === "nextWeekNotOpenYet") {
     return (

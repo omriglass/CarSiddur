@@ -14,6 +14,14 @@ export function floorToQuarter(minutes: number): number {
   return Math.floor(minutes / 15) * 15;
 }
 
+/** The day's last quarter-hour (23:45): rounding to the nearest quarter never goes past it. */
+export const LAST_QUARTER = 23 * 60 + 45;
+
+/** R23U3 (owner 2026-11-29): an hour box opens at the estimate's nearest quarter (09:52 -> 09:45, 09:53 -> 10:00). */
+export function nearestQuarter(minutes: number): number {
+  return Math.round(minutes / 15) * 15;
+}
+
 export function ceilToQuarter(minutes: number): number {
   return Math.ceil(minutes / 15) * 15;
 }

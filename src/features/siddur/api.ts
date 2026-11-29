@@ -16,7 +16,10 @@ import type { CarType } from "@/lib/enums";
  */
 export type Department = Database["public"]["Tables"]["departments"]["Row"];
 export type Week = Database["public"]["Tables"]["weeks"]["Row"];
-export type BoardRide = Database["public"]["Views"]["v_board_rides"]["Row"];
+export type BoardRide = Database["public"]["Views"]["v_board_rides"]["Row"] & {
+  /** R23U2: a sent, unanswered shift holds this ride - drawn at its current hours, marked "ממתין לתשובה" (siddur only). */
+  awaiting_answer?: boolean;
+};
 export type MyUpcomingRide = BoardRide & {
   car_name: string | null;
   car_type: CarType | null;
@@ -198,7 +201,14 @@ export async function fetchOpenAndLiveWeekStarts(departmentId: string): Promise<
  * week, read through `week_board_rides` (20261028120000, security invoker: same RLS, each table read once).
  */
 export async function fetchBoardRides(departmentId: string, weekStart: string): Promise<BoardRide[]> {
-  return fetchWeekPart<BoardRide[]>(departmentId, weekStart, "rides");
+  // R23U2: asked together with the rides (one call); the mark is a hint, so its failure never hides the rides
+  const [rides, awaiting] = await Promise.all([
+    fetchWeekPart<BoardRide[]>(departmentId, weekStart, "rides"),
+    fetchWeekPart<string[]>(departmentId, weekStart, "awaitingAnswer").catch(() => [] as string[]),
+  ]);
+  if (!awaiting?.length) return rides;
+  const held = new Set(awaiting);
+  return rides.map((ride) => (ride.id && held.has(ride.id) ? { ...ride, awaiting_answer: true } : ride));
 }
 
 /** A single ride for the ride-detail sheet / "ask to join" prefill (`?ride=<id>`). */

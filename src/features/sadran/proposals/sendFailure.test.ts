@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { toAppError } from "@/lib/rpc";
+
 import { shouldDiscardAfterFailedSend } from "./sendFailure";
 
 describe("shouldDiscardAfterFailedSend (R14B6)", () => {
@@ -17,5 +19,10 @@ describe("shouldDiscardAfterFailedSend (R14B6)", () => {
     expect(shouldDiscardAfterFailedSend({ message: "upstream" }, true)).toBe(false);
     expect(shouldDiscardAfterFailedSend({ message: "could not serialize access", code: "40001" }, true)).toBe(false);
     expect(shouldDiscardAfterFailedSend({ message: "statement timeout", code: "57014" }, true)).toBe(false);
+  });
+  it("reads the SQLSTATE an AppError keeps (what the mutations throw)", () => {
+    expect(shouldDiscardAfterFailedSend(toAppError({ message: "car_unavailable", code: "P0001" }), true)).toBe(true);
+    expect(shouldDiscardAfterFailedSend(toAppError({ message: "statement timeout", code: "57014" }), true)).toBe(false);
+    expect(shouldDiscardAfterFailedSend(toAppError(new TypeError("Failed to fetch")), true)).toBe(false);
   });
 });

@@ -2251,9 +2251,9 @@ Scope: everything unreleased since v2026.11.27-1 (DB3, NS1, SB1–SB7, RS2, SW1)
 Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא שובצו", "חסר/ה נהג/ת"); the /my טיפול card shows only when the טיפול overlaps the member's own ride on that car (lead's screenshot confirms it).
 
 **Owner decisions 2026-11-29 (QA run 23 open points) — to build:**
-- R23U1 — the "הרכב בטיפול" question names the טיפול's hours and note, e.g. "הרכב רשום לטיפול 09:00–13:00 (טיפול 30,000). לשבץ בכל זאת?" (wording approved). The "לדרוס אותה?" question also shows the reservation's note.
-- R23U2 — a published ride with a sent, unanswered shift proposal: the siddur keeps the current hours and marks the ride "ממתין לתשובה" until the member answers (wording approved).
-- R23M1 — car location: a plain board drag that puts a ride where the car is not standing asks "לשבץ בכל זאת?" (existing wording), and the day car swap asks the same when it leaves a car where its next ride does not start.
-- R23U3 — stops sheet: an hour box opens at the estimate rounded to the nearest quarter, not down.
-- R23U4 — /my: room under the last card so the floating "סידור בהכנה..." button never covers it.
-- R23U5 — a shift proposal's "שלח עכשיו" sends from the board in one step.
+- **R23U1 — BUILT 2026-11-29 (`20261129110000`; REQ item 273/269; Vitest, `scheduled_maintenance.sql`, e2e note check).** The "הרכב בטיפול" question names the טיפול's hours and note, e.g. "הרכב רשום לטיפול 09:00–13:00 (טיפול 30,000). לשבץ בכל זאת?" (wording approved). The "לדרוס אותה?" question also shows the reservation's note.
+- **R23U2 — BUILT 2026-11-29 (`20261129130000`, `week_parts` part `awaitingAnswer`; REQ item 275; `draft_holds.sql` (g), e2e `siddur-awaiting-answer.spec.ts`).** A published ride with a sent, unanswered shift proposal: the siddur keeps the current hours and marks the ride "ממתין לתשובה" until the member answers (wording approved).
+- **R23M1 — BUILT 2026-11-29 (`20261129120000`; REQ item 274; `day_car_swap.sql`, `CarSwapDialog.test.tsx`, e2e `board-reservation-drop.spec.ts`).** Car location: a plain board drag that puts a ride where the car is not standing asks "לשבץ בכל זאת?" (existing wording), and the day car swap asks the same when it leaves a car where its next ride does not start.
+- **R23U3 — BUILT 2026-11-29 (`nearestQuarter`, Vitest).** Stops sheet: an hour box opens at the estimate rounded to the nearest quarter, not down.
+- **R23U4 — BUILT 2026-11-29 (not checked on screen).** /my: room under the last card so the floating "סידור בהכנה..." button never covers it.
+- **R23U5 — BUILT 2026-11-29 (shifts whose hours the board knows; Vitest, e2e `board-drafts.spec.ts`).** A shift proposal's "שלח עכשיו" sends from the board in one step.

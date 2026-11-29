@@ -1815,6 +1815,50 @@ end $$;
 ALTER FUNCTION "public"."_day_car_swap_authorize"("p_department_id" "uuid", "p_week_start" "date", "p_day" "date", "p_car_a" "uuid", "p_car_b" "uuid", "p_actor" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_day_car_swap_chain_breaks"("p_moved" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid", "p_day" "date") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  with win as (
+    select ((p_day - 14)::timestamp at time zone 'Asia/Jerusalem') as from_at, ((p_day + 15)::timestamp at time zone 'Asia/Jerusalem') as to_at
+  ),
+  base as (
+    select r.id, r.car_id, r.starts_at, r.origin_id, r.destination_id,
+      case when r.id = any(p_moved) then (case when r.car_id = p_car_a then p_car_b else p_car_a end) else r.car_id end as car_after
+    from public.rides r, win
+    where r.car_id in (p_car_a, p_car_b) and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
+      and not public.ride_is_reservation(r.id)
+      and r.starts_at >= win.from_at and r.starts_at < win.to_at
+  ),
+  -- the first ride of a car in the window starts from wherever the car stood then (prev_id null = "the car's start")
+  start_place as (
+    select c.id as car_id, public.car_location_at(c.id, win.from_at) as place from public.cars c, win where c.id in (p_car_a, p_car_b)
+  ),
+  before as (
+    select lag(b.id) over w as prev_id, b.id, coalesce(lag(b.destination_id) over w, sp.place) as prev_dest, b.origin_id
+    from base b join start_place sp on sp.car_id = b.car_id window w as (partition by b.car_id order by b.starts_at, b.id)
+  ),
+  after as (
+    select lag(b.id) over w as prev_id, b.id, b.car_after, b.starts_at, coalesce(lag(b.destination_id) over w, sp.place) as prev_dest, b.origin_id
+    from base b join start_place sp on sp.car_id = b.car_after window w as (partition by b.car_after order by b.starts_at, b.id)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'car_id', a.car_after, 'ride_id', a.id, 'starts_at', a.starts_at,
+      'place', (select d.name from public.destinations d where d.id = a.prev_dest),
+      'next_place', (select d.name from public.destinations d where d.id = a.origin_id))
+    order by a.starts_at, a.id), '[]'::jsonb)
+  from after a
+  where a.prev_dest is not null and a.origin_id is not null and a.prev_dest <> a.origin_id
+    and (a.prev_id = any(p_moved) or a.id = any(p_moved))
+    -- a break that was already there (same two rides, or the same first ride of the car) is not the swap's
+    and not exists (select 1 from before b where b.prev_id is not distinct from a.prev_id and b.id = a.id
+      and b.prev_dest is not distinct from a.prev_dest and b.prev_dest <> b.origin_id);
+$$;
+
+
+ALTER FUNCTION "public"."_day_car_swap_chain_breaks"("p_moved" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid", "p_day" "date") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_day_car_swap_close_set"("p_department_id" "uuid", "p_day" "date", "p_ride_ids" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid") RETURNS "uuid"[]
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -3668,6 +3712,21 @@ end $$;
 
 
 ALTER FUNCTION "public"."_long_detour_mode"("p_allow" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) RETURNS "text"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select coalesce((
+    select jsonb_build_object('kind', 'maintenance', 'starts_at', b.starts_at, 'ends_at', b.ends_at, 'note', b.reason)::text
+    from public.car_maintenance_blocks b
+    where b.car_id = p_car_id and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(p_from, p_to, '[)')
+    order by b.starts_at, b.id limit 1), '');
+$$;
+
+
+ALTER FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_maintenance_quarter_ceil"("p_t" timestamp with time zone) RETURNS timestamp with time zone
@@ -8264,7 +8323,7 @@ begin
     where b.car_id = p_car_id and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(p_from, p_to, '[)')
     order by b.starts_at, b.id limit 1;
     if m.id is null then return p_reason; end if;
-    return jsonb_build_object('kind', 'maintenance', 'starts_at', m.starts_at, 'ends_at', m.ends_at)::text;
+    return jsonb_build_object('kind', 'maintenance', 'starts_at', m.starts_at, 'ends_at', m.ends_at, 'note', m.reason)::text;
   end if;
   if p_reason = 'car_busy' then
     select x.* into r from public.rides x
@@ -15185,7 +15244,8 @@ begin
     if (v_start at time zone 'Asia/Jerusalem')::date<>(existing.starts_at at time zone 'Asia/Jerusalem')::date then raise exception 'ride_request_day_mismatch'; end if;
     if not public.is_quarter_hour(v_start) or not(public.is_quarter_hour(v_end) or public.is_same_day_end(v_end)) then raise exception 'invalid_ride_window'; end if;
     if not public.overlap_confirmed() and exists(select 1 from public.car_maintenance_blocks b where b.car_id=v_car
-      and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(v_start,v_end,'[)')) then raise exception 'ride_conflicts_with_maintenance'; end if;
+      and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(v_start,v_end,'[)')) then
+      raise exception 'ride_conflicts_with_maintenance' using detail = public._maintenance_conflict_detail(v_car, v_start, v_end); end if;
     -- Seat counts already include request owners. Add the volunteer only if not
     -- represented in this leg; never double count a driver/requester.
     for leg in select side,sum(q.adults)::int adults,sum(q.child_seats)::int children,sum(q.boosters)::int boosters,
@@ -20781,7 +20841,10 @@ begin
     'needs_small_trunk', exists (select 1 from jsonb_array_elements(v_blockers) b where coalesce((b ->> 'waivable')::boolean, false)),
     -- REQ §13.186 (owner 2026-11-08): rides coming closer than the turnaround — asked, not refused
     'needs_short_turnaround', exists (select 1 from jsonb_array_elements(v_blockers) b where coalesce((b ->> 'short_turnaround')::boolean, false)),
-    'notify', v_notify
+    'notify', v_notify,
+    -- R23M1: rides the swap leaves where the car is not standing - asked before swapping, never refused
+    'chain_breaks', case when coalesce(array_length(v_day_ids, 1), 0) > 0
+      then public._day_car_swap_chain_breaks(v_day_ids, p_car_a, p_car_b, p_day) else '[]'::jsonb end
   );
 end $$;
 
@@ -26070,6 +26133,30 @@ $$;
 ALTER FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") RETURNS TABLE("ride_id" "uuid")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  if not (public.member_of(p_department_id) or public.is_admin()) then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+  return query
+  select distinct r.id
+  from public.rides r
+  join public.ride_requests rr on rr.ride_id = r.id
+  join public.proposals p on p.request_id = rr.request_id
+  where r.department_id = p_department_id and r.week_start = p_week_start
+    and r.status <> 'cancelled' and r.draft_hold
+    and p.status = 'sent' and p.applied_at is null and p.type in ('shift', 'origin')
+    and public.is_day_public(r.department_id, r.week_start, (r.starts_at at time zone 'Asia/Jerusalem')::date)
+  order by r.id;
+end $$;
+
+
+ALTER FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."rides_before_write"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -26107,7 +26194,8 @@ begin
        and (tg_op='INSERT' or new.car_id is distinct from old.car_id or new.starts_at is distinct from old.starts_at
             or new.blocked_until is distinct from old.blocked_until)
        and exists(select 1 from public.car_maintenance_blocks b where b.car_id=new.car_id
-      and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(new.starts_at,new.blocked_until,'[)')) then raise exception 'ride_conflicts_with_maintenance'; end if;
+      and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(new.starts_at,new.blocked_until,'[)')) then
+      raise exception 'ride_conflicts_with_maintenance' using detail = public._maintenance_conflict_detail(new.car_id, new.starts_at, new.blocked_until); end if;
     if not new.planning_conflict and coalesce(current_setting('app.day_car_swap',true),'')<>'on' and exists(select 1 from public.rides r where r.car_id=new.car_id and r.id<>new.id and r.status<>'cancelled'
       and not r.draft_hold
       and (not same_window or not r.planning_conflict)
@@ -32957,6 +33045,10 @@ begin
         when 'siddurWaitlist' then
           select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) into v_data
             from public.siddur_waitlist(p_department_id, p_week_start) s;
+
+        when 'awaitingAnswer' then
+          select coalesce(jsonb_agg(a.ride_id order by a.ride_id), '[]'::jsonb) into v_data
+            from public.rides_awaiting_answer(p_department_id, p_week_start) a;
 
         when 'liveEvents' then
           v_data := public.board_live_events(p_department_id, p_week_start);
@@ -41014,6 +41106,11 @@ GRANT ALL ON FUNCTION "public"."_day_car_swap_authorize"("p_department_id" "uuid
 
 
 
+REVOKE ALL ON FUNCTION "public"."_day_car_swap_chain_breaks"("p_moved" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid", "p_day" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_day_car_swap_chain_breaks"("p_moved" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid", "p_day" "date") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_day_car_swap_close_set"("p_department_id" "uuid", "p_day" "date", "p_ride_ids" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_day_car_swap_close_set"("p_department_id" "uuid", "p_day" "date", "p_ride_ids" "uuid"[], "p_car_a" "uuid", "p_car_b" "uuid") TO "service_role";
 
@@ -41291,6 +41388,11 @@ GRANT ALL ON FUNCTION "public"."_keep_guests_after_host_edit"("p_host" "uuid", "
 
 REVOKE ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) TO "service_role";
 
 
 
@@ -44494,6 +44596,12 @@ GRANT ALL ON FUNCTION "public"."ride_stretches"("p_ride_id" "uuid") TO "authenti
 REVOKE ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") TO "service_role";
 GRANT ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+GRANT ALL ON FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") TO "authenticated";
 
 
 

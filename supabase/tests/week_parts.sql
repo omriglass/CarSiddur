@@ -16,7 +16,7 @@ declare
   src text;
   missing text;
   parts text[] := array['week','rides','requests','proposals','freedOffers','heldNotices','carLocations',
-                        'waitlistGroups','waitlistHolds','siddurWaitlist','rideChanges'];
+                        'waitlistGroups','waitlistHolds','siddurWaitlist','rideChanges','awaitingAnswer'];
   res jsonb;
   part text;
   n_rides int; n_requests int;
@@ -88,6 +88,9 @@ begin
   end if;
   if (res #>> '{siddurWaitlist,error,code}') is distinct from '42501' then
     raise exception 'outsider: siddurWaitlist should fail alone: %', res -> 'siddurWaitlist';
+  end if;
+  if (res #>> '{awaitingAnswer,error,code}') is distinct from '42501' then
+    raise exception 'outsider: awaitingAnswer should fail alone: %', res -> 'awaitingAnswer';
   end if;
   if res #> '{rides,data}' <> '[]'::jsonb or res #> '{requests,data}' <> '[]'::jsonb or res #> '{proposals,data}' <> '[]'::jsonb then
     raise exception 'outsider: the row parts should answer empty, not fail: % % %', res -> 'rides', res -> 'requests', res -> 'proposals';

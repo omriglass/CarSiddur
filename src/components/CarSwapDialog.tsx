@@ -109,6 +109,8 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
   // REQ §13.186 (2026-11-08): rides coming closer than the turnaround — shown, and confirming the swap accepts them.
   const shortTurnarounds = preview?.blockers.filter((blocker) => blocker.short_turnaround) ?? [];
   const wholeOnlyBlockers = preview?.blockers.filter((blocker) => blocker.whole_only) ?? [];
+  // R23M1 (owner 2026-11-29): a car left where its next ride does not start - asked, and confirming accepts it.
+  const chainBreaks = preview?.chain_breaks ?? [];
   const waivableBlockers = preview?.blockers.filter((blocker) => blocker.waivable) ?? [];
 
   return (
@@ -117,6 +119,7 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
       onOpenChange={onOpenChange}
       title={tv("carSwap.dialogTitle", { carA: carA.name, carB: carB.name })}
       description={tv("carSwap.dialogDay", { day: formatDayDate(day) })}
+      confirmLabel={chainBreaks.length > 0 ? he.sadranBoard.chainBreakConfirm : undefined}
       confirmDisabled={carSwapConfirmDisabled(preview, effectiveMode) || mutation.isPending}
       loading={mutation.isPending}
       onConfirm={() => void handleConfirm()}
@@ -267,6 +270,20 @@ export function CarSwapDialog({ open, onOpenChange, departmentId, weekStart, day
                 <ul className="space-y-1 text-xs">
                   {messages(shortTurnarounds).map((message) => (
                     <li key={message}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {chainBreaks.length > 0 ? (
+              <div className="space-y-1 rounded-md border border-amber-500/50 bg-amber-500/5 p-2" data-testid="car-swap-chain-breaks">
+                <p className="font-medium">{he.sadranBoard.chainBreakTitle}</p>
+                <ul className="space-y-1 text-xs">
+                  {chainBreaks.map((item) => (
+                    <li key={item.ride_id}>{tv("sadranBoard.chainBreakBody", {
+                      car: carNameById[item.car_id] ?? "", place: item.place ?? he.sadranBoard.chainBreakElsewhere,
+                      time: formatTime(new Date(item.starts_at)), nextPlace: item.next_place ?? he.sadranBoard.chainBreakElsewhere,
+                    })}</li>
                   ))}
                 </ul>
               </div>

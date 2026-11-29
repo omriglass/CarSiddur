@@ -8,7 +8,9 @@ const TRANSIENT_SQLSTATE_CLASSES = new Set(["08", "40", "53", "57", "58"]);
 
 export function shouldDiscardAfterFailedSend(error: unknown, createdNow: boolean): boolean {
   if (!createdNow) return false;
-  const code = (error as { code?: unknown } | null | undefined)?.code;
+  // an `AppError` (what the mutations throw) keeps the database's SQLSTATE beside its own code
+  const raw = error as { code?: unknown; sqlstate?: unknown } | null | undefined;
+  const code = typeof raw?.sqlstate === "string" ? raw.sqlstate : raw?.code;
   if (typeof code !== "string" || !/^[0-9A-Z]{5}$/.test(code)) return false;
   return !TRANSIENT_SQLSTATE_CLASSES.has(code.slice(0, 2));
 }

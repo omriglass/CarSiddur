@@ -618,6 +618,8 @@ export const heMember = {
     toSiddur: "לסידור",
   },
   rideDetail: {
+    /** R23U2 (owner-approved 2026-11-29): a sent change of this ride the member has not answered yet. */
+    awaitingAnswer: "ממתין לתשובה",
     /** RS2 (owner 2026-11-27): the summary's day and date beside the hours. */
     onDay: "יום {{date}}",
     /** REQ §13.169 (a): one edit entry per request on a ride serving several. */

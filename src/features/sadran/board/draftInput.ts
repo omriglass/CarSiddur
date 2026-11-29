@@ -159,3 +159,13 @@ export function buildDraftInput(prefill: ComposerPrefill, ctx: DraftInputContext
     },
   };
 }
+
+/**
+ * R23U5: a shift whose new hours the board already knows (a drag, a resize, a suggestion, fewer days) - "שלח עכשיו"
+ * sends it from the board. Without hours ("הצעת שעות אחרות") the composer is where the hours are picked.
+ */
+export function shiftCarriesHours(prefill: ComposerPrefill): boolean {
+  if (prefill.type !== "shift" || prefill.proposalId) return false;
+  const p = prefill.payload ?? {};
+  return typeof p.depart_at === "string" || typeof p.return_at === "string" || (!!p.series_span && typeof p.series_span === "object");
+}

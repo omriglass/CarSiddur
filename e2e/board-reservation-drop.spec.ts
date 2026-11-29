@@ -123,6 +123,8 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
     await expect(dialog).toBeVisible();
+    // R23U1: the reservation's note is part of the question
+    await expect(dialog).toContainText(tv("dropAsk.override.note", { note: "E2E reservation" }));
     await dialog.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
     await expect.poll(async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status, { timeout: 15_000 }).toBe("cancelled");
     expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(carId);
@@ -158,6 +160,34 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
     // nothing changed: the reservation stands and the ride stays on its car
     expect((await service.from("rides").select("status").eq("id", reservationId).single()).data?.status).not.toBe("cancelled");
     expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(otherCarId);
+  });
+
+  test("R23M1: a plain move to a car that is not standing where the ride starts asks \"לשבץ בכל זאת?\"; yes moves it", async ({ browser }) => {
+    const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
+    const { error: moveError } = await service.from("rides").insert({
+      department_id: NEVO_DEPARTMENT_ID, week_start: WEEK, car_id: carId, created_by: PROFILE_IDS.sadran, driver_id: PROFILE_IDS.member2,
+      starts_at: winterAt(DAY, "07:00"), ends_at: winterAt(DAY, "07:30"), origin_id: PLACES.home.id, destination_id: PLACES.haifa.id,
+      status: "draft", auto_relocation: true, is_pinned: true, pin_reason: "CAR_MOVE",
+    });
+    if (moveError) throw moveError;
+    const rideId = await placedRide(service, PROFILE_IDS.member1, otherCarId, "10:00", "11:00");
+    const sadran = await newSignedInPage(browser, SEEDED_USERS.sadran);
+    contexts.push(sadran.context);
+    const page = sadran.page;
+    await openBoard(page);
+    await expect(page.locator(`button[data-ride-id="${rideId}"]`).first()).toBeVisible();
+
+    await dragRideToCar(page, rideId, carId, 10 * 60);
+    const chain = page.getByRole("dialog").filter({ hasText: he.sadranBoard.chainBreakTitle });
+    await expect(chain).toBeVisible();
+    await chain.getByRole("button", { name: he.common.cancel, exact: true }).click();
+    await expect(chain).toHaveCount(0);
+    expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(otherCarId);
+
+    await dragRideToCar(page, rideId, carId, 10 * 60);
+    await expect(chain).toBeVisible();
+    await chain.getByRole("button", { name: he.sadranBoard.chainBreakConfirm, exact: true }).click();
+    await expect.poll(async () => (await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id, { timeout: 15_000 }).toBe(carId);
   });
 
   test("SB7: a reservation with a person dragged onto a ride adds them as a passenger and removes the reservation", async ({ browser }) => {

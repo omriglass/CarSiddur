@@ -61,39 +61,22 @@ function keepFreedCar(): boolean {
 }
 
 /**
- * DB3 (owner 2026-11-28): the calls of an action the person confirmed over the car's maintenance carry
- * `x-confirm-overlap: 1`, and the server then lets the ride stand over it.
+ * DB3 (owner 2026-11-28): the one call the person confirmed over the car's maintenance carries
+ * `x-confirm-overlap: 1` (set on that call by `rpc()`), and the server then lets the ride stand over it.
  */
 export const CONFIRM_OVERLAP_HEADER = "x-confirm-overlap";
-
-let overlapConfirmedRuns = 0;
-
-export async function withOverlapConfirmed<T>(run: () => Promise<T>): Promise<T> {
-  overlapConfirmedRuns += 1;
-  try {
-    return await run();
-  } finally {
-    overlapConfirmedRuns -= 1;
-  }
-}
-
-export function isOverlapConfirmed(): boolean {
-  return overlapConfirmedRuns > 0;
-}
 
 /** Adds the surface (and request-form, freed-car) header to a PostgREST call (`/rest/v1/`); anything else is untouched. */
 export function withAppSurface(input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
   const surface = current;
   const formSave = requestFormSaves > 0;
   const keep = keepFreedCar();
-  const overlap = isOverlapConfirmed();
-  if (!surface && !formSave && !keep && !overlap) return init;
+  if (!surface && !formSave && !keep) return init;
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/rest/v1/")) return init;
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   if (surface) headers.set(APP_SURFACE_HEADER, surface);
   if (formSave) headers.set(REQUEST_FORM_HEADER, "1");
   if (keep) headers.set(FREED_CAR_HEADER, "keep");
-  if (overlap) headers.set(CONFIRM_OVERLAP_HEADER, "1");
   return { ...init, headers };
 }

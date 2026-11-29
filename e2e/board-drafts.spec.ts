@@ -385,3 +385,51 @@ test("a draft of a placed ride is drawn on the ride itself; dragging it updates 
     await cleanupFixture();
   }
 });
+
+test("R23U5: \"שלח עכשיו\" on a dragged shift sends it from the board in one step", { tag: ["@board", "@proposals"] }, async ({ browser }) => {
+  test.slow();
+  const service = serviceRoleClient();
+  const week = "2042-03-16";
+  const member = "00000000-0000-0000-0000-000000000103";
+  const { data: cars } = await service.from("cars").select("id").eq("department_id", NEVO_DEPARTMENT_ID).eq("type", "shared").eq("status", "active").limit(1);
+  await ensureUnpublishedWeek(service, week);
+  const at = (time: string) => `${week}T${time}:00+02:00`;
+  const contexts: { close: () => Promise<void> }[] = [];
+  async function cleanupFixture() {
+    await service.from("proposals").delete().eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", week);
+    await service.from("requests").delete().eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", week);
+    await service.from("notifications").delete().eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", week);
+    await service.from("held_notices").delete().eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", week);
+  }
+  await cleanupFixture();
+  try {
+    const { data: request, error } = await service.from("requests").insert({
+      department_id: NEVO_DEPARTMENT_ID, week_start: week, requester_id: member, filed_by: member,
+      ride_type_id: "00000000-0000-0000-0000-000000000021", destination_id: "00000000-0000-0000-0000-000000000011",
+      trip_shape: "round_trip", trip_type: "round_trip", depart_at: at("07:00"), return_at: at("10:00"), status: "submitted",
+      flex_depart_early: "00:00:00", flex_depart_late: "00:00:00", flex_return_early: "00:00:00", flex_return_late: "00:00:00",
+    }).select("id").single();
+    if (error) throw error;
+    const sadran = await newSignedInPage(browser, SEEDED_USERS.sadran);
+    contexts.push(sadran.context);
+    const page = sadran.page;
+    await page.setViewportSize({ width: 1600, height: 1100 });
+    await page.goto(`/sadran/${NEVO_DEPARTMENT_ID}/${week}/board`);
+
+    await dragRequest(page, request.id, cars![0]!.id, 540);
+    await expect(page.getByTestId("draft-choice-dialog")).toBeVisible();
+    const sent = page.waitForResponse((response) => response.url().endsWith("/rest/v1/rpc/send_proposal") && response.request().method() === "POST");
+    await page.getByTestId("draft-choice-compose").click();
+    expect((await sent).ok()).toBe(true);
+    // still on the board: no composer page, no second "הצע"
+    await expect(page).toHaveURL(/\/board(\?|$)/);
+    await expect(page.getByText(he.sadranProposal.sentMark).first()).toBeVisible();
+    const { data: rows } = await service.from("proposals").select("status,type,payload").eq("request_id", request.id);
+    expect(rows).toHaveLength(1);
+    expect(rows![0]).toMatchObject({ status: "sent", type: "shift" });
+    expect(Date.parse((rows![0]!.payload as { depart_at: string }).depart_at)).toBe(Date.parse(at("09:00")));
+  } finally {
+    for (const context of contexts) await context.close().catch(() => undefined);
+    await cleanupFixture();
+  }
+});

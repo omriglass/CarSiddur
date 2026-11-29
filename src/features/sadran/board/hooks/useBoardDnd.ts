@@ -30,7 +30,7 @@ import { mergeGhostTarget } from "../mergeGhostClick";
 import { isDropOffWithPickup, legView, unmetItemId, unmetItemKey } from "../unmetLegs";
 import type { GuestDropTarget } from "@/components/GuestChips";
 import { requestStart, requestWithinFlex, tripTypeOf } from "../phantomLanes";
-import { buildDraftInput, type ComposerPrefill } from "../draftInput";
+import { buildDraftInput, shiftCarriesHours, type ComposerPrefill } from "../draftInput";
 import {
   carLocationAt,
   chauffeurCarElsewhere,
@@ -90,7 +90,11 @@ import {
   useUnmergeRequestMutation,
   useCancelRideMutation,
   usePlaceOneWayPairMutation,
+  useProposalCarConflictsMutation,
+  useSendProposalMutation,
 } from "../../hooks";
+import { rememberSentTokens } from "@/features/sadran/proposals/sentTokens";
+import { shouldDiscardAfterFailedSend } from "@/features/sadran/proposals/sendFailure";
 import { useClaimRideDriverMutation, useCancelRideChangeMutation } from "@/features/rides/hooks";
 import { fetchMergePreview, fetchOneWayPartner, fetchRideVersion } from "../../api";
 import { chainNeighbours, chainPairKey, chainTripOf, type ChainTrip } from "@/features/rides/chainSuggest";
@@ -190,6 +194,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   const [unmetDragHover, setUnmetDragHover] = useState<{ item: UnmetListItem; carId: string; minutes: number; hostRideId?: string } | null>(null);
 
   const createProposalMutation = useCreateProposalMutation();
+  const sendProposalMutation = useSendProposalMutation();
+  const proposalConflictsMutation = useProposalCarConflictsMutation();
   const discardProposalMutation = useDiscardProposalMutation();
   const withdrawProposalMutation = useWithdrawProposalMutation();
   const agreeOfflineMutation = useAgreeProposalOfflineMutation();
@@ -344,7 +350,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     try { return await saveDraftNow(prefill, quiet); } finally { draftInFlight.current = false; }
   }
 
-  async function saveDraftNow(prefill: ComposerPrefill, quiet: boolean): Promise<string | null> {
+  /** `undoable: false` - a draft sent at once (R23U5): a sent proposal is withdrawn, never undone. */
+  async function saveDraftNow(prefill: ComposerPrefill, quiet: boolean, undoable = true): Promise<string | null> {
     // R5B5: the draft's stored text reads the server's merge preview, like the popup and the composer.
     const serverMerge = prefill.type === "merge" && prefill.rideId
       ? await fetchMergePreview(prefill.rideId, prefill.requestId, mergePayloadLeg(prefill.payload, requestsData.find((r) => r.id === prefill.requestId) ?? { trip_shape: "round_trip" })).catch(() => null)
@@ -362,7 +369,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     });
     if (!built.ok) { toast.error(he.boardDrafts.cannotDraft); return null; }
     try {
-      const id = await recordUndo(U.draft, () => createProposalMutation.mutateAsync({ ...built.input, departmentId, weekStart }));
+      const create = () => createProposalMutation.mutateAsync({ ...built.input, departmentId, weekStart });
+      const id = undoable ? await recordUndo(U.draft, create) : await create();
       setComposeChoice(null);
       setMergePrefill(null);
       if (!quiet) toast.success(he.boardDrafts.saved);
@@ -386,8 +394,54 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
 
   function composeFromChoice() {
     const choice = composeChoice;
+    if (!choice) return;
+    if (shiftCarriesHours(choice)) { void sendShiftNow(choice); return; }
     setComposeChoice(null);
-    if (choice) openComposer(choice);
+    openComposer(choice);
+  }
+
+  /**
+   * R23U5 (owner 2026-11-29): "צריך לדבר — שלח עכשיו" on a shift sends from the board in one step - the draft the
+   * composer would build, sent at once. A sent proposal of the same request to replace, or a car another pending
+   * proposal holds, still opens the composer, which asks about them.
+   */
+  async function sendShiftNow(prefill: ComposerPrefill) {
+    const proposalsNow: ProposalRow[] = board.proposalsQuery.data ?? [];
+    if (proposalsNow.some((p) => p.request_id === prefill.requestId && p.status === "sent")) {
+      setComposeChoice(null);
+      openComposer(prefill);
+      return;
+    }
+    if (draftInFlight.current) return;
+    draftInFlight.current = true;
+    let id: string | null = null;
+    try {
+      id = await saveDraftNow(prefill, true, false);
+      if (!id) return;
+      const conflicts = await proposalConflictsMutation.mutateAsync(id);
+      if (conflicts.length) {
+        // the composer asks about them and files its own draft on "הצע": nothing is left behind if the Sadran backs out
+        await discardProposalMutation.mutateAsync({ proposalId: id, departmentId, weekStart }).catch(() => undefined);
+        id = null;
+        openComposer(prefill);
+        return;
+      }
+      const result = await sendProposalMutation.mutateAsync({ proposalId: id, departmentId, weekStart });
+      if (profileQuery.data?.id) rememberSentTokens(profileQuery.data.id, id, result.party_tokens);
+      const sentId = id;
+      toast.success(he.sadranProposal.sentMark, {
+        duration: 12000,
+        description: he.sadranBoard.sentIsFinal,
+        action: { label: he.sadranProposal.openSentProposal, onClick: () => openComposer({ ...prefill, proposalId: sentId }) },
+      });
+    } catch (error) {
+      // the mutations showed their toasts; a draft the server refused to send is not left on the board
+      if (id && shouldDiscardAfterFailedSend(error, true)) {
+        await discardProposalMutation.mutateAsync({ proposalId: id, departmentId, weekStart }).catch(() => undefined);
+        // another sent proposal of this request appeared meanwhile: the composer's replace flow handles it
+        if ((error as AppError | null)?.code === "proposal_already_sent") openComposer(prefill);
+      }
+    } finally { draftInFlight.current = false; }
   }
 
   const proposals: ProposalRow[] = board.proposalsQuery.data ?? [];
@@ -869,7 +923,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     if (!held.id || held.version == null || !held.starts_at || !held.ends_at || !held.car_id || !held.origin_id || !held.destination_id) return null;
     const left = trimmedReservation({ startsAt: held.starts_at, endsAt: held.ends_at }, { startsAt: window.starts_at, endsAt: window.ends_at }, dropCtx.turnaroundMinutes ?? 30);
     const answer = await askDrop({ kind: "reservation", car: carsData.find((c) => c.id === held.car_id)?.name ?? "",
-      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left });
+      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left, note: held.notes });
     if (answer === "no") return null;
     const trimmed: EditRideInput | null = answer === "yes" && left ? {
       id: held.id, department_id: departmentId, week_start: weekStart, car_id: held.car_id, starts_at: left.startsAt, ends_at: left.endsAt,
@@ -1182,6 +1236,9 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       // `!ride?.id` guard above does not carry into a nested function body.
       const undoLabel = ride.destination_name ?? ride.id;
       if (hasCollision && await moveOverReservation(nextInput, planningChange?.expected_version ?? ride.version ?? undefined, undoLabel, askCarLocation)) return;
+      // R23M1 (owner 2026-11-29): a plain move that leaves the car away from where this ride starts, or where its next
+      // ride starts, asks "לשבץ בכל זאת?" too (the server only flags it).
+      if (!(await askCarLocation())) return;
       const applyMove = async () => {
         try {
           await editRideMutation.mutateAsync({ input: nextInput, expectedVersion: planningChange?.expected_version ?? ride.version ?? undefined, departmentId, weekStart, explainRefusal: explainRefusalFor(carId, { startsAt: newStartsAt, endsAt: newEndsAt }, rideId) });
@@ -1493,7 +1550,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     agreeChoice,
     waitingNames,
     withdrawSent,
-    draftPending: createProposalMutation.isPending || agreeOfflineMutation.isPending,
+    draftPending: createProposalMutation.isPending || agreeOfflineMutation.isPending || sendProposalMutation.isPending || proposalConflictsMutation.isPending,
     proposalActionPending: agreeOfflineMutation.isPending || discardProposalMutation.isPending || withdrawProposalMutation.isPending || unmergeRequestMutation.isPending,
     handlePlaceUnmetRequest,
     handleUnassignRide,

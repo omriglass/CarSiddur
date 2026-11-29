@@ -250,6 +250,9 @@ export const he = {
   overlapConfirm: {
     title: "הרכב בטיפול",
     body: "הרכב רשום לטיפול בזמן הזה. לשבץ בכל זאת?",
+    /** R23U1 (owner-approved 2026-11-29): the period and its note. */
+    bodyNoted: "הרכב רשום לטיפול {{hours}} ({{note}}). לשבץ בכל זאת?",
+    bodyTimed: "הרכב רשום לטיפול {{hours}}. לשבץ בכל זאת?",
     confirm: "לשבץ בכל זאת",
   },
   personBusy: {

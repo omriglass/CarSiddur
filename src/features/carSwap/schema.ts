@@ -94,6 +94,14 @@ export const carSwapPreviewSchema = z.object({
   needs_small_trunk: z.boolean().optional(),
   /** REQ §13.186 (2026-11-08): the swap can go ahead, but two rides would come closer than the turnaround (asked). */
   needs_short_turnaround: z.boolean().optional(),
+  /** R23M1: rides the swap leaves where the car is not standing - asked "לשבץ בכל זאת?" (absent from an older server). */
+  chain_breaks: z.array(z.object({
+    car_id: z.string(),
+    ride_id: z.string(),
+    starts_at: z.string(),
+    place: z.string().nullable(),
+    next_place: z.string().nullable(),
+  })).optional(),
   notify: z.boolean(),
 });
 export type CarSwapPreview = z.infer<typeof carSwapPreviewSchema>;

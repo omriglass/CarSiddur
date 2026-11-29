@@ -39,6 +39,8 @@ const OLD_QUERIES = {
   waitlistGroups: { run: (c, d, w) => c.from("v_waitlist_groups").select("*").eq("department_id", d).eq("week_start", w).eq("status", "open") },
   waitlistHolds: { run: (c, d, w) => c.rpc("waitlist_group_holds", { p_department_id: d, p_week_start: w }) },
   siddurWaitlist: { run: (c, d, w) => c.rpc("siddur_waitlist", { p_department_id: d, p_week_start: w }) },
+  // R23U2: the rides a sent, unanswered shift holds (ids only)
+  awaitingAnswer: { run: async (c, d, w) => { const r = await c.rpc("rides_awaiting_answer", { p_department_id: d, p_week_start: w }); return { ...r, data: r.data?.map((x) => x.ride_id) ?? r.data }; } },
   rideChanges: {
     ordered: true,
     run: (c, d, w) => c.from("ride_change_requests")

@@ -523,6 +523,9 @@
         "supabase/migrations/**/*ride_car_neighbours*",
         "supabase/tests/car_handover_notes.sql",
         "e2e/siddur-desktop.spec.ts",
+        "e2e/siddur-awaiting-answer.spec.ts",
+        "supabase/migrations/**/*awaiting_an_answer*",
+        "supabase/migrations/**/*car_swap_names_chain_breaks*",
         "src/components/DraftWatermark.tsx",
         "e2e/unpublished-day.spec.ts",
         "supabase/migrations/**/*unpublished_day*",
@@ -1559,6 +1562,7 @@
         "src/lib/overlapConfirm.ts",
         "src/lib/overlapConfirm.test.ts",
         "src/lib/rpc.overlapConfirm.test.ts",
+        "supabase/migrations/**/*maintenance_refusal_names_the_period*",
         "supabase/migrations/**/*maintenance*",
         "supabase/tests/scheduled_maintenance.sql",
         "e2e/maintenance.spec.ts"

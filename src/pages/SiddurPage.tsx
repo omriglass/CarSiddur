@@ -513,7 +513,8 @@ export function SiddurPage() {
       endMinutes: minutesSinceMidnight(r.starts_at as string) + (Date.parse(r.ends_at as string) - Date.parse(r.starts_at as string)) / 60_000,
       // REQUIREMENTS §13.93 "Multi-stop rides" Display: "· N עצירות" appended only when the
       // ride actually serves a request with stops (same marker as the Sadran board).
-      label: cardLabelOf(r).label,
+      // R23U2: a sent change not answered yet - the ride stays at its current hours until the answer
+      label: r.awaiting_answer ? `${cardLabelOf(r).label} · ${he.rideDetail.awaitingAnswer}` : cardLabelOf(r).label,
       rideTypeCode: representativeRideTypeCode(servedOf(r)),
       ...rideDescriptionFields(servedOf(r).length ? r.notes : null, servedOf(r), { addedNames: addedNamesOf(r), driverName: r.needs_driver ? null : r.driver_name, includeCompanions: !cardLabelOf(r).namesEveryone }),
       ...rideCoordinatorNoteFields(servedOf(r), coordinatorRequests),

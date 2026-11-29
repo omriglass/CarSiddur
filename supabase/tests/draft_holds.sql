@@ -152,4 +152,48 @@ begin
   set constraints all immediate;
   raise notice 'draft_holds.sql: all REQ §13.161 (b) assertions passed';
 end $$;
+-- (g) R23U2: a ride a SENT shift holds is "awaiting an answer" for the siddur (week_parts 'awaitingAnswer'), at its
+--     current hours; a draft is not, and once the member answers it is not any more
+do $$
+declare
+  dept uuid:='00000000-0000-0000-0000-000000000001'; sadran uuid:='00000000-0000-0000-0000-000000000102';
+  m1 uuid:='00000000-0000-0000-0000-000000000103'; m2 uuid:='00000000-0000-0000-0000-000000000104';
+  home uuid:='00000000-0000-0000-0000-000000000010'; dest uuid:='00000000-0000-0000-0000-000000000011';
+  typ uuid:='00000000-0000-0000-0000-000000000021'; carA uuid:='00000000-0000-0000-0000-000000000040';
+  w date:=public.current_week_start()+1365; pub uuid; d timestamptz; qa uuid; rA uuid; p uuid;
+  awaiting jsonb;
+begin
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at) values(dept,w,'solving',now()-interval '9 days',now()-interval '8 days',now()-interval '7 days');
+  insert into public.siddur_versions(department_id,week_start,snapshot,published_by) values(dept,w,'{}',sadran) returning id into pub;
+  perform set_config('app.in_publish','on',true);
+  update public.weeks set phase='published',published_version_id=pub,published_days=array[w,w+1,w+2,w+3,w+4,w+5,w+6] where department_id=dept and week_start=w;
+  perform set_config('app.in_publish','off',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
+  d:=((w+2)+time '08:00') at time zone 'Asia/Jerusalem';
+  insert into public.requests(department_id,week_start,requester_id,filed_by,destination_id,ride_type_id,depart_at,return_at,trip_shape,status)
+    values(dept,w,m1,m1,dest,typ,d,d+interval '2 hours','round_trip','assigned') returning id into qa;
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
+    values(dept,w,carA,d,d+interval '2 hours',home,home,m1,'confirmed',true,'SADRAN_MANUAL',sadran) returning id into rA;
+  insert into public.ride_requests(ride_id,request_id,role,leg,car_mode) values(rA,qa,'driver','both','keep');
+  set constraints all immediate; set constraints all deferred;
+  p:=public.create_proposal(qa,rA,'shift',jsonb_build_object('car_id',carA,'depart_at',d+interval '4 hours','return_at',d+interval '6 hours','ride_id',rA),'',array[]::uuid[]);
+  set constraints all immediate; set constraints all deferred;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',m2,'role','authenticated')::text,true);
+  awaiting:=public.week_parts(dept,w,array['awaitingAnswer'])->'awaitingAnswer'->'data';
+  assert awaiting='[]'::jsonb, format('(g) a draft is not awaiting an answer, got %s', awaiting);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
+  perform public.send_proposal(p);
+  set constraints all immediate; set constraints all deferred;
+  -- any member of the department sees the mark; the ride keeps its current hours
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',m2,'role','authenticated')::text,true);
+  awaiting:=public.week_parts(dept,w,array['awaitingAnswer'])->'awaitingAnswer'->'data';
+  assert awaiting=jsonb_build_array(rA), format('(g) the sent shift''s ride awaits an answer, got %s', awaiting);
+  assert (select starts_at from public.rides where id=rA)=d, '(g) the ride keeps its current hours while unanswered';
+  -- the member declines: no longer awaiting
+  update public.proposals set status='declined' where id=p;
+  set constraints all immediate; set constraints all deferred;
+  awaiting:=public.week_parts(dept,w,array['awaitingAnswer'])->'awaitingAnswer'->'data';
+  assert awaiting='[]'::jsonb, format('(g) an answered proposal no longer marks the ride, got %s', awaiting);
+  raise notice 'draft_holds.sql (g) passed';
+end $$;
 rollback;

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { he } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
 
 import { CarSwapDialog } from "./CarSwapDialog";
 
@@ -62,5 +62,16 @@ describe("CarSwapDialog", () => {
     previewState = { isLoading: false, isError: false, data: preview() };
     render(<CarSwapDialog open onOpenChange={vi.fn()} departmentId="d" weekStart="2026-09-20" day="2026-09-24" carA={carA} carB={carB} />);
     expect(screen.queryByText(he.carSwap.seriesQuestion)).not.toBeInTheDocument();
+  });
+
+  it("R23M1: a car the swap leaves where its next ride does not start is asked about; confirming swaps", async () => {
+    previewState = { isLoading: false, isError: false, data: preview({
+      chain_breaks: [{ car_id: "car-b", ride_id: "r2", starts_at: "2026-09-24T11:00:00Z", place: "נבו", next_place: "חיפה" }],
+    }) };
+    render(<CarSwapDialog open onOpenChange={vi.fn()} departmentId="d" weekStart="2026-09-20" day="2026-09-24" carA={carA} carB={carB} />);
+    expect(screen.getByText(he.sadranBoard.chainBreakTitle)).toBeInTheDocument();
+    expect(screen.getByText(tv("sadranBoard.chainBreakBody", { car: "יונדאי 3", place: "נבו", time: "14:00", nextPlace: "חיפה" }))).toBeInTheDocument();
+    fireEvent.click(screen.getByText(he.sadranBoard.chainBreakConfirm));
+    await vi.waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalled());
   });
 });

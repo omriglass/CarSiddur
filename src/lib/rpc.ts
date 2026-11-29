@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-import { isOverlapConfirmed, withOverlapConfirmed } from "@/lib/appSurface";
+import { CONFIRM_OVERLAP_HEADER } from "@/lib/appSurface";
 import { askMaintenanceOverlap, isMaintenanceRefusal } from "@/lib/overlapConfirm";
 import { isUnexpectedErrorCode } from "@/features/diagnostics/report";
 import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
@@ -641,6 +641,8 @@ export class AppError extends Error {
   readonly detail?: string;
   /** The person answered "no" to the confirmation this refusal led to (`withSmallTrunkRetry`): nothing to report, no toast. */
   declined = false;
+  /** The database's own SQLSTATE, when the error came from it (R14B6: a real refusal vs a transient state). */
+  sqlstate?: string;
 
   constructor(code: ErrorCode, message: string, description?: string, detail?: string) {
     super(message);
@@ -700,6 +702,13 @@ function reportUnexpected(code: ErrorCode, error: unknown): void {
 /** Maps a Postgrest/Supabase error (or unknown thrown value) to a Hebrew `AppError`. */
 export function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error;
+  const appError = toAppErrorOf(error);
+  const sqlstate = (error as PostgrestLikeError | null | undefined)?.code;
+  if (typeof sqlstate === "string" && /^[0-9A-Z]{5}$/.test(sqlstate)) appError.sqlstate = sqlstate;
+  return appError;
+}
+
+function toAppErrorOf(error: unknown): AppError {
   if (error instanceof TypeError) {
     // fetch() throws a bare TypeError ("Failed to fetch") when offline.
     reportUnexpected("network", error);
@@ -747,7 +756,7 @@ export function toAppError(error: unknown): AppError {
     const description = pgError?.details || pgError?.hint || bareCode || undefined;
     return new AppError(code, message, description ?? undefined);
   }
-  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" ? (pgError?.details ?? undefined) : undefined);
+  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" || code === "ride_maintenance" ? (pgError?.details ?? undefined) : undefined);
 }
 
 /**
@@ -805,15 +814,18 @@ export function registerRpcRefusalAsker(asker: RpcRefusalAsker | null): void {
 export async function rpc<Name extends keyof Functions & string>(
   name: Name,
   args: Functions[Name]["Args"],
+  /** DB3: this call was confirmed over the car's maintenance - only it carries the header, never a call beside it. */
+  confirmOverlap = false,
 ): Promise<Functions[Name]["Returns"]> {
-  const { data, error } = await supabase.rpc(name, args as never);
+  const call = supabase.rpc(name, args as never);
+  const { data, error } = await (confirmOverlap ? call.setHeader(CONFIRM_OVERLAP_HEADER, "1") : call);
   if (error) {
     const appError = toAppError(error);
     const retryArgs = refusalAsker ? await refusalAsker(name, args, appError) : null;
-    if (retryArgs) return rpc(name, retryArgs as Functions[Name]["Args"]);
+    if (retryArgs) return rpc(name, retryArgs as Functions[Name]["Args"], confirmOverlap);
     // DB3: a car in maintenance is a question, not a refusal - a yes calls again, confirmed.
-    if (!appError.declined && !isOverlapConfirmed() && isMaintenanceRefusal(appError)) {
-      if (await askMaintenanceOverlap()) return withOverlapConfirmed(() => rpc(name, args));
+    if (!appError.declined && !confirmOverlap && isMaintenanceRefusal(appError)) {
+      if (await askMaintenanceOverlap(appError)) return rpc(name, args, true);
       appError.declined = true;
     }
     throw appError;
