@@ -24507,7 +24507,7 @@ begin
     select 1, rp.id, jsonb_build_object('person_id', rp.person_id, 'child_id', rp.child_id,
       'display_name', rp.display_name, 'seat_kind', rp.seat_kind)
     from public.ride_passengers rp
-    where rp.ride_id = v_res.id and rp.person_id is distinct from v_res.driver_id
+    where rp.ride_id = v_res.id and (rp.person_id is null or rp.person_id is distinct from v_res.driver_id)
   ) x;
   if jsonb_array_length(v_people) = 0 then raise exception 'invalid_ride_passenger' using errcode = 'P0001'; end if;
 

@@ -39,6 +39,7 @@ import {
   legStartPlaceId,
   minutesIso,
   originMismatch,
+  carPlaceBefore,
   passengersOf,
   privateCarBlocks,
   privateCarBlocksRide,
@@ -783,7 +784,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
         if (!reservation) return;
         // one transaction, so the board's own undo restores both
         await recordUndo(req.requester_full_name ?? "", () => overReservationMutation.mutateAsync({ input: placeInput, reservation, departmentId, weekStart }));
-        toast.success(he.sadranBoard.dragAppliedToast);
+        toast.success(tv("sadranBoard.dragPlacedToast", { car: carNameOf(carId), start: formatTime(new Date(placeInput.starts_at)) })); // R23B4
         return;
       }
       let placedRideId = await editRideMutation.mutateAsync({ input: placeInput, departmentId, weekStart, explainRefusal: explainRefusalFor(carId, window) });
@@ -882,9 +883,11 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
    * SB5: a published ride moved onto hours where only one "שמירת זמן" stands on the car: ask what to do with it and do
    * both at once. `null` = not this case (the caller saves as usual); `"nothing"` = the Sadran left everything as it was.
    */
-  async function moveOverReservation(nextInput: EditRideInput, expectedVersion: number | undefined, label: string): Promise<"done" | "nothing" | null> {
+  async function moveOverReservation(nextInput: EditRideInput, expectedVersion: number | undefined, label: string,
+    carLocationOk: () => Promise<boolean> = async () => true): Promise<"done" | "nothing" | null> {
     const moving = rides.find((r) => r.id === nextInput.id);
-    if (!moving || moving.status === "draft" || expectedVersion == null) return null;
+    // R23B1: a draft ride (unpublished day) is asked about too, not only a published one.
+    if (!moving || expectedVersion == null) return null;
     const inTheWay = rides.filter((r) => r.id !== moving.id && r.car_id === nextInput.car_id && r.starts_at && r.ends_at
       && Date.parse(r.starts_at) < Date.parse(nextInput.ends_at) && Date.parse(nextInput.starts_at) < Date.parse(r.ends_at));
     const held = inTheWay[0];
@@ -892,10 +895,13 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       || !held.car_id || !held.origin_id || !held.destination_id) return null;
     const reservation = await askAboutReservation(held, nextInput);
     if (!reservation) return "nothing";
+    // R23B2: the move itself still asks "לשבץ בכל זאת?" when it puts the ride where the car is not standing.
+    if (!(await carLocationOk())) return "nothing";
     try {
       await recordUndo(label, () => overReservationMutation.mutateAsync({
         input: nextInput, expectedVersion, reservation, departmentId, weekStart }));
-      toast.success(he.sadranBoard.dragAppliedToast);
+      // R23B4: says where it went, not "within flexibility - updated on publish"
+      toast.success(tv("sadranBoard.dragPlacedToast", { car: carNameOf(nextInput.car_id), start: formatTime(new Date(nextInput.starts_at)) }));
     } catch {
       return "nothing"; // toast already shown by the mutation
     }
@@ -1016,7 +1022,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
         await recordUndo(U.passengers, () => reservationIntoRideMutation.mutateAsync({
           reservationId: ride.id as string, reservationVersion: ride.version as number,
           rideId: joinHost.id as string, rideVersion: joinHost.version as number, departmentId, weekStart }));
-        toast.success(he.sadranBoard.dragAppliedToast);
+        toast.success(he.addPassengers.added); // R23B4
       } catch {
         // toast already shown by the mutation
       }
@@ -1092,6 +1098,19 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     const strandedAfterMove = strandedNextRide(dropCtx, carId, ride.destination_id, newEndsAt, ride.id);
     const strandedBefore = strandedNextRide(dropCtx, ride.car_id, ride.destination_id, ride.ends_at, ride.id);
     const newChainBreak = !!strandedAfterMove?.starts_at && strandedAfterMove.id !== strandedBefore?.id;
+    // R23B2: the car stands elsewhere when the moved ride starts (and did not before the move).
+    const placeAtNewStart = carPlaceBefore(dropCtx, carId, newStartsAt, ride.id);
+    const placeAtOldStart = carPlaceBefore(dropCtx, ride.car_id, ride.starts_at, ride.id);
+    const newOriginBreak = !!placeAtNewStart && placeAtNewStart !== ride.origin_id && placeAtOldStart === ride.origin_id;
+    async function askCarLocation(): Promise<boolean> {
+      if (newOriginBreak) {
+        const carAt = (board.destinationsQuery.data ?? []).find((d) => d.id === placeAtNewStart)?.name ?? he.sadranBoard.chainBreakElsewhere;
+        const answer = await new Promise<false | "one" | "both">((resolve) => setChainBreakAsk({
+          car: carsData.find((c) => c.id === carId)?.name ?? "", place: ride!.origin_name ?? "", nextStart: "", nextPlace: "", partner: null, carAt, resolve }));
+        if (!answer) return false;
+      }
+      return askChainBreak();
+    }
     async function askChainBreak(): Promise<boolean> {
       if (!newChainBreak || !strandedAfterMove?.starts_at) return true;
       const answer = await new Promise<false | "one" | "both">((resolve) => setChainBreakAsk({
@@ -1162,7 +1181,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       // Captured outside `applyMove` (a closure): TS's property-narrowing from the early
       // `!ride?.id` guard above does not carry into a nested function body.
       const undoLabel = ride.destination_name ?? ride.id;
-      if (hasCollision && await moveOverReservation(nextInput, planningChange?.expected_version ?? ride.version ?? undefined, undoLabel)) return;
+      if (hasCollision && await moveOverReservation(nextInput, planningChange?.expected_version ?? ride.version ?? undefined, undoLabel, askCarLocation)) return;
       const applyMove = async () => {
         try {
           await editRideMutation.mutateAsync({ input: nextInput, expectedVersion: planningChange?.expected_version ?? ride.version ?? undefined, departmentId, weekStart, explainRefusal: explainRefusalFor(carId, { startsAt: newStartsAt, endsAt: newEndsAt }, rideId) });

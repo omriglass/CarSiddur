@@ -65,7 +65,7 @@ describe("RideSheet tabs (REQ §13.201)", () => {
 
   it("RS2: the summary shows the hours with the day and date", () => {
     renderSheet();
-    expect(screen.getByTestId("ride-sheet-hours")).toHaveTextContent(`07:00–11:00, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at!) })}`);
+    expect(screen.getByTestId("ride-sheet-hours")).toHaveTextContent(`07:00–11:00 · ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at!) })}`);
   });
 
   it("each tab shows its own part", () => {

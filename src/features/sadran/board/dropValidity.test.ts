@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   carLocationAt,
+  carPlaceBefore,
   chauffeurCarElsewhere,
   connectsOtherLeg,
   isDropTargetValid,
@@ -505,5 +506,22 @@ describe("rideShiftPayload (R16B4)", () => {
     expect(rideShiftPayload(ride, { ...dropOff, trip_type: "round_trip" }, "both", "carA", "2026-10-11T12:00:00.000Z", "2026-10-11T13:00:00.000Z")).toEqual({
       car_id: "carA", depart_at: "2026-10-11T12:00:00.000Z", return_at: "2026-10-11T13:00:00.000Z", origin_id: "dest", destination_id: "home", ride_id: "r1",
     });
+  });
+});
+
+describe("carPlaceBefore (R23B2)", () => {
+  const home = "home";
+  const at = (hhmm: string) => `2026-09-14T${hhmm}:00.000Z`;
+  const moveToHaifa = ride({ id: "move", car_id: "car1", starts_at: at("05:00"), ends_at: at("05:30"), origin_id: home, destination_id: "haifa", served: [], auto_relocation: true } as Partial<BoardRide> & { id: string; car_id: string });
+  const reservation = ride({ id: "held", car_id: "car1", starts_at: at("08:00"), ends_at: at("10:00"), origin_id: home, destination_id: home, served: [] });
+
+  it("is where the last real ride left the car, even while a reservation covers that time", () => {
+    const ctx = baseContext({ rides: [moveToHaifa, reservation], homeDestinationId: home });
+    expect(carPlaceBefore(ctx, "car1", at("08:00"))).toBe("haifa");
+  });
+
+  it("ignores the ride being moved and falls back to where the week found the car", () => {
+    const ctx = baseContext({ rides: [moveToHaifa], homeDestinationId: home, carStartLocationId: new Map([["car1", "hadera"]]) });
+    expect(carPlaceBefore(ctx, "car1", at("08:00"), "move")).toBe("hadera");
   });
 });

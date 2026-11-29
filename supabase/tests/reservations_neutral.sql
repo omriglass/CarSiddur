@@ -168,6 +168,14 @@ begin
   assert (select count(*) from public.ride_passengers where ride_id=ride and person_id in (m1,m2))=2, 'its driver and passenger ride along';
   assert not exists(select 1 from public.notifications where recipient_id in (m1,m2) and data->>'variant'='ride_cancelled' and data->>'ride_id'=held::text),
     'moved people are not told of a cancellation';
+  -- R23B3: a reservation with no driver whose people are free-text names (no member) - they ride along too
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by,is_pinned,pin_reason,notes)
+    values(dept,w,car1,(d+time '11:00') at time zone 'Asia/Jerusalem',(d+time '12:00') at time zone 'Asia/Jerusalem',home,home,null,'draft',manager,true,'RESERVATION','SB7 free text') returning id into held;
+  insert into public.ride_passengers(ride_id,department_id,week_start,person_id,display_name,seat_kind,added_by)
+    values(held,dept,w,null,'guest one','adult',manager);
+  perform public.reservation_into_ride(held,(select version from public.rides where id=held),ride,(select version from public.rides where id=ride));
+  assert (select status from public.rides where id=held)='cancelled', 'the free-text reservation was removed';
+  assert exists(select 1 from public.ride_passengers where ride_id=ride and person_id is null and display_name='guest one'), 'a free-text person rides along';
   tx:=public._audit_txid();
   set constraints all immediate;
   raise notice 'reservations_neutral.sql: SB7 assertions passed';

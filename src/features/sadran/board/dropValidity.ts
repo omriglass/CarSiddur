@@ -385,6 +385,20 @@ export function legStartPlaceId(request: Pick<WeekRequestRow, "origin_id" | "des
  * `carLocationAt` (not enough data loaded yet) never blocks — same "skip, don't false-positive"
  * spirit as the rest of this module before `conflictScan` is ready.
  */
+/**
+ * R23B2: where the car stands when a ride starts at `atIso` - where its last real ride on the car ended (a reservation
+ * holds time only and never decides it), else where the week found it. Unlike `carLocationAt`, it does not fall back
+ * to the base while another block (e.g. the reservation being overwritten) covers that time.
+ */
+export function carPlaceBefore(ctx: BoardDropContext, carId: string, atIso: string, excludeRideId?: string): string | null {
+  const at = Date.parse(atIso);
+  const previous = ctx.rides
+    .filter((r) => r.id !== excludeRideId && r.status !== "cancelled" && !isReservation(r) && r.car_id === carId && r.ends_at && Date.parse(r.ends_at) <= at)
+    .sort((a, b) => Date.parse(b.ends_at as string) - Date.parse(a.ends_at as string))[0];
+  if (previous?.destination_id) return previous.destination_id;
+  return ctx.carStartLocationId?.get(carId) ?? ctx.carBaseLocationId?.get(carId) ?? ctx.homeDestinationId ?? null;
+}
+
 export function originMismatch(ctx: BoardDropContext, carId: string, originId: string, atIso: string): boolean {
   const location = carLocationAt(ctx, carId, atIso);
   return location != null && location !== originId;

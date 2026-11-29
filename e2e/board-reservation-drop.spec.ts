@@ -1,8 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { paths } from "../src/app/routes";
-import { he } from "../src/i18n/he";
-import { ensureEditMode, NEVO_DEPARTMENT_ID, newSignedInPage, SEEDED_USERS, serviceRoleClient } from "./helpers";
+import { he, tv } from "../src/i18n/he";
+import { ensureEditMode, NEVO_DEPARTMENT_ID, newSignedInPage, scrollGridColumnTo, SEEDED_USERS, serviceRoleClient } from "./helpers";
 import {
   dayOfWeek, dragRequestToCar, ensureUnpublishedWeek, insertRequest, PLACES, PROFILE_IDS, removeWeek, reserveCar, sharedCarIdByName, winterAt,
 } from "./request-form";
@@ -14,6 +14,38 @@ import {
 const WEEK = "2044-12-04"; // a winter week (the helpers assume UTC+2)
 const DAY = dayOfWeek(WEEK, 1);
 const CAR = "יונדאי 1";
+const OTHER_CAR = "יונדאי 2";
+
+/** A draft ride on `carId` that serves `requester`'s request (so it is not itself a reservation). */
+async function placedRide(service: ReturnType<typeof serviceRoleClient>, requester: string, carId: string, start: string, end: string): Promise<string> {
+  const requestId = await insertRequest(service, DAY, {
+    week: WEEK, requester, depart: start, return: end, destinationId: PLACES.haifa.id, status: "assigned", flex: "01:00:00",
+  });
+  const { data, error } = await service.from("rides").insert({
+    department_id: NEVO_DEPARTMENT_ID, week_start: WEEK, car_id: carId, created_by: PROFILE_IDS.sadran, driver_id: requester,
+    starts_at: winterAt(DAY, start), ends_at: winterAt(DAY, end), origin_id: PLACES.home.id, destination_id: PLACES.home.id, status: "draft",
+  }).select("id").single();
+  if (error) throw error;
+  const { error: linkError } = await service.from("ride_requests").insert({ ride_id: data.id, request_id: requestId, role: "driver", leg: "both", car_mode: "keep" });
+  if (linkError) throw linkError;
+  return data.id as string;
+}
+
+/** Drags a placed ride by its middle so that it starts at `minutes` on `carId`'s column. */
+async function dragRideToCar(page: Page, rideId: string, carId: string, minutes: number) {
+  await ensureEditMode(page);
+  const block = page.locator(`button[data-ride-id="${rideId}"]`).first();
+  await block.scrollIntoViewIfNeeded();
+  const source = (await block.boundingBox())!;
+  const column = page.locator(`[data-car-col-id="${carId}"]`);
+  await scrollGridColumnTo(column, minutes);
+  const target = (await column.boundingBox())!;
+  const freshSource = (await block.boundingBox()) ?? source;
+  await page.mouse.move(freshSource.x + freshSource.width / 2, freshSource.y + freshSource.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + (minutes - 360) / 1080 * target.height + freshSource.height / 2, { steps: 14 });
+  await page.mouse.up();
+}
 
 async function openBoard(page: Page) {
   await page.setViewportSize({ width: 1600, height: 1100 });
@@ -72,8 +104,61 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
         expect(Date.parse(reservation!.ends_at as string)).toBe(Date.parse(winterAt(DAY, "13:00")));
       }
       await expect(page.getByText(he.errors.unknown)).toHaveCount(0);
+      // R23B4: the toast says where it went, not "within flexibility - updated on publish"
+      await expect(page.getByText(tv("sadranBoard.dragPlacedToast", { car: CAR, start: "08:00" }))).toBeVisible();
     });
   }
+
+  test("R23B1: a draft ride moved onto a reservation on an unpublished day asks too", async ({ browser }) => {
+    const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
+    const rideId = await placedRide(service, PROFILE_IDS.member1, otherCarId, "08:00", "09:00");
+    const reservationId = await reserveCar(service, WEEK, carId, DAY, "08:00", "10:00");
+    const sadran = await newSignedInPage(browser, SEEDED_USERS.sadran);
+    contexts.push(sadran.context);
+    const page = sadran.page;
+    await openBoard(page);
+    await expect(page.locator(`button[data-ride-id="${rideId}"]`).first()).toBeVisible();
+
+    await dragRideToCar(page, rideId, carId, 8 * 60);
+
+    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    await expect.poll(async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status, { timeout: 15_000 }).toBe("cancelled");
+    expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(carId);
+    await expect(page.getByText(tv("sadranBoard.dragPlacedToast", { car: CAR, start: "08:00" }))).toBeVisible();
+  });
+
+  test("R23B2: moving onto a reservation where the car is not standing asks \"לשבץ בכל זאת?\" before changing anything", async ({ browser }) => {
+    const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
+    // an earlier car move ("העברת רכב") leaves CAR in Haifa
+    const { error: moveError } = await service.from("rides").insert({
+      department_id: NEVO_DEPARTMENT_ID, week_start: WEEK, car_id: carId, created_by: PROFILE_IDS.sadran, driver_id: PROFILE_IDS.member2,
+      starts_at: winterAt(DAY, "07:00"), ends_at: winterAt(DAY, "07:30"), origin_id: PLACES.home.id, destination_id: PLACES.haifa.id,
+      status: "draft", auto_relocation: true, is_pinned: true, pin_reason: "CAR_MOVE",
+    });
+    if (moveError) throw moveError;
+    const rideId = await placedRide(service, PROFILE_IDS.member1, otherCarId, "10:00", "11:00");
+    const reservationId = await reserveCar(service, WEEK, carId, DAY, "10:00", "12:00");
+    const sadran = await newSignedInPage(browser, SEEDED_USERS.sadran);
+    contexts.push(sadran.context);
+    const page = sadran.page;
+    await openBoard(page);
+    await expect(page.locator(`button[data-ride-id="${rideId}"]`).first()).toBeVisible();
+
+    await dragRideToCar(page, rideId, carId, 10 * 60);
+
+    const override = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
+    await expect(override).toBeVisible();
+    await override.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    const chain = page.getByRole("dialog").filter({ hasText: he.sadranBoard.chainBreakTitle });
+    await expect(chain).toBeVisible();
+    await chain.getByRole("button", { name: he.common.cancel, exact: true }).click();
+    await expect(chain).toHaveCount(0);
+    // nothing changed: the reservation stands and the ride stays on its car
+    expect((await service.from("rides").select("status").eq("id", reservationId).single()).data?.status).not.toBe("cancelled");
+    expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(otherCarId);
+  });
 
   test("SB7: a reservation with a person dragged onto a ride adds them as a passenger and removes the reservation", async ({ browser }) => {
     // the host: member2 drives their own ride on CAR 08:00-12:00
@@ -119,6 +204,8 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: he.dropAsk.join.yes, exact: true }).click();
     await expect(dialog).toHaveCount(0);
+    // R23B4: the toast says the people were added
+    await expect(page.getByText(he.addPassengers.added)).toBeVisible();
 
     await expect.poll(async () => {
       const { data } = await service.from("ride_passengers").select("person_id").eq("ride_id", host.id);

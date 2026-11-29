@@ -313,7 +313,7 @@ export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenCha
                   {ride.starts_at && ride.ends_at ? (
                     <p className="font-medium" data-testid="ride-sheet-hours">
                       <span dir="ltr" className="tabular-nums">{`${formatTime(new Date(ride.starts_at))}–${formatTime(new Date(ride.ends_at))}`}</span>
-                      {`, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}`}
+                      {` · ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}`}
                     </p>
                   ) : null}
                   {tightSchedule ? <p className="text-xs text-amber-700">{he.boardCoordination.tight} · {he.boardCoordination.tightHelp}</p> : null}

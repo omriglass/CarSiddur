@@ -26,6 +26,8 @@ export function seriesBlockedText(detail: string | null | undefined): string | n
     day: formatDayDate(d.starts_at),
     from: formatTime(new Date(d.starts_at)),
     to: formatTime(new Date(d.ends_at)),
+    // R23B5: one left-to-right piece, or a right-to-left toast shows "11:30–16:30" as 16:30–11:30
+    hours: `\u2066${formatTime(new Date(d.starts_at))}–${formatTime(new Date(d.ends_at))}\u2069`,
     name: d.name ?? "",
     place: d.place ?? "",
   };

@@ -224,7 +224,7 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                         {ride.ends_at ? `–${formatTime(new Date(ride.ends_at))}` : " →"}
                       </span>
                       {/* RS2 (owner 2026-11-27): the day and date beside the hours. */}
-                      {ride.starts_at ? `, ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}` : null}
+                      {ride.starts_at ? ` · ${tv("rideDetail.onDay", { date: formatDayDate(ride.starts_at) })}` : null}
                     </span>
                     {locationBadge ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">

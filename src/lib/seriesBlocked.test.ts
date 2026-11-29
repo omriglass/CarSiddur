@@ -14,6 +14,8 @@ describe("seriesBlockedText (DB3)", () => {
     expect(result).toContain("דנה");
     expect(result).toContain("3.12");
     expect(result).toContain("08:15–15:00");
+    // R23B5: the range is one left-to-right piece, so a right-to-left toast keeps it in order
+    expect(result).toContain("\u206608:15–15:00\u2069");
   });
 
   it("words a reservation with nobody named, a maintenance block and a car left elsewhere", () => {
