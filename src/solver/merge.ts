@@ -19,7 +19,7 @@ import type { NormalizedRequest } from './slots';
 import { slotsToMinutes } from './slots';
 import type { CarTimeline } from './timeline';
 import { legRoute, resolveStopMinutes, travelBetween, type RouteStop, type TravelLookup } from './travel';
-import type { Assignment, AssignmentLeg, Car, Destination, LegSide, Passengers, Request, SolverConfig, TravelEdge, Window } from './types';
+import type { Assignment, AssignmentLeg, Car, Destination, LegSide, Passengers, Request, SolverConfig, SolverInput, TravelEdge, Window } from './types';
 
 export interface HostRide {
   rideId: string;
@@ -45,6 +45,8 @@ export interface HostRide {
   guestCount: number;
   isFixed: boolean;
   isTemporary: boolean;
+  /** DP1-2: the members already on the ride (absent = unknown); a guest's people among them take no second seat. */
+  memberIds?: ReadonlySet<string>;
 }
 
 /** The host *request's* own origin, derived from its driver leg (REQUIREMENTS §13.93):
@@ -62,7 +64,17 @@ function requestDestinationOfLeg(leg: AssignmentLeg): string {
   return leg.leg === 'return' ? leg.originId : leg.destinationId;
 }
 
-export function buildHostRides(assignments: Assignment[], cars: Map<string, Car>): HostRide[] {
+/**
+ * DP1-2 (REQ item 277): who rides each assignment - a fixed ride's `riders` (and driver), a placed one's served
+ * requests' members and named companions. For `buildHostRides` so a merge counts one person once.
+ */
+export function assignmentPeopleOf(input: Pick<SolverInput, 'requests' | 'fixedRides'>): (a: Assignment) => readonly string[] {
+  const byRequest = new Map(input.requests.map((r) => [r.id, [r.memberId, ...r.coRiderMemberIds]]));
+  const byFixed = new Map(input.fixedRides.map((f) => [f.id, [...(f.riders ?? []).map((r) => r.memberId), ...(f.driverMemberId ? [f.driverMemberId] : [])]]));
+  return (a) => (a.source === 'fixed' ? byFixed.get(a.rideId) ?? [] : a.servedRequestIds.flatMap((id) => byRequest.get(id) ?? []));
+}
+
+export function buildHostRides(assignments: Assignment[], cars: Map<string, Car>, peopleOf?: (a: Assignment) => readonly string[]): HostRide[] {
   const hosts: HostRide[] = [];
   for (const a of assignments) {
     // Multi-day series legs are never merge hosts (SOLVER §3.x): immovable,
@@ -86,6 +98,7 @@ export function buildHostRides(assignments: Assignment[], cars: Map<string, Car>
       guestCount: a.legs.filter((l) => l.role === 'passenger').length,
       isFixed: a.source === 'fixed',
       isTemporary: car?.type === 'temporary',
+      ...(peopleOf ? { memberIds: new Set(peopleOf(a)) } : {}),
     });
   }
   return hosts;
@@ -269,7 +282,12 @@ export function findMergeHosts(params: MergeSearchParams): MergeCandidate[] {
     const car = cars.get(host.carId);
     if (!car) continue;
 
-    const combinedPassengers = sum(host.passengers, guest.passengers);
+    // DP1-2: the guest's people already on the host ride take no second seat
+    const shared = host.memberIds
+      ? [guest.request.memberId, ...guest.request.coRiderMemberIds].filter((id) => host.memberIds?.has(id)).length
+      : 0;
+    const guestPassengers = shared > 0 ? { ...guest.passengers, adults: Math.max(guest.passengers.adults - shared, 0) } : guest.passengers;
+    const combinedPassengers = sum(host.passengers, guestPassengers);
     const combinedLuggage = host.luggageCount + (guest.luggage ? 1 : 0);
     const combinedTow = host.towCount + (guest.tow ? 1 : 0);
     if (!fits(car, combinedPassengers) || !needsFit(car, combinedLuggage, combinedTow)) continue;

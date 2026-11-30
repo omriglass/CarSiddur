@@ -2094,7 +2094,12 @@ function requestOriginOfLeg(leg) {
 function requestDestinationOfLeg(leg) {
   return leg.leg === "return" ? leg.originId : leg.destinationId;
 }
-function buildHostRides(assignments, cars) {
+function assignmentPeopleOf(input) {
+  const byRequest = new Map(input.requests.map((r) => [r.id, [r.memberId, ...r.coRiderMemberIds]]));
+  const byFixed = new Map(input.fixedRides.map((f) => [f.id, [...(f.riders ?? []).map((r) => r.memberId), ...f.driverMemberId ? [f.driverMemberId] : []]]));
+  return (a) => a.source === "fixed" ? byFixed.get(a.rideId) ?? [] : a.servedRequestIds.flatMap((id) => byRequest.get(id) ?? []);
+}
+function buildHostRides(assignments, cars, peopleOf2) {
   const hosts2 = [];
   for (const a of assignments) {
     if (a.seriesId) continue;
@@ -2115,7 +2120,8 @@ function buildHostRides(assignments, cars) {
       towCount: a.towCount ?? 0,
       guestCount: a.legs.filter((l) => l.role === "passenger").length,
       isFixed: a.source === "fixed",
-      isTemporary: car?.type === "temporary"
+      isTemporary: car?.type === "temporary",
+      ...peopleOf2 ? { memberIds: new Set(peopleOf2(a)) } : {}
     });
   }
   return hosts2;
@@ -2199,7 +2205,9 @@ function findMergeHosts(params) {
     if (!legCompatible(leg, host.legSide)) continue;
     const car = cars.get(host.carId);
     if (!car) continue;
-    const combinedPassengers = sum(host.passengers, guest.passengers);
+    const shared = host.memberIds ? [guest.request.memberId, ...guest.request.coRiderMemberIds].filter((id) => host.memberIds?.has(id)).length : 0;
+    const guestPassengers = shared > 0 ? { ...guest.passengers, adults: Math.max(guest.passengers.adults - shared, 0) } : guest.passengers;
+    const combinedPassengers = sum(host.passengers, guestPassengers);
     const combinedLuggage = host.luggageCount + (guest.luggage ? 1 : 0);
     const combinedTow = host.towCount + (guest.tow ? 1 : 0);
     if (!fits(car, combinedPassengers) || !needsFit(car, combinedLuggage, combinedTow)) continue;
@@ -4572,7 +4580,7 @@ function shiftBeyondFlexSuggestion(nr, ctx) {
 }
 function buildSuggestions(nr, ctx, blockerCarIds) {
   const suggestions = [];
-  const hosts2 = buildHostRides(ctx.assignments, new Map(ctx.input.cars.map((c) => [c.id, c])));
+  const hosts2 = buildHostRides(ctx.assignments, new Map(ctx.input.cars.map((c) => [c.id, c])), assignmentPeopleOf(ctx.input));
   const leg = nr.legs[0];
   const ejection = ctx.ejectionSuggestions.get(nr.id);
   if (ejection) suggestions.push(ejection);
@@ -5364,7 +5372,7 @@ function solveExpanded(input) {
     if (nr) unmetIds.set(id, nr);
   }
   for (const nr of normalized) if (!servedRequestIds.has(nr.id)) unmetIds.set(nr.id, unmetIds.get(nr.id) ?? nr);
-  const hosts2 = buildHostRides(assignments, carsMap);
+  const hosts2 = buildHostRides(assignments, carsMap, assignmentPeopleOf(input));
   const hostRequestsByRide = /* @__PURE__ */ new Map();
   for (const a of assignments) {
     if (a.source !== "solver" || !a.driverRequestId) continue;

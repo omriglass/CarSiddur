@@ -261,3 +261,68 @@ test("a removed stop with a rider on it asks first; more people than seats warns
     await cleanup(WEEK);
   }
 });
+
+// DP1-2 (production 30.11, REQ item 277): the Sadran rides on their own request AND is named as member2's companion.
+// Four people on a five-seat car whose requests sum to five seats: the sheet names the Sadran once, and "+ נוסע/ת"
+// still has room for a fifth person (it used to say "אין מקום" and refuse).
+test("one person on two requests counts once: the fifth person still fits", { tag: ["@ride-passengers"] }, async ({ browser }) => {
+  test.slow();
+  const WEEK = "2041-06-02";
+  const HYUNDAI = "00000000-0000-0000-0000-000000000040";   // five seats
+  const SADRAN = "00000000-0000-0000-0000-000000000102";
+  await cleanup(WEEK);
+  const service = serviceRoleClient();
+  const { data: department } = await service.from("departments").select("home_destination_id").eq("id", NEVO_DEPARTMENT_ID).single();
+  const home = department!.home_destination_id as string;
+  const admin0 = await publishedFixtureWeek(WEEK);
+  await admin0.auth.signOut();
+  const at = (time: string) => `${WEEK}T${time}:00+03:00`;
+  const base = { department_id: NEVO_DEPARTMENT_ID, week_start: WEEK, ride_type_id: RIDE_TYPE, origin_id: home, destination_id: BINYAMINA,
+    trip_shape: "round_trip", depart_at: at("07:45"), return_at: at("17:00") };
+  const insert = async (row: Record<string, unknown>) => {
+    const { data, error } = await service.from("requests").insert({ ...base, ...row }).select("id").single();
+    if (error) throw error;
+    return data!.id as string;
+  };
+  // member1 drives with גל; member2 brings the Sadran; the Sadran also rides on their own request: 2 + 2 + 1 = 5 seats, 4 people
+  const own = await insert({ requester_id: MEMBER1, filed_by: MEMBER1, status: "assigned", adults: 2, guest_passenger_names: ["גל"] });
+  const withCompanion = await insert({ requester_id: MEMBER2, filed_by: MEMBER2, status: "merged", adults: 2 });
+  const sadranOwn = await insert({ requester_id: SADRAN, filed_by: SADRAN, status: "merged", adults: 1 });
+  const { error: companionError } = await service.from("request_companions").insert({ request_id: withCompanion, profile_id: SADRAN });
+  if (companionError) throw companionError;
+  // a stop in the middle (זכרון יעקב), so "+ נוסע/ת" checks the seats along the way
+  const { error: stopsError } = await service.from("request_stops").insert([
+    { request_id: own, department_id: NEVO_DEPARTMENT_ID, leg: "out", position: 1, place_id: ZICHRON, flex_minutes: 0 },
+    { request_id: own, department_id: NEVO_DEPARTMENT_ID, leg: "return", position: 1, place_id: ZICHRON, flex_minutes: 0 },
+  ]);
+  if (stopsError) throw stopsError;
+  const { data: ride, error: rideError } = await service.from("rides").insert(
+    { department_id: NEVO_DEPARTMENT_ID, week_start: WEEK, car_id: HYUNDAI, driver_id: MEMBER1, created_by: MEMBER1, needs_driver: false, flag_reason: null,
+      starts_at: at("07:45"), ends_at: at("17:00"), blocked_until: at("17:30"), origin_id: home, destination_id: home, status: "confirmed" },
+  ).select("id").single();
+  if (rideError) throw rideError;
+  const { error: linkError } = await service.from("ride_requests").insert([
+    { ride_id: ride!.id, request_id: own, role: "driver", leg: "both", car_mode: "keep" },
+    { ride_id: ride!.id, request_id: withCompanion, role: "passenger", leg: "both", car_mode: "passenger" },
+    { ride_id: ride!.id, request_id: sadranOwn, role: "passenger", leg: "both", car_mode: "passenger" },
+  ]);
+  if (linkError) throw linkError;
+  const admin = await newSignedInPage(browser, SEEDED_USERS.admin);
+  try {
+    const page = admin.page;
+    await openRide(page, WEEK, ride!.id);
+    // the Sadran shows once, on their own request
+    await expect(page.locator(`[data-person-key="req:${sadranOwn}"]`)).toHaveCount(1);
+    await expect(page.locator(`[data-person-key="comp:${withCompanion}:${SADRAN}"]`)).toHaveCount(0);
+
+    await page.getByRole("button", { name: he.addPassengers.button }).click();
+    await page.locator("#add-passengers-self").click();
+    await expect(page.getByTestId("ride-part-room")).toHaveText(he.addPassengers.room);
+    await page.getByRole("button", { name: he.addPassengers.submit }).click();
+    await expect.poll(async () => (await service.from("ride_passengers").select("person_id").eq("ride_id", ride!.id).eq("person_id", ADMIN)).data?.length)
+      .toBe(1);
+  } finally {
+    await admin.context.close().catch(() => undefined);
+    await cleanup(WEEK);
+  }
+});

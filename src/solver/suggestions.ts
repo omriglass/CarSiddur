@@ -7,7 +7,7 @@
 
 import { bestPlacementWithinFlex } from './flexibility';
 import type { HostRide } from './merge';
-import { buildHostRides, findMergeHosts } from './merge';
+import { assignmentPeopleOf, buildHostRides, findMergeHosts } from './merge';
 import { reason } from './reasons';
 import { carName as carNameOf, memberName, placeName, requestDestName, rideHostLabel } from './names';
 import { chauffeurLoad, fits, needsFit } from './seatFit';
@@ -225,7 +225,7 @@ function shiftBeyondFlexSuggestion(nr: NormalizedRequest, ctx: SuggestionContext
 
 export function buildSuggestions(nr: NormalizedRequest, ctx: SuggestionContext, blockerCarIds: string[]): Suggestion[] {
   const suggestions: Suggestion[] = [];
-  const hosts = buildHostRides(ctx.assignments, new Map(ctx.input.cars.map((c) => [c.id, c])));
+  const hosts = buildHostRides(ctx.assignments, new Map(ctx.input.cars.map((c) => [c.id, c])), assignmentPeopleOf(ctx.input));
   const leg = nr.legs[0];
 
   const ejection = ctx.ejectionSuggestions.get(nr.id);

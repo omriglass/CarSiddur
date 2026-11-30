@@ -21,7 +21,7 @@ import { TZ, dateKey } from "@/lib/time";
 import type { Car } from "@/features/fleet/api";
 
 import { servedOf } from "../applySolve";
-import { isReservation } from "@/features/rides/servedOf";
+import { doubledAdultSeats, isReservation } from "@/features/rides/servedOf";
 import { peopleOf } from "@/features/rides/ridePeople";
 import { isoToDayMinutes, slotToIso, wouldOverlap } from "./geometry";
 import { defaultMergeLeg, mergeInvalidReason, mergeLegForCard, previewMerge, type MergeLeg, type MergeRouteContext } from "./mergeProposal";
@@ -138,7 +138,8 @@ export function passengersOf(ride: BoardRide): SeatNeed {
   const served = servedOf(ride);
   return served.reduce(
     (acc, s) => ({ adults: acc.adults + s.adults, childSeats: acc.childSeats + s.child_seats, boosters: acc.boosters + s.boosters }),
-    { adults: served.length && !served.some((entry) => entry.role === "driver") ? 1 : 0, childSeats: 0, boosters: 0 },
+    // DP1-2: one person on two of the ride's requests counts once
+    { adults: (served.length && !served.some((entry) => entry.role === "driver") ? 1 : 0) - doubledAdultSeats(served, ride.driver_id), childSeats: 0, boosters: 0 },
   );
 }
 

@@ -79,6 +79,22 @@ it("skips an unclaimed automatic relocation ride (auto_relocation, no driver) as
   expect(fixed).toBeNull();
 });
 
+it("DP1-2 (REQ item 277): a companion who also rides on their own request counts once in a fixed ride's load", () => {
+  const fixed = boardRideToFixedRide({
+    id: "shared", car_id: "car", driver_id: "aviv",
+    starts_at: new Date(slotMs(32)).toISOString(), ends_at: new Date(slotMs(40)).toISOString(),
+    origin_id: "home", destination_id: "home",
+    served: [
+      { request_id: "own", requester_id: "aviv", role: "driver", leg: "both", car_mode: "keep", adults: 1, child_seats: 0, boosters: 0 },
+      { request_id: "eli", requester_id: "eli", role: "passenger", leg: "both", car_mode: "passenger", adults: 2, child_seats: 0, boosters: 0, companions: [{ profile_id: "omer", name: "x" }] },
+      { request_id: "omer", requester_id: "omer", role: "passenger", leg: "both", car_mode: "passenger", adults: 1, child_seats: 0, boosters: 0 },
+      { request_id: "katya", requester_id: "katya", role: "passenger", leg: "out", car_mode: "passenger", adults: 1, child_seats: 0, boosters: 0 },
+    ],
+  } as unknown as BoardRide, WEEK_START_MS);
+  // out: אביב, אלי, עומר (once), קטיה = 4; back: 3 - the load is the larger leg's
+  expect(fixed?.passengers.adults).toBe(4);
+});
+
 it("keeps a claimed automatic relocation ride (auto_relocation with a driver) as a fixed constraint", () => {
   const fixed = boardRideToFixedRide({
     id: "relocation-claimed", car_id: "car", driver_id: "member-1", auto_relocation: true,

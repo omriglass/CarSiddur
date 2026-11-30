@@ -8,6 +8,7 @@ import {
   isDropTargetValid,
   isUnmetDropValid,
   mergedSeatNeed,
+  passengersOf,
   originMismatch,
   seatsFit,
   strandsNextRide,
@@ -70,6 +71,32 @@ describe("mergedSeatNeed - one person counts once (CM1, REQ item 260 a)", () => 
   it("a companion already on the ride takes no second seat; someone else does", () => {
     expect(mergedSeatNeed(host, request({ id: "c", requester_id: "dana", adults: 2, companions: [{ profile_id: "me", name: "x" }] })).adults).toBe(5);
     expect(mergedSeatNeed(host, request({ id: "d", requester_id: "dana", adults: 2 })).adults).toBe(6);
+  });
+});
+
+describe("passengersOf - one person counts once (DP1-2, REQ item 277)", () => {
+  // the production shape: עומר on his own request and named as אלי's companion - four people, not five seats
+  const shared = ride({ id: "p", car_id: "car1", driver_id: "aviv", served: [
+    { request_id: "own", requester_id: "aviv", role: "driver", leg: "both", adults: 1, child_seats: 0, boosters: 0 },
+    { request_id: "eli", requester_id: "eli", role: "passenger", leg: "both", adults: 2, child_seats: 0, boosters: 0, companions: [{ profile_id: "omer", name: "x" }] },
+    { request_id: "omer", requester_id: "omer", role: "passenger", leg: "both", adults: 1, child_seats: 0, boosters: 0 },
+    { request_id: "katya", requester_id: "katya", role: "passenger", leg: "out", adults: 1, child_seats: 0, boosters: 0 },
+  ] } as Partial<BoardRide> & { id: string; car_id: string });
+  it("a companion who also rides on their own request takes one seat", () => {
+    expect(passengersOf(shared).adults).toBe(4);
+  });
+  it("a volunteer driver named as a companion is not counted twice either", () => {
+    const chauffeur = ride({ id: "c", car_id: "car1", driver_id: "vol", served: [
+      { request_id: "a", requester_id: "a", role: "passenger", leg: "both", adults: 2, child_seats: 0, boosters: 0, companions: [{ profile_id: "vol", name: "x" }] },
+    ] } as Partial<BoardRide> & { id: string; car_id: string });
+    expect(passengersOf(chauffeur).adults).toBe(2);
+  });
+  it("without requester ids (an older row) nothing changes", () => {
+    const old = ride({ id: "o", car_id: "car1", served: [
+      { request_id: "a", role: "driver", leg: "both", adults: 2, child_seats: 0, boosters: 0, companions: [{ profile_id: "x", name: "x" }] },
+      { request_id: "b", role: "passenger", leg: "both", adults: 1, child_seats: 0, boosters: 0 },
+    ] } as Partial<BoardRide> & { id: string; car_id: string });
+    expect(passengersOf(old).adults).toBe(3);
   });
 });
 

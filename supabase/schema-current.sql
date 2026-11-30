@@ -1126,7 +1126,7 @@ CREATE OR REPLACE FUNCTION "public"."_board_rows_build"("p_ride_ids" "uuid"[], "
     AS $$
 declare
   v_ids uuid[]; v_leg_depts uuid[] := coalesce(p_leg_depts, '{}'::uuid[]);
-  v_extra jsonb; v_served jsonb; v_legs jsonb; v_people jsonb; v_pass jsonb; v_series jsonb; v_relay jsonb; v_route jsonb;
+  v_extra jsonb; v_served jsonb; v_legs jsonb; v_legs_all jsonb; v_people jsonb; v_pass jsonb; v_series jsonb; v_relay jsonb; v_route jsonb;
 begin
   -- p_leg_depts: the departments whose rides show each person's leg (`people[].leg`; null elsewhere)
   select array_agg(r.id) into v_ids from public.rides r where r.id = any(p_ride_ids) and r.status <> 'cancelled';
@@ -1150,7 +1150,7 @@ begin
 
   select jsonb_object_agg(s.ride_id, s.served) into v_served
     from (select rr.ride_id, jsonb_agg(jsonb_build_object(
-             'request_id', q.id, 'role', rr.role, 'leg', rr.leg, 'car_mode', rr.car_mode,
+             'request_id', q.id, 'requester_id', q.requester_id, 'role', rr.role, 'leg', rr.leg, 'car_mode', rr.car_mode,
              'requester', p.full_name, 'destination', coalesce(dst.name, q.destination_text),
              'ride_type', rt.code, 'adults', q.adults, 'child_seats', q.child_seats, 'boosters', q.boosters,
              'luggage', q.has_luggage, 'tow_hitch', q.needs_tow_hitch, 'luggage_waived', (q.luggage_waived_at is not null),
@@ -1177,6 +1177,14 @@ begin
             from public.ride_requests x join public.rides r on r.id = x.ride_id
            where x.ride_id = any(v_ids) and r.department_id = any(v_leg_depts)
            order by x.ride_id, x.request_id, x.created_at, x.leg) f;
+  -- DP1-2: the same parts for every ride, whoever reads it - which row of a person shows does not depend on the viewer
+  select jsonb_object_agg(f.ride_id::text || ':' || f.request_id::text,
+           case when (f.role = 'passenger' and f.leg = 'out') or f.chain is not null then public.ride_request_ride_leg(f.ride_id, f.request_id) else f.leg end)
+    into v_legs_all
+    from (select distinct on (x.ride_id, x.request_id) x.ride_id, x.request_id, x.role, x.leg, x.chain
+            from public.ride_requests x
+           where x.ride_id = any(v_ids)
+           order by x.ride_id, x.request_id, x.created_at, x.leg) f;
 
   select jsonb_object_agg(g.ride_id, g.people) into v_people
     from (select pe.ride_id, jsonb_agg(jsonb_build_object('key', pe.key, 'source', pe.source, 'request_id', pe.request_id,
@@ -1184,7 +1192,7 @@ begin
                    'display_name', pe.display_name, 'seat_kind', pe.seat_kind, 'added_by', pe.added_by, 'removable', pe.removable,
                    'leg', coalesce(pe.rp_leg::text, v_legs ->> (pe.ride_id::text || ':' || pe.request_id::text)))
                    order by pe.is_driver desc, pe.display_name, pe.key) as people
-      from (
+      from (with pe0 as (
         select r.id as ride_id, ('driver:'::text || r.driver_id) as key, 'driver'::text as source,
                (select q0.id from public.ride_requests rr0 join public.requests q0 on q0.id = rr0.request_id
                  where rr0.ride_id = r.id and q0.requester_id = r.driver_id order by q0.id limit 1) as request_id,
@@ -1221,6 +1229,17 @@ begin
         select rp.ride_id, ('added:'::text || rp.id), 'added'::text, null::uuid, rp.id, rp.person_id, rp.child_id,
                rp.display_name, rp.seat_kind, rp.added_by, true, false, rp.leg
           from public.ride_passengers rp where rp.ride_id = any(v_ids)
+      ),
+      pe1 as (select pe0.*, coalesce(pe0.rp_leg::text, v_legs_all ->> (pe0.ride_id::text || ':' || pe0.request_id::text)) as leg_eff from pe0)
+      -- DP1-2 (owner 2026-11-26): one person, one row per way - a companion or child who is also the driver, rides on
+      -- their own request, or is named on an earlier request of the ride over the same way, shows (and counts) once
+      select a.* from pe1 a
+       where not (a.source in ('companion', 'child') and exists (
+               select 1 from pe1 o
+                where o.ride_id = a.ride_id and o.key <> a.key
+                  and ((a.person_id is not null and o.person_id = a.person_id) or (a.child_id is not null and o.child_id = a.child_id))
+                  and (o.source in ('driver', 'requester') or (o.source = a.source and o.key < a.key))
+                  and (o.source = 'driver' or o.leg_eff is null or o.leg_eff = 'both' or o.leg_eff = a.leg_eff)))
       ) pe group by pe.ride_id) g;
 
   select jsonb_object_agg(g.ride_id, g.passengers) into v_pass
@@ -6412,6 +6431,7 @@ declare
   v_dup_a int; v_dup_c int;
   v_chain_req uuid; v_chain_side text; v_via int; v_shared text[]; v_req_shared boolean; v_split jsonb; v_split_a int; v_split_c int;
   v_rest int; v_vb int; v_va int; v_pk text;
+  v_dupkeys jsonb; v_dk text[]; v_dpk text;
 begin
   select coalesce(jsonb_agg(jsonb_build_object('place_id', r.place_id, 'place_text', r.place_text, 'request_id', r.request_id, 'kind', r.kind)
            order by r."position"), '[]'::jsonb)
@@ -6438,8 +6458,32 @@ begin
     if v_via is null or v_via <= 0 or v_via >= v_n - 1 then v_via := null; end if;
   end if;
 
+  -- DP1-2 (owner 2026-11-26): one person counts once on a leg. A named person (requester, companion, child) on two of
+  -- the leg's requests takes their seat on one of them only: their own request first, then the base trip, then by id.
+  -- Chained trips keep their own rule (CM1 phase 2 below).
+  select coalesce(jsonb_object_agg(d.request_id::text, d.keys), '{}'::jsonb) into v_dupkeys
+    from (select x.request_id, jsonb_agg(x.k order by x.k) as keys
+            from (select o.request_id, o.k,
+                         row_number() over (partition by o.k order by o.is_req desc, (o.request_id = v_base) desc, o.request_id) as rn
+                    from (select distinct rr.request_id, 'p:' || q0.requester_id as k, true as is_req
+                            from public.ride_requests rr join public.requests q0 on q0.id = rr.request_id
+                           where rr.ride_id = p_ride_id and rr.chain is null
+                             and public._rr_on_leg(p_leg::text, rr.covers_out, rr.covers_return, rr.chain)
+                          union
+                          select distinct rr.request_id, 'p:' || rc.profile_id, false
+                            from public.ride_requests rr join public.request_companions rc on rc.request_id = rr.request_id
+                           where rr.ride_id = p_ride_id and rr.chain is null
+                             and public._rr_on_leg(p_leg::text, rr.covers_out, rr.covers_return, rr.chain)
+                          union
+                          select distinct rr.request_id, 'c:' || ch.child_id, false
+                            from public.ride_requests rr join public.request_children ch on ch.request_id = rr.request_id
+                           where rr.ride_id = p_ride_id and rr.chain is null
+                             and public._rr_on_leg(p_leg::text, rr.covers_out, rr.covers_return, rr.chain)) o) x
+           where x.rn > 1
+           group by x.request_id) d;
+
   for q in
-    select x.id, x.requester_id, x.adults, x.child_seats, x.boosters, x.origin_id, x.origin_text, x.destination_id, x.destination_text,
+    select x.id, x.requester_id, x.depart_at, x.adults, x.child_seats, x.boosters, x.origin_id, x.origin_text, x.destination_id, x.destination_text,
            coalesce(cardinality(x.guest_passenger_names), 0) as gn,
            (select count(*) from public.request_companions rc where rc.request_id = x.id)::int as cn
       from public.requests x
@@ -6479,6 +6523,20 @@ begin
     if exists (select 1 from public.ride_requests rr where rr.ride_id = p_ride_id and rr.request_id = q.id and rr.chain is not null) then
       select count(*) filter (where k like 'p:%'), count(*) filter (where k like 'c:%') into v_dup_a, v_dup_c
         from unnest(public._request_person_keys(q.id)) k where k = any (public._request_person_keys(v_base));
+      v_less_a := least(v_less_a + v_dup_a, q.adults); v_less_c := least(v_less_c + v_dup_c, q.child_seats);
+    end if;
+    -- DP1-2: this request's people who take their seat on another of the leg's requests (their rider rows ride seatless below)
+    v_dk := coalesce(array(select jsonb_array_elements_text(v_dupkeys -> q.id::text)), '{}'::text[]);
+    if cardinality(v_dk) > 0 then
+      select count(*) filter (where z.kind = 'adult'), count(*) filter (where z.kind = 'child_seat') into v_dup_a, v_dup_c
+        from (select case when k like 'p:%' then 'adult'
+                          else (select case when c.birth_year is not null
+                                             and extract(year from coalesce(q.depart_at, now()) at time zone 'Asia/Jerusalem')::int - c.birth_year >= 8
+                                            then 'adult' else 'child_seat' end
+                                  from public.children c where c.id = substr(k, 3)::uuid) end as kind
+                from unnest(v_dk) k
+               where not exists (select 1 from jsonb_array_elements(v_rows) r
+                                  where r ->> 'rider_key' = case when k like 'p:%' then 'companion:' else 'child:' end || substr(k, 3))) z;
       v_less_a := least(v_less_a + v_dup_a, q.adults); v_less_c := least(v_less_c + v_dup_c, q.child_seats);
     end if;
     -- CM1 phase 3: the base trip on a leg passing the start again - each of its people rides their own part: the
@@ -6552,10 +6610,13 @@ begin
           end if;
         end if;
       end if;
+      -- DP1-2: seated on another of the leg's requests - rides here without a second seat
+      v_dpk := case split_part(s.r ->> 'rider_key', ':', 1) when 'companion' then 'p:' || split_part(s.r ->> 'rider_key', ':', 2)
+                 when 'child' then 'c:' || split_part(s.r ->> 'rider_key', ':', 2) end;
       v_riders := v_riders || jsonb_build_array(jsonb_build_object(
-        'adults', case when s.r ->> 'seat_kind' = 'adult' then 1 else 0 end,
-        'childSeats', case when s.r ->> 'seat_kind' = 'child_seat' then 1 else 0 end,
-        'boosters', case when s.r ->> 'seat_kind' = 'booster' then 1 else 0 end,
+        'adults', case when s.r ->> 'seat_kind' = 'adult' and not coalesce(v_dpk = any (v_dk), false) then 1 else 0 end,
+        'childSeats', case when s.r ->> 'seat_kind' = 'child_seat' and not coalesce(v_dpk = any (v_dk), false) then 1 else 0 end,
+        'boosters', case when s.r ->> 'seat_kind' = 'booster' and not coalesce(v_dpk = any (v_dk), false) then 1 else 0 end,
         'board', v_b, 'alight', v_a, 'key', v_key));
     end loop;
   end loop;
@@ -30278,6 +30339,33 @@ begin
       or exists(select 1 from unnest(v_companion_ids) candidate(profile_id) where candidate.profile_id=v_requester_id or not exists(
         select 1 from public.profiles p join public.department_members dm on dm.profile_id=p.id where p.id=candidate.profile_id
         and p.approval_status='approved' and dm.department_id=v_department_id and dm.removed_at is null)) then raise exception 'invalid_companions';end if;
+    -- DP1-3 (owner 2026-11-26): a newly named companion who already has a request or a ride at these hours is asked
+    -- about first, with the shared "busy" question (`person_busy`; the form sends again with `overlap_confirmed`).
+    -- Going ahead is fine: one person on two requests of a ride counts once (DP1-2).
+    -- (not in a probe: the form's real save asks right after)
+    if not v_overlap_confirmed and v_series_id is null and v_depart_at is not null
+       and not coalesce((payload ->> 'probe_only')::boolean, false) then
+      declare v_new_comp uuid;
+      begin
+        for v_new_comp in select c.id from unnest(v_companion_ids) c(id)
+                           where not exists (select 1 from public.request_companions rc
+                                              where rc.request_id = v_request_id and rc.profile_id = c.id)
+                           order by c.id loop
+          perform public._assert_person_free(v_new_comp, public.request_span(v_depart_at, v_return_at), null, v_request_id, false);
+          if coalesce(current_setting('app.person_busy', true), '') <> 'allow' and exists (
+               select 1 from public.requests oq
+                where oq.id <> v_request_id and oq.department_id = v_department_id and oq.series_id is null
+                  and oq.status not in ('withdrawn', 'cancelled', 'denied', 'external')
+                  and (oq.requester_id = v_new_comp
+                       or exists (select 1 from public.request_companions c where c.request_id = oq.id and c.profile_id = v_new_comp))
+                  and public.request_span(oq.depart_at, oq.return_at) && public.request_span(v_depart_at, v_return_at)) then
+            raise exception 'person_busy' using errcode = 'P0001',
+              detail = jsonb_build_object('person_id', v_new_comp,
+                'name', (select full_name from public.profiles where id = v_new_comp), 'rides', '[]'::jsonb)::text;
+          end if;
+        end loop;
+      end;
+    end if;
     -- DP1-5 (owner 2026-11-26): a companion taken off in the form hears it, and so does the driver, with the same notices
     -- as "הוצא" on the ride sheet (remove_ride_person) - unless they still ride the same way through another entry.
     declare
@@ -37159,102 +37247,135 @@ CREATE OR REPLACE VIEW "public"."v_board_rides" WITH ("security_invoker"='true')
                                     COALESCE(( SELECT "jsonb_agg"("jsonb_build_object"('key', "pe"."key", 'source', "pe"."source", 'request_id', "pe"."request_id", 'ride_passenger_id', "pe"."ride_passenger_id", 'person_id', "pe"."person_id", 'child_id', "pe"."child_id", 'display_name', "pe"."display_name", 'seat_kind', "pe"."seat_kind", 'added_by', "pe"."added_by", 'removable', "pe"."removable", 'leg', COALESCE(( SELECT "rp_leg"."leg"
      FROM "public"."ride_passengers" "rp_leg"
     WHERE ("rp_leg"."id" = "pe"."ride_passenger_id")), "public"."ride_request_ride_leg"("existing_1_1_1"."id", "pe"."request_id"))) ORDER BY "pe"."is_driver" DESC, "pe"."display_name", "pe"."key") AS "jsonb_agg"
-   FROM ( SELECT ('driver:'::"text" || "existing_1_1_1"."driver_id") AS "key",
-      'driver'::"text" AS "source",
-      ( SELECT "q0"."id"
-       FROM ("public"."ride_requests" "rr0"
-         JOIN "public"."requests" "q0" ON (("q0"."id" = "rr0"."request_id")))
-      WHERE (("rr0"."ride_id" = "existing_1_1_1"."id") AND ("q0"."requester_id" = "existing_1_1_1"."driver_id"))
-     LIMIT 1) AS "request_id",
-      NULL::"uuid" AS "ride_passenger_id",
-      "existing_1_1_1"."driver_id" AS "person_id",
-      NULL::"uuid" AS "child_id",
-      "existing_1_1_1"."driver_name" AS "display_name",
-      'adult'::"text" AS "seat_kind",
-      NULL::"uuid" AS "added_by",
-      false AS "removable",
-      true AS "is_driver"
-    WHERE ("existing_1_1_1"."driver_id" IS NOT NULL)
-  UNION ALL
-   SELECT ('req:'::"text" || "q"."id"),
-      'requester'::"text" AS "text",
-      "q"."id",
-      NULL::"uuid" AS "uuid",
-      "q"."requester_id",
-      NULL::"uuid" AS "uuid",
-      "p"."full_name",
-      'adult'::"text" AS "text",
-      NULL::"uuid" AS "uuid",
-      true,
-      false
-     FROM (("public"."ride_requests" "rr"
-       JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
-       JOIN "public"."profiles" "p" ON (("p"."id" = "q"."requester_id")))
-    WHERE (("rr"."ride_id" = "existing_1_1_1"."id") AND ("q"."requester_id" IS DISTINCT FROM "existing_1_1_1"."driver_id"))
-  UNION ALL
-   SELECT ((('comp:'::"text" || "q"."id") || ':'::"text") || "rc"."profile_id"),
-      'companion'::"text" AS "text",
-      "q"."id",
-      NULL::"uuid" AS "uuid",
-      "rc"."profile_id",
-      NULL::"uuid" AS "uuid",
-      "p"."full_name",
-      'adult'::"text" AS "text",
-      NULL::"uuid" AS "uuid",
-      true,
-      false
-     FROM ((("public"."ride_requests" "rr"
-       JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
-       JOIN "public"."request_companions" "rc" ON (("rc"."request_id" = "q"."id")))
-       JOIN "public"."profiles" "p" ON (("p"."id" = "rc"."profile_id")))
-    WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
-  UNION ALL
-   SELECT ((('child:'::"text" || "q"."id") || ':'::"text") || "rc"."child_id"),
-      'child'::"text" AS "text",
-      "q"."id",
-      NULL::"uuid" AS "uuid",
-      NULL::"uuid" AS "uuid",
-      "rc"."child_id",
-      "c"."full_name",
-      'child_seat'::"text" AS "text",
-      NULL::"uuid" AS "uuid",
-      true,
-      false
-     FROM ((("public"."ride_requests" "rr"
-       JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
-       JOIN "public"."request_children" "rc" ON (("rc"."request_id" = "q"."id")))
-       JOIN "public"."children" "c" ON (("c"."id" = "rc"."child_id")))
-    WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
-  UNION ALL
-   SELECT ((('guest:'::"text" || "q"."id") || ':'::"text") || "gn"."n"),
-      'guest'::"text" AS "text",
-      "q"."id",
-      NULL::"uuid" AS "uuid",
-      NULL::"uuid" AS "uuid",
-      NULL::"uuid" AS "uuid",
-      "gn"."name",
-      'adult'::"text" AS "text",
-      NULL::"uuid" AS "uuid",
-      true,
-      false
-     FROM (("public"."ride_requests" "rr"
-       JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
-       CROSS JOIN LATERAL "unnest"("q"."guest_passenger_names") WITH ORDINALITY "gn"("name", "n"))
-    WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
-  UNION ALL
-   SELECT ('added:'::"text" || "rp_1"."id"),
-      'added'::"text" AS "text",
-      NULL::"uuid" AS "uuid",
-      "rp_1"."id",
-      "rp_1"."person_id",
-      "rp_1"."child_id",
-      "rp_1"."display_name",
-      "rp_1"."seat_kind",
-      "rp_1"."added_by",
-      true,
-      false
-     FROM "public"."ride_passengers" "rp_1"
-    WHERE ("rp_1"."ride_id" = "existing_1_1_1"."id")) "pe"("key", "source", "request_id", "ride_passenger_id", "person_id", "child_id", "display_name", "seat_kind", "added_by", "removable", "is_driver")), '[]'::"jsonb") AS "people"
+   FROM ( WITH "pe0"("key", "source", "request_id", "ride_passenger_id", "person_id", "child_id", "display_name", "seat_kind", "added_by", "removable", "is_driver") AS (
+     SELECT ('driver:'::"text" || "existing_1_1_1"."driver_id") AS "key",
+        'driver'::"text" AS "source",
+        ( SELECT "q0"."id"
+         FROM ("public"."ride_requests" "rr0"
+           JOIN "public"."requests" "q0" ON (("q0"."id" = "rr0"."request_id")))
+        WHERE (("rr0"."ride_id" = "existing_1_1_1"."id") AND ("q0"."requester_id" = "existing_1_1_1"."driver_id"))
+       LIMIT 1) AS "request_id",
+        NULL::"uuid" AS "ride_passenger_id",
+        "existing_1_1_1"."driver_id" AS "person_id",
+        NULL::"uuid" AS "child_id",
+        "existing_1_1_1"."driver_name" AS "display_name",
+        'adult'::"text" AS "seat_kind",
+        NULL::"uuid" AS "added_by",
+        false AS "removable",
+        true AS "is_driver"
+      WHERE ("existing_1_1_1"."driver_id" IS NOT NULL)
+    UNION ALL
+     SELECT ('req:'::"text" || "q"."id"),
+        'requester'::"text" AS "text",
+        "q"."id",
+        NULL::"uuid" AS "uuid",
+        "q"."requester_id",
+        NULL::"uuid" AS "uuid",
+        "p"."full_name",
+        'adult'::"text" AS "text",
+        NULL::"uuid" AS "uuid",
+        true,
+        false
+       FROM (("public"."ride_requests" "rr"
+         JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
+         JOIN "public"."profiles" "p" ON (("p"."id" = "q"."requester_id")))
+      WHERE (("rr"."ride_id" = "existing_1_1_1"."id") AND ("q"."requester_id" IS DISTINCT FROM "existing_1_1_1"."driver_id"))
+    UNION ALL
+     SELECT ((('comp:'::"text" || "q"."id") || ':'::"text") || "rc"."profile_id"),
+        'companion'::"text" AS "text",
+        "q"."id",
+        NULL::"uuid" AS "uuid",
+        "rc"."profile_id",
+        NULL::"uuid" AS "uuid",
+        "p"."full_name",
+        'adult'::"text" AS "text",
+        NULL::"uuid" AS "uuid",
+        true,
+        false
+       FROM ((("public"."ride_requests" "rr"
+         JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
+         JOIN "public"."request_companions" "rc" ON (("rc"."request_id" = "q"."id")))
+         JOIN "public"."profiles" "p" ON (("p"."id" = "rc"."profile_id")))
+      WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
+    UNION ALL
+     SELECT ((('child:'::"text" || "q"."id") || ':'::"text") || "rc"."child_id"),
+        'child'::"text" AS "text",
+        "q"."id",
+        NULL::"uuid" AS "uuid",
+        NULL::"uuid" AS "uuid",
+        "rc"."child_id",
+        "c"."full_name",
+        'child_seat'::"text" AS "text",
+        NULL::"uuid" AS "uuid",
+        true,
+        false
+       FROM ((("public"."ride_requests" "rr"
+         JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
+         JOIN "public"."request_children" "rc" ON (("rc"."request_id" = "q"."id")))
+         JOIN "public"."children" "c" ON (("c"."id" = "rc"."child_id")))
+      WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
+    UNION ALL
+     SELECT ((('guest:'::"text" || "q"."id") || ':'::"text") || "gn"."n"),
+        'guest'::"text" AS "text",
+        "q"."id",
+        NULL::"uuid" AS "uuid",
+        NULL::"uuid" AS "uuid",
+        NULL::"uuid" AS "uuid",
+        "gn"."name",
+        'adult'::"text" AS "text",
+        NULL::"uuid" AS "uuid",
+        true,
+        false
+       FROM (("public"."ride_requests" "rr"
+         JOIN "public"."requests" "q" ON (("q"."id" = "rr"."request_id")))
+         CROSS JOIN LATERAL "unnest"("q"."guest_passenger_names") WITH ORDINALITY "gn"("name", "n"))
+      WHERE ("rr"."ride_id" = "existing_1_1_1"."id")
+    UNION ALL
+     SELECT ('added:'::"text" || "rp_1"."id"),
+        'added'::"text" AS "text",
+        NULL::"uuid" AS "uuid",
+        "rp_1"."id",
+        "rp_1"."person_id",
+        "rp_1"."child_id",
+        "rp_1"."display_name",
+        "rp_1"."seat_kind",
+        "rp_1"."added_by",
+        true,
+        false
+       FROM "public"."ride_passengers" "rp_1"
+      WHERE ("rp_1"."ride_id" = "existing_1_1_1"."id")
+    ), "pe1" AS (
+     SELECT "pe0"."key",
+        "pe0"."source",
+        "pe0"."request_id",
+        "pe0"."ride_passenger_id",
+        "pe0"."person_id",
+        "pe0"."child_id",
+        "pe0"."display_name",
+        "pe0"."seat_kind",
+        "pe0"."added_by",
+        "pe0"."removable",
+        "pe0"."is_driver",
+        COALESCE(( SELECT ("rp_leg"."leg")::"text" AS "leg"
+         FROM "public"."ride_passengers" "rp_leg"
+        WHERE ("rp_leg"."id" = "pe0"."ride_passenger_id")), ("public"."ride_request_ride_leg"("existing_1_1_1"."id", "pe0"."request_id"))::"text") AS "leg_eff"
+       FROM "pe0"
+    )
+   SELECT "a"."key",
+      "a"."source",
+      "a"."request_id",
+      "a"."ride_passenger_id",
+      "a"."person_id",
+      "a"."child_id",
+      "a"."display_name",
+      "a"."seat_kind",
+      "a"."added_by",
+      "a"."removable",
+      "a"."is_driver"
+     FROM "pe1" "a"
+    WHERE (NOT (("a"."source" = ANY (ARRAY['companion'::"text", 'child'::"text"])) AND (EXISTS ( SELECT 1
+       FROM "pe1" "o"
+      WHERE (("o"."key" <> "a"."key") AND ((("a"."person_id" IS NOT NULL) AND ("o"."person_id" = "a"."person_id")) OR (("a"."child_id" IS NOT NULL) AND ("o"."child_id" = "a"."child_id"))) AND (("o"."source" = ANY (ARRAY['driver'::"text", 'requester'::"text"])) OR (("o"."source" = "a"."source") AND ("o"."key" < "a"."key"))) AND (("o"."source" = 'driver'::"text") OR ("o"."leg_eff" IS NULL) OR ("o"."leg_eff" = 'both'::"text") OR ("o"."leg_eff" = "a"."leg_eff")))))))) "pe"("key", "source", "request_id", "ride_passenger_id", "person_id", "child_id", "display_name", "seat_kind", "added_by", "removable", "is_driver")), '[]'::"jsonb") AS "people"
                                    FROM ( SELECT "existing_1_1_1_1"."id",
     "existing_1_1_1_1"."department_id",
     "existing_1_1_1_1"."week_start",
@@ -37395,7 +37516,7 @@ CREATE OR REPLACE VIEW "public"."v_board_rides" WITH ("security_invoker"='true')
             (NOT (EXISTS ( SELECT 1
              FROM "public"."ride_requests" "x"
             WHERE (("x"."ride_id" = "r_1_1_1_1"."id") AND ("x"."role" = 'driver'::"public"."ride_role"))))) AS "is_chauffeur",
-            COALESCE("jsonb_agg"("jsonb_build_object"('request_id', "q"."id", 'role', "rr"."role", 'leg', "rr"."leg", 'car_mode', "rr"."car_mode", 'requester', "p"."full_name", 'destination', COALESCE("dst"."name", "q"."destination_text"), 'ride_type', "rt"."code", 'adults', "q"."adults", 'child_seats', "q"."child_seats", 'boosters', "q"."boosters", 'luggage', "q"."has_luggage", 'tow_hitch', "q"."needs_tow_hitch", 'luggage_waived', ("q"."luggage_waived_at" IS NOT NULL), 'origin_id', "q"."origin_id", 'origin_text', "q"."origin_text", 'origin_name', ( SELECT "dd"."name"
+            COALESCE("jsonb_agg"("jsonb_build_object"('request_id', "q"."id", 'requester_id', "q"."requester_id", 'role', "rr"."role", 'leg', "rr"."leg", 'car_mode', "rr"."car_mode", 'requester', "p"."full_name", 'destination', COALESCE("dst"."name", "q"."destination_text"), 'ride_type', "rt"."code", 'adults', "q"."adults", 'child_seats', "q"."child_seats", 'boosters', "q"."boosters", 'luggage', "q"."has_luggage", 'tow_hitch', "q"."needs_tow_hitch", 'luggage_waived', ("q"."luggage_waived_at" IS NOT NULL), 'origin_id', "q"."origin_id", 'origin_text', "q"."origin_text", 'origin_name', ( SELECT "dd"."name"
              FROM "public"."destinations" "dd"
             WHERE ("dd"."id" = "q"."origin_id")), 'trip_type', "q"."trip_type", 'keep_car_at_destination', "q"."keep_car_at_destination", 'child_names', COALESCE(( SELECT "array_agg"("c"."full_name" ORDER BY "c"."full_name") AS "array_agg"
              FROM ("public"."request_children" "rc"

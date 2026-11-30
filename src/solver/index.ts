@@ -16,7 +16,7 @@ import { evictDriverlessForDrivers } from './driverFirst';
 import { runPreferenceSwaps } from './preferenceSwaps';
 import { assertInvariants } from './invariants';
 import { fits, needsFit } from './seatFit';
-import { buildHostRides, findMergeHosts } from './merge';
+import { assignmentPeopleOf, buildHostRides, findMergeHosts } from './merge';
 import { scoreRequests } from './policy/engine';
 import { oneWayUnmetCause, pairComplementaryOneWays, pairSameMemberOutAndBack } from './oneWayPairs';
 import { chauffeurShortDropOffs, chauffeurUnpairedRelayLegs, pairRelays, pickupFromCarAtX } from './relay';
@@ -429,7 +429,7 @@ function solveExpanded(input: SolverInput): SolverOutput {
   // Anything normalized but not served and not otherwise captured (defensive).
   for (const nr of normalized) if (!servedRequestIds.has(nr.id)) unmetIds.set(nr.id, unmetIds.get(nr.id) ?? nr);
 
-  const hosts = buildHostRides(assignments, carsMap);
+  const hosts = buildHostRides(assignments, carsMap, assignmentPeopleOf(input));
   // `findMergeHosts` looks a host's own request up by ride id (fixed hosts have none and stay absent).
   const hostRequestsByRide = new Map<string, NormalizedRequest>();
   for (const a of assignments) {

@@ -32,6 +32,8 @@ export interface ServedEntry {
   tow_hitch?: boolean;
   /** `v_board_rides.served[].requester` — the request's `profiles.full_name` (board label, bug #3). */
   requester?: string | null;
+  /** `v_board_rides.served[].requester_id` — who filed it for themselves; with `companions`, the people it seats (DP1-2). */
+  requester_id?: string | null;
   /** `v_board_rides.served[].destination` — `coalesce(destinations.name, requests.destination_text)`. */
   destination?: string | null;
   /** `v_board_rides.served[].ride_type` — `ride_types.code` (visual pass: ride-type block coloring, `src/lib/rideTypeColors.ts`). Already selected by the view; no new query needed. */
@@ -197,4 +199,26 @@ export function entryCoversLeg(entry: Pick<ServedEntry, "leg">, leg: "out" | "re
 function servedLegs(entries: readonly Pick<ServedEntry, "leg">[]): { out: boolean; return: boolean } {
   if (!entries.length) return { out: true, return: true };
   return { out: entries.some((entry) => entryCoversLeg(entry, "out")), return: entries.some((entry) => entryCoversLeg(entry, "return")) };
+}
+
+/**
+ * DP1-2 (owner 2026-11-26, REQ item 277): one person on two of `entries` (requester or named companion — e.g. a
+ * companion who also rides on their own request) counts once. Returns the adult seats `entries`' sum counts twice,
+ * plus one when the ride's volunteer driver (no driver request: the sum adds a seat for them) is named as a companion.
+ * Children are matched by the server only (`_ride_seat_dupes`). The server decides; this keeps the board's and the
+ * solver bridge's sums from showing a full car that is not.
+ */
+export function doubledAdultSeats(entries: readonly Pick<ServedEntry, "requester_id" | "companions" | "role">[], driverId?: string | null): number {
+  const seen = new Set<string>();
+  let doubled = 0;
+  for (const entry of entries) {
+    for (const id of [entry.requester_id, ...(entry.companions ?? []).map((c) => c.profile_id)]) {
+      if (!id) continue;
+      if (seen.has(id)) doubled += 1;
+      else seen.add(id);
+    }
+  }
+  const volunteer = entries.length > 0 && !entries.some((entry) => entry.role === "driver");
+  if (volunteer && driverId && entries.some((entry) => (entry.companions ?? []).some((c) => c.profile_id === driverId))) doubled += 1;
+  return doubled;
 }

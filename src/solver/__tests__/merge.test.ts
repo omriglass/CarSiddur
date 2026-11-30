@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHostRides, findMergeHosts } from '../merge';
+import { assignmentPeopleOf, buildHostRides, findMergeHosts } from '../merge';
 import { normalize } from '../slots';
 import { buildTimelines } from '../timeline';
 import { baseInput, makeCar, makeRequest, passengers, slotMs } from '../__fixtures__/gen';
@@ -130,6 +130,22 @@ describe('findMergeHosts', () => {
     expect(found).toHaveLength(1);
     // out: home -> bus -> destA = 45 + 5 dwell vs 30: +20 = 2 slots earlier; return: +20 = 2 slots later
     expect(found[0]?.window).toEqual({ start: 30, end: 50 });
+  });
+
+  it('DP1-2 (REQ item 277): a guest whose companion already rides on the host takes no second seat for them', () => {
+    // a 4-seat car with 3 on the host ride; the guest brings 2 (herself + a companion who already rides on the host)
+    const cars = [makeCar('C1', { seatConfigs: [passengers(4)] })];
+    const assignment = hostAssignment({ passengers: passengers(3), servedRequestIds: ['HOST', 'OMER'] });
+    const guest = guestNr({ destinationId: 'destA', passengers: passengers(2), coRiderMemberIds: ['omer'] });
+    const people = assignmentPeopleOf({ requests: [
+      makeRequest({ id: 'HOST', memberId: 'host-member' }), makeRequest({ id: 'OMER', memberId: 'omer' }),
+    ], fixedRides: [] });
+    const known = buildHostRides([assignment], new Map(cars.map((c) => [c.id, c])), people);
+    expect([...(known[0]?.memberIds ?? [])].sort()).toEqual(['host-member', 'omer']);
+    expect(findMergeHosts({ guest, leg: 'both', hosts: known, ...commonParams(cars) })).toHaveLength(1);
+    // without knowing who rides, the plain sum (3 + 2 = 5) does not fit four seats
+    const unknown = buildHostRides([assignment], new Map(cars.map((c) => [c.id, c])));
+    expect(findMergeHosts({ guest, leg: 'both', hosts: unknown, ...commonParams(cars) })).toHaveLength(0);
   });
 
   it('large luggage is a yes/no match: needs the large_trunk feature, no per-car count (REQ item 21)', () => {

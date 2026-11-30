@@ -750,4 +750,129 @@ begin
   raise notice 'DP1-4 PASSED: removing a companion who also rides on their own request keeps them on once, frees the seat, and tells only the requester';
 end $$;
 
+
+-- ---------------------------------------------------------------------------
+-- DP1-2 (owner 2026-11-26: "merge silently, count the person once") on the production shape before anyone fixed it:
+-- עומר rides on his own request AND is named as אלי's companion. Four people on a five-seat car: the seats per stretch
+-- show one free seat out (not 0), the people list names עומר once, and a fifth person is added from the ride sheet.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  dept uuid := '00000000-0000-0000-0000-000000000001';
+  sadran uuid := '00000000-0000-0000-0000-000000000102';
+  driverP uuid := '00000000-0000-0000-0000-000000000103';
+  eliP uuid := '00000000-0000-0000-0000-000000000104';
+  omerP uuid := 'eeeeeeee-3333-3333-3333-333333333333';
+  katyaP uuid := 'eeeeeeee-4444-4444-4444-444444444444';
+  fifthP uuid := 'eeeeeeee-5555-5555-5555-555555555555';
+  home uuid := '00000000-0000-0000-0000-000000000010';
+  car uuid := '00000000-0000-0000-0000-000000000040';       -- five seats
+  w date := public.current_week_start() + 1540;
+  rt uuid := (select id from public.ride_types where department_id = dept limit 1);
+  t0 timestamptz; t1 timestamptz;
+  version_id uuid; ride uuid; reqDriver uuid; reqEli uuid; reqOmer uuid; reqKatya uuid;
+  people jsonb; st jsonb;
+begin
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at)
+  values(dept, w, 'open', now()-interval '9 days', now()-interval '2 days', now()-interval '1 days');
+  insert into public.siddur_versions(department_id,week_start,version_no,snapshot,published_by)
+  values(dept, w, 1, '{}'::jsonb, sadran) returning id into version_id;
+  perform set_config('app.in_publish', 'on', true);
+  update public.weeks set phase = 'published', published_version_id = version_id, published_days = array[w + 1]
+    where department_id = dept and week_start = w;
+  perform set_config('app.in_publish', 'off', true);
+
+  t0 := (w+1+time '08:00') at time zone 'Asia/Jerusalem'; t1 := (w+1+time '16:00') at time zone 'Asia/Jerusalem';
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by)
+  values(dept, w, car, t0, t1, home, home, driverP, 'confirmed', sadran) returning id into ride;
+  insert into public.requests (id, department_id, week_start, requester_id, filed_by, destination_id, ride_type_id, trip_shape, depart_at, return_at, adults, submitted_at, status)
+  values (gen_random_uuid(), dept, w, driverP, driverP, home, rt, 'round_trip', t0, t1, 1, now(), 'assigned') returning id into reqDriver;
+  insert into public.requests (id, department_id, week_start, requester_id, filed_by, destination_id, ride_type_id, trip_shape, depart_at, return_at, adults, submitted_at, status)
+  values (gen_random_uuid(), dept, w, eliP, eliP, home, rt, 'round_trip', t0, t1, 2, now(), 'merged') returning id into reqEli;
+  insert into public.requests (id, department_id, week_start, requester_id, filed_by, destination_id, ride_type_id, trip_shape, depart_at, return_at, adults, submitted_at, status)
+  values (gen_random_uuid(), dept, w, omerP, omerP, home, rt, 'round_trip', t0, t1, 1, now(), 'merged') returning id into reqOmer;
+  insert into public.requests (id, department_id, week_start, requester_id, filed_by, destination_id, ride_type_id, trip_shape, depart_at, return_at, adults, submitted_at, status)
+  values (gen_random_uuid(), dept, w, katyaP, katyaP, home, rt, 'round_trip', t0, t1, 1, now(), 'merged') returning id into reqKatya;
+  insert into public.ride_requests(ride_id, request_id, role, leg, car_mode) values
+    (ride, reqDriver, 'driver', 'both', 'keep'), (ride, reqEli, 'passenger', 'both', 'passenger'),
+    (ride, reqOmer, 'passenger', 'both', 'passenger'), (ride, reqKatya, 'passenger', 'out', 'passenger');
+  insert into public.request_companions(request_id, profile_id) values (reqEli, omerP);
+
+  -- the seats per stretch: out = driver, אלי, עומר, קטיה = 4 of 5; back = 3 of 5
+  st := public._ride_stretches_build(ride);
+  assert st -> 'out' -> 'free' = '[1]'::jsonb and st -> 'out' -> 'short' = '[0]'::jsonb,
+    format('DP1-2: one free seat out (עומר counted once), got %s', st -> 'out');
+  assert st -> 'return' -> 'free' = '[2]'::jsonb, format('DP1-2: two free seats back, got %s', st -> 'return');
+  assert public.ride_seats_verdict(ride, '[]'::jsonb) is null, 'DP1-2: the server''s seat check agrees';
+
+  -- the people list names עומר once, on his own request
+  people := (select v.people from public.v_board_rides v where v.id = ride);
+  assert (select count(*) from jsonb_array_elements(people) e where e ->> 'person_id' = omerP::text) = 1
+     and exists (select 1 from jsonb_array_elements(people) e where e ->> 'key' = 'req:' || reqOmer),
+    format('DP1-2: עומר shows once, on his own request: %s', people);
+  assert jsonb_array_length(people) = 4, format('DP1-2: four people: %s', people);
+  -- the served list carries each requester (the board and the solver bridge count a person once too)
+  assert (select bool_and(e ? 'requester_id') from public.v_board_rides v, jsonb_array_elements(v.served) e where v.id = ride),
+    'DP1-2: served[].requester_id';
+
+  -- the Sadran adds סרבי both ways: the car is full out (0 free), one seat left back
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', sadran, 'role', 'authenticated')::text, true);
+  perform public.add_ride_passengers(ride, (select version from public.rides where id = ride),
+    jsonb_build_array(jsonb_build_object('person_id', fifthP, 'display_name', 'סרבי', 'seat_kind', 'adult', 'part', 'both')), true);
+  perform public._ride_rows_flush();
+  st := public.ride_stretches(ride);
+  assert st -> 'out' -> 'free' = '[0]'::jsonb and st -> 'out' -> 'short' = '[0]'::jsonb,
+    format('DP1-2: a full car out, nobody missing a seat, got %s', st -> 'out');
+  assert st -> 'return' -> 'free' = '[1]'::jsonb, format('DP1-2: one free seat back, got %s', st -> 'return');
+  raise notice 'DP1-2 PASSED: one person on two requests of a ride counts once (seats per stretch, people list); a fifth person fits';
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- DP1-3: naming a companion who already has a request at those hours asks first (`person_busy`, the shared "busy"
+-- question naming them); going ahead (`overlap_confirmed`) saves it. A companion with nothing then is not asked.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  dept uuid := '00000000-0000-0000-0000-000000000001';
+  eliP uuid := '00000000-0000-0000-0000-000000000104';
+  omerP uuid := 'eeeeeeee-3333-3333-3333-333333333333';
+  katyaP uuid := 'eeeeeeee-4444-4444-4444-444444444444';
+  home uuid := '00000000-0000-0000-0000-000000000010';
+  haifa uuid := '00000000-0000-0000-0000-000000000011';
+  w date := public.current_week_start() + 1547;
+  rt uuid := (select id from public.ride_types where department_id = dept limit 1);
+  t0 timestamptz; res jsonb; v_detail text; v_msg text; base jsonb;
+begin
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at)
+  values(dept, w, 'open', now()-interval '2 days', now()+interval '2 days', now()+interval '3 days');
+  t0 := (w+2+time '08:00') at time zone 'Asia/Jerusalem';
+  -- עומר's own request, 08:00-16:00
+  insert into public.requests (department_id, week_start, requester_id, filed_by, origin_id, destination_id, ride_type_id, trip_shape, trip_type, depart_at, return_at, adults, submitted_at, status)
+  values (dept, w, omerP, omerP, home, haifa, rt, 'round_trip', 'round_trip', t0, t0 + interval '8 hours', 1, now(), 'submitted');
+
+  -- the earlier blocks' "go ahead" (one transaction here; one call per transaction in the app)
+  perform set_config('app.person_busy', '', true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', eliP, 'role', 'authenticated')::text, true);
+  base := jsonb_build_object('department_id', dept, 'week_start', w, 'origin_id', home, 'destination_id', haifa, 'ride_type_id', rt,
+    'trip_type', 'round_trip', 'depart_at', t0 + interval '1 hour', 'return_at', t0 + interval '5 hours', 'adults', 2,
+    'companion_ids', jsonb_build_array(omerP));
+  begin
+    perform public.submit_request(base);
+    raise exception 'DP1-3: no question about עומר';
+  exception when others then
+    get stacked diagnostics v_msg = message_text, v_detail = pg_exception_detail;
+    assert v_msg = 'person_busy', format('DP1-3: expected person_busy, got %s', v_msg);
+    assert (v_detail::jsonb ->> 'person_id')::uuid = omerP and v_detail::jsonb ->> 'name' = 'עומר',
+      format('DP1-3: the question names עומר: %s', v_detail);
+  end;
+  res := public.submit_request(base || jsonb_build_object('overlap_confirmed', true));
+  assert exists (select 1 from public.request_companions where request_id = (res ->> 'request_id')::uuid and profile_id = omerP),
+    format('DP1-3: going ahead saves עומר as a companion: %s', res);
+  -- קטיה has nothing then: no question
+  res := public.submit_request(base || jsonb_build_object('companion_ids', jsonb_build_array(katyaP),
+    'depart_at', t0 + interval '1 day', 'return_at', t0 + interval '1 day 4 hours'));
+  assert res ? 'request_id', format('DP1-3: a free companion is not asked: %s', res);
+  raise notice 'DP1-3 PASSED: a companion with a request at those hours is asked about first';
+end $$;
+
 rollback;

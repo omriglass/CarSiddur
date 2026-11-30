@@ -84,7 +84,7 @@ export function nowMs(): number {
   return Date.now();
 }
 
-import { isReservation, servedOf, type ServedEntry } from "@/features/rides/servedOf";
+import { doubledAdultSeats, isReservation, servedOf, type ServedEntry } from "@/features/rides/servedOf";
 import { peopleOf } from "@/features/rides/ridePeople";
 
 export { servedOf, namedPassengersOf, withChildNames, representativeRideTypeCode, relayPartnerOf, rideViaNames } from "@/features/rides/servedOf";
@@ -145,7 +145,8 @@ export function boardRideToFixedRide(ride: BoardRide, weekStartMs: number): Fixe
       childSeats: acc.childSeats + s.child_seats,
       boosters: acc.boosters + s.boosters,
     }),
-    { adults: 0, childSeats: 0, boosters: 0 },
+    // DP1-2: one person on two of the leg's requests counts once
+    { adults: -doubledAdultSeats(rows), childSeats: 0, boosters: 0 },
   );
   const outLoad = loadOf(onLeg("out"));
   const returnLoad = loadOf(onLeg("return"));
