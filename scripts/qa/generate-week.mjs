@@ -532,6 +532,14 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
   // R12M2: plan B ("if there is no car") / "I will manage" on a realistic share of single-day round trips. Its own seeded
   // stream, so adding it never shifts the draws of an existing seed's world (deterministic per seed).
   const planBRng = mulberry32((seed ^ 0x9b17c3) >>> 0);
+  // DP1-8 (owner 2026-11-30, "act on others"): anyone edits rides is on for the QA department; ~8% of single-day rides
+  // are filed by another member (the partner, else anyone) in the requester's name; ~20% of named companions also file
+  // their own ride at the same hours (to another place). Own seeded stream, so existing seeds keep the rest of their world.
+  const othersRng = mulberry32((seed ^ 0x0d18e8) >>> 0);
+  {
+    const { error } = await svc.from("department_settings").update({ anyone_edits_rides: true }).eq("department_id", dept.id);
+    if (error) failures.push({ member: "-", kind: "anyoneEditsRides", error: error.message });
+  }
   for (const p of plans) {
     const m = p.member;
     const payload = buildPayload(ctx, p.o);
@@ -560,11 +568,18 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
     const key = `${m.id}|${payload.depart_at}|${payload.destination_id ?? payload.destination_text}`;
     if (rtDuplicates.has(key)) continue;
     rtDuplicates.add(key);
-    const res = await m.client.rpc(fn, { payload });
+    let filer = m;
+    const filedRoll = othersRng();
+    if (fn === "submit_request" && !p.o.privateCar && filedRoll < 0.08) {
+      const partner = m.partnerIndex ? members[m.partnerIndex - 1] : null;
+      const candidate = partner ?? pick(othersRng, members.filter((x) => x !== m));
+      if (candidate && !(payload.companion_ids ?? []).includes(candidate.id)) { filer = candidate; payload.requester_id = m.id; }
+    }
+    const res = await filer.client.rpc(fn, { payload });
     if (res.error) { failures.push({ member: m.email, kind: p.kind, error: res.error.message, payload }); continue; }
     const ids = fn === "submit_series_request" ? res.data.request_ids : [res.data.request_id];
     for (const id of ids) {
-      const rec = { id, member: m, kind: p.kind, o: p.o, payload, series: !!p.o.series };
+      const rec = { id, member: m, kind: p.kind, o: p.o, payload, series: !!p.o.series, filedBy: filer !== m ? filer : null };
       submitted.push(rec);
       if (p.o.withChildren && m.children?.length) {
         const pickKids = m.children.slice(0, p.o.withChildren === true ? m.children.length : 1);
@@ -574,7 +589,22 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
       }
     }
   }
-  log(`${submitted.length} requests filed, ${failures.length} failed`);
+  // DP1-8: a named companion who also has their own ride at the same hours (the form's "keep both").
+  let companionOwn = 0;
+  for (const rec of submitted.filter((r) => r.o.companionIds?.length && !r.series && !r.o.privateCar && !r.payload.requester_id)) {
+    if (othersRng() >= 0.2) continue;
+    const comp = members.find((x) => x.id === rec.o.companionIds[0]);
+    const dest = pick(othersRng, ctx.near.filter((x) => x.id !== rec.payload.destination_id && x.id !== rec.payload.origin_id));
+    if (!comp || !dest) continue;
+    const own = { ...rec.payload, destination_id: dest.id, adults: 1, child_seats: 0, boosters: 0, stops: [], overlap_confirmed: true };
+    for (const k of ["companion_ids", "requester_id", "fallback", "alternative", "destination_text", "preferred_car_id"]) delete own[k];
+    const res = await comp.client.rpc("submit_request", { payload: own });
+    if (res.error) { failures.push({ member: comp.email, kind: "companionOwn", error: res.error.message }); continue; }
+    submitted.push({ id: res.data.request_id, member: comp, kind: "companionOwn", o: { ...rec.o, dest: { id: dest.id }, companionIds: undefined, stops: [] },
+      payload: own, series: false, companionOn: rec.id });
+    companionOwn++;
+  }
+  log(`${submitted.length} requests filed (${submitted.filter((r) => r.filedBy).length} by another member, ${companionOwn} companions' own), ${failures.length} failed`);
 
   // Private-car rides placed on the owner's own car (the owner's rides appear on the board).
   let privatePlaced = 0;
@@ -625,6 +655,7 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
         id: r.id, kind: r.kind, tripType: r.payload.trip_type, series: r.series, departAt: r.payload.depart_at, returnAt: r.payload.return_at ?? null,
         destination: r.o.dest.text ?? places.find((p) => p.id === r.o.dest.id)?.name, preferredCar: r.o.preferredCarId ? cars.find((c) => c.id === r.o.preferredCarId)?.name : null,
         stops: (r.o.stops ?? []).length, children: r.children ?? [], placedOnPrivateCar: !!r.placedOnPrivateCar, editedAfterSubmit: !!r.editedAfterSubmit,
+        filedBy: r.filedBy?.name ?? null, alsoCompanionOnRequest: r.companionOn ?? null,
       })),
       liveEvents: liveEvents.filter((e) => e.memberIndex === m.index),
     })),
@@ -684,7 +715,7 @@ function renderSummary({ world, members, submitted, places, liveEvents, failures
   const band = (r) => (r.o.dest.text ? "free text" : places.find((p) => p.id === r.o.dest.id)?.band ?? "?");
   L.push(`By destination band: ${fmt(count(band))}`);
   L.push(`By kind: ${fmt(count((r) => r.kind))}`);
-  L.push(`Extras: multi-stop ${submitted.filter((r) => (r.o.stops ?? []).length).length}, with companions ${submitted.filter((r) => r.o.companionIds?.length).length}, with children ${submitted.filter((r) => r.children?.length).length}, preferred car ${submitted.filter((r) => r.o.preferredCarId).length}, private-car rides placed ${privatePlaced}, edited after submit ${edited}.`);
+  L.push(`Extras: multi-stop ${submitted.filter((r) => (r.o.stops ?? []).length).length}, with companions ${submitted.filter((r) => r.o.companionIds?.length).length}, with children ${submitted.filter((r) => r.children?.length).length}, preferred car ${submitted.filter((r) => r.o.preferredCarId).length}, private-car rides placed ${privatePlaced}, edited after submit ${edited}, filed by another member ${submitted.filter((r) => r.filedBy).length}, companions with their own ride ${submitted.filter((r) => r.companionOn).length}; anyone edits rides on.`);
   const dropOffs = submitted.filter((r) => r.payload.trip_type === "drop_off");
   L.push(`Drop-off destinations: ${[...new Set(dropOffs.map((r) => places.find((p) => p.id === r.o.dest.id)?.name ?? "home"))].join(", ")} (all within ${QA_DATA.dropOffMaxPlace} distance).`);
   L.push("", "## Cars");

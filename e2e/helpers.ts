@@ -93,6 +93,29 @@ export async function newSignedInPage(
   return { context, page };
 }
 
+/**
+ * DP1-8: act as someone else on a member's request or ride — a browser page signed in as `actor`, opened on `path`
+ * (e.g. `paths.requests.edit(id)`, `paths.my()`), plus a supabase client signed in as the same person for API steps.
+ * Close the context when done.
+ */
+export async function actAs(
+  browser: Browser,
+  actor: { email: string; password: string },
+  path: string,
+): Promise<{ context: BrowserContext; page: Page; client: SupabaseClient }> {
+  const { context, page } = await newSignedInPage(browser, actor);
+  await page.goto(path);
+  return { context, page, client: await signedInClient(actor) };
+}
+
+/** A supabase client signed in as a seeded user (RLS and grants as that person). */
+export async function signedInClient(user: { email: string; password: string }): Promise<SupabaseClient> {
+  const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { error } = await client.auth.signInWithPassword({ email: user.email, password: user.password });
+  if (error) throw error;
+  return client;
+}
+
 /** A fresh, unauthenticated service-role client — bypasses RLS entirely, test-setup/assertions only. */
 export function serviceRoleClient(): SupabaseClient {
   return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {

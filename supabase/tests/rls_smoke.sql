@@ -886,7 +886,6 @@ declare
     'answer_proposal: the secret token is the permission (ARCHITECTURE §8)',
     'car_base_location: a place id of a car; cars are readable across departments (TEST 18)',
     'day_date_label: pure formatting',
-    'edit_ride: delegates to move_series / edit_ride_before_series',
     'enter_waiting_list: delegates to submit_request',
     'is_day_public: policy helper, a week''s phase only',
     'is_week_public: policy helper, a week''s phase only',

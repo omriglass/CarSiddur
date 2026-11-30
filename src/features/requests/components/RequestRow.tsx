@@ -29,6 +29,7 @@ import { WindowSummaryLine } from "./WindowSummaryLine";
 import { isKeepCarRow, keepCarTripLabel } from "../keepCar";
 import { isAwaitingAnswer } from "../pendingProposal";
 import { canPlaceOnOwnCar, isDuplicateWithdrawn } from "../overlap";
+import { isFiledForOther } from "../filedForOther";
 import { FREED_SLOT_ELIGIBLE_STATUSES, displayStatus, legStateLine, originDestinationLabel, ownLegWindow, seriesSpanLine, type DisplayRow } from "../myRequestsRows";
 
 const CANCEL_CLASS = "border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive";
@@ -130,8 +131,8 @@ export function RequestRow({
   const viewOnly = readOnly || (!!row.childOf && !row.editorOf);
   // R11U2: every other person on the request — member companions, named children, guests, then the unnamed counts.
   const others = whoText([...(row.companionNames ?? []), ...(row.childNames ?? []), ...(row.guestNames ?? [])], row.extraAdults ?? 0, row.unnamedChildren ?? 0);
-  // REQ §13.127 (d): who filed it / who it is for. Repeating, duplicate restore, freed-slot opt-out and
-  // cancelling the ride stay with the requester (the server refuses them for the filer).
+  // REQ §13.127 (d): who filed it / who it is for. Repeating, duplicate restore and freed-slot opt-out stay with the
+  // requester (the server refuses them for the filer).
   const filedByOther = !!viewerId && !!row.filedById && !!row.requesterId && row.filedById !== row.requesterId;
   const iAmRequester = !!viewerId && row.requesterId === viewerId;
   const notRequester = !!viewerId && !!row.requesterId && row.requesterId !== viewerId;
@@ -141,10 +142,11 @@ export function RequestRow({
       ? tv("request.filedFor", { name: row.requesterName })
       : null;
   // Owner 2026-10-13: one red "ביטול" — removes a request with no ride yet (`onWithdraw`), cancels its ride once placed
-  // (`onCancelRide`, the requester's own); each keeps its own confirmation dialog. "Repeat weekly" lives in the edit form.
+  // (`onCancelRide`: the requester's own, a ride I may edit, or one I filed for someone else - DP1-8, owner 2026-11-30);
+  // each keeps its own confirmation dialog. "Repeat weekly" lives in the edit form.
   // R15U1: no edit / cancel on a day of a partly published week that is not published yet (the server refuses it).
   const cancelAction = row.companionOf || isOnUnpublishedDay(row) ? null : row.ride && row.ride.status !== "cancelled"
-    ? (onCancelRide && (!notRequester || !!row.editorOf) ? () => onCancelRide(row) : null)
+    ? (onCancelRide && (!notRequester || !!row.editorOf || isFiledForOther(row, viewerId)) ? () => onCancelRide(row) : null)
     : row.status !== "withdrawn" && row.status !== "cancelled" && onWithdraw ? () => onWithdraw(row) : null;
   const badges = (
     <>

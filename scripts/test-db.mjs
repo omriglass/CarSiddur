@@ -76,5 +76,5 @@ if (process.env.QA_REGRESSION === "1") {
 if (process.env.QA_API === "1") {
   if (!process.env.QA_API_URL) throw new Error("QA_API=1 needs QA_API_URL (the API of the stack behind SUPABASE_DB_CONTAINER)");
   console.log("API checks: scripts/test-api.mjs (main flows as signed-in members and Sadran: requests, proposals, publish, rides, freed slot, series)");
-  execFileSync(process.execPath, [new URL("./test-api.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  execFileSync(process.execPath, [new URL("./test-api.mjs", import.meta.url).pathname], { stdio: "inherit", env: { ...process.env, SUPABASE_DB_CONTAINER: container } });
 }

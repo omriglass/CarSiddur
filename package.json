@@ -38,6 +38,7 @@
     "qa:regression": "node scripts/qa/regression.mjs",
     "qa:sadran": "node scripts/qa/run.mjs sadran",
     "qa:member": "node scripts/qa/run.mjs member",
+    "qa:week-check": "node scripts/qa/week-check.mjs",
     "qa:ui": "node scripts/qa/ui.mjs",
     "debug": "node scripts/debug/debug.mjs",
     "replay:stack": "node scripts/replay/stack.mjs",

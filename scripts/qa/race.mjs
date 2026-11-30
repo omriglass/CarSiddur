@@ -46,7 +46,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 function side(label, email, command) {
   return new Promise((resolve) => {
     const child = spawn("node", ["scripts/qa/run.mjs", "sadran", ...words(command), "--email", email, "--password", password, "--at", String(fireAt)], {
-      cwd: root, env: { ...process.env }, stdio: ["ignore", "pipe", "pipe"],
+      cwd: root, env: { ...process.env, QA_SIDE_EFFECTS: "0" }, stdio: ["ignore", "pipe", "pipe"],
     });
     let text = "";
     child.stdout.on("data", (chunk) => { text += chunk; });

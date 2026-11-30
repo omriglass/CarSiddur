@@ -23,5 +23,10 @@ Ask, in one message:
 - **QA Sadran** (`subagent_type: general-purpose`, `model: opus`): give it the `qa:sadran` CLI reference, the mailbox path, the UI day(s) from Step 1 and the UI helper (`scripts/qa/uiSession.mjs`), and these rules: never read `personas.json`; auto-fill first, then work **day by day, easiest days first**, creatively (drafts, merges with detours, shifts, origin and trip-type changes, connected הקפצה legs, reservations…); do the "act on others" steps of `docs/QA_SIMULATION.md` §3 item 4a on its UI day; ask members only through proposals and the mailbox; **time box two hours** (may stop at half a week and say so); publish; then the live phase; end with the findings list (§4) plus what is still unmet and why, and what it would try next.
 - Relay messages between them when one is waiting on the other (SendMessage); never pass persona details to the QA Sadran.
 
+## Step 3b — Silent changes (QS1, DP1-8)
+- Every changing `qa:sadran` / `qa:member` command prints a SIDE EFFECTS block and appends to `<out>/side-effects.jsonl`; tell both agents to read it after each command and to treat any `SILENT` line as a finding (docs/QA_SIMULATION.md §2).
+- After publishing, and again after the live phase: `npm run qa:week-check -- --out <out>`; judge each finding (a ride still looking for a driver can be expected; a stop the ride skips that nobody was told about is not).
+- The generator already turned "anyone edits rides" on and filed some rides for others; the QA user acts on others on purpose (§3 4b).
+
 ## Step 4 — Report
-Merge both findings lists (dedupe, keep the four categories in order: Bugs, UI changes, Missing obvious features, Additional features) into a new dated section of `docs/TODO.md`, with the seed and the day each item happened on. Then present them to the owner in the usual todo-and-questions format and wait — do not fix anything in this skill.
+Merge both findings lists (dedupe, keep the categories in order: Silent changes, Bugs, UI changes, Missing obvious features, Additional features) into a new dated section of `docs/TODO.md`, with the seed and the day each item happened on. Then present them to the owner in the usual todo-and-questions format and wait — do not fix anything in this skill.

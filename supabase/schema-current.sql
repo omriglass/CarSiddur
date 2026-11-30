@@ -4637,6 +4637,24 @@ end $$;
 ALTER FUNCTION "public"."_notice_is_unpublished_outcome"("_event" "public"."notification_event", "_data" "jsonb", "_recipient" "uuid", "_department_id" "uuid", "_week_start" "date", "_caller_days" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid" DEFAULT NULL::"uuid", "p_variant" "text" DEFAULT NULL::"text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select exists (select 1 from public.notifications n where n.recipient_id = p_recipient and n.created_at = now()
+                   and (p_ride is null or n.data ->> 'ride_id' = p_ride::text)
+                   and (p_variant is null or n.data ->> 'variant' = p_variant))
+      or exists (select 1 from public.held_notices h where h.recipient_id = p_recipient and h.updated_at = now()
+                   and (p_ride is null or h.data ->> 'ride_id' = p_ride::text)
+                   and (p_variant is null or h.data ->> 'variant' = p_variant))
+      or (p_ride is null and p_variant is null and exists (
+            select 1 from public.sadran_digest_items d where d.recipient_id = p_recipient and d.updated_at = now()));
+$$;
+
+
+ALTER FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -4856,6 +4874,99 @@ $$;
 
 
 ALTER FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare q public.requests%rowtype; v_by text; v_owner text; v_route text; v_day text; c record;
+begin
+  select * into q from public.requests where id = p_request;
+  if q.id is null or p_actor is null or p_actor = q.requester_id then return; end if;
+  select full_name into v_by from public.profiles where id = p_actor;
+  select full_name into v_owner from public.profiles where id = q.requester_id;
+  v_route := coalesce(public.request_route_label(q.id), '');
+  v_day := public.day_date_label(coalesce(q.depart_at, q.return_at));
+  perform public.enqueue_notification(q.requester_id, 'ride_edited', q.department_id, q.week_start,
+    jsonb_build_object('byName', coalesce(v_by, ''), 'route', v_route, 'day', v_day),
+    jsonb_build_object('variant', 'editor_withdrew', 'request_id', q.id),
+    format('editor_withdrew:%s', q.id));
+  for c in select rc.profile_id from public.request_companions rc
+           where rc.request_id = q.id and rc.profile_id <> p_actor and rc.profile_id <> q.requester_id order by rc.profile_id loop
+    perform public.enqueue_notification(c.profile_id, 'ride_edited', q.department_id, q.week_start,
+      jsonb_build_object('byName', coalesce(v_by, ''), 'name', coalesce(v_owner, ''), 'route', v_route, 'day', v_day),
+      jsonb_build_object('variant', 'editor_withdrew_companion', 'request_id', q.id),
+      format('editor_withdrew_companion:%s:%s', q.id, c.profile_id));
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_requests_cancelled_by"("p_ride" "uuid", "p_requests" "uuid"[], "p_actor" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare r public.rides%rowtype; v_by text; x record;
+begin
+  select * into r from public.rides where id = p_ride;
+  if r.id is null or p_actor is null or coalesce(cardinality(p_requests), 0) = 0 then return; end if;
+  select full_name into v_by from public.profiles where id = p_actor;
+  for x in
+    select distinct on (q.requester_id) q.id, q.requester_id from public.requests q
+    where q.id = any(p_requests) and q.status = 'cancelled' and q.requester_id <> p_actor
+    order by q.requester_id, q.id
+  loop
+    continue when public._notified_now(x.requester_id, r.id);
+    perform public.enqueue_notification(x.requester_id, 'ride_edited', r.department_id, r.week_start,
+      jsonb_build_object('byName', coalesce(v_by, ''), 'route', coalesce(public.request_route_label(x.id), ''),
+        'day', public.day_date_label(r.starts_at)),
+      jsonb_build_object('variant', 'editor_cancelled', 'ride_id', r.id, 'request_id', x.id),
+      format('editor_cancelled:%s:%s', r.id, x.requester_id));
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_requests_cancelled_by"("p_ride" "uuid", "p_requests" "uuid"[], "p_actor" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_ride_car_changed"("p_ride" "uuid", "p_old_car" "uuid", "p_actor" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare r public.rides%rowtype; v_line text; x record;
+begin
+  select * into r from public.rides where id = p_ride;
+  if r.id is null or r.status = 'cancelled' or p_old_car is null or r.car_id is not distinct from p_old_car then return; end if;
+  if not public.is_day_public(r.department_id, r.week_start, (r.starts_at at time zone 'Asia/Jerusalem')::date) then return; end if;
+  v_line := public._frag('change.car', jsonb_build_object(
+    'newCar', coalesce((select name from public.cars where id = r.car_id), ''),
+    'oldCar', coalesce((select name from public.cars where id = p_old_car), '')));
+  for x in
+    select distinct on (s.pid) s.pid, s.rid from (
+      select q.requester_id as pid, q.id as rid, 0 as o from public.ride_requests rr join public.requests q on q.id = rr.request_id where rr.ride_id = r.id
+      union all
+      select rc.profile_id, rc.request_id, 1 from public.ride_requests rr join public.request_companions rc on rc.request_id = rr.request_id where rr.ride_id = r.id
+      union all
+      select rp.person_id, null, 2 from public.ride_passengers rp where rp.ride_id = r.id and rp.person_id is not null
+      union all
+      select r.driver_id, null, 3 where r.driver_id is not null
+    ) s
+    where s.pid is distinct from p_actor
+    order by s.pid, s.o
+  loop
+    continue when public._notified_now(x.pid, r.id, 'car_changed');
+    perform public.enqueue_notification(x.pid, 'outcome_changed', r.department_id, r.week_start,
+      jsonb_build_object('changeLine', coalesce(v_line, '')),
+      jsonb_build_object('variant', 'car_changed', 'ride_id', r.id) || case when x.rid is null then '{}'::jsonb else jsonb_build_object('request_id', x.rid) end,
+      format('car_changed:%s:%s:%s', r.id, x.pid, clock_timestamp()));
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_ride_car_changed"("p_ride" "uuid", "p_old_car" "uuid", "p_actor" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb") RETURNS "void"
@@ -12070,6 +12181,7 @@ begin
       perform public.release_request_booking(v_req);
     end loop;
     perform public._notify_companions_ride_cancelled(p_ride_id, v_reqs, (select auth.uid()));   -- R22B2
+    perform public._notify_requests_cancelled_by(p_ride_id, v_reqs, (select auth.uid()));       -- DP1-8
     perform set_config('app.notify_now', v_prev_notify, true);
     return;
   end if;
@@ -12077,6 +12189,7 @@ begin
   -- cancel the series either.
   if not exists (select 1 from public.rides where id = p_ride_id and status = 'cancelled') then
     perform public._notify_companions_ride_cancelled(p_ride_id, v_reqs, (select auth.uid()));   -- R22B2
+    perform public._notify_requests_cancelled_by(p_ride_id, v_reqs, (select auth.uid()));       -- DP1-8
     perform set_config('app.notify_now', v_prev_notify, true);
     return;
   end if;
@@ -12091,6 +12204,7 @@ begin
   where series_id = v_series and status not in ('cancelled', 'withdrawn');
   perform set_config('app.system_status_transition', 'off', true);
   perform public._notify_companions_ride_cancelled(p_ride_id, v_reqs, (select auth.uid()));   -- R22B2
+  perform public._notify_requests_cancelled_by(p_ride_id, v_reqs, (select auth.uid()));       -- DP1-8
   perform set_config('app.notify_now', v_prev_notify, true);
 end $$;
 
@@ -14984,7 +15098,7 @@ declare
   v_id uuid := nullif(p_ride ->> 'id', '')::uuid; v_ride public.rides%rowtype;
   v_new_car uuid := nullif(p_ride ->> 'car_id', '')::uuid; v_idx smallint; v_cnt smallint; v_ver int;
   v_time_change boolean; v_allow boolean := coalesce((p_ride ->> 'allow_small_trunk')::boolean, false);
-  v_cur_car uuid; v_check_ids uuid[];
+  v_cur_car uuid; v_check_ids uuid[]; v_ret uuid;
 begin
   -- REQ §13.111 (a): `allow_small_trunk: true` in the payload waives the large-trunk requirement of the requests
   -- placed/moved by this edit (assert_ride_seats_fit stamps the waiver); without it a car without a large trunk
@@ -15017,36 +15131,38 @@ begin
 
   select * into v_ride from public.rides where id = v_id;
   if v_ride.id is null or v_ride.series_id is null then
-    return public.edit_ride_before_series(p_ride, p_expected_version);
-  end if;
+    v_ret := public.edit_ride_before_series(p_ride, p_expected_version);
+  else
+    select q.series_index, q.series_count into v_idx, v_cnt
+    from public.ride_requests rr join public.requests q on q.id = rr.request_id
+    where rr.ride_id = v_id and q.series_id = v_ride.series_id limit 1;
 
-  select q.series_index, q.series_count into v_idx, v_cnt
-  from public.ride_requests rr join public.requests q on q.id = rr.request_id
-  where rr.ride_id = v_id and q.series_id = v_ride.series_id limit 1;
+    if p_ride ? 'starts_at' and (p_ride ->> 'starts_at')::timestamptz is distinct from v_ride.starts_at
+       and coalesce(v_idx, 0) <> 1 then
+      raise exception 'series_edit_not_supported' using errcode = 'MDR02';
+    end if;
+    if p_ride ? 'ends_at' and (p_ride ->> 'ends_at')::timestamptz is distinct from v_ride.ends_at
+       and coalesce(v_idx, 0) is distinct from v_cnt then
+      raise exception 'series_edit_not_supported' using errcode = 'MDR02';
+    end if;
 
-  if p_ride ? 'starts_at' and (p_ride ->> 'starts_at')::timestamptz is distinct from v_ride.starts_at
-     and coalesce(v_idx, 0) <> 1 then
-    raise exception 'series_edit_not_supported' using errcode = 'MDR02';
+    if v_new_car is not null and v_new_car <> v_ride.car_id then
+      if p_expected_version is null or v_ride.version <> p_expected_version then perform public.raise_stale_version(); end if;
+      perform public.move_series(v_ride.series_id, v_new_car, null);
+      select version into v_ver from public.rides where id = v_id;
+      v_time_change :=
+        (p_ride ? 'starts_at' and (p_ride ->> 'starts_at')::timestamptz is distinct from v_ride.starts_at)
+        or (p_ride ? 'ends_at' and (p_ride ->> 'ends_at')::timestamptz is distinct from v_ride.ends_at)
+        or (p_ride ? 'driver_id' and nullif(p_ride ->> 'driver_id', '')::uuid is distinct from v_ride.driver_id)
+        or (p_ride ? 'notes' and nullif(trim(p_ride ->> 'notes'), '') is distinct from v_ride.notes);
+      v_ret := case when v_time_change then public.edit_ride_before_series(p_ride, v_ver) else v_id end;
+    else
+      v_ret := public.edit_ride_before_series(p_ride, p_expected_version);
+    end if;
   end if;
-  if p_ride ? 'ends_at' and (p_ride ->> 'ends_at')::timestamptz is distinct from v_ride.ends_at
-     and coalesce(v_idx, 0) is distinct from v_cnt then
-    raise exception 'series_edit_not_supported' using errcode = 'MDR02';
-  end if;
-
-  if v_new_car is not null and v_new_car <> v_ride.car_id then
-    if p_expected_version is null or v_ride.version <> p_expected_version then perform public.raise_stale_version(); end if;
-    perform public.move_series(v_ride.series_id, v_new_car, null);
-    select version into v_ver from public.rides where id = v_id;
-    v_time_change :=
-      (p_ride ? 'starts_at' and (p_ride ->> 'starts_at')::timestamptz is distinct from v_ride.starts_at)
-      or (p_ride ? 'ends_at' and (p_ride ->> 'ends_at')::timestamptz is distinct from v_ride.ends_at)
-      or (p_ride ? 'driver_id' and nullif(p_ride ->> 'driver_id', '')::uuid is distinct from v_ride.driver_id)
-      or (p_ride ? 'notes' and nullif(trim(p_ride ->> 'notes'), '') is distinct from v_ride.notes);
-    if v_time_change then return public.edit_ride_before_series(p_ride, v_ver); end if;
-    return v_id;
-  end if;
-
-  return public.edit_ride_before_series(p_ride, p_expected_version);
+  -- DP1-8 (owner 2026-11-30): a published ride now on another car - everyone on it is told (held on the board).
+  perform public._notify_ride_car_changed(v_id, v_cur_car, (select auth.uid()));
+  return v_ret;
 end $$;
 
 
@@ -19234,6 +19350,31 @@ $$;
 
 
 ALTER FUNCTION "public"."on_request_companion_added"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."on_request_filed_for"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_name text; v_at timestamptz;
+begin
+  if new.filed_by is null or new.filed_by = new.requester_id or new.plan_b_parent_id is not null
+     or new.status in ('draft', 'withdrawn', 'cancelled')
+     or coalesce(current_setting('app.audit_reason', true), '') <> 'submit_request' then
+    return new;
+  end if;
+  select full_name into v_name from public.profiles where id = new.filed_by;
+  v_at := coalesce(new.depart_at, new.return_at);
+  perform public.enqueue_notification(new.requester_id, 'companion_added', new.department_id, new.week_start,
+    jsonb_build_object('name', coalesce(v_name, ''), 'day', public.day_date_label(v_at),
+      'depart', to_char(v_at at time zone 'Asia/Jerusalem', 'HH24:MI')),
+    jsonb_build_object('variant', 'filed_for', 'request_id', new.id),
+    'filed_for:' || coalesce(new.series_id, new.id)::text);
+  return new;
+end $$;
+
+
+ALTER FUNCTION "public"."on_request_filed_for"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."one_way_partner"("p_request_id" "uuid", "p_car_id" "uuid", "p_out_dep" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS "jsonb"
@@ -25339,6 +25480,12 @@ begin
     select q.requester_id, q.id into v_owner, v_request from public.ride_requests rr join public.requests q on q.id = rr.request_id
     where rr.ride_id = r.id and public._is_ride_editor(r.department_id, q.requester_id, v_me) order by q.id limit 1;
   end if;
+  -- DP1-8 (owner 2026-11-30): whoever filed a request on the ride in someone else's name may cancel it as theirs
+  if v_owner is null then
+    select q.requester_id, q.id into v_owner, v_request from public.ride_requests rr join public.requests q on q.id = rr.request_id
+    where rr.ride_id = r.id and q.filed_by = v_me and q.requester_id <> v_me and q.status not in ('withdrawn', 'cancelled')
+    order by q.id limit 1;
+  end if;
   if v_owner is null then raise exception 'not_authorized' using errcode = 'P0001'; end if;
   perform public._run_as_owner(v_owner, format('select public.cancel_ride(%L::uuid, %L, %s)', p_ride_id, p_reason, coalesce(p_expected_version::text, 'null')));
   select full_name into v_name from public.profiles where id = v_me;
@@ -25357,7 +25504,7 @@ CREATE OR REPLACE FUNCTION "public"."ride_editor_withdraw_request"("p_request_id
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
-declare q public.requests%rowtype; v_me uuid := (select auth.uid()); v_name text;
+declare q public.requests%rowtype; v_me uuid := (select auth.uid());
 begin
   select * into q from public.requests where id = p_request_id;
   if q.id is null then raise exception 'request_not_found' using errcode = 'P0001'; end if;
@@ -25365,12 +25512,8 @@ begin
     raise exception 'not_authorized' using errcode = 'P0001';
   end if;
   perform public._run_as_owner(q.requester_id, format('select public.withdraw_request(%L::uuid, %s)', p_request_id, coalesce(p_expected_version::text, 'null')));
-  select full_name into v_name from public.profiles where id = v_me;
-  perform public.enqueue_notification(q.requester_id, 'ride_edited', q.department_id, q.week_start,
-    jsonb_build_object('byName', coalesce(v_name, ''), 'route', coalesce(public.request_route_label(q.id), ''),
-      'day', public.day_date_label(coalesce(q.depart_at, q.return_at))),
-    jsonb_build_object('variant', 'editor_withdrew', 'request_id', q.id),
-    format('editor_withdrew:%s', q.id));
+  -- DP1-8: the owner and their named companions are told who withdrew it
+  perform public._notify_request_withdrawn(q.id, v_me);
 end $$;
 
 
@@ -26883,6 +27026,21 @@ begin
       jsonb_build_object('byName', coalesce(v_by, '')),
       jsonb_build_object('variant', 'unassigned_by_sadran', 'request_id', v_who.request_id, 'ride_id', r.id),
       format('unassigned_by_sadran:%s:%s:%s', r.id, v_who.request_id, clock_timestamp()));
+  end loop;
+  -- DP1-8 (owner 2026-11-30): a companion named on a request that leaves the ride is told as its requester is
+  -- (back on the waiting list, or the ride cancelled for a request the Sadran closes).
+  for v_who in
+    select distinct on (rc.profile_id) rc.profile_id, rc.request_id, (rc.request_id = any(v_close)) as closed
+    from public.request_companions rc
+    where rc.request_id = any(v_keep || v_close) and rc.profile_id is distinct from v_actor
+      and not exists (select 1 from public.requests q where q.id = any(v_served) and q.requester_id = rc.profile_id)
+    order by rc.profile_id, rc.request_id
+  loop
+    perform public.enqueue_notification(v_who.profile_id, 'outcome_changed', r.department_id, r.week_start,
+      jsonb_build_object('byName', coalesce(v_by, '')),
+      jsonb_build_object('variant', case when v_who.closed then 'ride_cancelled' else 'unassigned_by_sadran' end,
+        'request_id', v_who.request_id, 'ride_id', r.id),
+      format('companion_left_ride:%s:%s:%s', r.id, v_who.request_id, v_who.profile_id));
   end loop;
 
   if cardinality(v_continue) > 0 then
@@ -30207,6 +30365,7 @@ begin
                order by (b.role = 'driver') desc, b.created_at, b.request_id limit 1) = v_request_id);
   end if;
   if v_request_id is not null then perform public.release_request_draft_rides(v_request_id); end if;
+  perform set_config('app.edit_released_rides', '', true);
   if v_request_id is not null and v_published_edit and coalesce((v_booking ->> 'has_booking')::boolean, false) then
     -- confirmed (or probed) release of the old booking; the request starts over as `submitted`.
     -- R3B14: remember the booked car so the re-placement keeps it when it still fits.
@@ -30222,6 +30381,11 @@ begin
       where rr.request_id = v_request_id and r.status <> 'cancelled' and r.car_id is not null), '[]'::jsonb)::text, true);
     -- R21B6: the hours the old ride gives up are offered once the new hours are placed (only what they leave free)
     perform set_config('app.edit_defer_offers', 'on', true);
+    -- DP1-8 (owner 2026-11-30): the rides this save takes the request off - a companion removed in the same save is
+    -- told about them below (they are no longer linked to the request by then).
+    perform set_config('app.edit_released_rides', coalesce((select string_agg(rr.ride_id::text, ',')
+      from public.ride_requests rr join public.rides r on r.id = rr.ride_id
+      where rr.request_id = v_request_id and r.status <> 'cancelled'), ''), true);
     perform public.release_request_booking(v_request_id);
     perform set_config('app.edit_defer_offers', 'off', true);
     perform set_config('app.system_status_transition', 'on', true);
@@ -30376,7 +30540,13 @@ begin
         select full_name into v_gone_name from public.profiles where id = v_gone;
         for v_on in select r.id, r.department_id, r.week_start, r.driver_id, r.origin_id, r.destination_id, rr.leg
                     from public.ride_requests rr join public.rides r on r.id = rr.ride_id
-                    where rr.request_id = v_request_id and r.status <> 'cancelled' loop
+                    where rr.request_id = v_request_id and r.status <> 'cancelled'
+                    union all
+                    -- DP1-8: a ride this save released (see app.edit_released_rides above)
+                    select r.id, r.department_id, r.week_start, r.driver_id, r.origin_id, r.destination_id, 'both'::public.ride_leg
+                    from public.rides r
+                    where r.id::text = any(string_to_array(nullif(current_setting('app.edit_released_rides', true), ''), ','))
+                      and not exists (select 1 from public.ride_requests x where x.ride_id = r.id and x.request_id = v_request_id) loop
           continue when v_gone is not distinct from v_on.driver_id or exists (
             select 1 from public.ride_requests o join public.requests oq on oq.id = o.request_id
             where o.ride_id = v_on.id and o.request_id <> v_request_id and (v_on.leg = 'both' and o.leg = 'both' or v_on.leg <> 'both' and o.leg in ('both', v_on.leg))
@@ -33565,6 +33735,8 @@ begin
   -- open member auto-resolves onto that member immediately (owner A3) — handled
   -- generically for *every* path a request leaves the waiting list by
   -- waitlist_group_membership_sync() below, triggered by the status update above.
+  -- DP1-8 (owner 2026-11-30): withdrawn by someone else (the Sadran, the filer) - the requester and companions are told.
+  perform public._notify_request_withdrawn(p_request_id, (select auth.uid()));
 end $$;
 
 
@@ -38000,6 +38172,10 @@ CREATE OR REPLACE TRIGGER "requests_duration_lock_guard" BEFORE INSERT OR UPDATE
 
 
 
+CREATE OR REPLACE TRIGGER "requests_filed_for_notice" AFTER INSERT ON "public"."requests" FOR EACH ROW EXECUTE FUNCTION "public"."on_request_filed_for"();
+
+
+
 CREATE OR REPLACE TRIGGER "requests_leave_freed_offers" AFTER UPDATE OF "status" ON "public"."requests" FOR EACH ROW WHEN ((("new"."status" = ANY (ARRAY['assigned'::"public"."request_status", 'merged'::"public"."request_status"])) AND ("old"."status" IS DISTINCT FROM "new"."status") AND (NOT "new"."served_by_alternative"))) EXECUTE FUNCTION "public"."requests_leave_freed_offers"();
 
 
@@ -41592,6 +41768,11 @@ GRANT ALL ON FUNCTION "public"."_notice_is_unpublished_outcome"("_event" "public
 
 
 
+REVOKE ALL ON FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") TO "service_role";
 
@@ -41624,6 +41805,21 @@ GRANT ALL ON FUNCTION "public"."_notify_request_closed"("p_request_id" "uuid", "
 
 REVOKE ALL ON FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_requests_cancelled_by"("p_ride" "uuid", "p_requests" "uuid"[], "p_actor" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_requests_cancelled_by"("p_ride" "uuid", "p_requests" "uuid"[], "p_actor" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_ride_car_changed"("p_ride" "uuid", "p_old_car" "uuid", "p_actor" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_ride_car_changed"("p_ride" "uuid", "p_old_car" "uuid", "p_actor" "uuid") TO "service_role";
 
 
 
@@ -43812,6 +44008,11 @@ GRANT ALL ON FUNCTION "public"."notify_week_sadran_assigned"() TO "service_role"
 
 REVOKE ALL ON FUNCTION "public"."on_request_companion_added"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."on_request_companion_added"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."on_request_filed_for"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."on_request_filed_for"() TO "service_role";
 
 
 

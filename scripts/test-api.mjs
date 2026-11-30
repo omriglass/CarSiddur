@@ -22,8 +22,11 @@
 //   maintenance (REQ 13.114) the responsible member creates / shortens a period, a plain member is refused; flagging; responsibility moves
 //   live     (REQ 13.118) a member cancelling a chauffeur ride frees its car; the Sadran replaces a volunteer driver in one step; a placed multi-day series moves to another car on every day or not at all
 //   neighbours a member reads v_ride_car_neighbours (next/previous ride on the car, tight gap) for a published ride
+//   others   (DP1-8) the Sadran, a filer, a companion, a co-rider and an outsider act on someone else's request or ride:
+//            allowed/refused per rule, a refusal changes nobody, nobody changed without a notice, nobody twice on a ride
 //   weekparts (PF1 DC2b) last: on every week the cases above filled, week_parts() answers what the separate calls answer, for the Sadran and two members
 import { resolveApi, serviceClient, signedInClient, ADMIN_PASSWORD } from "./qa/qa-common.mjs";
+import { runActOnOthers } from "./qa/lib/actOnOthers.mjs";
 import { compareWeekParts, WEEK_PARTS } from "./qa/week-parts-oracle.mjs";
 
 const api = resolveApi();
@@ -54,6 +57,24 @@ const m1 = await signedInClient(api, "member1@nevo.local", PW);
 const m2 = await signedInClient(api, "member2@nevo.local", PW);
 const id = async (c) => (await c.auth.getUser()).data.user.id;
 const [sadranId, m1Id, m2Id] = [await id(sadran), await id(m1), await id(m2)];
+
+/** DP1-8: two more approved members of the seeded department (a companion and an outsider), created once per stack. */
+async function ensureMember(email, fullName) {
+  const signIn = async () => { try { return await signedInClient(api, email, PW); } catch { return null; } };
+  let client = await signIn();
+  if (!client) {
+    const inv = await svc.from("member_invites").insert({ email, full_name: fullName, department_id: DEPT, role: "member" });
+    if (inv.error && !/duplicate/.test(inv.error.message)) throw new Error(`invite ${email}: ${inv.error.message}`);
+    const created = await svc.auth.admin.createUser({ email, password: PW, email_confirm: true });
+    if (created.error) throw new Error(`create ${email}: ${created.error.message}`);
+    client = await signIn();
+    if (!client) throw new Error(`sign in ${email} after creating it`);
+  }
+  must(await svc.from("profiles").update({ full_name: fullName }).eq("id", (await client.auth.getUser()).data.user.id), `name ${email}`);
+  return client;
+}
+/** The database container behind the API (side-effect snapshots read it with psql). */
+const dbContainer = process.env.SUPABASE_DB_CONTAINER ?? (new URL(api.url).port === "57321" ? "supabase_db_carshare-origins-test" : null);
 
 // Far-future Sundays, random per run (a published week cannot be deleted, so runs must not collide).
 const startMs = Date.now() + (1100 + Math.floor(Math.random() * 400) * 7) * 86400000;
@@ -753,6 +774,17 @@ try {
   });
 
   // ---------------------------------------------------------------------------------------------- week_parts (PF1 DC2b)
+  // ------------------------------------------------------------------- act on others (DP1-8, owner 2026-11-30)
+  await section("others: acting on someone else's request or ride", async () => {
+    if (!dbContainer) throw new Error("set SUPABASE_DB_CONTAINER (the database behind QA_API_URL) for the side-effect snapshots");
+    const m3 = await ensureMember("api-companion@nevo.local", "API Companion");
+    const m4 = await ensureMember("api-outsider@nevo.local", "API Outsider");
+    await runActOnOthers({
+      svc, clients: { sadran, m1, m2, m3, m4 }, ids: { sadranId, m1Id, m2Id, m3Id: await id(m3), m4Id: await id(m4) },
+      DEPT, HOME, DEST, TYPE, CAR_A, CAR_B, at, weekStart, check, must, container: dbContainer, mkPublishedWeek,
+    });
+  });
+
   await section("weekparts: one call answers what the separate calls answer", async () => {
     const seen = Object.fromEntries(WEEK_PARTS.map((part) => [part, 0]));
     const differ = [];

@@ -125,6 +125,20 @@ describe("RequestRow", () => {
     expect(screen.getAllByRole("button", { name: he.requestsList.cancel })).toHaveLength(1);
   });
 
+  it("the filer of someone else's placed ride may cancel it; another member may not (REQ item 278 c)", () => {
+    const placed = {
+      id: "ride-1", startsAt: "2026-09-15T08:00:00+03:00", endsAt: "2026-09-15T12:00:00+03:00", status: "confirmed" as const,
+      originName: "Home", destinationName: "Home", carName: "Car", carType: "shared" as const, driverName: "Them", isChauffeur: false, role: "driver" as const, version: 1,
+    };
+    const onCancelRide = vi.fn();
+    const filed = show(request({ requesterId: "them", filedById: "me", requesterName: "Yossi", ride: placed }), { viewerId: "me", onCancelRide });
+    fireEvent.click(screen.getByRole("button", { name: he.requestsList.cancel }));
+    expect(onCancelRide).toHaveBeenCalledTimes(1);
+    filed.unmount();
+    show(request({ requesterId: "them", filedById: "someone", ride: placed }), { viewerId: "me", onCancelRide: vi.fn() });
+    expect(screen.queryByRole("button", { name: he.requestsList.cancel })).not.toBeInTheDocument();
+  });
+
   it("tells the requester who filed the ride, and the filer who it was filed for (REQ §13.127 d)", () => {
     const row = request({ requesterId: "me", filedById: "other", filerName: "Dana", requesterName: "Me" });
     const first = show(row, { viewerId: "me" });

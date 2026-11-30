@@ -217,12 +217,14 @@ export function HomePage() {
   // FC1 (REQ item 231): the very call the confirmation sends, tried and rolled back - who waiting gets the freed car
   // R22B1: a trip whose ride carries another trip of mine — the default answer cancels only this trip
   const partOthers = ridePartOthers(confirmAction, requestsQuery.data ?? []);
+  // A ride of someone who named me an editor, or one I filed in someone else's name (DP1-8): cancelled as theirs, and they are told.
+  const cancelsAsEditor = (row: MyRequestRow) => !!row.editorOf || isFiledForOther(row, profileQuery.data?.id);
   const confirmFreedLine = useFreedCarLine(
     partOthers.length ? null : confirmAction?.kind === "withdraw"
       ? { action: confirmAction.row.editorOf ? "ride_editor_withdraw_request" : "withdraw_request",
           args: { p_request_id: confirmAction.row.id, p_expected_version: confirmAction.row.version } }
       : confirmAction?.kind === "cancel" && confirmAction.row.ride
-        ? { action: confirmAction.row.editorOf ? "ride_editor_cancel_ride" : "cancel_ride",
+        ? { action: cancelsAsEditor(confirmAction.row) ? "ride_editor_cancel_ride" : "cancel_ride",
             args: { p_ride_id: confirmAction.row.ride.id, p_reason: "CANCELLED_BY_MEMBER", p_expected_version: confirmAction.row.ride.version } }
         : null);
 
@@ -549,7 +551,7 @@ export function HomePage() {
           rideId: confirmAction.row.ride.id,
           reason: "CANCELLED_BY_MEMBER",
           expectedVersion: confirmAction.row.ride.version,
-          asEditor: !!confirmAction.row.editorOf,
+          asEditor: cancelsAsEditor(confirmAction.row),
         });
       }
       setConfirmAction(null);

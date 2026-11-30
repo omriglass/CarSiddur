@@ -7079,6 +7079,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      _notified_now: {
+        Args: { p_recipient: string; p_ride?: string; p_variant?: string }
+        Returns: boolean
+      }
       _notify_companions_ride_cancelled: {
         Args: { p_by: string; p_request_ids: string[]; p_ride_id: string }
         Returns: undefined
@@ -7117,6 +7121,18 @@ export type Database = {
           }
       _notify_request_edited_by_manager: {
         Args: { p_actor: string; p_request: string }
+        Returns: undefined
+      }
+      _notify_request_withdrawn: {
+        Args: { p_actor: string; p_request: string }
+        Returns: undefined
+      }
+      _notify_requests_cancelled_by: {
+        Args: { p_actor: string; p_requests: string[]; p_ride: string }
+        Returns: undefined
+      }
+      _notify_ride_car_changed: {
+        Args: { p_actor: string; p_old_car: string; p_ride: string }
         Returns: undefined
       }
       _notify_ride_edited: {
