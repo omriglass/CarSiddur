@@ -216,9 +216,21 @@ export async function dismissGuide(page: Page): Promise<void> {
   // The form itself may be a dialog (the overlay card); a field sheet is a dialog that does not contain the sentence.
   const sheet = page.getByRole("dialog").filter({ hasNot: page.getByTestId("request-sentence") });
   if (await sheet.first().waitFor({ state: "visible", timeout: 2_000 }).then(() => true, () => false)) {
-    await page.keyboard.press("Escape");
-    await expect(sheet).toHaveCount(0);
+    await escapeUntilClosed(page, sheet);
   }
+}
+
+/**
+ * Escape, and again only while `dialog` is still open a second later. A sheet opened from an effect is painted before
+ * Radix attaches its Escape listener (a passive effect, after paint), so a key pressed the moment it shows can be lost
+ * (quick-request 1 in ~30 runs, request-sentence ND1 in CI, 2026-11). One second is well past the close animation, so a
+ * second press never reaches the form behind a sheet that did close.
+ */
+export async function escapeUntilClosed(page: Page, dialog: Locator): Promise<void> {
+  await expect(async () => {
+    if (await dialog.count()) await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 6_000, intervals: [0] });
 }
 
 export async function chooseDestination(page: Page, place: string): Promise<void> {

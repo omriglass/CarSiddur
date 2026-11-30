@@ -73,13 +73,25 @@ async function clearMember2Friday(liveWeekStart: string): Promise<void> {
   const dayStart = fromZonedTime(`${new Date(Date.UTC(y!, m! - 1, d! + 5)).toISOString().slice(0, 10)} 00:00:00`, TZ);
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
   const { data: mine } = await service.from("requests").select("id,depart_at,return_at,status")
-    .eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", liveWeekStart).eq("requester_id", "00000000-0000-0000-0000-000000000104")
-    .not("status", "in", "(withdrawn,cancelled,denied)");
+    .eq("department_id", NEVO_DEPARTMENT_ID).eq("week_start", liveWeekStart).eq("requester_id", "00000000-0000-0000-0000-000000000104"); // any status: a withdrawn request's ride may linger
   for (const request of (mine ?? []).filter((r) => r.depart_at && new Date(r.depart_at) < dayEnd && new Date(r.return_at ?? r.depart_at) > dayStart)) {
     const { data: links } = await service.from("ride_requests").select("ride_id").eq("request_id", request.id);
-    if (links?.length) await service.from("rides").update({ status: "cancelled" }).in("id", links.map((l) => l.ride_id));
-    await service.from("requests").update({ status: "withdrawn" }).eq("id", request.id);
+    await removeRidesAndWithdraw(request.id, links);
   }
+}
+
+/**
+ * Deletes the request's rides and withdraws it. A ride can't simply be set to `cancelled` (rides_cancel_consistency_ck
+ * needs who/when/why), and a cleanup that fails quietly leaves the ride in the next run's tap (2026-11-30).
+ */
+async function removeRidesAndWithdraw(requestId: string, links: { ride_id: string }[] | null): Promise<void> {
+  const service = serviceRoleClient();
+  if (links?.length) {
+    const { error } = await service.from("rides").delete().in("id", links.map((l) => l.ride_id));
+    if (error) throw error;
+  }
+  const { error } = await service.from("requests").update({ status: "withdrawn" }).eq("id", requestId);
+  if (error) throw error;
 }
 
 /** Rides member2 filed for member1 this live week (left by an earlier run) are taken away. */
@@ -88,8 +100,7 @@ async function clearOnBehalfRides(liveWeekStart: string): Promise<void> {
   const { data } = await service.from("requests").select("id").eq("week_start", liveWeekStart).eq("requester_id", MEMBER1_ID).eq("filed_by", MEMBER2_ID);
   for (const request of data ?? []) {
     const { data: links } = await service.from("ride_requests").select("ride_id").eq("request_id", request.id);
-    if (links?.length) await service.from("rides").update({ status: "cancelled" }).in("id", links.map((l) => l.ride_id));
-    await service.from("requests").update({ status: "withdrawn" }).eq("id", request.id);
+    await removeRidesAndWithdraw(request.id, links);
   }
 }
 
@@ -101,6 +112,7 @@ test.describe.serial("quick request from an empty slot (live week)", { tag: ["@q
 
   test("clicking an empty cell assigns exactly the clicked car", async ({ page }) => {
     const liveWeekStart = await getWeekStart("live");
+    const startedAt = new Date().toISOString();
     await clearMember2Friday(liveWeekStart);
     const admin = serviceRoleClient();
     const { data: cars } = await admin
@@ -149,6 +161,7 @@ test.describe.serial("quick request from an empty slot (live week)", { tag: ["@q
       .from("requests")
       .select("id, preferred_car_id")
       .eq("destination_text", DEST_1)
+      .gte("created_at", startedAt) // an earlier run on the same database left requests with this text
       .maybeSingle();
     expect(reqRow?.preferred_car_id).toBe(van!.id);
 
@@ -163,6 +176,7 @@ test.describe.serial("quick request from an empty slot (live week)", { tag: ["@q
 
   test("clicking a cell within the buffer of an existing ride falls back to another car", async ({ page }) => {
     const liveWeekStart = await getWeekStart("live");
+    const startedAt = new Date().toISOString();
     const admin = serviceRoleClient();
     const { data: cars } = await admin
       .from("cars")
@@ -204,6 +218,7 @@ test.describe.serial("quick request from an empty slot (live week)", { tag: ["@q
       .from("requests")
       .select("id, preferred_car_id")
       .eq("destination_text", DEST_2)
+      .gte("created_at", startedAt) // an earlier run on the same database left requests with this text
       .maybeSingle();
     expect(reqRow?.preferred_car_id).toBe(van!.id);
 

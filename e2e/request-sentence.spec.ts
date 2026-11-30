@@ -4,7 +4,7 @@ import { he, tv } from "../src/i18n/he";
 import { paths } from "../src/app/routes";
 import { formatTime } from "../src/lib/time";
 import { SEEDED_USERS, serviceRoleClient, signIn, submitRequestForm } from "./helpers";
-import { dayOfWeek, dismissGuide, memberOpenWeek } from "./request-form";
+import { dayOfWeek, dismissGuide, escapeUntilClosed, memberOpenWeek } from "./request-form";
 
 // REQ §13.110 / UX_FLOWS §3.4a: the sentence layout of the request form. The seeded accounts use the
 // classic form (e2e/global-setup.ts), so this spec flips one member to the sentence layout for its run
@@ -323,8 +323,7 @@ test.describe("request sentence layout", { tag: ["@request-form"] }, () => {
       // ✕ closes it and leaves the regular form
       await page.goto(`${paths.requests.new()}?week=${week.weekStart}&day=${day}`);
       await expect(ask).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(ask).toHaveCount(0);
+      await escapeUntilClosed(page, ask);
       await expect(page.getByTestId("request-sentence")).toBeVisible();
     } finally {
       await service.from("profiles").update({ does_not_drive: false }).eq("email", SEEDED_USERS.member2.email);
