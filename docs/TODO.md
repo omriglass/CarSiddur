@@ -2268,3 +2268,45 @@ Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא �
 - **R23U3 — BUILT 2026-11-29 (`nearestQuarter`, Vitest).** Stops sheet: an hour box opens at the estimate rounded to the nearest quarter, not down.
 - **R23U4 — BUILT 2026-11-29 (not checked on screen).** /my: room under the last card so the floating "סידור בהכנה..." button never covers it.
 - **R23U5 — BUILT 2026-11-29 (shifts whose hours the board knows; Vitest, e2e `board-drafts.spec.ts`).** A shift proposal's "שלח עכשיו" sends from the board in one step.
+
+## QA run 24 findings (2026-11-30; seed 2324, department `qa-s2324`, QA week 6.12–12.12; main @ 74f9bda; two Sonnet agents on the disposable stack; Monday 7.12 through the board/siddur UI; focus DP1-8 act on others + QS1 silent changes, SB4/SB5–7) — **awaiting owner triage**
+Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished days); SILENT lines only in R24S1. Week check after the live phase: 28 driverless rides (all but one rider's publish notice says "אין נהג"), 1 NO_DRIVER_UNTOLD, 1 PUBLISH_SHORT. Verified on screen: **SB4, SB5 (move and unplaced drop), SB7 pass.** Filing for someone + their withdraw notices, a guest leaving, a host cancelling, shortening a series: told correctly.
+
+**Silent changes**
+- **R24S1 (Mon 7.12)** — a host's own edit moves the ride and its "+ נוסעים" passenger silently: m14 שקד קורן edits c1fa973e 08:00→08:15 after ענבל פרץ joined ride 8e650993; the new ride 71af4657 is on another car (קיה), with **no driver** (UNMET_NEEDS_DRIVER) and without שקד's two children; ענבל gets nothing. Also R24B2.
+- **R24S2 (Thu 10.12, unpublished day)** — anyone-edits: m13 edits m14's request 5b5ae4ff hours; the requester is not told and not even listed (only a third person "seen at publish"). Weak (unpublished day), but the requester's own request view should change.
+- **R24S3** — the Sadran withdrawing a *sent* proposal (5cf99985, request f7276827) puts the request back on the waiting list; the member who got `proposal_received` is never told it was withdrawn (nor the named companion).
+
+**Bugs**
+- **R24B1 (Thu 10.12)** — wrong notice after a host's hours edit: m18 שי חיון `edit 0a38113f --confirm-release` with a rider on board → the rider gets "שי חיון ביטל/ה — הנסיעה שלך נשארה בלי נהג/ת"; the old ride shrinks to 08:45–09:00 and stays driverless (week check: NO_DRIVER_UNTOLD for שי שדה, ride d76cb0a1).
+- **R24B2 (Mon 7.12)** — after R24S1 the save answers `assigned / AUTO_APPROVED_FREE_CAR` but "my rides" shows `waitlisted (UNMET_NEEDS_DRIVER)`; a 15-minute edit by the driver dropped the driver role.
+- **R24B3 (Mon 7.12, siddur UI)** — make room offers the ride's own car: m22 drags ride 31a1605d (קיה) onto a busy Skoda; the only action is "להעביר לרכב קיה פיקנטו קטנה (פנוי)" = where it already is; toast "הנסיעה עודכנה", nothing changes (`freeCarFor` in `useMemberRideMoves.ts` excludes only the target car).
+- **R24B4 (Mon 7.12)** — a ride keeps its detour-widened hours after the guest leaves (f427e611 stays 09:00–14:00, host's own request 09:45–13:45).
+- **R24B5 (Mon 7.12)** — one person twice on a ride: מאיה ביטון on ride 4e9f9dd0 as תומר's companion (a721604e) and on her own request 7287e249; after `unmerge` she still rides as the companion while her own request ends waitlisted.
+- **R24B6 (Sun 6.12)** — a forced one-way placement (57877ddf on the Jazz to Haifa) makes Monday's ride on that car a CHAIN-BREAK / publish blocker; `place` said nothing about the next day.
+- **R24B7** — the Sadran may make a member the driver of their own הקפצה (dfb1ffcb) and assign a driver who is a passenger right after (221078a6, no busy question — Monday's assign does ask).
+- **R24B8** — setting a past closing time (SB4) sends members two `window_changed` notices a second apart, the first naming the past time.
+- **R24B9** — PUBLISH_SHORT: שחר קרמר's publish notice has 2 lines for 4 requests.
+- **R24B10 (low confidence)** — request 4556c5d5 shows on רועי אבוטבול's "my requests" linked to ride 31a1605d, but he is not on its people / my rides / publish notice.
+- **R24B11 (to check: stack or app)** — freed-car offers stayed `open` after cancels (b9f377a6, f7a0e53c, 4bfa4869) although the edge function was wired.
+- **R24B12** — `assign-driver … none` on b0036c1a: "אי אפשר לשנות את הנהג/ת של הנסיעה הזו" without a reason.
+
+**UI changes**
+- R24U1 — overriding a שמירת זמן (SB5) can chain two more "לשבץ בכל זאת?" questions (car not at origin, next ride elsewhere): three questions in a row; the title "לדרוס אותה?" has no subject.
+- R24U2 — a host's edit on a merged ride asks `car_taken_choice` even for a harmless change (a stop, a small hour change) and does not say which ride blocks; a refused edit says "no car takes the new hours" when the reason is the riders.
+- R24U3 — ride sheet "אנשים": removing a companion has no confirmation and no "who will be told" line; "נסיעות מאוחדות" → "הוצא מהנסיעה" showed no visible result.
+- R24U4 — dropping an unplaced request 30 minutes off onto a reservation gives the hard "מתנגשת בנסיעה אחרת" (says ride, no override / shift), unlike the exact-time drop.
+- R24U5 — the Sadran opening a member's request in the form sees no "you are editing for X" line, and got the travel-time warning on the original hours.
+- R24U6 — siddur drag near the bottom auto-scrolls and overshoots (+4:45 instead of +1h).
+- R24U7 — SB4 dialog's time field is a plain text input.
+
+**Missing obvious features**
+- R24M1 — `send-held` sends two separate `proposal_received` notices to one person in the same minute (רינת לוי, e48e2948 + 143ba9e1) — against "one combined notice".
+- R24M2 — QA tooling: `qa:member edit/withdraw/cancel` only reach the actor's own requests (no anyone-edits / filer path); `qa:member request` has no `--keep-both`; the generator does not answer `person_busy` (3 filing failures); the board UI's own actions are not side-effect-checked; free-text people cannot be told (the Sadran's "silent" cancel of 7f8054da was two free-text names — not a bug).
+- R24M3 — no way to assign drivers to several driverless rides at once.
+
+**Additional features**
+- R24A1 — when a host edits a ride others joined, change the ride in place (keep passengers, driver, car) and list who moved / dropped in the notice.
+- R24A2 — a "wait / car move" suggestion when UNMET_NO_CAR_AT_ORIGIN offers only `changeOrigin`; a chained "Haifa trip" on the Haifa-based car.
+
+Not tested: car-now (QA week is not the current week); act-on-others step 1 ("לצרף לנסיעה של…" needs a published day).
