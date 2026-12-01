@@ -2269,44 +2269,71 @@ Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא �
 - **R23U4 — BUILT 2026-11-29 (not checked on screen).** /my: room under the last card so the floating "סידור בהכנה..." button never covers it.
 - **R23U5 — BUILT 2026-11-29 (shifts whose hours the board knows; Vitest, e2e `board-drafts.spec.ts`).** A shift proposal's "שלח עכשיו" sends from the board in one step.
 
-## QA run 24 findings (2026-11-30; seed 2324, department `qa-s2324`, QA week 6.12–12.12; main @ 74f9bda; two Sonnet agents on the disposable stack; Monday 7.12 through the board/siddur UI; focus DP1-8 act on others + QS1 silent changes, SB4/SB5–7) — **awaiting owner triage**
+## QA run 24 findings (2026-11-30; seed 2324, department `qa-s2324`, QA week 6.12–12.12; main @ 74f9bda; two Sonnet agents on the disposable stack; Monday 7.12 through the board/siddur UI; focus DP1-8 act on others + QS1 silent changes, SB4/SB5–7) — **triaged by the owner 2026-12-01**
 Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished days); SILENT lines only in R24S1. Week check after the live phase: 28 driverless rides (all but one rider's publish notice says "אין נהג"), 1 NO_DRIVER_UNTOLD, 1 PUBLISH_SHORT. Verified on screen: **SB4, SB5 (move and unplaced drop), SB7 pass.** Filing for someone + their withdraw notices, a guest leaving, a host cancelling, shortening a series: told correctly.
 
 **Silent changes**
 - **R24S1 (Mon 7.12)** — a host's own edit moves the ride and its "+ נוסעים" passenger silently: m14 שקד קורן edits c1fa973e 08:00→08:15 after ענבל פרץ joined ride 8e650993; the new ride 71af4657 is on another car (קיה), with **no driver** (UNMET_NEEDS_DRIVER) and without שקד's two children; ענבל gets nothing. Also R24B2.
+  - **Verdict (owner 2026-12-01):** change the ride in place (also R24B1, R24B2, R24A1): car, driver, passengers and children stay; everyone on it is told the new hours. If the ride cannot move, ask the driver first, naming who would be left.
 - **R24S2 (Thu 10.12, unpublished day)** — anyone-edits: m13 edits m14's request 5b5ae4ff hours; the requester is not told and not even listed (only a third person "seen at publish"). Weak (unpublished day), but the requester's own request view should change.
+  - **Verdict (owner 2026-12-01):** an error. Tell the requester on any day, with the existing `ride_edited` notice.
 - **R24S3** — the Sadran withdrawing a *sent* proposal (5cf99985, request f7276827) puts the request back on the waiting list; the member who got `proposal_received` is never told it was withdrawn (nor the named companion).
+  - **Verdict (owner 2026-12-01):** OK silent.
 
 **Bugs**
 - **R24B1 (Thu 10.12)** — wrong notice after a host's hours edit: m18 שי חיון `edit 0a38113f --confirm-release` with a rider on board → the rider gets "שי חיון ביטל/ה — הנסיעה שלך נשארה בלי נהג/ת"; the old ride shrinks to 08:45–09:00 and stays driverless (week check: NO_DRIVER_UNTOLD for שי שדה, ride d76cb0a1).
+  - **Verdict (owner 2026-12-01):** as R24S1 (change in place).
 - **R24B2 (Mon 7.12)** — after R24S1 the save answers `assigned / AUTO_APPROVED_FREE_CAR` but "my rides" shows `waitlisted (UNMET_NEEDS_DRIVER)`; a 15-minute edit by the driver dropped the driver role.
+  - **Verdict (owner 2026-12-01):** as R24S1 (change in place).
 - **R24B3 (Mon 7.12, siddur UI)** — make room offers the ride's own car: m22 drags ride 31a1605d (קיה) onto a busy Skoda; the only action is "להעביר לרכב קיה פיקנטו קטנה (פנוי)" = where it already is; toast "הנסיעה עודכנה", nothing changes (`freeCarFor` in `useMemberRideMoves.ts` excludes only the target car).
+  - **Verdict (owner 2026-12-01):** a bug. Make room never offers the car the ride is already on. "Keep it on the <car>" must be a clear option of its own.
 - **R24B4 (Mon 7.12)** — a ride keeps its detour-widened hours after the guest leaves (f427e611 stays 09:00–14:00, host's own request 09:45–13:45).
+  - **Verdict (owner 2026-12-01):** keep the wide hours (they may have widened for other reasons). The notice to the driver that X left the ride adds "check that the hours are still right" (wording to approve).
 - **R24B5 (Mon 7.12)** — one person twice on a ride: מאיה ביטון on ride 4e9f9dd0 as תומר's companion (a721604e) and on her own request 7287e249; after `unmerge` she still rides as the companion while her own request ends waitlisted.
+  - **Verdict (owner 2026-12-01):** the person's own request leads: merging it takes them off the other request as a companion, and that requester is told.
 - **R24B6 (Sun 6.12)** — a forced one-way placement (57877ddf on the Jazz to Haifa) makes Monday's ride on that car a CHAIN-BREAK / publish blocker; `place` said nothing about the next day.
+  - **Verdict (owner 2026-12-01):** ask first, naming the next ride ("the car stays in Haifa; Monday's ride of X starts at home. Place anyway?").
 - **R24B7** — the Sadran may make a member the driver of their own הקפצה (dfb1ffcb) and assign a driver who is a passenger right after (221078a6, no busy question — Monday's assign does ask).
+  - **Verdict (owner 2026-12-01):** (b) always ask the busy question, as Monday's assign does. (a) a requester driving their own הקפצה turns it into a one-way / round trip they drive: ask, with those options (wording to approve).
 - **R24B8** — setting a past closing time (SB4) sends members two `window_changed` notices a second apart, the first naming the past time.
+  - **Verdict (owner 2026-12-01):** one notice with the time that actually applies; a past time is never named.
 - **R24B9** — PUBLISH_SHORT: שחר קרמר's publish notice has 2 lines for 4 requests.
+  - **Verdict (owner 2026-12-01):** investigate, then fix: every request on a published day gets its line in the publish notice.
 - **R24B10 (low confidence)** — request 4556c5d5 shows on רועי אבוטבול's "my requests" linked to ride 31a1605d, but he is not on its people / my rides / publish notice.
+  - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
 - **R24B11 (to check: stack or app)** — freed-car offers stayed `open` after cancels (b9f377a6, f7a0e53c, 4bfa4869) although the edge function was wired.
+  - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
 - **R24B12** — `assign-driver … none` on b0036c1a: "אי אפשר לשנות את הנהג/ת של הנסיעה הזו" without a reason.
+  - **Verdict (owner 2026-12-01):** the refusal gives the reason (wording to approve).
 
 **UI changes**
 - R24U1 — overriding a שמירת זמן (SB5) can chain two more "לשבץ בכל זאת?" questions (car not at origin, next ride elsewhere): three questions in a row; the title "לדרוס אותה?" has no subject.
+  - **Verdict (owner 2026-12-01):** keep the separate questions; only the title names the reservation (wording to approve).
 - R24U2 — a host's edit on a merged ride asks `car_taken_choice` even for a harmless change (a stop, a small hour change) and does not say which ride blocks; a refused edit says "no car takes the new hours" when the reason is the riders.
+  - **Verdict (owner 2026-12-01):** with change-in-place (R24S1) a harmless change no longer asks; when it asks or refuses, it names the ride in the way and gives the real reason (riders vs car).
 - R24U3 — ride sheet "אנשים": removing a companion has no confirmation and no "who will be told" line; "נסיעות מאוחדות" → "הוצא מהנסיעה" showed no visible result.
+  - **Verdict (owner 2026-12-01):** removing a person asks first and says who will be told (wording to approve); find why "הוצא מהנסיעה" on a merged ride showed nothing and fix it.
 - R24U4 — dropping an unplaced request 30 minutes off onto a reservation gives the hard "מתנגשת בנסיעה אחרת" (says ride, no override / shift), unlike the exact-time drop.
+  - **Verdict (owner 2026-12-01):** any drop onto a reservation asks the same "override the שמירת זמן?" question as an exact-time drop.
 - R24U5 — the Sadran opening a member's request in the form sees no "you are editing for X" line, and got the travel-time warning on the original hours.
+  - **Verdict (owner 2026-12-01):** OK as is.
 - R24U6 — siddur drag near the bottom auto-scrolls and overshoots (+4:45 instead of +1h).
+  - **Verdict (owner 2026-12-01):** both: slower auto-scroll (faster the longer you hold at the edge) and the new hours shown on the dragged ride.
 - R24U7 — SB4 dialog's time field is a plain text input.
+  - **Verdict (owner 2026-12-01):** the app's 15-minute time picker, as in the request form.
 
 **Missing obvious features**
 - R24M1 — `send-held` sends two separate `proposal_received` notices to one person in the same minute (רינת לוי, e48e2948 + 143ba9e1) — against "one combined notice".
+  - **Verdict (owner 2026-12-01):** combine per person: 'send all' gives each person one notice listing all their proposals, each with its own answer link (wording to approve).
 - R24M2 — QA tooling: `qa:member edit/withdraw/cancel` only reach the actor's own requests (no anyone-edits / filer path); `qa:member request` has no `--keep-both`; the generator does not answer `person_busy` (3 filing failures); the board UI's own actions are not side-effect-checked; free-text people cannot be told (the Sadran's "silent" cancel of 7f8054da was two free-text names — not a bug).
+  - **Verdict (owner 2026-12-01):** build all four: others' requests in `qa:member` (anyone-edits / filer), `--keep-both`, the generator answers `person_busy`, a side-effect check around UI-day sessions.
 - R24M3 — no way to assign drivers to several driverless rides at once.
+  - **Verdict (owner 2026-12-01):** parked (revisit if real Sadranim ask).
 
 **Additional features**
 - R24A1 — when a host edits a ride others joined, change the ride in place (keep passengers, driver, car) and list who moved / dropped in the notice.
+  - **Verdict (owner 2026-12-01):** covered by R24S1.
 - R24A2 — a "wait / car move" suggestion when UNMET_NO_CAR_AT_ORIGIN offers only `changeOrigin`; a chained "Haifa trip" on the Haifa-based car.
+  - **Verdict (owner 2026-12-01):** parked for a solver review.
 
 Not tested: car-now (QA week is not the current week); act-on-others step 1 ("לצרף לנסיעה של…" needs a published day).
