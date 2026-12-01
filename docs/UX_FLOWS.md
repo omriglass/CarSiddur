@@ -578,7 +578,7 @@ After answering: confirmation state "תודה! הסדרנית תעדכן את ה
 
 ### 3.7 Inbox (`/inbox`, tab הודעות)
 
-While loading it shows a skeleton; when loading fails it shows the error state with "רענון" — never "אין הודעות" while the bell still counts unread ones (production 2026-11-01, REQ §13.172 h). A network failure is retried three times (1/2/4 s) app-wide (`src/lib/queryPolicy.ts`).
+While loading it shows a skeleton; when loading fails it shows the error state with "רענון" — never "אין הודעות" while the bell still counts unread ones (production 2026-11-01, REQ §13.172 h). A network failure is retried three times, any other failure (not a timeout) once; the wait before a retry is 300 ms / 600 ms / 1.2 s (owner 2026-12-01) app-wide (`src/lib/queryPolicy.ts`).
 
 A plain list, newest first, grouped by day. Each item: icon by category, title, one-line body, relative time, unread dot; tap opens the deep target (request, ride, proposal, siddur). Filter chips: הכול / הצעות / סידור / רכב פנוי / מערכת. Overflow: **סמן הכול כנקרא**. Sadran alerts appear here too with a small "סדרן" chip and cannot be muted while assigned.
 

@@ -18,6 +18,7 @@ import {
   PERMISSIONS_STALE_MS,
   queryStaleTime,
   queryTier,
+  retryDelayMs,
   WEEKS_STALE_MS,
   type QueryTier,
 } from "./queryPolicy";
@@ -132,6 +133,11 @@ describe("retry (production timeouts 2026-10-29)", () => {
     const offline = new AppError("network", "offline");
     expect(retry(2, offline)).toBe(true);
     expect(retry(3, offline)).toBe(false);
+  });
+
+  it("waits only briefly before a retry: 300 ms, 600 ms, 1.2 s (owner 2026-12-01)", () => {
+    expect(createQueryClient().getDefaultOptions().queries?.retryDelay).toBe(retryDelayMs);
+    expect([0, 1, 2, 3].map(retryDelayMs)).toEqual([300, 600, 1200, 1200]);
   });
 
   it("never retries a statement timeout", () => {
