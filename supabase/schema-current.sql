@@ -5404,6 +5404,45 @@ $$;
 ALTER FUNCTION "public"."_offer_freed_time"("p_ride_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_place" "uuid", "p_kind" "text", "p_kept" boolean, "p_exclude" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_own_request_leads_over_companion"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_person uuid; v_name text; v_actor uuid := (select auth.uid()); v_by text; r public.rides%rowtype; q record;
+begin
+  select requester_id into v_person from public.requests where id = new.request_id;
+  if v_person is null then return null; end if;
+  select * into r from public.rides where id = new.ride_id;
+  if r.id is null or r.status = 'cancelled' then return null; end if;
+  for q in
+    select rr.request_id, x.requester_id
+    from public.ride_requests rr
+    join public.requests x on x.id = rr.request_id
+    join public.request_companions c on c.request_id = rr.request_id and c.profile_id = v_person
+    where rr.ride_id = new.ride_id and rr.request_id <> new.request_id
+      and ((rr.covers_out and new.covers_out) or (rr.covers_return and new.covers_return))
+  loop
+    delete from public.request_companions where request_id = q.request_id and profile_id = v_person;
+    update public.requests set adults = greatest(adults - 1, 1), updated_at = now() where id = q.request_id;
+    if q.requester_id is distinct from v_actor and q.requester_id is distinct from v_person
+       and public.is_day_public(r.department_id, r.week_start, (r.starts_at at time zone 'Asia/Jerusalem')::date) then
+      select full_name into v_name from public.profiles where id = v_person;
+      select full_name into v_by from public.profiles where id = coalesce(v_actor, v_person);
+      perform public.enqueue_notification(q.requester_id, 'outcome_changed', r.department_id, r.week_start,
+        jsonb_build_object('byName', coalesce(v_by, ''), 'names', coalesce(v_name, ''),
+          'route', coalesce(public.route_label(r.department_id, r.origin_id, null, r.destination_id, null), '')),
+        jsonb_build_object('variant', 'companion_removed', 'ride_id', r.id, 'request_id', q.request_id),
+        format('own_request_leads:%s:%s:%s', r.id, q.request_id, v_person));
+    end if;
+  end loop;
+  return null;
+end $$;
+
+
+ALTER FUNCTION "public"."_own_request_leads_over_companion"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_person_busy_mode"("p_allow" boolean) RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'pg_temp'
@@ -38439,6 +38478,10 @@ CREATE OR REPLACE TRIGGER "ride_requests_notify_private_car_owners" AFTER INSERT
 
 
 
+CREATE OR REPLACE TRIGGER "ride_requests_own_request_leads" AFTER INSERT ON "public"."ride_requests" FOR EACH ROW EXECUTE FUNCTION "public"."_own_request_leads_over_companion"();
+
+
+
 CREATE OR REPLACE TRIGGER "ride_requests_refresh_flags" AFTER INSERT OR DELETE ON "public"."ride_requests" FOR EACH ROW WHEN (("pg_trigger_depth"() = 0)) EXECUTE FUNCTION "public"."ride_requests_refresh_flags"();
 
 
@@ -42025,6 +42068,11 @@ GRANT ALL ON FUNCTION "public"."_offer_freed_slot"("p_ride_id" "uuid") TO "servi
 
 REVOKE ALL ON FUNCTION "public"."_offer_freed_time"("p_ride_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_place" "uuid", "p_kind" "text", "p_kept" boolean, "p_exclude" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_offer_freed_time"("p_ride_id" "uuid", "p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone, "p_place" "uuid", "p_kind" "text", "p_kept" boolean, "p_exclude" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_own_request_leads_over_companion"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_own_request_leads_over_companion"() TO "service_role";
 
 
 

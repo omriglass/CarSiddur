@@ -2295,6 +2295,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Done 2026-12-01** (`20261201090100`): the driver's notice adds " · הנסיעה עדיין 09:00–14:00 — כדאי לבדוק שהשעות עדיין מתאימות" (wording approved); `leave_ride_as_guest.sql`.
 - **R24B5 (Mon 7.12)** — one person twice on a ride: מאיה ביטון on ride 4e9f9dd0 as תומר's companion (a721604e) and on her own request 7287e249; after `unmerge` she still rides as the companion while her own request ends waitlisted.
   - **Verdict (owner 2026-12-01):** the person's own request leads: merging it takes them off the other request as a companion, and that requester is told.
+  - **Done 2026-12-01** (`20261201090800`): trigger `ride_requests_own_request_leads` - their own request leads, off as the companion (seat too), the other requester told; a companion on the other way stays; `own_request_leads.sql`.
 - **R24B6 (Sun 6.12)** — a forced one-way placement (57877ddf on the Jazz to Haifa) makes Monday's ride on that car a CHAIN-BREAK / publish blocker; `place` said nothing about the next day.
   - **Verdict (owner 2026-12-01):** ask first, naming the next ride ("the car stays in Haifa; Monday's ride of X starts at home. Place anyway?").
   - **Done 2026-12-01:** the check did fire (the Jazz's next ride was Mon 7.12 13:30 from חדרה), but the question / CLI note named only the time, reading like the same day. The board's "לשבץ בכל זאת?" now names the ride's person and day (`chainBreakNextBody`, wording approved); the QA CLI note too.
