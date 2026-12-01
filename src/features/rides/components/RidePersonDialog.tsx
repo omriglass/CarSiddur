@@ -9,6 +9,7 @@ import { he } from "@/i18n/he";
 import type { RouteLeg, RoutePoint } from "@/lib/rideRoute";
 
 import { useRemoveRidePassengerMutation, useSetRidePersonPartMutation } from "../hooks";
+import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
 import { partsPayload, roomFor, type PersonParts, type RideStretches } from "../rideStretches";
 import type { RidePerson } from "../ridePeople";
 import { RidePartsPicker } from "./RidePartsPicker";
@@ -40,6 +41,7 @@ export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedV
   const [parts, setParts] = useState<PersonParts>(initial);
   const save = useSetRidePersonPartMutation();
   const remove = useRemoveRidePassengerMutation();
+  const { confirmRemove, dialog: removeDialog } = useConfirmRemovePerson();
   const busy = save.isPending || remove.isPending;
   const room = stretches ? roomFor(parts, stretches, person.seat_kind === "adult" ? 1 : 0, initial) : null;
   const riding = !!parts.out || !!parts.return;
@@ -56,6 +58,7 @@ export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedV
   }
 
   return (
+    <>
     <FormDialog
       open={open}
       onOpenChange={(next) => { if (!busy) onOpenChange(next); }}
@@ -73,14 +76,19 @@ export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedV
         ) : null}
         {canRemove ? (
           <Button type="button" variant="outline" className="w-full text-destructive" disabled={busy} data-testid="ride-person-remove"
-            onClick={() => remove.mutate(
-              { rideId, expectedVersion, key: person.key, departmentId, weekStart },
-              { onSuccess: () => { toast.success(he.addPassengers.removed); onOpenChange(false); } },
-            )}>
+            onClick={async () => {
+              if (!(await confirmRemove(rideId, expectedVersion, person.key, person.display_name))) return;
+              remove.mutate(
+                { rideId, expectedVersion, key: person.key, departmentId, weekStart },
+                { onSuccess: () => { toast.success(he.addPassengers.removed); onOpenChange(false); } },
+              );
+            }}>
             {he.addPassengers.removeFromRide}
           </Button>
         ) : null}
       </div>
     </FormDialog>
+    {removeDialog}
+    </>
   );
 }

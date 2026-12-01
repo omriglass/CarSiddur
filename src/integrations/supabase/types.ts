@@ -6891,6 +6891,10 @@ export type Database = {
         Args: { p_department_id: string; p_from: string; p_to: string }
         Returns: Json
       }
+      _driver_not_assignable: {
+        Args: { p_person: string; p_reason: string }
+        Returns: undefined
+      }
       _dt_label: { Args: { p_at: string }; Returns: string }
       _duration_lock_shape_ok: {
         Args: {
@@ -9157,6 +9161,10 @@ export type Database = {
       remove_ride_person: {
         Args: { p_expected_version: number; p_key: string; p_ride_id: string }
         Returns: undefined
+      }
+      remove_ride_person_told: {
+        Args: { p_expected_version: number; p_key: string; p_ride_id: string }
+        Returns: Json
       }
       render_notification_text: {
         Args: { _text: string; _vars: Json }

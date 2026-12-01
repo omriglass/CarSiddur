@@ -495,6 +495,16 @@ begin
   -- request's version bumped, both the requester and the companion notified.
   select version into ver from public.requests where id = req5;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', driver, 'role', 'authenticated')::text, true);
+  -- R24U3: the dry run names who will be told (the companion and the requester; not the driver, who acts) and changes nothing
+  declare v_told jsonb := public.remove_ride_person_told(ride5, (select version from public.rides where id = ride5), 'comp:' || req5 || ':' || companionP);
+  begin
+    assert v_told -> 'names' = jsonb_build_array((select full_name from public.profiles where id = companionP), (select full_name from public.profiles where id = requesterA))
+        or v_told -> 'names' = jsonb_build_array((select full_name from public.profiles where id = requesterA), (select full_name from public.profiles where id = companionP)),
+      format('R24U3: told = the companion and the requester, got %s', v_told);
+    assert exists(select 1 from public.request_companions where request_id = req5 and profile_id = companionP), 'R24U3: the dry run removed the companion';
+    assert (select version from public.requests where id = req5) = ver, 'R24U3: the dry run bumped the request';
+    assert public.remove_ride_person_told(ride5, -1, 'comp:' || req5 || ':' || companionP) is null, 'R24U3: a refused removal answers null';
+  end;
   perform public.remove_ride_person(ride5, (select version from public.rides where id = ride5), 'comp:' || req5 || ':' || companionP);
   assert not exists(select 1 from public.request_companions where request_id = req5 and profile_id = companionP), 'companion row was not removed';
   assert (select version from public.requests where id = req5) = ver + 1, 'the request''s version was not bumped after removing its companion';
@@ -548,6 +558,8 @@ begin
   -- guest: removal — nobody is notified at all (free-text guest), and the name is dropped
   -- from the request's guest_passenger_names array.
   select count(*) into n from public.notifications where data->>'ride_id' = ride5::text;
+  assert public.remove_ride_person_told(ride5, (select version from public.rides where id = ride5), 'guest:' || req5 || ':1') = '{"names": []}'::jsonb,
+    'R24U3: a free-text guest removal tells nobody';
   perform public.remove_ride_person(ride5, (select version from public.rides where id = ride5), 'guest:' || req5 || ':1');
   assert (select guest_passenger_names from public.requests where id = req5) = '{}'::text[], 'the guest name was not dropped from the array';
   assert (select adults from public.requests where id = req5) = 1, 'DP1-4: removing a named guest frees their seat';

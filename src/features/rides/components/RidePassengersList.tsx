@@ -14,6 +14,7 @@ import type { ServedEntry } from "../servedOf";
 import { useLeaveRideAsGuestMutation, useRemoveRidePassengerMutation, useRideOffRouteMarksQuery, useRideStretchesQuery } from "../hooks";
 import { guestRoutePoints } from "../offRoute";
 import { useAskRidersLosingPlaces } from "../useAskRidersLosingPlaces";
+import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
 import { RidePersonDialog } from "./RidePersonDialog";
 
 interface RidePassengersListProps {
@@ -75,6 +76,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   // whose places others get on / off at asks first.
   const offRoute = useRideOffRouteMarksQuery(rideId, expectedVersion, points.length >= 2).data ?? [];
   const { confirmRidersLosingPlaces, dialog: losingPlacesDialog } = useAskRidersLosingPlaces();
+  const { confirmRemove, dialog: removeDialog } = useConfirmRemovePerson();
   if (!people.length) return null;
   // the ride's own (main) request: its people do not "leave" a ride that is theirs
   const mainRequest = baseRequestId(points) ?? served.find((entry) => entry.role === "driver")?.request_id ?? null;
@@ -153,6 +155,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
                     // a merged guest's own places leave the route with them
                     if (person.source === "requester" && person.request_id && person.request_id !== mainRequest
                         && !(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
+                    if (!(await confirmRemove(rideId, expectedVersion, person.key, person.display_name))) return;
                     mutation.mutate(
                       { rideId, expectedVersion, key: person.key, departmentId: departmentId ?? "", weekStart: weekStart ?? "" },
                       { onSuccess: () => toast.success(he.addPassengers.removed) },
@@ -183,6 +186,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
         />
       ) : null}
       {losingPlacesDialog}
+      {removeDialog}
       {editing && setup && rideId != null && expectedVersion != null ? (
         <RidePersonDialog
           key={`${editing.key}:${expectedVersion}`}

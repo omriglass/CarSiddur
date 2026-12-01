@@ -318,6 +318,13 @@ export async function removeRidePerson(rideId: string, expectedVersion: number, 
   await rpc("remove_ride_person", { p_ride_id: rideId, p_expected_version: expectedVersion, p_key: key });
 }
 
+/** R24U3: who would be told if this person were removed (a rolled-back dry run); null = the removal would be refused. */
+export async function fetchRemoveRidePersonTold(rideId: string, expectedVersion: number, key: string): Promise<string[] | null> {
+  const data = await rpc("remove_ride_person_told", { p_ride_id: rideId, p_expected_version: expectedVersion, p_key: key });
+  const names = (data as { names?: unknown } | null)?.names;
+  return Array.isArray(names) ? names.filter((name): name is string => typeof name === "string") : null;
+}
+
 /**
  * REQ §13.108 f: the ride before/after each given ride on its car (`v_ride_car_neighbours`, security_invoker —
  * a member only gets rows for rides RLS lets them see). One round trip for any number of rides.

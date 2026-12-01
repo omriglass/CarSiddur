@@ -2320,6 +2320,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** with change-in-place (R24S1) a harmless change no longer asks; when it asks or refuses, it names the ride in the way and gives the real reason (riders vs car).
 - R24U3 — ride sheet "אנשים": removing a companion has no confirmation and no "who will be told" line; "נסיעות מאוחדות" → "הוצא מהנסיעה" showed no visible result.
   - **Verdict (owner 2026-12-01):** removing a person asks first and says who will be told (wording to approve); find why "הוצא מהנסיעה" on a merged ride showed nothing and fix it.
+  - **Done 2026-12-01:** both remove buttons of the people list ask "להוציא את X מהנסיעה?" + "יקבלו הודעה: …" from `remove_ride_person_told` (a rolled-back dry run, `20261201090300`; `ride_passengers.sql`). "הוצא מהנסיעה" on a merged ride **not reproduced** on the current build (QA stack, Mon 7.12 ride a9ea6bdd): both buttons ask, act, toast, and the chip goes.
 - R24U4 — dropping an unplaced request 30 minutes off onto a reservation gives the hard "מתנגשת בנסיעה אחרת" (says ride, no override / shift), unlike the exact-time drop.
   - **Verdict (owner 2026-12-01):** any drop onto a reservation asks the same "override the שמירת זמן?" question as an exact-time drop, and also offers to shift the request's hours to fit (owner follow-up).
 - R24U5 — the Sadran opening a member's request in the form sees no "you are editing for X" line, and got the travel-time warning on the original hours.

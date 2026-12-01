@@ -727,6 +727,11 @@ export const heMember = {
     added: "הנוסעים נוספו לנסיעה",
     removed: "הנוסע/ת הוסר/ה מהנסיעה",
     removeAriaLabel: "הסרת {{name}}",
+    /** R24U3 (owner-approved 2026-12-01): removing a person asks first and says who will be told. */
+    removeAskTitle: "להוציא את {{name}} מהנסיעה?",
+    removeAskTold: "יקבלו הודעה: {{names}}.",
+    removeAskNobody: "אף אחד לא יקבל הודעה.",
+    removeAskConfirm: "להוציא",
     weekNotPublicHint: "אפשר להוסיף נוסעים רק לנסיעה מפורסמת",
     /** First checkbox in the dialog (owner decision 2026-09-14): the signed-in member joining
      * the ride themself — replaces the siddur's old "ask to join" button on a published week. */
