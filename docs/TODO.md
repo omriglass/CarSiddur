@@ -2304,10 +2304,13 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Done 2026-12-01** (`20261201090000`): a past time is named as now; a later change replaces the unread earlier notice (push `replace:` tag); `week_opening.sql`.
 - **R24B9** — PUBLISH_SHORT: שחר קרמר's publish notice has 2 lines for 4 requests.
   - **Verdict (owner 2026-12-01):** investigate, then fix: every request on a published day gets its line in the publish notice.
+  - **Investigated 2026-12-01:** of the 2 "missing" lines, Tue 8.12 (ec74afeb) was filed 7 minutes *after* the publish - no gap; Thu 10.12 (6015f3f6) was `external` (an accepted external proposal), and the publish notice leaves out `external` / `denied` / still-`proposed` requests by design (R10B4, `scoped` excludes external). Fix: a line per such request - wording to approve.
 - **R24B10 (low confidence)** — request 4556c5d5 shows on רועי אבוטבול's "my requests" linked to ride 31a1605d, but he is not on its people / my rides / publish notice.
   - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
+  - **Done 2026-12-01 - not a bug:** the request is תמר אבוטבול's with their child אלה; רועי אבוטבול is the child's other guardian, so "my requests" shows the child's ride, and he is rightly not on its people / my rides / publish notice.
 - **R24B11 (to check: stack or app)** — freed-car offers stayed `open` after cancels (b9f377a6, f7a0e53c, 4bfa4869) although the edge function was wired.
   - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
+  - **Done 2026-12-01 - stack artefact:** all 12 `on-ride-cancelled` calls on the QA stack failed (503 "name resolution failed" - the disposable stack has no edge runtime), so the offers never got options. Side note: a failed call is not retried; the offer stays open with no options until it expires.
 - **R24B12** — `assign-driver … none` on b0036c1a: "אי אפשר לשנות את הנהג/ת של הנסיעה הזו" without a reason.
   - **Verdict (owner 2026-12-01):** the refusal gives the reason (wording to approve).
   - **Done 2026-12-01** (`20261201090200`): DETAIL reason → "… — <reason>" + what to do (`driverNotAssignable.ts`, `he.errors.rideDriverWhy`; wording: owner chose "reason + what to do", lines drafted).
