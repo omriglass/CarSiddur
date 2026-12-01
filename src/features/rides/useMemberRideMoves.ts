@@ -143,7 +143,7 @@ export function useMemberRideMoves({ departmentId, weekStart, week, profileId, m
           && !(await askShortTurnaround({ at: formatTime(new Date(sides.next.starts_at as string)), name: nameOf(sides.next) }))) return;
         allowShortTurnaround = true;
       } else if (conflicts.length) {
-        void makeRoom.startMove({ departmentId, weekStart }, move, freeCarFor(move));
+        void makeRoom.startMove({ departmentId, weekStart }, move, freeCarFor(move), keepCarFor(move));
         return;
       }
     }
@@ -222,15 +222,31 @@ export function useMemberRideMoves({ departmentId, weekStart, week, profileId, m
       && Date.parse(move.endsAt) + turnaroundMinutes * 60_000 > Date.parse(block.starts_at));
   }
 
-  /** REQ §13.203 (a): another shared car free for the same hours (the first by name), offered before asking anyone. */
-  function freeCarFor(move: RideMove): { name: string; use: () => void } | null {
+  function moveMinutes(move: RideMove) {
     const dayStart = Date.parse(fromZonedTime(`${dateKey(move.startsAt)}T00:00:00`, TZ).toISOString());
-    const startMinutes = Math.round((Date.parse(move.startsAt) - dayStart) / 60_000);
-    const endMinutes = Math.round((Date.parse(move.endsAt) - dayStart) / 60_000);
-    const car = (carsQuery.data ?? []).filter((c) => c.type === "shared" && c.id !== move.carId)
+    return { startMinutes: Math.round((Date.parse(move.startsAt) - dayStart) / 60_000), endMinutes: Math.round((Date.parse(move.endsAt) - dayStart) / 60_000) };
+  }
+
+  /** REQ §13.203 (a): another shared car free for the same hours (the first by name), offered before asking anyone.
+   *  R24B3: never the car the ride is already on — that is `keepCarFor`. */
+  function freeCarFor(move: RideMove): { name: string; use: () => void } | null {
+    const { startMinutes, endMinutes } = moveMinutes(move);
+    const current = rides.find((r) => r.id === move.rideId)?.car_id;
+    const car = (carsQuery.data ?? []).filter((c) => c.type === "shared" && c.id !== move.carId && c.id !== current)
       .sort((a, b) => a.name.localeCompare(b.name, "he"))
       .find((c) => !inMaintenance(c.id, move) && isValidTarget(move.rideId, c.id, startMinutes, endMinutes));
     return car ? { name: car.name, use: () => void persistMove({ ...move, carId: car.id }) } : null;
+  }
+
+  /** R24B3: the new hours on the car the ride is already on, when it is free then (a drop onto another car at other hours). */
+  function keepCarFor(move: RideMove): { name: string; use: () => void } | null {
+    const ride = rides.find((r) => r.id === move.rideId);
+    if (!ride?.car_id || ride.car_id === move.carId) return null;
+    const sameHours = ride.starts_at && ride.ends_at && Date.parse(ride.starts_at) === Date.parse(move.startsAt) && Date.parse(ride.ends_at) === Date.parse(move.endsAt);
+    const car = (carsQuery.data ?? []).find((c) => c.id === ride.car_id);
+    const { startMinutes, endMinutes } = moveMinutes(move);
+    if (sameHours || !car || inMaintenance(car.id, move) || !isValidTarget(move.rideId, car.id, startMinutes, endMinutes)) return null;
+    return { name: car.name, use: () => void persistMove({ ...move, carId: car.id }) };
   }
 
   const ownCarMoveRide = ownCarMove ? rides.find((r) => r.id === ownCarMove.rideId) : undefined;

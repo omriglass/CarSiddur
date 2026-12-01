@@ -25,9 +25,11 @@ import { defaultCuts, makeRoomChoices, makeRoomNames } from "./makeRoom";
 const range = (from: string, to: string) => `⁦${formatTime(new Date(from))}–${formatTime(new Date(to))}⁩`;
 
 interface Scope { departmentId: string; weekStart: string }
+/** A car the move can go to instead (`use` runs the move there). */
+export interface CarChoice { name: string; use: () => void }
 
 type Open =
-  | (Scope & { kind: "move"; move: RideMove; freeCar: { name: string; use: () => void } | null; askable: boolean; parties: MakeRoomParty[] })
+  | (Scope & { kind: "move"; move: RideMove; freeCar: CarChoice | null; keepCar: CarChoice | null; askable: boolean; parties: MakeRoomParty[] })
   | (Scope & { kind: "request"; requestId: string; cars: MakeRoomCar[] });
 
 /** `onDone`: after the request was sent; `onClose`: whenever the dialog closes (sent, free car or back). */
@@ -37,12 +39,13 @@ export function useMakeRoom({ onDone, onClose }: { onDone?: () => void; onClose?
   const [cuts, setCuts] = useState<Record<string, MakeRoomCut>>({});
   const mutation = useRequestMakeRoomMutation();
 
-  /** My ride dropped onto a taken slot. `freeCar`: another car free at those hours (the move goes there instead). */
-  async function startMove(scope: Scope, move: RideMove, freeCar: { name: string; use: () => void } | null) {
+  /** My ride dropped onto a taken slot. `freeCar`: another car free at those hours (the move goes there instead);
+   *  `keepCar` (R24B3): the ride's own car, free at the new hours — the move stays on it. Never the same car twice. */
+  async function startMove(scope: Scope, move: RideMove, freeCar: CarChoice | null, keepCar: CarChoice | null = null) {
     try {
       const options = await fetchMakeRoomOptions(move);
       setCuts(defaultCuts(options.parties));
-      setOpen({ ...scope, kind: "move", move, freeCar, askable: options.askable, parties: options.parties });
+      setOpen({ ...scope, kind: "move", move, freeCar, keepCar, askable: options.askable, parties: options.parties });
     } catch (error) { showErrorToast(error); }
   }
 
@@ -85,10 +88,19 @@ export function useMakeRoom({ onDone, onClose }: { onDone?: () => void; onClose?
       hideConfirm={!askable}
       loading={mutation.isPending}
       onConfirm={send}
-      extraAction={open?.kind === "move" && open.freeCar ? (
-        <Button variant="secondary" data-testid="make-room-free-car" onClick={() => { const use = open.freeCar?.use; close(); use?.(); }}>
-          {tv("rideEditing.makeRoom.freeCar", { car: open.freeCar.name })}
-        </Button>
+      extraAction={open?.kind === "move" && (open.freeCar || open.keepCar) ? (
+        <>
+          {open.keepCar ? (
+            <Button variant="secondary" data-testid="make-room-keep-car" onClick={() => { const use = open.keepCar?.use; close(); use?.(); }}>
+              {tv("rideEditing.makeRoom.keepCar", { car: open.keepCar.name })}
+            </Button>
+          ) : null}
+          {open.freeCar ? (
+            <Button variant="secondary" data-testid="make-room-free-car" onClick={() => { const use = open.freeCar?.use; close(); use?.(); }}>
+              {tv("rideEditing.makeRoom.freeCar", { car: open.freeCar.name })}
+            </Button>
+          ) : null}
+        </>
       ) : undefined}
     >
       <div className="space-y-3" data-testid="make-room">

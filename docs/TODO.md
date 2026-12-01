@@ -2277,6 +2277,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** change the ride in place (also R24B1, R24B2, R24A1): car, driver, passengers and children stay; everyone on it is told the new hours. If the ride cannot move, ask the driver first, naming who would be left.
 - **R24S2 (Thu 10.12, unpublished day)** — anyone-edits: m13 edits m14's request 5b5ae4ff hours; the requester is not told and not even listed (only a third person "seen at publish"). Weak (unpublished day), but the requester's own request view should change.
   - **Verdict (owner 2026-12-01):** an error. Tell the requester on any day, with the existing `ride_edited` notice.
+  - **Done 2026-12-01 — not a bug:** the side-effect log shows m13 edited his *own* request (the QA agent misreported it as m14's); the only other person affected was a rider on an unpublished day, "seen at publish" by design.
 - **R24S3** — the Sadran withdrawing a *sent* proposal (5cf99985, request f7276827) puts the request back on the waiting list; the member who got `proposal_received` is never told it was withdrawn (nor the named companion).
   - **Verdict (owner 2026-12-01):** OK silent.
 
@@ -2287,6 +2288,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** as R24S1 (change in place).
 - **R24B3 (Mon 7.12, siddur UI)** — make room offers the ride's own car: m22 drags ride 31a1605d (קיה) onto a busy Skoda; the only action is "להעביר לרכב קיה פיקנטו קטנה (פנוי)" = where it already is; toast "הנסיעה עודכנה", nothing changes (`freeCarFor` in `useMemberRideMoves.ts` excludes only the target car).
   - **Verdict (owner 2026-12-01):** a bug. Make room never offers the car the ride is already on. "Keep it on the <car>" must be a clear option of its own.
+  - **Done 2026-12-01:** `freeCarFor` skips the ride's own car; "להשאיר ברכב X בשעות החדשות" (`makeRoom.keepCar`, wording to approve) when the own car is free at the new hours.
 - **R24B4 (Mon 7.12)** — a ride keeps its detour-widened hours after the guest leaves (f427e611 stays 09:00–14:00, host's own request 09:45–13:45).
   - **Verdict (owner 2026-12-01):** keep the wide hours (they may have widened for other reasons). The notice to the driver that X left the ride adds "check that the hours are still right" (wording to approve).
 - **R24B5 (Mon 7.12)** — one person twice on a ride: מאיה ביטון on ride 4e9f9dd0 as תומר's companion (a721604e) and on her own request 7287e249; after `unmerge` she still rides as the companion while her own request ends waitlisted.
@@ -2297,6 +2299,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** (b) always ask the busy question, as Monday's assign does. (a) a requester driving their own הקפצה turns it into a one-way / round trip they drive: ask, with those options (wording to approve).
 - **R24B8** — setting a past closing time (SB4) sends members two `window_changed` notices a second apart, the first naming the past time.
   - **Verdict (owner 2026-12-01):** one notice with the time that actually applies; a past time is never named.
+  - **Done 2026-12-01** (`20261201090000`): a past time is named as now; a later change replaces the unread earlier notice (push `replace:` tag); `week_opening.sql`.
 - **R24B9** — PUBLISH_SHORT: שחר קרמר's publish notice has 2 lines for 4 requests.
   - **Verdict (owner 2026-12-01):** investigate, then fix: every request on a published day gets its line in the publish notice.
 - **R24B10 (low confidence)** — request 4556c5d5 shows on רועי אבוטבול's "my requests" linked to ride 31a1605d, but he is not on its people / my rides / publish notice.
@@ -2321,6 +2324,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** both: slower auto-scroll (faster the longer you hold at the edge) and the new hours shown on the dragged ride.
 - R24U7 — SB4 dialog's time field is a plain text input.
   - **Verdict (owner 2026-12-01):** the app's 15-minute time picker, as in the request form.
+  - **Done 2026-12-01 — no change:** the dialog already uses `TimeField15` (tap opens the hour/minute lists, checked on screen); the QA agent typed into it.
 
 **Missing obvious features**
 - R24M1 — `send-held` sends two separate `proposal_received` notices to one person in the same minute (רינת לוי, e48e2948 + 143ba9e1) — against "one combined notice".

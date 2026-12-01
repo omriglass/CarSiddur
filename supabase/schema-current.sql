@@ -28889,6 +28889,9 @@ CREATE OR REPLACE FUNCTION "public"."set_week_close_at"("p_department_id" "uuid"
 declare
   w public.weeks%rowtype;
   v_new_phase public.week_phase;
+  v_applies timestamptz;
+  m record;
+  v_notif uuid;
 begin
   if not public.can_manage_week(p_department_id, p_week_start) then
     raise exception 'not_authorized';
@@ -28926,20 +28929,34 @@ begin
     from public.sadranim_of(p_department_id, p_week_start) as s(profile_id);
   end if;
 
-  -- notification_context() reads weeks.close_at fresh, so the auto-computed {{weekLabel}}
-  -- already reflects the row we just updated; closeDay/closeTime are explicit here because
-  -- the auto {{closeTime}} is "DD/MM HH24:MI" (other window events), not the bare "HH:MM"
-  -- this copy wants.
-  perform public.enqueue_notification(dm.profile_id, 'window_changed', p_department_id, p_week_start,
-    jsonb_build_object(
-      'closeDay', public.day_date_label((p_close_at at time zone 'Asia/Jerusalem')::date),
-      'closeTime', to_char(p_close_at at time zone 'Asia/Jerusalem', 'HH24:MI')
-    ),
-    '{}'::jsonb,
-    format('window_changed:%s:%s:%s', p_department_id, p_week_start, p_close_at))
-  from public.department_members dm
-  join public.profiles p on p.id = dm.profile_id
-  where dm.department_id = p_department_id and dm.removed_at is null and p.approval_status = 'approved';
+  -- (a) the time that applies: a past time closes now
+  v_applies := case when p_close_at <= now() then date_trunc('minute', now()) else p_close_at end;
+
+  for m in
+    select dm.profile_id from public.department_members dm
+    join public.profiles p on p.id = dm.profile_id
+    where dm.department_id = p_department_id and dm.removed_at is null and p.approval_status = 'approved'
+  loop
+    -- (b) one notice: the earlier unread one of this week goes (its outbox rows cascade)
+    delete from public.notifications n
+     where n.recipient_id = m.profile_id and n.event = 'window_changed' and n.read_at is null
+       and n.department_id = p_department_id and n.week_start = p_week_start;
+    -- notification_context() reads weeks.close_at fresh, so the auto-computed {{weekLabel}}
+    -- already reflects the row we just updated; closeDay/closeTime are explicit here because
+    -- the auto {{closeTime}} is "DD/MM HH24:MI" (other window events), not the bare "HH:MM"
+    -- this copy wants.
+    v_notif := public.enqueue_notification(m.profile_id, 'window_changed', p_department_id, p_week_start,
+      jsonb_build_object(
+        'closeDay', public.day_date_label((v_applies at time zone 'Asia/Jerusalem')::date),
+        'closeTime', to_char(v_applies at time zone 'Asia/Jerusalem', 'HH24:MI')
+      ),
+      '{}'::jsonb,
+      format('window_changed:%s:%s:%s', p_department_id, p_week_start, p_close_at));
+    if v_notif is not null then
+      update public.push_outbox set payload = payload || jsonb_build_object('tag', format('replace:window_changed:%s:%s', p_department_id, p_week_start))
+       where notification_id = v_notif;
+    end if;
+  end loop;
 end;
 $$;
 

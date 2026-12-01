@@ -109,6 +109,10 @@ begin
   perform public.set_week_close_at(d,w,base-interval '1 hour');
   assert (select phase='solving' from public.weeks where department_id=d and week_start=w),
     'past close_at must flip open to solving immediately';
+  assert not exists(select 1 from public.notifications where department_id=d and week_start=w and event='window_changed'
+    and body_he like '%'||to_char((base-interval '1 hour') at time zone 'Asia/Jerusalem','HH24:MI')||'%'
+    and to_char((base-interval '1 hour') at time zone 'Asia/Jerusalem','HH24:MI')<>to_char(now() at time zone 'Asia/Jerusalem','HH24:MI')),
+    'R24B8: a past closing time is never named';
   assert exists(select 1 from public.notifications where department_id=d and week_start=w and event='window_closed_solve_now' and recipient_id=sadran_id),
     'sadran must be notified to solve now';
 
@@ -116,6 +120,17 @@ begin
   perform public.set_week_close_at(d,w,base+interval '2 days');
   assert (select phase='open' from public.weeks where department_id=d and week_start=w),
     'future close_at must reopen a solving week';
+  -- R24B8: the past time was never named (it closed "now"), and the member holds one notice - the latest time.
+  assert (select count(*) from public.notifications where department_id=d and week_start=w and event='window_changed' and recipient_id=member_id)=1,
+    'R24B8: a member must hold one window_changed notice per week, not one per change';
+  assert exists(select 1 from public.notifications where department_id=d and week_start=w and event='window_changed' and recipient_id=member_id
+    and body_he like '%'||to_char((base+interval '2 days') at time zone 'Asia/Jerusalem','HH24:MI')||'%'
+    and body_he like '%'||public.weekday_short_label(((base+interval '2 days') at time zone 'Asia/Jerusalem')::date)||'%'),
+    'R24B8: the one notice names the time that applies now';
+  assert exists(select 1 from public.push_outbox o join public.notifications n on n.id=o.notification_id
+    where n.department_id=d and n.week_start=w and n.event='window_changed' and o.payload->>'tag'=format('replace:window_changed:%s:%s',d,w))
+    or not exists(select 1 from public.push_outbox o join public.notifications n on n.id=o.notification_id where n.department_id=d and n.week_start=w and n.event='window_changed'),
+    'R24B8: the push carries the replace tag';
 
   -- A week outside open/solving (e.g. archived) cannot be edited at all.
   update public.weeks set phase='archived' where department_id=d and week_start=w;

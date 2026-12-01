@@ -422,6 +422,8 @@ export const he = {
     makeRoom: {
       titleRequest: "אין רכב פנוי בשעות האלה",
       freeCar: "להעביר לרכב {{car}} (פנוי)",
+      /** R24B3: the new hours, on the car the ride is already on (wording to approve). */
+      keepCar: "להשאיר ברכב {{car}} בשעות החדשות",
       carChoice: "רכב {{car}}",
       party: "{{name}} · {{time}}",
       returnEarlier: "תחזור/י ב־{{time}} ({{minutes}} דק׳ מוקדם יותר)",
