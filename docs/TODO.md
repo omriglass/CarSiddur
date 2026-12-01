@@ -2314,7 +2314,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
 - R24U3 — ride sheet "אנשים": removing a companion has no confirmation and no "who will be told" line; "נסיעות מאוחדות" → "הוצא מהנסיעה" showed no visible result.
   - **Verdict (owner 2026-12-01):** removing a person asks first and says who will be told (wording to approve); find why "הוצא מהנסיעה" on a merged ride showed nothing and fix it.
 - R24U4 — dropping an unplaced request 30 minutes off onto a reservation gives the hard "מתנגשת בנסיעה אחרת" (says ride, no override / shift), unlike the exact-time drop.
-  - **Verdict (owner 2026-12-01):** any drop onto a reservation asks the same "override the שמירת זמן?" question as an exact-time drop.
+  - **Verdict (owner 2026-12-01):** any drop onto a reservation asks the same "override the שמירת זמן?" question as an exact-time drop, and also offers to shift the request's hours to fit (owner follow-up).
 - R24U5 — the Sadran opening a member's request in the form sees no "you are editing for X" line, and got the travel-time warning on the original hours.
   - **Verdict (owner 2026-12-01):** OK as is.
 - R24U6 — siddur drag near the bottom auto-scrolls and overshoots (+4:45 instead of +1h).
