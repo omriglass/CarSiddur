@@ -2584,6 +2584,19 @@ $$;
 ALTER FUNCTION "public"."_drive_windows"("p_department_id" "uuid", "p_from" "date", "p_to" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_driver_not_assignable"("p_reason" "text", "p_person" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  raise exception 'ride_driver_not_assignable' using errcode = 'P0001',
+    detail = jsonb_build_object('reason', p_reason, 'name', (select full_name from public.profiles where id = p_person))::text;
+end $$;
+
+
+ALTER FUNCTION "public"."_driver_not_assignable"("p_reason" "text", "p_person" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_dt_label"("p_at" timestamp with time zone) RETURNS "text"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -5048,7 +5061,7 @@ CREATE OR REPLACE FUNCTION "public"."_notify_rider_left"("p_recipient" "uuid", "
     AS $$
 declare
   r public.rides%rowtype; v_old record; v_old_ids uuid[]; v_leavers jsonb := to_jsonb(array[coalesce(p_leaver_name, '')]);
-  v_names text; v_notif uuid;
+  v_names text; v_notif uuid; v_hours text := '';
 begin
   select * into r from public.rides where id = p_ride_id;
   for v_old in
@@ -5066,8 +5079,14 @@ begin
   select case when jsonb_array_length(v_leavers) = 1 then v_leavers ->> 0
     else array_to_string(array(select jsonb_array_elements_text(v_leavers) offset 0 limit jsonb_array_length(v_leavers) - 1), ', ')
          || public._frag('list.and') || (v_leavers ->> (jsonb_array_length(v_leavers) - 1)) end into v_names;
+  -- R24B4: the driver is asked to check the hours the ride kept
+  if r.id is not null and r.status <> 'cancelled' and r.driver_id = p_recipient then
+    v_hours := public._frag('ride.hours_check', jsonb_build_object(
+      'from', to_char(r.starts_at at time zone 'Asia/Jerusalem', 'HH24:MI'),
+      'to', to_char(r.ends_at at time zone 'Asia/Jerusalem', 'HH24:MI')));
+  end if;
   v_notif := public.enqueue_notification(p_recipient, 'outcome_changed', r.department_id, r.week_start,
-    jsonb_build_object('names', v_names, 'route', coalesce(p_route, ''), 'day', p_day),
+    jsonb_build_object('names', v_names, 'route', coalesce(p_route, ''), 'day', p_day, 'hoursLine', v_hours),
     jsonb_build_object('variant', case when jsonb_array_length(v_leavers) > 1 then 'passenger_left_many' else 'passenger_left' end,
       'ride_id', r.id, 'leavers', v_leavers),
     p_dedupe);
@@ -28445,10 +28464,11 @@ begin
 
   if p_driver_id is null then
     -- back to needs-driver: only a volunteer driver (no request of their own on the ride) can be taken off
-    if r.needs_driver or r.driver_id is null
-       or not exists (select 1 from public.ride_requests where ride_id = r.id)
-       or exists (select 1 from public.ride_requests where ride_id = r.id and role = 'driver') then
-      raise exception 'ride_driver_not_assignable' using errcode = 'P0001';
+    -- R24B12: the refusal says why (detail.reason; the board shows the reason and what to do instead)
+    if r.needs_driver or r.driver_id is null then perform public._driver_not_assignable('no_driver', null); end if;
+    if not exists (select 1 from public.ride_requests where ride_id = r.id) then perform public._driver_not_assignable('reservation', null); end if;
+    if exists (select 1 from public.ride_requests where ride_id = r.id and role = 'driver') then
+      perform public._driver_not_assignable('own_request', r.driver_id);
     end if;
     update public.rides set driver_id = null, needs_driver = true, is_pinned = true, pin_reason = 'MISSING_DRIVER',
       status = case when status = 'draft' then 'draft'::public.ride_status else 'flagged'::public.ride_status end,
@@ -28474,18 +28494,17 @@ begin
   if not r.needs_driver then
     -- R6B8/R6M1: a volunteer driver (no request of their own on the ride) is replaced in one step.
     -- Owner 2026-10-16: so is a driver who drives their own request; that request moves to the new driver.
-    if r.driver_id is null or r.driver_id = p_driver_id
-       or not exists (select 1 from public.ride_requests where ride_id = r.id) then
-      raise exception 'ride_driver_not_assignable' using errcode = 'P0001';
-    end if;
+    if r.driver_id is null then perform public._driver_not_assignable('no_driver', null); end if;
+    if r.driver_id = p_driver_id then perform public._driver_not_assignable('same_driver', r.driver_id); end if;
+    if not exists (select 1 from public.ride_requests where ride_id = r.id) then perform public._driver_not_assignable('reservation', null); end if;
     select count(*), min(rr.request_id::text)::uuid into v_own_n, v_own_req
     from public.ride_requests rr where rr.ride_id = r.id and rr.role = 'driver';
-    if v_own_n > 1 then raise exception 'ride_driver_not_assignable' using errcode = 'P0001'; end if;
+    if v_own_n > 1 then perform public._driver_not_assignable('several_drivers', null); end if;
     if v_own_n = 1 then
       if not exists (select 1 from public.requests q where q.id = v_own_req and q.requester_id = r.driver_id and q.series_id is null)
          or exists (select 1 from public.ride_requests rr2 join public.rides r2 on r2.id = rr2.ride_id
                     where rr2.request_id = v_own_req and rr2.ride_id <> r.id and r2.status <> 'cancelled') then
-        raise exception 'ride_driver_not_assignable' using errcode = 'P0001';
+        perform public._driver_not_assignable('linked', (select q.requester_id from public.requests q where q.id = v_own_req));
       end if;
     else
       v_own_req := null;
@@ -41562,6 +41581,11 @@ GRANT ALL ON FUNCTION "public"."_drive_win_arrays"("p_win" "jsonb", OUT "ws" num
 
 REVOKE ALL ON FUNCTION "public"."_drive_windows"("p_department_id" "uuid", "p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_drive_windows"("p_department_id" "uuid", "p_from" "date", "p_to" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_driver_not_assignable"("p_reason" "text", "p_person" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_driver_not_assignable"("p_reason" "text", "p_person" "uuid") TO "service_role";
 
 
 

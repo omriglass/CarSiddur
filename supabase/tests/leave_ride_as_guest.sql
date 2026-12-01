@@ -73,6 +73,11 @@ begin
   assert (select count(*) from public.notifications where recipient_id = m1) = 1
      and exists (select 1 from public.notifications where recipient_id = m1 and data ->> 'variant' in ('passenger_left', 'passenger_left_many')),
     'TEST 2 FAILED: the ride''s owner hears it once';
+  -- R24B4 (owner 2026-12-01): the driver's notice names the hours the ride has now and asks to check them
+  assert exists (select 1 from public.notifications n join public.rides r on r.id = rA where n.recipient_id = m1
+      and n.body_he like '%' || public._frag('ride.hours_check', jsonb_build_object(
+        'from', to_char(r.starts_at at time zone 'Asia/Jerusalem', 'HH24:MI'), 'to', to_char(r.ends_at at time zone 'Asia/Jerusalem', 'HH24:MI')))),
+    'TEST 2 FAILED (R24B4): the driver is asked to check the hours';
 
   -----------------------------------------------------------------------
   -- 3) QA run seed 3972 (R-LT1-M4): a הקפצה guest leaves - never auto-placed, so on the published day it waits on the

@@ -968,6 +968,15 @@ export const he = {
     handoverNotPossible: "אי אפשר להעביר את הנסיעה הזו לנהג/ת אחר/ת",
     handoverDriverInvalid: "האדם שנבחר אינו יכול לנהוג בנסיעה הזו",
     rideDriverNotAssignable: "אי אפשר לשנות את הנהג/ת של הנסיעה הזו",
+    /** R24B12 (owner 2026-12-01: reason + what to do): "{{base}} — {{reason}}", then the step to take instead. */
+    rideDriverWhy: {
+      no_driver: { reason: "לנסיעה אין נהג/ת כרגע", todo: "אפשר לבחור נהג/ת מהרשימה." },
+      reservation: { reason: "זו שמירת זמן, לא נסיעה של בקשה", todo: "את מי שנוסע/ת בה משנים בעריכת שמירת הזמן." },
+      own_request: { reason: "{{name}} נוהג/ת בבקשה שלו/ה", todo: "כדי להוריד את {{name}} מההגה, בוחרים נהג/ת אחר/ת מהרשימה." },
+      same_driver: { reason: "{{name}} כבר נוהג/ת בנסיעה הזו", todo: "אפשר לבחור נהג/ת אחר/ת, או להשאיר כך." },
+      several_drivers: { reason: "בנסיעה יש כמה בקשות שנוהגות בעצמן", todo: "קודם מוציאים אחת מהבקשות מהנסיעה, ואז מחליפים נהג/ת." },
+      linked: { reason: "הבקשה של {{name}} מחוברת לנסיעה נוספת (כמה ימים, או דרך שמתחלקת לשתי נסיעות)", todo: "את הנהג/ת משנים בעריכת הבקשה של {{name}}." },
+    },
     driverNotMember: "הנהג/ת שנבחר/ה אינו/ה חבר/ה במחלקה",
     luggageCapacityViolation: "לרכב אין תא מטען גדול לציוד של הבקשה הזו",
     carFieldsLocked: "אין לך הרשאה לשנות את פרטי הרכב האלה — רק מנהל/ת, סדרן/ית המחלקה או אחראי/ת הרכב",

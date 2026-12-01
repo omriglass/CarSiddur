@@ -2291,12 +2291,14 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Done 2026-12-01:** `freeCarFor` skips the ride's own car; "להשאיר ברכב X בשעות החדשות" (`makeRoom.keepCar`, wording to approve) when the own car is free at the new hours.
 - **R24B4 (Mon 7.12)** — a ride keeps its detour-widened hours after the guest leaves (f427e611 stays 09:00–14:00, host's own request 09:45–13:45).
   - **Verdict (owner 2026-12-01):** keep the wide hours (they may have widened for other reasons). The notice to the driver that X left the ride adds "check that the hours are still right" (wording to approve).
+  - **Done 2026-12-01** (`20261201090100`): the driver's notice adds " · הנסיעה עדיין 09:00–14:00 — כדאי לבדוק שהשעות עדיין מתאימות" (wording approved); `leave_ride_as_guest.sql`.
 - **R24B5 (Mon 7.12)** — one person twice on a ride: מאיה ביטון on ride 4e9f9dd0 as תומר's companion (a721604e) and on her own request 7287e249; after `unmerge` she still rides as the companion while her own request ends waitlisted.
   - **Verdict (owner 2026-12-01):** the person's own request leads: merging it takes them off the other request as a companion, and that requester is told.
 - **R24B6 (Sun 6.12)** — a forced one-way placement (57877ddf on the Jazz to Haifa) makes Monday's ride on that car a CHAIN-BREAK / publish blocker; `place` said nothing about the next day.
   - **Verdict (owner 2026-12-01):** ask first, naming the next ride ("the car stays in Haifa; Monday's ride of X starts at home. Place anyway?").
 - **R24B7** — the Sadran may make a member the driver of their own הקפצה (dfb1ffcb) and assign a driver who is a passenger right after (221078a6, no busy question — Monday's assign does ask).
   - **Verdict (owner 2026-12-01):** (b) always ask the busy question, as Monday's assign does. (a) a requester driving their own הקפצה turns it into a one-way / round trip they drive: ask, with those options (wording to approve).
+  - **(b) Done 2026-12-01 — no change:** the QA case touches, not overlaps (the הקפצה ends at home 08:00, his own ride leaves home 08:00); owner: only overlaps ask. (a) open.
 - **R24B8** — setting a past closing time (SB4) sends members two `window_changed` notices a second apart, the first naming the past time.
   - **Verdict (owner 2026-12-01):** one notice with the time that actually applies; a past time is never named.
   - **Done 2026-12-01** (`20261201090000`): a past time is named as now; a later change replaces the unread earlier notice (push `replace:` tag); `week_opening.sql`.
@@ -2308,10 +2310,12 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
 - **R24B12** — `assign-driver … none` on b0036c1a: "אי אפשר לשנות את הנהג/ת של הנסיעה הזו" without a reason.
   - **Verdict (owner 2026-12-01):** the refusal gives the reason (wording to approve).
+  - **Done 2026-12-01** (`20261201090200`): DETAIL reason → "… — <reason>" + what to do (`driverNotAssignable.ts`, `he.errors.rideDriverWhy`; wording: owner chose "reason + what to do", lines drafted).
 
 **UI changes**
 - R24U1 — overriding a שמירת זמן (SB5) can chain two more "לשבץ בכל זאת?" questions (car not at origin, next ride elsewhere): three questions in a row; the title "לדרוס אותה?" has no subject.
   - **Verdict (owner 2026-12-01):** keep the separate questions; only the title names the reservation (wording to approve).
+  - **Done 2026-12-01:** "לדרוס את שמירת הזמן 10:00–11:30?" (wording approved).
 - R24U2 — a host's edit on a merged ride asks `car_taken_choice` even for a harmless change (a stop, a small hour change) and does not say which ride blocks; a refused edit says "no car takes the new hours" when the reason is the riders.
   - **Verdict (owner 2026-12-01):** with change-in-place (R24S1) a harmless change no longer asks; when it asks or refuses, it names the ride in the way and gives the real reason (riders vs car).
 - R24U3 — ride sheet "אנשים": removing a companion has no confirmation and no "who will be told" line; "נסיעות מאוחדות" → "הוצא מהנסיעה" showed no visible result.

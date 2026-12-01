@@ -108,7 +108,7 @@ export function DropAskDialog({ ask, onAnswer }: DropAskDialogProps) {
         <ConfirmDialog
           open
           onOpenChange={close}
-          title={he.dropAsk.override.title}
+          title={tv("dropAsk.override.title", { from: formatTime(new Date(ask.start)), to: formatTime(new Date(ask.end)) })}
           description={[tv(ask.names.length ? "dropAsk.override.bodyNamed" : "dropAsk.override.body", {
             car: ask.car, from: formatTime(new Date(ask.start)), to: formatTime(new Date(ask.end)), names: ask.names.join(", "),
           }), ask.note?.trim() ? tv("dropAsk.override.note", { note: ask.note.trim() }) : null].filter(Boolean).join(" ")}

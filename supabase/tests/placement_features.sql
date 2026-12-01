@@ -149,6 +149,15 @@ begin
     values(dept,w,car40,dt,dt+interval '3 hours',home,home,m2,'confirmed',true,'SADRAN_MANUAL',sadran) returning id into rid;
   insert into public.ride_requests(ride_id,request_id,role,leg,car_mode) values(rid,q1,'driver','both','keep');
   perform pg_temp.expect_err(format('select public.set_ride_driver(%L,%L,%s)',rid,m1,(select version from public.rides where id=rid)),'ride_driver_not_assignable');
+  -- R24B12: the refusal says why - the driver's own request is part of a series ("linked"), naming them
+  declare v_det text; begin
+    perform public.set_ride_driver(rid,m1,(select version from public.rides where id=rid));
+    raise exception 'R24B12: no refusal';
+  exception when raise_exception then
+    get stacked diagnostics v_det = pg_exception_detail;
+    assert sqlerrm='ride_driver_not_assignable' and (v_det::jsonb->>'reason')='linked'
+      and (v_det::jsonb->>'name')=(select full_name from public.profiles where id=m2), 'R24B12: reason linked with the name, got '||coalesce(v_det,'null');
+  end;
   delete from public.ride_requests where ride_id=rid; delete from public.rides where id=rid; delete from public.requests where id=q1;
 
   -- ---- (e) duplicate withdraw / restore ------------------------------------------------------------------

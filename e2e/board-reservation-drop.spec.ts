@@ -8,7 +8,7 @@ import {
 } from "./request-form";
 
 // SB5 / SB7 (owner 2026-11-25/28, REQ item 269): a "שמירת זמן" in the way of a board drop is a question, not a refusal.
-//  - SB5: a request from the unplaced list dropped onto a reservation asks "לדרוס אותה?" - remove or shorten it - and
+//  - SB5: a request from the unplaced list dropped onto a reservation asks "לדרוס את שמירת הזמן …?" - remove or shorten it - and
 //    places the request (production-shaped regression: the call once failed for a new ride, PGRST202).
 //  - SB7: a reservation with people dragged onto someone's ride offers to add them as passengers and remove it.
 const WEEK = "2044-12-04"; // a winter week (the helpers assume UTC+2)
@@ -82,7 +82,7 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
       await dragRequestToCar(page, requestId, carId, 8 * 60);
 
-      const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
+      const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: choice === "trim" ? he.dropAsk.override.trim : he.dropAsk.override.remove, exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -121,7 +121,7 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     await dragRideToCar(page, rideId, carId, 8 * 60);
 
-    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
+    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
     await expect(dialog).toBeVisible();
     // R23U1: the reservation's note is part of the question
     await expect(dialog).toContainText(tv("dropAsk.override.note", { note: "E2E reservation" }));
@@ -150,7 +150,7 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     await dragRideToCar(page, rideId, carId, 10 * 60);
 
-    const override = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title });
+    const override = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
     await expect(override).toBeVisible();
     await override.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
     const chain = page.getByRole("dialog").filter({ hasText: he.sadranBoard.chainBreakTitle });
