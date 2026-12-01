@@ -2326,6 +2326,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Done 2026-12-01:** both remove buttons of the people list ask "להוציא את X מהנסיעה?" + "יקבלו הודעה: …" from `remove_ride_person_told` (a rolled-back dry run, `20261201090300`; `ride_passengers.sql`). "הוצא מהנסיעה" on a merged ride **not reproduced** on the current build (QA stack, Mon 7.12 ride a9ea6bdd): both buttons ask, act, toast, and the chip goes.
 - R24U4 — dropping an unplaced request 30 minutes off onto a reservation gives the hard "מתנגשת בנסיעה אחרת" (says ride, no override / shift), unlike the exact-time drop.
   - **Verdict (owner 2026-12-01):** any drop onto a reservation asks the same "override the שמירת זמן?" question as an exact-time drop, and also offers to shift the request's hours to fit (owner follow-up).
+  - **Done 2026-12-01:** off the request's hours onto a שמירת זמן asks "לדרוס את שמירת הזמן …?"; trim/remove is applied (one board undo), then the shift step ("דיברת עם X?") follows; e2e `board-reservation-drop.spec.ts` R24U4 (run on the disposable stack, with SB5/R23/SB7 and `ride-editing.spec.ts` for R24B3: 8 passed).
 - R24U5 — the Sadran opening a member's request in the form sees no "you are editing for X" line, and got the travel-time warning on the original hours.
   - **Verdict (owner 2026-12-01):** OK as is.
 - R24U6 — siddur drag near the bottom auto-scrolls and overshoots (+4:45 instead of +1h).

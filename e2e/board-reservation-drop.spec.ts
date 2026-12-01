@@ -109,6 +109,28 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
     });
   }
 
+  test("R24U4: a request dropped onto a reservation off its own hours asks the same question, then offers the shift", async ({ browser }) => {
+    const reservationId = await reserveCar(service, WEEK, carId, DAY, "10:00", "13:00");
+    const requestId = await insertRequest(service, DAY, {
+      week: WEEK, requester: PROFILE_IDS.member1, depart: "08:00", return: "09:00", destinationId: PLACES.haifa.id, flex: "00:00:00",
+    });
+    const sadran = await newSignedInPage(browser, SEEDED_USERS.sadran);
+    contexts.push(sadran.context);
+    const page = sadran.page;
+    await openBoard(page);
+    await expect(page.locator(`[data-request-id="${requestId}"]:visible`).first()).toBeVisible();
+
+    await dragRequestToCar(page, requestId, carId, 10 * 60 + 30);
+
+    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    await expect.poll(async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status, { timeout: 15_000 }).toBe("cancelled");
+    // the request's hours move to fit: the usual "did you talk with them?" step of a shift
+    await expect(page.getByTestId("draft-choice-dialog")).toBeVisible();
+    await expect(page.getByText(he.sadranBoard.placementOverlap)).toHaveCount(0);
+  });
+
   test("R23B1: a draft ride moved onto a reservation on an unpublished day asks too", async ({ browser }) => {
     const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
     const rideId = await placedRide(service, PROFILE_IDS.member1, otherCarId, "08:00", "09:00");

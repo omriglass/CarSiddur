@@ -811,7 +811,18 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
     if (!(await askSmallTrunk())) return;
     if (!requestWithinFlex(req, window.startsAt, window.endsAt)) {
-      if (held) { toast.error(he.sadranBoard.placementOverlap); return; }
+      // R24U4 (owner 2026-12-01): off the request's hours onto a "שמירת זמן" asks the same "override?" question as an
+      // exact-time drop; the answer is applied (one board undo) and the request's hours are then shifted to fit as usual.
+      if (held) {
+        const reservation = await askAboutReservation(held, { starts_at: window.startsAt, ends_at: window.endsAt });
+        if (!reservation) return;
+        try {
+          await recordUndo(reservation.trimmed ? he.dropAsk.override.trim : he.dropAsk.override.remove, async () => {
+            if (reservation.trimmed) await editRideMutation.mutateAsync({ input: reservation.trimmed, expectedVersion: reservation.version, departmentId, weekStart });
+            else await unassignRideMutation.mutateAsync({ rideId: reservation.id, expectedVersion: reservation.version, departmentId, weekStart });
+          });
+        } catch { return; /* The mutation shows the error. */ }
+      }
       goToComposer({ requestId: req.id, rideId: null, type: "shift", payload: { ...unmetShiftPayload(req, carId, window, placement, item.leg), ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}), ...(allowChainBreak ? { allow_chain_break: true } : {}) } });
       return;
     }
