@@ -31,6 +31,11 @@ begin
     values (dept, w, car, dt, dt + interval '1 hour', home, home, null, true, 'draft', sadran) returning id into r;
   insert into public.ride_requests(ride_id, request_id, role, leg, car_mode) values (r, q, 'passenger', 'out', 'chauffeur');
   insert into sd67 values ('q6', q);
+  -- R24B9: m4 arranges one trip themselves (an accepted external proposal) and got no car for another
+  insert into public.requests(department_id, week_start, requester_id, filed_by, origin_id, destination_id, ride_type_id,
+      depart_at, return_at, trip_shape, trip_type, status)
+    values (dept, w, m4, m4, home, bin, typ, dt, dt + interval '3 hours', 'round_trip', 'round_trip', 'external'),
+           (dept, w, m4, m4, home, bin, typ, dt + interval '5 hours', dt + interval '7 hours', 'round_trip', 'round_trip', 'denied');
 end $$;
 set constraints all immediate;
 set constraints all deferred;
@@ -67,6 +72,11 @@ begin
   assert body like '%עוד אין נהג/ת%', format('TEST 2 FAILED: the ride with no driver says so: %s', body);
   assert body like '%ברשימת המתנה: איסוף מבנימינה ב־14:00%', format('TEST 2 FAILED: the waiting pickup is listed: %s', body);
   assert array_length(string_to_array(body, chr(10)), 1) = 2, format('TEST 2 FAILED: two lines, got: %s', body);
+  -- R24B9: every request on the published day has its line
+  select n.body_he into body from public.notifications n
+  where n.recipient_id = '00000000-0000-0000-0000-000000000104' and n.event = 'published' and n.week_start = w;
+  assert body like '%מסתדר/ת בעצמך: %08:00–11:00%' and body like '%לא נמצא רכב: %13:00–15:00%',
+    format('TEST 2 FAILED (R24B9): the external and the denied request have their lines: %s', body);
 end $$;
 
 -- TEST 3-5 (item 7)

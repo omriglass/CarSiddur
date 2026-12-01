@@ -440,7 +440,8 @@ export function useSetRideDriverMutation() {
       rideId: string; driverId: string | null; expectedVersion: number; departmentId: string; weekStart: string;
     }) => api.setRideDriver(rideId, driverId, expectedVersion),
     onSuccess: (_data, { departmentId, weekStart, rideId }) => invalidateWeekData(queryClient, departmentId, weekStart, [rideId]),
-    onError: showErrorToast,
+    // R24B7 a: "X ינהג/ת בעצמו/ה?" is a question the picker asks, not an error toast
+    onError: (error) => { if (!(error instanceof AppError && error.code === "own_dropoff_driver_choice")) showErrorToast(error); },
   });
 }
 

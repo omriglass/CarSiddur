@@ -178,6 +178,8 @@ export type ErrorCode =
   | "request_window_closed"
   | "driver_unavailable"
   | "own_dropoff_driver"
+  /** R24B7 a: the Sadran made a הקפצה's rider its driver - a question (detail: request_id, request_version, name). */
+  | "own_dropoff_driver_choice"
   | "driver_assigned"
   | "ride_past"
   | "preferred_car_invalid"
@@ -371,6 +373,7 @@ const MESSAGE_TO_CODE: Record<string, ErrorCode> = {
   temporary_car_owner_only: "ride_private_car",
   driver_already_busy: "driver_unavailable",
   own_dropoff_driver: "own_dropoff_driver",
+  own_dropoff_driver_choice: "own_dropoff_driver_choice",
   ride_driver_not_assignable: "ride_driver_not_assignable",
   driver_not_member: "driver_not_member",
   luggage_capacity_violation: "luggage_capacity_violation",
@@ -558,6 +561,7 @@ const CODE_TO_MESSAGE: Record<ErrorCode, string> = {
   request_window_closed: he.request.editWindowClosed,
   driver_unavailable: he.rideCoordination.driverBusy,
   own_dropoff_driver: he.rideCoordination.ownDropoffDriver,
+  own_dropoff_driver_choice: he.rideCoordination.ownDropoffDriver,
   ride_driver_not_assignable: he.errors.rideDriverNotAssignable,
   driver_not_member: he.errors.driverNotMember,
   luggage_capacity_violation: he.errors.luggageCapacityViolation,
@@ -761,7 +765,7 @@ function toAppErrorOf(error: unknown): AppError {
     const description = pgError?.details || pgError?.hint || bareCode || undefined;
     return new AppError(code, message, description ?? undefined);
   }
-  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" || code === "ride_maintenance" ? (pgError?.details ?? undefined) : undefined);
+  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "own_dropoff_driver_choice" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" || code === "ride_maintenance" ? (pgError?.details ?? undefined) : undefined);
 }
 
 /**

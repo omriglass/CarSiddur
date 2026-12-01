@@ -4,14 +4,15 @@
 //   const { page, close, urls } = await openAs("sadran@s7.qa.local", { viewport: "desktop" });
 //   await page.goto(urls.board()); await page.screenshot({ path: "board.png", fullPage: true }); await close();
 // No Hebrew literals here: the login form is addressed by input type.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
-import { assertDisposable, qaEnv } from "./lib/stack.mjs";
+import { effectsJsonl, formatSideEffects, sideEffects, snapshot } from "./lib/sideEffects.mjs";
+import { assertDisposable, DISPOSABLE_DB_CONTAINER, qaEnv } from "./lib/stack.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const UI_PORT = Number(process.env.QA_UI_PORT ?? 8092);
@@ -94,7 +95,38 @@ export async function openAs(email, opts = {}) {
     my: () => "/my",
     inbox: () => "/inbox",
   };
-  return { page, context, browser, urls, close: async () => { await browser.close(); } };
+  // R24M2 (owner 2026-12-01): a UI session is side-effect-checked like a CLI command (QS1): each person's view of the QA
+  // week before it opens and after it closes; `close()` prints SIDE EFFECTS and appends to <out>/side-effects.jsonl.
+  // Off with QA_SIDE_EFFECTS=0; never fails the session.
+  const effects = uiEffectsStart(email, out, dept, week);
+  return { page, context, browser, urls, close: async () => { await browser.close(); uiEffectsEnd(effects, email); } };
+}
+
+function uiEffectsStart(email, out, dept, week) {
+  if (process.env.QA_SIDE_EFFECTS === "0" || !out || !dept || !week) return null;
+  try {
+    const container = process.env.SUPABASE_DB_CONTAINER ?? DISPOSABLE_DB_CONTAINER;
+    const actorId = execFileSync("docker", ["exec", "-i", container, "psql", "-q", "-U", "postgres", "-At", "-v", `email=${email}`, "-f", "-"],
+      { input: "select id from public.profiles where lower(email) = lower(:'email');", encoding: "utf8" }).trim() || null;
+    return { container, dept, week, actorId, out, before: snapshot({ container, dept, week }) };
+  } catch (e) {
+    console.error(`(side-effect check off for this UI session: ${e.message.split("\n")[0]})`);
+    return null;
+  }
+}
+
+function uiEffectsEnd(effects, email) {
+  if (!effects) return;
+  try {
+    const found = sideEffects(effects);
+    const text = formatSideEffects(found);
+    if (text) console.log(`\n${text}`);
+    if (found.length) {
+      fs.appendFileSync(path.join(effects.out, "side-effects.jsonl"), effectsJsonl(found, { tool: "ui", command: "session", args: email, actor: effects.actorId, exit: 0 }));
+    }
+  } catch (e) {
+    console.error(`(side-effect check failed: ${e.message.split("\n")[0]})`);
+  }
 }
 
 /**

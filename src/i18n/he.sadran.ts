@@ -853,6 +853,11 @@ export const heSadran = {
   },
   /** REQ §13.101 (c): the Sadran assigns a volunteer driver to a ride that needs one. */
   rideDriver: {
+    /** R24B7 a (owner-approved 2026-12-01): the rider of a הקפצה made its driver - it becomes a trip they drive. */
+    ownDropTitle: "{{name}} ינהג/ת בעצמו/ה?",
+    ownDropBody: "זו כבר לא הקפצה.",
+    ownDropRoundTrip: "להפוך להלוך-חזור",
+    ownDropOneWay: "להפוך להלוך בלבד",
     /** R14U2: search box and free-only toggle above the driver list. */
     searchPlaceholder: "חיפוש לפי שם",
     noMatch: "אין מי שמתאים לחיפוש",

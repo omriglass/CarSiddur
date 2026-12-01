@@ -12,7 +12,10 @@ import { he, tv } from "@/i18n/he";
 import { formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { useRideBusyPeopleQuery, useSetRideDriverMutation } from "../../hooks";
+import { AppError } from "@/lib/rpc";
+import type { TripType } from "@/lib/enums";
+
+import { useRideBusyPeopleQuery, useSetRequestTripTypeMutation, useSetRideDriverMutation } from "../../hooks";
 import { filterDriverCandidates, sortFreeFirst, type PersonDayEntry } from "../driverBusy";
 import { useRecordBoardUndo } from "../boardUndo";
 
@@ -69,7 +72,10 @@ export function RideDriverPicker({ rideId, version, needsDriver, volunteerName, 
     setExpanded(false);
   }
   const mutation = useSetRideDriverMutation();
+  const tripTypeMutation = useSetRequestTripTypeMutation();
   const recordUndo = useRecordBoardUndo();
+  // R24B7 a: the chosen driver rides this הקפצה - asked whether it becomes a round trip or a one-way trip they drive
+  const [ownDrop, setOwnDrop] = useState<{ requestId: string; version: number; name: string } | null>(null);
   // R20U7: the board's own view of the week, plus the server's check (other weeks and departments, the person's own leg) —
   // the one `set_ride_driver` asks "person_busy" about — so the free people come first and the first pick is free.
   const serverBusy = useRideBusyPeopleQuery(rideId, version, departmentId, weekStart, needsDriver || expanded);
@@ -90,8 +96,41 @@ export function RideDriverPicker({ rideId, version, needsDriver, volunteerName, 
     if (!chosen) return;
     void recordUndo(he.sadranBoard.undoLabel.driver, () => mutation.mutateAsync({ rideId, driverId: chosen.id, expectedVersion: version, departmentId, weekStart }, {
       onSuccess: () => { setDriverId(""); toast.success(tv(published ? (volunteerName ? "rideDriver.replaced" : "rideDriver.assigned") : "rideDriver.assignedUnpublished", { name: chosen.name })); onDone?.(); },
+    })).catch((error: unknown) => {
+      if (!(error instanceof AppError && error.code === "own_dropoff_driver_choice")) return;
+      try {
+        const detail = JSON.parse(error.detail ?? "{}") as { request_id?: string; request_version?: number; name?: string };
+        if (detail.request_id && detail.request_version != null) {
+          setOwnDrop({ requestId: detail.request_id, version: detail.request_version, name: detail.name ?? chosen.name });
+        }
+      } catch { /* no detail: nothing to ask */ }
+    });
+  }
+  function convertOwnDrop(tripType: TripType) {
+    const ask = ownDrop;
+    setOwnDrop(null);
+    if (!ask) return;
+    void recordUndo(he.sadranBoard.undoLabel.tripType, () => tripTypeMutation.mutateAsync({ requestId: ask.requestId, tripType, expectedVersion: ask.version, departmentId, weekStart }, {
+      onSuccess: () => { setDriverId(""); onDone?.(); },
     })).catch(() => undefined);
   }
+  const ownDropDialog = (
+    <ConfirmDialog
+      open={!!ownDrop}
+      onOpenChange={(open) => { if (!open) setOwnDrop(null); }}
+      title={ownDrop ? tv("rideDriver.ownDropTitle", { name: ownDrop.name }) : ""}
+      description={he.rideDriver.ownDropBody}
+      confirmLabel={he.rideDriver.ownDropRoundTrip}
+      cancelLabel={he.common.back}
+      loading={tripTypeMutation.isPending}
+      onConfirm={() => convertOwnDrop("round_trip")}
+      extraAction={
+        <Button type="button" variant="secondary" data-testid="own-drop-one-way" onClick={() => convertOwnDrop("one_way")}>
+          {he.rideDriver.ownDropOneWay}
+        </Button>
+      }
+    />
+  );
   function assignOrConfirm(id: string) {
     setDriverId(id);
     if (ownRequest) setConfirming(true); else assign(id);
@@ -172,6 +211,7 @@ export function RideDriverPicker({ rideId, version, needsDriver, volunteerName, 
       <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={he.rideDriver.replaceOwnTitle}
         description={tv("rideDriver.replaceOwnConfirm", { name: drivers.find((candidate) => candidate.id === driverId)?.name ?? "", old: volunteerName ?? "" })}
         confirmLabel={he.rideDriver.replace} loading={mutation.isPending} onConfirm={() => assign()} />
+      {ownDropDialog}
     </div>
   );
 }

@@ -1,15 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { he } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
+import { AppError } from "@/lib/rpc";
 
 import { DayEntries, RideDriverPicker } from "./RideDriverPicker";
 
 const mutate = vi.fn((..._args: unknown[]) => Promise.resolve());
+const tripTypeMutate = vi.fn((..._args: unknown[]) => Promise.resolve());
 const serverBusy = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("../../hooks", () => ({
   useSetRideDriverMutation: () => ({ mutate, mutateAsync: mutate, isPending: false }),
   useRideBusyPeopleQuery: () => ({ data: serverBusy.ids }),
+  useSetRequestTripTypeMutation: () => ({ mutateAsync: tripTypeMutate, isPending: false }),
 }));
 
 const base = {
@@ -17,7 +20,7 @@ const base = {
   departmentId: "dept", weekStart: "2026-10-11",
 };
 
-beforeEach(() => { mutate.mockReset(); serverBusy.ids = []; });
+beforeEach(() => { mutate.mockReset(); tripTypeMutate.mockReset(); serverBusy.ids = []; });
 
 describe("RideDriverPicker (R8U1: replace a volunteer in one step)", () => {
   it("a ride that needs a driver offers the assign picker only", () => {
@@ -132,5 +135,19 @@ describe("RideDriverPicker (R20U7: who is free, by the server's own check)", () 
     expect(rows.map((row) => row.getAttribute("data-driver-id"))).toEqual(["b", "a"]);
     expect(rows[1]).toHaveTextContent(he.rideDriver.busy);
     expect(rows[0]).not.toHaveTextContent(he.rideDriver.busy);
+  });
+});
+
+describe("RideDriverPicker (R24B7 a: the rider of a הקפצה made its driver)", () => {
+  it("asks whether it becomes a round trip or a one-way trip, and changes the trip type on the answer", async () => {
+    mutate.mockImplementation(() => Promise.reject(new AppError("own_dropoff_driver_choice", "x", undefined,
+      JSON.stringify({ request_id: "req-1", request_version: 7, name: "A" }))));
+    render(<RideDriverPicker {...base} needsDriver volunteerName={null} />);
+    fireEvent.click(screen.getAllByTestId("ride-driver-option")[0]!);
+    fireEvent.click(screen.getByTestId("ride-driver-assign"));
+    expect(await screen.findByText(tv("rideDriver.ownDropTitle", { name: "A" }))).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("own-drop-one-way"));
+    await vi.waitFor(() => expect(tripTypeMutate).toHaveBeenCalled());
+    expect(tripTypeMutate.mock.calls[0]![0]).toMatchObject({ requestId: "req-1", tripType: "one_way", expectedVersion: 7 });
   });
 });

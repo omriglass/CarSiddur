@@ -7091,6 +7091,15 @@ export type Database = {
         Args: { p_by: string; p_request_ids: string[]; p_ride_id: string }
         Returns: undefined
       }
+      _notify_host_resize_guests: {
+        Args: {
+          p_guests: Json
+          p_old_ends: string
+          p_old_starts: string
+          p_ride_id: string
+        }
+        Returns: undefined
+      }
       _notify_inbox_only: {
         Args: {
           p_data: Json

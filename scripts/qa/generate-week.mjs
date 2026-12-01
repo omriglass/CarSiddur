@@ -528,6 +528,7 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
   // ---- file everything as the member ----
   const submitted = [];
   const failures = [];
+  let busyAnswered = 0;   // R24M2: filings that answered "you already ride at these hours"
   const rtDuplicates = new Set();
   // R12M2: plan B ("if there is no car") / "I will manage" on a realistic share of single-day round trips. Its own seeded
   // stream, so adding it never shifts the draws of an existing seed's world (deterministic per seed).
@@ -575,7 +576,13 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
       const candidate = partner ?? pick(othersRng, members.filter((x) => x !== m));
       if (candidate && !(payload.companion_ids ?? []).includes(candidate.id)) { filer = candidate; payload.requester_id = m.id; }
     }
-    const res = await filer.client.rpc(fn, { payload });
+    let res = await filer.client.rpc(fn, { payload });
+    // R24M2 (owner 2026-12-01): "you already ride at these hours" is a question, answered like the form's "keep both"
+    if (res.error && /person_busy/.test(res.error.message)) {
+      payload.overlap_confirmed = true;
+      res = await filer.client.rpc(fn, { payload });
+      if (!res.error) busyAnswered++;
+    }
     if (res.error) { failures.push({ member: m.email, kind: p.kind, error: res.error.message, payload }); continue; }
     const ids = fn === "submit_series_request" ? res.data.request_ids : [res.data.request_id];
     for (const id of ids) {
@@ -604,7 +611,7 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
       payload: own, series: false, companionOn: rec.id });
     companionOwn++;
   }
-  log(`${submitted.length} requests filed (${submitted.filter((r) => r.filedBy).length} by another member, ${companionOwn} companions' own), ${failures.length} failed`);
+  log(`${submitted.length} requests filed (${submitted.filter((r) => r.filedBy).length} by another member, ${companionOwn} companions' own, ${busyAnswered} after answering "already riding then"), ${failures.length} failed`);
 
   // Private-car rides placed on the owner's own car (the owner's rides appear on the board).
   let privatePlaced = 0;
@@ -629,7 +636,11 @@ export async function generateWeek({ seed, out, apiUrl, tag, log = console.log, 
       depart_at: new Date(Date.parse(rec.payload.depart_at) + shift).toISOString(),
       return_at: new Date(Date.parse(rec.payload.return_at) + shift).toISOString() };
     delete payload.companion_ids;
-    const res = await m.client.rpc("submit_request", { payload });
+    let res = await m.client.rpc("submit_request", { payload });
+    if (res.error && /person_busy/.test(res.error.message)) {   // R24M2: answered like the form's "keep both"
+      res = await m.client.rpc("submit_request", { payload: { ...payload, overlap_confirmed: true } });
+      if (!res.error) busyAnswered++;
+    }
     if (res.error) failures.push({ member: m.email, kind: "editAfterSubmit", error: res.error.message });
     else { edited++; rec.editedAfterSubmit = true; }
   }

@@ -2275,6 +2275,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
 **Silent changes**
 - **R24S1 (Mon 7.12)** — a host's own edit moves the ride and its "+ נוסעים" passenger silently: m14 שקד קורן edits c1fa973e 08:00→08:15 after ענבל פרץ joined ride 8e650993; the new ride 71af4657 is on another car (קיה), with **no driver** (UNMET_NEEDS_DRIVER) and without שקד's two children; ענבל gets nothing. Also R24B2.
   - **Verdict (owner 2026-12-01):** change the ride in place (also R24B1, R24B2, R24A1): car, driver, passengers and children stay; everyone on it is told the new hours. If the ride cannot move, ask the driver first, naming who would be left.
+  - **Done 2026-12-01** (`20261201090600`; also R24B1/B2/A1): the in-place path covers a ride with only "+ נוסעים" people and an hour others ride on; riders on a moved hour get "שינה/תה שעות"; only a car that cannot move falls back to the questions (release_to_waitlist names who would be left). `host_edit_resize.sql` (B, E), `placement_features.sql` (R24B1). Stop/route edits by a host still go the old way (see R24U2).
 - **R24S2 (Thu 10.12, unpublished day)** — anyone-edits: m13 edits m14's request 5b5ae4ff hours; the requester is not told and not even listed (only a third person "seen at publish"). Weak (unpublished day), but the requester's own request view should change.
   - **Verdict (owner 2026-12-01):** an error. Tell the requester on any day, with the existing `ride_edited` notice.
   - **Done 2026-12-01 — not a bug:** the side-effect log shows m13 edited his *own* request (the QA agent misreported it as m14's); the only other person affected was a rider on an unpublished day, "seen at publish" by design.
@@ -2299,12 +2300,14 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Done 2026-12-01:** the check did fire (the Jazz's next ride was Mon 7.12 13:30 from חדרה), but the question / CLI note named only the time, reading like the same day. The board's "לשבץ בכל זאת?" now names the ride's person and day (`chainBreakNextBody`, wording approved); the QA CLI note too.
 - **R24B7** — the Sadran may make a member the driver of their own הקפצה (dfb1ffcb) and assign a driver who is a passenger right after (221078a6, no busy question — Monday's assign does ask).
   - **Verdict (owner 2026-12-01):** (b) always ask the busy question, as Monday's assign does. (a) a requester driving their own הקפצה turns it into a one-way / round trip they drive: ask, with those options (wording to approve).
+  - **(a) Done 2026-12-01** (`20261201090700`): `own_dropoff_driver_choice`; the driver picker asks "X ינהג/ת בעצמו/ה?" → round trip / one way via `set_request_trip_type` (wording approved); `volunteer_driver_change.sql`, `RideDriverPicker.test.tsx`.
   - **(b) Done 2026-12-01 — no change:** the QA case touches, not overlaps (the הקפצה ends at home 08:00, his own ride leaves home 08:00); owner: only overlaps ask. (a) open.
 - **R24B8** — setting a past closing time (SB4) sends members two `window_changed` notices a second apart, the first naming the past time.
   - **Verdict (owner 2026-12-01):** one notice with the time that actually applies; a past time is never named.
   - **Done 2026-12-01** (`20261201090000`): a past time is named as now; a later change replaces the unread earlier notice (push `replace:` tag); `week_opening.sql`.
 - **R24B9** — PUBLISH_SHORT: שחר קרמר's publish notice has 2 lines for 4 requests.
   - **Verdict (owner 2026-12-01):** investigate, then fix: every request on a published day gets its line in the publish notice.
+  - **Done 2026-12-01** (`20261201090400`): external / denied / still-proposed requests on a published day get "מסתדר/ת בעצמך: …" / "לא נמצא רכב: …" / "מחכה לתשובה שלך: …" (wording approved); `silent_drops_6_7.sql`.
   - **Investigated 2026-12-01:** of the 2 "missing" lines, Tue 8.12 (ec74afeb) was filed 7 minutes *after* the publish - no gap; Thu 10.12 (6015f3f6) was `external` (an accepted external proposal), and the publish notice leaves out `external` / `denied` / still-`proposed` requests by design (R10B4, `scoped` excludes external). Fix: a line per such request - wording to approve.
 - **R24B10 (low confidence)** — request 4556c5d5 shows on רועי אבוטבול's "my requests" linked to ride 31a1605d, but he is not on its people / my rides / publish notice.
   - **Verdict (owner 2026-12-01):** reproduce on a clean stack; fix only if real, else note it as a stack artefact.
@@ -2332,6 +2335,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** OK as is.
 - R24U6 — siddur drag near the bottom auto-scrolls and overshoots (+4:45 instead of +1h).
   - **Verdict (owner 2026-12-01):** both: slower auto-scroll (faster the longer you hold at the edge) and the new hours shown on the dragged ride.
+  - **Done 2026-12-01:** `edgeScrollRamp` (a fifth of the speed at first, full after 1.5 s at the edge); the new hours in a pill above the drag preview (`drag-preview-hours`).
 - R24U7 — SB4 dialog's time field is a plain text input.
   - **Verdict (owner 2026-12-01):** the app's 15-minute time picker, as in the request form.
   - **Done 2026-12-01 — no change:** the dialog already uses `TimeField15` (tap opens the hour/minute lists, checked on screen); the QA agent typed into it.
@@ -2339,8 +2343,10 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
 **Missing obvious features**
 - R24M1 — `send-held` sends two separate `proposal_received` notices to one person in the same minute (רינת לוי, e48e2948 + 143ba9e1) — against "one combined notice".
   - **Verdict (owner 2026-12-01):** combine per person: 'send all' gives each person one notice listing all their proposals, each with its own answer link (wording to approve).
+  - **Done 2026-12-01** (`20261201090500`): one `proposal_received` (variant `many`) per person per "send all", a line + answer link per proposal (wording approved); inbox renders the links; `send_all_one_notice.sql`, `InboxPage.test.tsx`.
 - R24M2 — QA tooling: `qa:member edit/withdraw/cancel` only reach the actor's own requests (no anyone-edits / filer path); `qa:member request` has no `--keep-both`; the generator does not answer `person_busy` (3 filing failures); the board UI's own actions are not side-effect-checked; free-text people cannot be told (the Sadran's "silent" cancel of 7f8054da was two free-text names — not a bug).
   - **Verdict (owner 2026-12-01):** build all four: others' requests in `qa:member` (anyone-edits / filer), `--keep-both`, the generator answers `person_busy`, a side-effect check around UI-day sessions.
+  - **Done 2026-12-01:** `qa:member edit/withdraw/cancel` reach others' requests (department lookup; the server decides); `request --keep-both`; `generate-week` answers `person_busy` with the form's "keep both" (counted in its log); `openAs()` sessions are side-effect-checked (`tool: "ui"`). (`edit --keep-both` and `join --keep-both` already existed.)
 - R24M3 — no way to assign drivers to several driverless rides at once.
   - **Verdict (owner 2026-12-01):** parked (revisit if real Sadranim ask).
 

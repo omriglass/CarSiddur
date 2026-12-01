@@ -3495,21 +3495,15 @@ begin
      or r.driver_id is distinct from e.requester_id then
     return null;
   end if;
-  -- someone else's trip rides along (without one, the ordinary edit carries the added people, REQ §13.205); a chained
-  -- ride (CM1) keeps its own hour rules
-  if not exists (select 1 from public.ride_requests g where g.ride_id = r.id and g.request_id <> p_request_id)
+  -- someone else rides along - another request, or people added with "+ נוסעים" (R24S1: those were released and
+  -- placed again, on another car with no driver); a chained ride (CM1) keeps its own hour rules
+  if not (exists (select 1 from public.ride_requests g where g.ride_id = r.id and g.request_id <> p_request_id)
+          or exists (select 1 from public.ride_passengers rp where rp.ride_id = r.id))
      or exists (select 1 from public.ride_requests g where g.ride_id = r.id and g.chain is not null) then
     return null;
   end if;
-  -- the hour that moves carries nobody else's trip
-  if p_depart_at <> e.depart_at and exists (select 1 from public.ride_requests g
-       where g.ride_id = r.id and g.request_id <> p_request_id and g.covers_out) then
-    return null;
-  end if;
-  if p_return_at <> e.return_at and exists (select 1 from public.ride_requests g
-       where g.ride_id = r.id and g.request_id <> p_request_id and g.covers_return) then
-    return null;
-  end if;
+  -- R24S1 (owner 2026-12-01): the ride changes in place even when the hour that moves carries someone else's trip -
+  -- car, driver, riders and children stay; whoever rides on that hour is told the new hours (_notify_host_resize_guests)
   -- the ride moves by as much as the member's own hours (its added driving for the riders stays as it was)
   v_s := r.starts_at + (p_depart_at - e.depart_at);
   v_e := r.ends_at + (p_return_at - e.return_at);
@@ -3529,7 +3523,10 @@ begin
   if not v_ok then return null; end if;
   return jsonb_build_object('ride_id', r.id, 'car_id', r.car_id, 'starts_at', v_s, 'ends_at', v_e,
     'old_starts_at', r.starts_at, 'old_ends_at', r.ends_at, 'brings_back', r.origin_id is not distinct from r.destination_id,
-    'origin_id', r.origin_id);
+    'origin_id', r.origin_id,
+    'guests', coalesce((select jsonb_agg(g.request_id) from public.ride_requests g
+       where g.ride_id = r.id and g.request_id <> p_request_id
+         and ((p_depart_at <> e.depart_at and g.covers_out) or (p_return_at <> e.return_at and g.covers_return))), '[]'::jsonb));
 end $$;
 
 
@@ -4697,6 +4694,37 @@ end $$;
 
 
 ALTER FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_host_resize_guests"("p_ride_id" "uuid", "p_guests" "jsonb", "p_old_starts" timestamp with time zone, "p_old_ends" timestamp with time zone) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  r public.rides%rowtype; v_actor uuid := (select auth.uid()); v_by text; x record;
+begin
+  select * into r from public.rides where id = p_ride_id;
+  if r.id is null or p_guests is null or jsonb_array_length(p_guests) = 0 then return; end if;
+  select full_name into v_by from public.profiles where id = v_actor;
+  for x in
+    select distinct on (p.pid) p.pid, p.request_id from (
+      select q.requester_id as pid, q.id as request_id from public.requests q where q.id in (select (jsonb_array_elements_text(p_guests))::uuid)
+      union all
+      select rc.profile_id, rc.request_id from public.request_companions rc where rc.request_id in (select (jsonb_array_elements_text(p_guests))::uuid)
+    ) p where p.pid is not null and p.pid is distinct from v_actor and p.pid is distinct from r.driver_id
+    order by p.pid, p.request_id
+  loop
+    perform public.enqueue_notification(x.pid, 'outcome_changed', r.department_id, r.week_start,
+      jsonb_build_object('byName', coalesce(v_by, ''), 'route', coalesce(public.request_route_label(x.request_id), ''),
+        'day', public.day_date_label(r.starts_at), 'timeChange', public._time_change_line(p_old_starts, p_old_ends, r.starts_at, r.ends_at),
+        'carLine', ''),
+      jsonb_build_object('variant', 'time_changed', 'request_id', x.request_id, 'ride_id', r.id),
+      format('host_resize:%s:%s:%s', r.id, x.pid, clock_timestamp()));
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_host_resize_guests"("p_ride_id" "uuid", "p_guests" "jsonb", "p_old_starts" timestamp with time zone, "p_old_ends" timestamp with time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_notify_inbox_only"("p_recipient" "uuid", "p_event" "public"."notification_event", "p_department" "uuid", "p_vars" "jsonb", "p_data" "jsonb", "p_dedupe" "text") RETURNS "uuid"
@@ -8462,9 +8490,14 @@ declare
   v_prev public.proposals%rowtype;
   v_res jsonb;
   v_out jsonb := '[]'::jsonb;
+  v_before uuid[];
+  v_r record;
 begin
   -- PF1 B3: the whole batch under the week's board lock, so a second "send all" finds what the first left.
   perform public._board_week_lock(p_department_id, p_week_start);
+  -- R24M1: the proposal notices this batch adds are the ones not here yet
+  select coalesce(array_agg(n.id), '{}') into v_before from public.notifications n
+   where n.department_id = p_department_id and n.week_start = p_week_start and n.event = 'proposal_received';
   for v_p in
     select p.id, p.request_id, (coalesce(q.depart_at, q.return_at) at time zone 'Asia/Jerusalem')::date as day
     from public.proposals p
@@ -8483,6 +8516,27 @@ begin
     exception when others then
       v_out := v_out || jsonb_build_array(jsonb_build_object('proposal_id', v_p.id, 'day', v_p.day, 'ok', false, 'error', sqlerrm));
     end;
+  end loop;
+  -- R24M1: two or more from this batch to one person become one notice
+  for v_r in
+    select n.recipient_id, array_agg(n.id) as ids, count(*) as n,
+      jsonb_agg(jsonb_build_object('text', n.title_he || coalesce(' · ' || public.day_date_label(
+                  (select coalesce(q.depart_at, q.return_at) from public.proposals p join public.requests q on q.id = p.request_id
+                    where p.id = (n.data ->> 'proposal_id')::uuid)), ''),
+                'url', n.data ->> 'url', 'proposal_id', n.data ->> 'proposal_id')
+        order by (select coalesce(q.depart_at, q.return_at) from public.proposals p join public.requests q on q.id = p.request_id
+                   where p.id = (n.data ->> 'proposal_id')::uuid), n.created_at, n.id) as items
+    from public.notifications n
+    where n.department_id = p_department_id and n.week_start = p_week_start and n.event = 'proposal_received'
+      and n.id <> all(v_before)
+    group by n.recipient_id having count(*) > 1
+  loop
+    delete from public.notifications where id = any(v_r.ids);   -- their outbox rows go with them (cascade)
+    perform public.enqueue_notification(v_r.recipient_id, 'proposal_received', p_department_id, p_week_start,
+      jsonb_build_object('count', v_r.n::text,
+        'lines', (select string_agg(e ->> 'text', chr(10) order by o) from jsonb_array_elements(v_r.items) with ordinality t(e, o))),
+      jsonb_build_object('variant', 'many', 'items', v_r.items, 'url', '/inbox'),
+      format('proposals_many:%s:%s:%s', p_week_start, v_r.recipient_id, clock_timestamp()));
   end loop;
   return v_out;
 end $$;
@@ -22301,7 +22355,7 @@ begin
       left join public.rides rd on rd.id = rl.ride_id
       left join public.cars c on c.id = rd.car_id
       left join public.destinations dest on dest.id = q.destination_id
-      where q.department_id = p_department_id and q.week_start = p_week_start and q.status not in ('draft','withdrawn','cancelled','external')
+      where q.department_id = p_department_id and q.week_start = p_week_start and q.status not in ('draft','withdrawn','cancelled')  -- R24B9: an external request gets its line too
         and (coalesce(q.depart_at,q.return_at) at time zone 'Asia/Jerusalem')::date = any(v_days)
     ), ride_chg as (
       -- REQ §13.102 R2Q3 / COPY_DRAFT §7: one line per changed ride, old -> new against the previous published
@@ -22395,6 +22449,16 @@ begin
         and not exists (select 1 from public.ride_requests rr join public.rides x on x.id = rr.ride_id
                         where rr.request_id = c.id and x.status <> 'cancelled')
       union all
+      -- R24B9 (owner 2026-12-01): every request on a published day gets its line - one with no live ride that is not
+      -- waiting either: arranging it themselves (external), no car (denied), or a proposal still waiting for their answer
+      select c.requester_id, c.id, c.request_day, coalesce(c.line_depart, c.line_dt),
+        public._frag(case c.status when 'external' then 'publish.external' when 'denied' then 'publish.denied' else 'publish.awaiting' end,
+          jsonb_build_object('line', c.request_line))
+      from classified c
+      where c.event_kind = 'published' and c.status in ('external', 'denied', 'proposed') and not c.offer_lapses
+        and not exists (select 1 from public.ride_requests rr join public.rides x on x.id = rr.ride_id
+                        where rr.request_id = c.id and x.status <> 'cancelled')
+      union all
       -- silent drops 6 (owner 2026-11-24): a two-way request with one way on a ride - the way still waiting gets its own
       -- "on the waiting list" line (the ride line alone read like the whole trip)
       select c.requester_id, c.id, c.request_day, case when cov.missing = 'out' then q.depart_at else q.return_at end,
@@ -22415,7 +22479,7 @@ begin
       select requester_id, event_kind, string_agg(public.day_date_label(request_day), ', ' order by request_day) as days_list,
         array_agg(request_day order by request_day) as days_arr
       from (select distinct c.requester_id, c.event_kind, c.request_day from classified c where c.event_kind is not null
-        and (c.event_kind <> 'published' or c.status = 'waitlisted' or c.offer_lapses or exists (select 1 from public.ride_requests rr join public.rides x on x.id = rr.ride_id
+        and (c.event_kind <> 'published' or c.status in ('waitlisted', 'external', 'denied', 'proposed') or c.offer_lapses or exists (select 1 from public.ride_requests rr join public.rides x on x.id = rr.ride_id
                 where rr.request_id = c.id and x.status <> 'cancelled'))
         union select e.requester_id, 'published', e.request_day from extra_rides e) d
       group by requester_id, event_kind
@@ -28478,6 +28542,7 @@ declare
   r public.rides%rowtype; v_actor uuid := (select auth.uid()); v_by text; v_driver_name text; v_car text;
   v_route text; v_day text; v_depart text; v_ret text; p record; v_notified uuid[] := '{}';
   v_old_driver uuid; v_replace boolean := false; v_own_req uuid; v_own_n int; v_prev_sys text; v_was_comp boolean := false;
+  v_own_drop record;
 begin
   select * into r from public.rides where id = p_ride_id for update;
   if not found or r.status = 'cancelled' then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
@@ -28554,6 +28619,19 @@ begin
   ) then raise exception 'driver_not_member' using errcode = 'P0001'; end if;
   if exists (select 1 from public.profiles where id = p_driver_id and does_not_drive) then
     raise exception 'non_driver_cannot_drive' using errcode = 'P0001';
+  end if;
+  -- R24B7 a (owner 2026-12-01): someone riding a הקפצה on this ride as its requester (or a named companion) driving it
+  -- makes it a trip they drive themselves - not a הקפצה any more. Asked, never done silently: the board offers to turn
+  -- the request into a round trip or a one-way trip (set_request_trip_type, which places it and tells the member).
+  select q.id, q.version into v_own_drop
+  from public.ride_requests rr join public.requests q on q.id = rr.request_id
+  where rr.ride_id = r.id and rr.car_mode = 'chauffeur'   -- the rule take_over_ride_driver uses (a connected pair they drive is not one)
+    and (q.requester_id = p_driver_id or exists (select 1 from public.request_companions c where c.request_id = q.id and c.profile_id = p_driver_id))
+  order by rr.created_at, q.id limit 1;
+  if v_own_drop.id is not null then
+    raise exception 'own_dropoff_driver_choice' using errcode = 'P0001',
+      detail = jsonb_build_object('request_id', v_own_drop.id, 'request_version', v_own_drop.version,
+        'name', (select full_name from public.profiles where id = p_driver_id))::text;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('ride-driver:' || p_driver_id::text, 0));
   -- REQ §13.176 (owner 2026-11-01): the new driver driving, or riding, elsewhere at that time - only their own part of
@@ -30139,6 +30217,7 @@ begin
         v_origin_id, v_origin_text, v_depart_at, v_return_at);
     -- R22B7 (owner 2026-11-22): a driver whose ride carries someone else's trip moves an hour that carries nobody
     -- else: the ride is resized in place (as the siddur's edit-mode drag would), never released and placed again.
+    -- R24S1 (owner 2026-12-01): also with only people added to the ride, and also an hour others ride on (they are told).
     if v_published_edit and not v_unchanged and not v_neutral and not v_guest_stays and not v_requester_changed then
       v_host_resize := public._host_edit_resize(v_request_id, payload, v_trip_type, v_trip_shape, v_needs_car, v_one_way_mode,
         v_origin_id, v_origin_text, v_depart_at, v_return_at);
@@ -30851,6 +30930,9 @@ begin
     -- notice tells them the ride's new hours)
     update public.rides set starts_at = (v_host_resize ->> 'starts_at')::timestamptz, ends_at = (v_host_resize ->> 'ends_at')::timestamptz
     where id = (v_host_resize ->> 'ride_id')::uuid;
+    -- R24S1: the trips riding on a moved hour hear the new hours
+    perform public._notify_host_resize_guests((v_host_resize ->> 'ride_id')::uuid, v_host_resize -> 'guests',
+      (v_host_resize ->> 'old_starts_at')::timestamptz, (v_host_resize ->> 'old_ends_at')::timestamptz);
     v_auto_result := jsonb_build_object('status', 'assigned', 'reason', 'HOST_RESIZED',
       'ride_id', (v_host_resize ->> 'ride_id')::uuid, 'car_id', (v_host_resize ->> 'car_id')::uuid);
     -- the hours the ride gives up are offered (R21B6: an earlier start, or an earlier end when the car comes back)
@@ -41853,6 +41935,11 @@ GRANT ALL ON FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "u
 
 REVOKE ALL ON FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_host_resize_guests"("p_ride_id" "uuid", "p_guests" "jsonb", "p_old_starts" timestamp with time zone, "p_old_ends" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_host_resize_guests"("p_ride_id" "uuid", "p_guests" "jsonb", "p_old_starts" timestamp with time zone, "p_old_ends" timestamp with time zone) TO "service_role";
 
 
 

@@ -68,6 +68,16 @@ function deepLinkFor(n: Notification): string {
   return paths.inbox();
 }
 
+/** R24M1: a combined notice ("send all" sent several proposals) - each line is its own answer link. */
+function linkItems(n: Notification): { text: string; url: string }[] {
+  const items = (n.data as Record<string, unknown> | null)?.items;
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item) => {
+    const { text, url } = (item ?? {}) as Record<string, unknown>;
+    return typeof text === "string" && typeof url === "string" && url ? [{ text, url }] : [];
+  });
+}
+
 function dayLabel(instant: string): string {
   return formatDayDate(instant);
 }
@@ -94,9 +104,9 @@ export function InboxPage() {
     return [...byDay.entries()];
   }, [filtered]);
 
-  function open(n: Notification) {
+  function open(n: Notification, url = deepLinkFor(n)) {
     if (!n.read_at) markReadMutation.mutate(n.id);
-    navigate(deepLinkFor(n));
+    navigate(url);
   }
 
   return (
@@ -151,7 +161,27 @@ export function InboxPage() {
               {day}
             </h2>
             <div className="space-y-1">
-              {items.map((n) => (
+              {items.map((n) => linkItems(n).length ? (
+                <div key={n.id} className="flex w-full items-start gap-2 rounded-md border p-3 text-start text-sm" data-testid="inbox-linked-items">
+                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read_at ? "" : "bg-primary"}`} aria-hidden="true" />
+                  <span className="flex-1 space-y-1">
+                    <span className="block font-medium">{n.title_he}</span>
+                    <ul className="space-y-1">
+                      {linkItems(n).map((item) => (
+                        <li key={item.url}>
+                          <button type="button" className="min-h-9 w-full rounded-md px-1 text-start text-primary underline-offset-2 hover:bg-accent/40 hover:underline"
+                            onClick={() => open(n, item.url)}>
+                            {item.text}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <span className="block text-xs text-muted-foreground" dir="ltr">
+                      {formatTime(new Date(n.created_at))}
+                    </span>
+                  </span>
+                </div>
+              ) : (
                 <button
                   key={n.id}
                   type="button"

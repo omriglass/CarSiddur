@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from "rea
 
 import { CarMenu } from "@/components/CarMenu";
 import { CarSparkle } from "@/components/CarSparkle";
-import { edgeScrollStep } from "@/components/dragAutoScroll";
+import { edgeScrollRamp, edgeScrollStep } from "@/components/dragAutoScroll";
 import { nextZoom } from "@/components/pinchZoom";
 import { ScaledGrid } from "@/components/ScaledGrid";
 import { isIdentityZoom } from "@/components/weekGridScale";
@@ -724,16 +724,22 @@ export function WeekGrid({
     if (!el) return;
     let last: PointerEvent | null = null;
     let rafId = 0;
+    // R24U6: how long the pointer has been at an edge - the scroll starts slow and speeds up the longer it stays
+    let edgeSince: number | null = null;
     const onMove = (e: PointerEvent) => { last = e; };
-    function tick() {
+    function tick(now: number) {
       if (el && last) {
         const rect = el.getBoundingClientRect();
-        const dx = edgeScrollStep(last.clientX, rect.left, rect.right);
         const page = pageScroll ? pageScroller(el) : null;
         const pageView = page ? scrollerViewport(page) : null;
-        const dy = pageView
+        const rawX = edgeScrollStep(last.clientX, rect.left, rect.right);
+        const rawY = pageView
           ? edgeScrollStep(last.clientY, pageView.top + stickyHeaderInset(), pageView.bottom - bottomNavInset())
           : edgeScrollStep(last.clientY, rect.top, rect.bottom);
+        edgeSince = rawX || rawY ? (edgeSince ?? now) : null;
+        const ramp = edgeScrollRamp(edgeSince == null ? 0 : now - edgeSince);
+        const dx = Math.round(rawX * ramp);
+        const dy = Math.round(rawY * ramp);
         if (dx || dy) {
           // R3B17: auto-scroll never brings the "missing car" lanes into view (they are drop targets
           // for un-assigning, reached on purpose, not by an edge scroll).
@@ -1403,6 +1409,14 @@ export function WeekGrid({
             </div>
           );
         })}
+        {preview?.carId === car.id ? (
+          // R24U6 (owner 2026-12-01): the new hours, readable above the ride being dragged (the box itself may be short)
+          <span data-testid="drag-preview-hours" dir="ltr"
+            className="pointer-events-none absolute inset-x-1 z-40 mx-auto w-fit rounded-full bg-foreground px-2 py-0.5 text-sm font-semibold tabular-nums text-background shadow"
+            style={{ top: `max(0px, calc(${clampRideVertical(preview.startMinutes, preview.endMinutes, dayStartMinutes, dayEndMinutes).top} - 26px))` }}>
+            {formatMinutes(preview.startMinutes)}–{formatMinutes(preview.endMinutes)}
+          </span>
+        ) : null}
         {preview?.carId === car.id ? (
           <div data-drag-preview className={cn("pointer-events-none absolute inset-x-1 z-30 overflow-hidden rounded border-2 border-dashed bg-background/80 p-1 text-xs shadow-lg", hoverValid ? "border-primary" : "border-destructive")}
             style={{ top: clampRideVertical(preview.startMinutes, preview.endMinutes, dayStartMinutes, dayEndMinutes).top, height: clampRideVertical(preview.startMinutes, preview.endMinutes, dayStartMinutes, dayEndMinutes).height, minHeight: RIDE_MIN_HEIGHT_PX }}>

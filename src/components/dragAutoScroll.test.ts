@@ -10,3 +10,13 @@ describe("edgeScrollStep", () => {
   });
   it("ignores tiny scrollers", () => expect(edgeScrollStep(5, 0, 50)).toBe(0));
 });
+
+describe("edgeScrollRamp (R24U6)", () => {
+  it("starts slow and reaches full speed after the ramp", async () => {
+    const { AUTO_SCROLL_RAMP_MS, AUTO_SCROLL_START_SHARE, edgeScrollRamp } = await import("./dragAutoScroll");
+    expect(edgeScrollRamp(0)).toBe(AUTO_SCROLL_START_SHARE);
+    expect(edgeScrollRamp(AUTO_SCROLL_RAMP_MS / 2)).toBeLessThan(0.5);
+    expect(edgeScrollRamp(AUTO_SCROLL_RAMP_MS)).toBe(1);
+    expect(edgeScrollRamp(10 * AUTO_SCROLL_RAMP_MS)).toBe(1);
+  });
+});

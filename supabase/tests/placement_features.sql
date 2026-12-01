@@ -261,7 +261,8 @@ begin
   assert res->>'edit_refused'='no_car', format('edit published: confirm_release cannot give the car up, got %s',res);
   assert (select status::text from public.rides where id=rid)='confirmed' and (select status::text from public.requests where id=q1)='assigned',
     'edit published: the booking is kept';
-  -- a member who drives others is always asked, and the passengers keep a needs-driver ride
+  -- R24B1 (owner 2026-12-01; was "a member who drives others is always asked"): the ride moves in place with its
+  -- passengers when the car is free at the new hours; asked only when it cannot move, naming who would be left
   perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
   delete from public.rides where department_id=dept and week_start=w and pin_reason='SADRAN_MANUAL' and starts_at>=dt+interval '12 hours' and starts_at<dt+interval '24 hours';
   dt:=((w+6)+time '09:00') at time zone 'Asia/Jerusalem';
@@ -277,12 +278,27 @@ begin
   res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),
     'department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,
     'depart_at',dt+interval '5 hours','return_at',dt+interval '7 hours','trip_type','round_trip','adults',1));
+  assert res->>'reason'='HOST_RESIZED' and (res->>'ride_id')::uuid=rid, format('R24B1: the ride moves in place, got %s',res);
+  assert (select car_id=car41 and driver_id=m1 and not needs_driver and starts_at=dt+interval '5 hours' from public.rides where id=rid), 'R24B1: same car and driver, new hours';
+  assert exists(select 1 from public.ride_requests where ride_id=rid and request_id=q2), 'R24B1: the passenger still rides';
+  assert exists(select 1 from public.notifications where recipient_id=m2 and data->>'variant'='time_changed' and data->>'ride_id'=rid::text),
+    'R24B1: the passenger is told the new hours';
+  assert not exists(select 1 from public.notifications where recipient_id=m2 and data->>'variant' like 'driver_cancelled%'),
+    'R24B1: the passenger is not told the driver cancelled';
+  -- the car is taken at the next new hours: it cannot move, so the driver is asked first
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
+    values(dept,w,car41,dt-interval '3 hours',dt-interval '30 minutes',home,home,sadran,'confirmed',true,'TEST',sadran);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',m1,'role','authenticated')::text,true);
+  res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),
+    'department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,
+    'depart_at',dt-interval '2 hours 30 minutes','return_at',dt-interval '30 minutes','trip_type','round_trip','adults',1));
   assert res->>'needs_confirmation'='release_to_waitlist' and (res->>'drives_others')::boolean, format('drives others: asks first, got %s',res);
   -- R14U4: the question names the other people on the ride
   assert res->'affected_names' ? (select full_name from public.profiles where id=m2), format('drives others: names the passenger, got %s',res);
   res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),'confirm_release',true,
     'department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,
-    'depart_at',dt+interval '5 hours','return_at',dt+interval '7 hours','trip_type','round_trip','adults',1));
+    'depart_at',dt-interval '2 hours 30 minutes','return_at',dt-interval '30 minutes','trip_type','round_trip','adults',1));
   -- R13B12: the passenger, who drives, takes the ride over (a non-driver keeps a needs-driver ride: qa_run13_rides.sql)
   assert (select not needs_driver and driver_id=m2 and status<>'cancelled' from public.rides where id=rid), 'drives others: the passenger who drives keeps the ride as its driver';
   assert exists(select 1 from public.notifications where recipient_id=m2 and data->>'variant'='driver_cancelled_you_drive'), 'drives others: passenger told they drive now';
@@ -591,7 +607,8 @@ begin
     'the passenger hears the new hours (ride_edited)';
   perform set_config('request.headers','',true);
 
-  -- a car that cannot seat them: the edit changes nothing
+  -- R24S1 (owner 2026-12-01; was "a car that cannot seat them: the edit changes nothing"): the ride changes in place,
+  -- so nobody needs a new seat - even with more people on it than the car has seats (inserted here directly)
   perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
   insert into public.ride_passengers(ride_id,department_id,week_start,display_name,seat_kind,added_by)
     select new_rid,dept,w,'guest '||g,'adult',m1 from generate_series(1,8) g;
@@ -599,9 +616,9 @@ begin
   res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),
     'department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,
     'depart_at',dt,'return_at',dt+interval '2 hours','trip_type','round_trip','adults',1));
-  assert res->>'edit_refused'='riders' and not (res ? 'needs_confirmation'), format('too many to seat: refused, got %s',res);
+  assert res->>'reason'='HOST_RESIZED' and (res->>'ride_id')::uuid=new_rid, format('R24S1: in place, got %s',res);
   assert (select status::text from public.rides where id=new_rid)='confirmed'
-    and (select count(*) from public.ride_passengers where ride_id=new_rid)=9, 'a refused edit changes nothing';
+    and (select count(*) from public.ride_passengers where ride_id=new_rid)=9, 'R24S1: everyone stays on the same ride';
 
   raise notice 'placement_features.sql: an edit carries added passengers (REQ §13.205) assertions passed';
 end $$;

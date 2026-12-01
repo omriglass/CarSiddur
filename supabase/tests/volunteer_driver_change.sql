@@ -77,6 +77,16 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',rider,'role','authenticated')::text,true);
   begin perform public.take_over_ride_driver(ride,(select version from public.rides where id=ride)); raise exception 'the rider took over';
   exception when raise_exception then if sqlerrm<>'own_dropoff_driver' then raise; end if; end;
+  -- R24B7 a: nor does the Sadran make them its driver - it asks to turn the request into a trip they drive
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',manager,'role','authenticated')::text,true);
+  declare v_det text; begin
+    perform public.set_ride_driver(ride, rider, (select version from public.rides where id=ride));
+    raise exception 'R24B7a: the Sadran made the rider drive their own drop-off';
+  exception when raise_exception then
+    get stacked diagnostics v_det = pg_exception_detail;
+    assert sqlerrm='own_dropoff_driver_choice' and (v_det::jsonb->>'request_id')::uuid=qpass, format('R24B7a: asked, got %s %s', sqlerrm, v_det);
+  end;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',rider,'role','authenticated')::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated')::text,true);
   begin perform public.take_over_ride_driver(own,(select version from public.rides where id=own)); raise exception 'took over an own trip';
   exception when raise_exception then if sqlerrm<>'ride_driver_not_assignable' then raise; end if; end;

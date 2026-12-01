@@ -179,8 +179,21 @@ function placeOf(destinations: { id: string; name: string }[], token: string | u
   return token === undefined ? undefined : resolvePlaceToken(destinations, token);
 }
 
+/**
+ * R24M2 (owner 2026-12-01): a request of mine, else any request of the department - the anyone-edits switch, or one I
+ * filed for someone (REQ §13.127/§13.169). The server decides whether I may act on it; this only finds it.
+ */
+async function resolveAnyRequest(token: string): Promise<{ id: string; mine: boolean }> {
+  const mine = (await requests.fetchMyRequests(ME)).map((r) => r.id);
+  if (mine.some((id) => id === token || id.startsWith(token) || id.endsWith(token))) return { id: resolveId(token, mine, "request"), mine: true };
+  if (!SCOPE) throw new UsageError("department not found");
+  const { data, error } = await supabase.from("requests").select("id").eq("department_id", SCOPE.departmentId);
+  if (error) throw error;
+  return { id: resolveId(token, (data ?? []).map((r) => r.id), "request"), mine: false };
+}
+
 async function cmdEdit(args: Args): Promise<void> {
-  const id = resolveId(need(args.pos[0], "<requestId>"), (await requests.fetchMyRequests(ME)).map((r) => r.id), "request");
+  const { id } = await resolveAnyRequest(need(args.pos[0], "<requestId>"));
   const row = await requests.fetchRequestById(id, ME);
   if (!row) throw new UsageError("request not found");
   const destinations = await fetchDestinations(row.departmentId);
@@ -350,7 +363,18 @@ async function cmdRequest(args: Args, forceToday = false): Promise<void> {
   type Filed = requests.SubmitRequestResult & { series_id?: string; request_ids?: string[] };
   const isSeries = !!(returnDay && returnDay > day);
   // REQ item 211: like the form, a new request asks when a free car would be left at the destination.
-  let result = (isSeries ? await requests.submitSeriesRequest(payload) : await requests.submitRequest({ ...payload, car_away_ask: true })) as unknown as Filed;
+  // R24M2: the form's "keep both" answer to "you already ride at these hours" (person_busy)
+  if (has(args, "keep-both")) payload.overlap_confirmed = true;
+  let result: Filed;
+  try {
+    result = (isSeries ? await requests.submitSeriesRequest(payload) : await requests.submitRequest({ ...payload, car_away_ask: true })) as unknown as Filed;
+  } catch (e) {
+    if ((e as { code?: string }).code === "person_busy" || String((e as Error).message).includes("person_busy")) {
+      console.log("NOT filed: the server asks first (person_busy: you, or the person you file for, already ride at these hours) — nothing filed; rerun with --keep-both to file anyway");
+      return;
+    }
+    throw e;
+  }
   if (result.needs_confirmation === "car_stays_away") {
     if (has(args, "allow-car-away")) result = await requests.submitRequest({ ...payload, allow_car_away: true }) as unknown as Filed;
     else if (has(args, "wait")) result = await requests.submitRequest(payload) as unknown as Filed;
@@ -428,16 +452,28 @@ async function cmdShorten(args: Args): Promise<void> {
   console.log(`shortened ${short(row.id)} to ${firstDay} ${args.pos[2]} .. ${lastDay} ${args.pos[4]}`);
 }
 
+/** The request row (version, ride) of mine or, R24M2, of someone else's I may act on. */
+async function anyRequestRow(token: string): Promise<{ id: string; version: number; ride: { id: string } | null }> {
+  const { id, mine } = await resolveAnyRequest(token);
+  if (mine) {
+    const row = (await requests.fetchMyRequests(ME)).find((r) => r.id === id)!;
+    return { id: row.id, version: row.version, ride: row.ride ? { id: row.ride.id } : null };
+  }
+  const { data: q, error } = await supabase.from("requests").select("id, version").eq("id", id).single();
+  if (error) throw error;
+  const { data: links } = await supabase.from("ride_requests").select("ride_id, ride:rides(status)").eq("request_id", id);
+  const live = (links ?? []).find((l) => (l.ride as unknown as { status: string } | null)?.status !== "cancelled");
+  return { id: q.id, version: q.version, ride: live ? { id: live.ride_id } : null };
+}
+
 async function cmdWithdraw(args: Args): Promise<void> {
-  const rows = await requests.fetchMyRequests(ME);
-  const row = rows.find((r) => r.id === resolveId(need(args.pos[0], "<requestId>"), rows.map((r) => r.id), "request"))!;
+  const row = await anyRequestRow(need(args.pos[0], "<requestId>"));
   await requests.withdrawRequest(row.id, row.version);
   console.log(`withdrawn ${short(row.id)}`);
 }
 
 async function cmdCancel(args: Args): Promise<void> {
-  const rows = await requests.fetchMyRequests(ME);
-  const row = rows.find((r) => r.id === resolveId(need(args.pos[0], "<requestId>"), rows.map((r) => r.id), "request"))!;
+  const row = await anyRequestRow(need(args.pos[0], "<requestId>"));
   if (!row.ride) {
     // No ride to cancel: the request itself is what ends, i.e. `withdraw`.
     await requests.withdrawRequest(row.id, row.version);
@@ -456,7 +492,7 @@ function usage(): void {
   request <day> --depart HH:MM [--return HH:MM] --dest <place|free:text> [--trip round_trip|one_way|drop_off] [--from] [--pickup [--pickup-at HH:MM]] [--origin P] [--stop P]... [--return-stop P]...
           [--adults N --child-seats N --boosters N --luggage] [--flex 0|15|30|60|120|any | --flex-depart-early/-late/--flex-return-early/-late] [--return-day D] [--car ID] [--ride-type CODE] [--notes T] [--waitlist] [--for <member>] [--companion <member>]... [--child <name>]...
           [--fallback alternative|manage --alt-place P --alt-arrive HH:MM [--alt-pickup-place P --alt-pickup HH:MM]]   (plan B / "I will manage")
-  edit <req> [--day D --depart HH:MM --return HH:MM --dest P --origin P --trip-type T [--from|--pickup] --adults N --flex X --notes T --stop P... --clear-stops] [--confirm-release] [--keep-both]
+  edit <req> (mine, or anyone's when the department lets anyone edit / I filed it) [--day D --depart HH:MM --return HH:MM --dest P --origin P --trip-type T [--from|--pickup] --adults N --flex X --notes T --stop P... --clear-stops] [--confirm-release] [--keep-both]
   groups | resolve-group <group> <member,...> [--driver X] (first listed drives)
   join <ride> --day D [--keep-both] | withdraw <req> | cancel <req> [reason] | shorten <req> <first-day> <HH:MM> <last-day> <HH:MM> | car-now --dest P [--hours N] [--adults N]`);
 }
