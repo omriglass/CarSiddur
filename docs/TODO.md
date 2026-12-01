@@ -2296,6 +2296,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
   - **Verdict (owner 2026-12-01):** the person's own request leads: merging it takes them off the other request as a companion, and that requester is told.
 - **R24B6 (Sun 6.12)** — a forced one-way placement (57877ddf on the Jazz to Haifa) makes Monday's ride on that car a CHAIN-BREAK / publish blocker; `place` said nothing about the next day.
   - **Verdict (owner 2026-12-01):** ask first, naming the next ride ("the car stays in Haifa; Monday's ride of X starts at home. Place anyway?").
+  - **Done 2026-12-01:** the check did fire (the Jazz's next ride was Mon 7.12 13:30 from חדרה), but the question / CLI note named only the time, reading like the same day. The board's "לשבץ בכל זאת?" now names the ride's person and day (`chainBreakNextBody`, wording approved); the QA CLI note too.
 - **R24B7** — the Sadran may make a member the driver of their own הקפצה (dfb1ffcb) and assign a driver who is a passenger right after (221078a6, no busy question — Monday's assign does ask).
   - **Verdict (owner 2026-12-01):** (b) always ask the busy question, as Monday's assign does. (a) a requester driving their own הקפצה turns it into a one-way / round trip they drive: ask, with those options (wording to approve).
   - **(b) Done 2026-12-01 — no change:** the QA case touches, not overlaps (the הקפצה ends at home 08:00, his own ride leaves home 08:00); owner: only overlaps ask. (a) open.

@@ -219,6 +219,9 @@ export const heSadran = {
     /** CH1 (REQ §13.93): a hand placement that leaves the car where its next ride does not start. */
     chainBreakTitle: "לשבץ בכל זאת?",
     chainBreakBody: "{{car}} יישאר ב{{place}}, אבל הנסיעה הבאה שלו ב־{{time}} יוצאת מ{{nextPlace}}. צריך לדאוג שהרכב יגיע לשם.",
+    /** R24B6 (owner-approved 2026-12-01): the next ride by its person and day - a ride on a later day read like the same day. */
+    chainBreakNextBody: "{{car}} יישאר ב{{place}}, והנסיעה הבאה שלו — של {{name}} ביום {{day}} ב־{{time}} — יוצאת מ{{nextPlace}}. צריך לדאוג שהרכב יגיע לשם.",
+    chainBreakNextBodyNoName: "{{car}} יישאר ב{{place}}, והנסיעה הבאה שלו — ביום {{day}} ב־{{time}} — יוצאת מ{{nextPlace}}. צריך לדאוג שהרכב יגיע לשם.",
     chainBreakConfirm: "לשבץ בכל זאת",
     /** R20H3 (owner 2026-11-15): a one-way leg from a place where the car is not standing. */
     chainBreakNotThereBody: "{{car}} לא נמצא ב{{place}} בשעה הזו (הוא ב{{carAt}}). צריך לדאוג שהרכב יגיע לשם.",

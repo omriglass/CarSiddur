@@ -71,6 +71,7 @@ import { seriesSpanSuggestionPrefill } from "../seriesSpan";
 import { buildDisplacementSteps, checklistRideIds, isDisplacementSuggestion, type ChecklistStep, type DisplacementSuggestion } from "../displacementChecklist";
 import { peopleNames, peopleOf } from "@/features/rides/ridePeople";
 import { isReservation } from "@/features/rides/servedOf";
+import { formatDayDate } from "@/lib/dayLabels";
 import { buildRidePassengerInputs, splitReservationDriverAndPassengers } from "../reservationPeople";
 import {
   useCreateProposalMutation,
@@ -186,7 +187,7 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   // REQ §13.129 (a): the owner of a private car (here: the Sadran) is asked before someone else's request/ride lands on it.
   const [ownCarAsk, setOwnCarAsk] = useState<{ name: string; carName: string; driverless: boolean; resolve: (ok: boolean) => void } | null>(null);
   // CH1 (REQ §13.93): "לשבץ בכל זאת?" before a one-way leg leaves the car where its next ride does not start.
-  const [chainBreakAsk, setChainBreakAsk] = useState<{ car: string; place: string; nextStart: string; nextPlace: string; partner: OneWayPartner | null; carAt?: string; resolve: (answer: false | "one" | "both") => void } | null>(null);
+  const [chainBreakAsk, setChainBreakAsk] = useState<{ car: string; place: string; nextStart: string; nextPlace: string; nextDay?: string; nextName?: string; partner: OneWayPartner | null; carAt?: string; resolve: (answer: false | "one" | "both") => void } | null>(null);
   const [guestHover, setGuestHover] = useState<{ guest: { requestId: string; name: string }; target: GuestDropTarget | null } | null>(null);
   // Item 136 (e): the open displacement checklist - a snapshot of the card and its suggestion (the card itself may
   // vanish from the unmet list while the Sadran works through the steps).
@@ -787,7 +788,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       // R20H3 (owner 2026-11-14): an unplaced return leg from there that fits the car too is offered with it.
       const partner = withinFlex ? await fetchOneWayPartner(req.id, carId, window.startsAt).catch(() => null) : null;
       const ask = { car: carsData.find((c) => c.id === carId)?.name ?? "", place: req.destination_resolved_name ?? "",
-        nextStart: formatTime(new Date(stranded.starts_at)), nextPlace: stranded.origin_name ?? "", partner };
+        nextStart: formatTime(new Date(stranded.starts_at)), nextPlace: stranded.origin_name ?? "",
+        nextDay: formatDayDate(stranded.starts_at), nextName: rideTitleName(stranded), partner };
       const answer = await new Promise<false | "one" | "both">((resolve) => setChainBreakAsk({ ...ask, resolve }));
       if (!answer) return;
       if (answer === "both" && partner) {
@@ -1180,7 +1182,8 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       if (!newChainBreak || !strandedAfterMove?.starts_at) return true;
       const answer = await new Promise<false | "one" | "both">((resolve) => setChainBreakAsk({
         car: carsData.find((c) => c.id === carId)?.name ?? "", place: ride!.destination_name ?? "",
-        nextStart: formatTime(new Date(strandedAfterMove.starts_at as string)), nextPlace: strandedAfterMove.origin_name ?? "", partner: null, resolve }));
+        nextStart: formatTime(new Date(strandedAfterMove.starts_at as string)), nextPlace: strandedAfterMove.origin_name ?? "",
+        nextDay: formatDayDate(strandedAfterMove.starts_at as string), nextName: rideTitleName(strandedAfterMove), partner: null, resolve }));
       return !!answer;
     }
 

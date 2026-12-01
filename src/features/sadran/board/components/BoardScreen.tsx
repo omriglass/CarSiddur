@@ -928,7 +928,9 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
         title={he.sadranBoard.chainBreakTitle}
         description={dnd.chainBreakAsk?.carAt
           ? tv("sadranBoard.chainBreakNotThereBody", { car: dnd.chainBreakAsk.car, place: dnd.chainBreakAsk.place, carAt: dnd.chainBreakAsk.carAt })
-          : tv("sadranBoard.chainBreakBody", { car: dnd.chainBreakAsk?.car ?? "", place: dnd.chainBreakAsk?.place ?? "", time: dnd.chainBreakAsk?.nextStart ?? "", nextPlace: dnd.chainBreakAsk?.nextPlace ?? "" })}
+          : tv(dnd.chainBreakAsk?.nextName ? "sadranBoard.chainBreakNextBody" : "sadranBoard.chainBreakNextBodyNoName", {
+            car: dnd.chainBreakAsk?.car ?? "", place: dnd.chainBreakAsk?.place ?? "", time: dnd.chainBreakAsk?.nextStart ?? "",
+            nextPlace: dnd.chainBreakAsk?.nextPlace ?? "", day: dnd.chainBreakAsk?.nextDay ?? "", name: dnd.chainBreakAsk?.nextName ?? "" })}
         confirmLabel={he.sadranBoard.chainBreakConfirm}
         onConfirm={() => dnd.answerChainBreakAsk("one")}
       >

@@ -17,7 +17,7 @@ import {
 import { publishWithScores } from "@/features/sadran/publish/publishWithScores";
 import { buildDraftInput, type ComposerPrefill } from "@/features/sadran/board/draftInput";
 import {
-  connectsOtherLeg, isUnmetDropValid, minutesIso, originMismatch, passengersOf, privateCarBlocks, seatsFit, strandsNextRide,
+  connectsOtherLeg, isUnmetDropValid, minutesIso, originMismatch, passengersOf, privateCarBlocks, seatsFit, strandedNextRide, strandsNextRide,
   unavailable, unmetCandidateWindow, placedStartVersusDrop, unmetPlacement, unmetRequestPassengers, unmetShiftPayload, carLocationAt,
 } from "@/features/sadran/board/dropValidity";
 import { mergeInvalidReason, mergePayload, mergePayloadLeg, type MergeLeg } from "@/features/sadran/board/mergeProposal";
@@ -354,7 +354,10 @@ async function cmdPlace(board: Board, args: Args): Promise<void> {
       console.log(`placed both legs on ${car.name}: ${req.requester_full_name} -> ride ${short(placed.out_ride_id)}, then ${partner.requester_name} ${t(partner.depart_at)} -> ride ${short(placed.return_ride_id)} ("לשבץ את שתיהן")`);
       return;
     }
-    console.log(`note: the board asks "לשבץ בכל זאת?" — the car stays at ${req.destination_resolved_name ?? "the destination"} and its next ride starts elsewhere${partner ? `; the return leg of ${partner.requester_name} (${short(partner.request_id)}, ${t(partner.depart_at)}) fits too: add --pair for "לשבץ את שתיהן"` : ""}. Placing this leg alone.`);
+    // R24B6: name the next ride (whose, which day) as the board's question does
+    const next = strandedNextRide(dctx, car.id, req.destination_id as string, window.endsAt);
+    const nextLine = next?.starts_at ? `: ${next.driver_name ?? "a ride"} ${dayOf(next.starts_at)} ${t(next.starts_at)} from ${next.origin_name ?? "elsewhere"}` : " starts elsewhere";
+    console.log(`note: the board asks "לשבץ בכל זאת?" — the car stays at ${req.destination_resolved_name ?? "the destination"} and its next ride${nextLine}${partner ? `; the return leg of ${partner.requester_name} (${short(partner.request_id)}, ${t(partner.depart_at)}) fits too: add --pair for "לשבץ את שתיהן"` : ""}. Placing this leg alone.`);
   }
   const rideId = await api.editRide({
     department_id: board.scope.departmentId, week_start: board.scope.weekStart, car_id: car.id, starts_at: window.startsAt, ends_at: window.endsAt,
