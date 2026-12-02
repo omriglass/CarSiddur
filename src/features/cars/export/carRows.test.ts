@@ -32,6 +32,8 @@ function careEvent(overrides: Partial<CarCareEventWithReporter> = {}): CarCareEv
     department_id: "dept-1",
     kind: "wash",
     tires: null,
+    tire_pressure_front_psi: null,
+    tire_pressure_rear_psi: null,
     note: null,
     reported_by: "profile-2",
     reported_by_profile: { full_name: "יוסי" },

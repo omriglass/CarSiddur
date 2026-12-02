@@ -12858,6 +12858,27 @@ $$;
 ALTER FUNCTION "public"."car_base_location"("_car" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."car_care_events_keep_psi"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  if new.kind = 'tire_fill' then
+    select c.tire_pressure_front_psi, c.tire_pressure_rear_psi
+      into new.tire_pressure_front_psi, new.tire_pressure_rear_psi
+      from public.cars c where c.id = new.car_id;
+  else
+    new.tire_pressure_front_psi := null;
+    new.tire_pressure_rear_psi := null;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."car_care_events_keep_psi"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."car_care_recipients"("_car_id" "uuid") RETURNS SETOF "uuid"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -34119,6 +34140,8 @@ CREATE TABLE IF NOT EXISTS "public"."car_care_events" (
     "reported_by" "uuid" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "tire_pressure_front_psi" smallint,
+    "tire_pressure_rear_psi" smallint,
     CONSTRAINT "car_care_events_tires_ck" CHECK (((("kind" = 'tire_fill'::"public"."car_care_kind") AND ("tires" IS NOT NULL)) OR (("kind" <> 'tire_fill'::"public"."car_care_kind") AND ("tires" IS NULL))))
 );
 
@@ -34126,6 +34149,14 @@ ALTER TABLE ONLY "public"."car_care_events" FORCE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."car_care_events" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."car_care_events"."tire_pressure_front_psi" IS 'tire_fill only: the car''s recommended front PSI when the fill was logged (copied by car_care_events_keep_psi).';
+
+
+
+COMMENT ON COLUMN "public"."car_care_events"."tire_pressure_rear_psi" IS 'tire_fill only: the car''s recommended rear PSI when the fill was logged (copied by car_care_events_keep_psi).';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."car_checklist_answers" (
@@ -38115,6 +38146,10 @@ CREATE OR REPLACE TRIGGER "car_access_codes_log_replacement" AFTER INSERT OR UPD
 
 
 CREATE OR REPLACE TRIGGER "car_access_codes_set_department" BEFORE INSERT OR UPDATE OF "car_id" ON "public"."car_access_codes" FOR EACH ROW EXECUTE FUNCTION "public"."car_access_codes_set_department"();
+
+
+
+CREATE OR REPLACE TRIGGER "car_care_events_keep_psi" BEFORE INSERT ON "public"."car_care_events" FOR EACH ROW EXECUTE FUNCTION "public"."car_care_events_keep_psi"();
 
 
 
@@ -43228,6 +43263,11 @@ GRANT ALL ON FUNCTION "public"."car_active_fuel"("_car_id" "uuid") TO "service_r
 REVOKE ALL ON FUNCTION "public"."car_base_location"("_car" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."car_base_location"("_car" "uuid") TO "service_role";
 GRANT ALL ON FUNCTION "public"."car_base_location"("_car" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."car_care_events_keep_psi"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."car_care_events_keep_psi"() TO "service_role";
 
 
 

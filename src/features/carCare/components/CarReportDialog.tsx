@@ -16,7 +16,6 @@ import { useCarCurrentKmQuery, useCarQuery, useOpenCarIssuesQuery } from "@/feat
 import { CarOpenIssues } from "@/features/cars/components/CarOpenIssues";
 import { CarGuidesBody } from "@/features/cars/guides/components/CarGuidesBody";
 import { useCarGuidesQuery } from "@/features/cars/guides/hooks";
-import { tirePressureLabel } from "@/features/cars/lib/carDetails";
 import { he, tv } from "@/i18n/he";
 import { formatKm, parseKm } from "@/features/cars/lib/kilometrage";
 import { formatDayDate } from "@/lib/dayLabels";
@@ -77,11 +76,10 @@ export function CarReportDialog({ carId, carName, open, onOpenChange, initialVie
   const logKilometrageMutation = useLogCarKilometrageMutation();
   const currentKmQuery = useCarCurrentKmQuery(carId, open && view === "km");
   const guidesQuery = useCarGuidesQuery(open ? carId : undefined);
-  // CR1 (REQ item 257): the known open issues before a new report; the recommended pressure above the tires.
+  // CR1 (REQ item 257): the known open issues before a new report.
   const openIssues = useOpenCarIssuesQuery(open && view === "problem" ? [carId] : []).data ?? [];
-  const recommendedPressure = carRow && tirePressureLabel(carRow.tire_pressure_front_psi, carRow.tire_pressure_rear_psi)
-    ? tv("carCare.tireRecommended", { front: carRow.tire_pressure_front_psi?.toString() ?? "—", rear: carRow.tire_pressure_rear_psi?.toString() ?? "—" })
-    : null;
+  // REQ item 280: the recommended pressure beside each wheel (it was one line above the drawing).
+  const recommendedPsi = carRow ? { front: carRow.tire_pressure_front_psi, rear: carRow.tire_pressure_rear_psi } : null;
   const kmValue = parseKm(kmText);
 
   const form = useForm<CarIssueReportValues>({
@@ -292,8 +290,7 @@ export function CarReportDialog({ carId, carName, open, onOpenChange, initialVie
 
         {view === "tires" ? (
           <div className="flex flex-col gap-4">
-            {recommendedPressure ? <p className="text-center text-sm font-medium" dir="rtl" data-testid="tire-recommended">{recommendedPressure}</p> : null}
-            <TireFillPanel value={tires} onChange={setTires} note={tireNote} onNoteChange={setTireNote} />
+            <TireFillPanel value={tires} onChange={setTires} note={tireNote} onNoteChange={setTireNote} psi={recommendedPsi} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setView("home")}>
                 {he.common.back}

@@ -76,6 +76,18 @@ begin
   ) like '%1 צמיגים נמוכים%2 נמוכים מאוד%', 'tire counts were not rendered into the body';
   assert (select kind from public.car_care_events where id = fill_id) = 'tire_fill';
 
+  -- REQ item 279: a fill keeps the car's recommended PSI of that moment; a later change to the car does not move it;
+  -- a wash stores none.
+  update public.cars set tire_pressure_front_psi = 33, tire_pressure_rear_psi = 31 where id = car_with_responsible;
+  fill_id := public.log_car_care(car_with_responsible, 'tire_fill'::public.car_care_kind,
+    jsonb_build_object('front_left', 'low', 'front_right', 'ok', 'rear_left', 'ok', 'rear_right', 'ok', 'spare', 'unchecked'));
+  update public.cars set tire_pressure_front_psi = 35, tire_pressure_rear_psi = 32 where id = car_with_responsible;
+  assert (select (tire_pressure_front_psi, tire_pressure_rear_psi) = (33::smallint, 31::smallint)
+            from public.car_care_events where id = fill_id), 'a tire fill did not keep the PSI of its moment';
+  wash_id := public.log_car_care(car_with_responsible, 'wash'::public.car_care_kind);
+  assert (select tire_pressure_front_psi is null and tire_pressure_rear_psi is null
+            from public.car_care_events where id = wash_id), 'a wash must not carry a PSI';
+
   -- ---------------------------------------------------------------------------
   -- Refusals: a non-member cannot report an issue or log care on a department's car.
   -- ---------------------------------------------------------------------------

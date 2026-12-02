@@ -483,6 +483,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["car_care_kind"]
           note: string | null
           reported_by: string
+          tire_pressure_front_psi: number | null
+          tire_pressure_rear_psi: number | null
           tires: Json | null
           updated_at: string
         }
@@ -494,6 +496,8 @@ export type Database = {
           kind: Database["public"]["Enums"]["car_care_kind"]
           note?: string | null
           reported_by: string
+          tire_pressure_front_psi?: number | null
+          tire_pressure_rear_psi?: number | null
           tires?: Json | null
           updated_at?: string
         }
@@ -505,6 +509,8 @@ export type Database = {
           kind?: Database["public"]["Enums"]["car_care_kind"]
           note?: string | null
           reported_by?: string
+          tire_pressure_front_psi?: number | null
+          tire_pressure_rear_psi?: number | null
           tires?: Json | null
           updated_at?: string
         }

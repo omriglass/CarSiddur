@@ -206,7 +206,12 @@ describe("CarReportDialog", () => {
     expect(screen.getByText("נורית שמן דולקת")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: he.common.back }));
     fireEvent.click(screen.getByText(he.carCare.homeTireFillTitle));
-    expect(screen.getByTestId("tire-recommended").textContent).toBe(tv("carCare.tireRecommended", { front: "32", rear: "30" }));
+    // REQ item 280: the PSI beside each wheel, front 32 and rear 30; no line above the drawing.
+    expect(screen.getByTestId("tire-psi-front_left").textContent).toBe("32PSI");
+    expect(screen.getByTestId("tire-psi-front_right").textContent).toBe("32PSI");
+    expect(screen.getByTestId("tire-psi-rear_left").textContent).toBe("30PSI");
+    expect(screen.getByTestId("tire-psi-rear_right").textContent).toBe("30PSI");
+    expect(screen.queryByTestId("tire-recommended")).toBeNull();
   });
 
   it("CG1 (REQ item 259): offers 'איך עושים…' only when the car has guides; a guide opens step by step", () => {

@@ -42,6 +42,8 @@ export interface CarHistoryEntry {
   status?: CarIssueStatus;
   isUnsafe?: boolean;
   tires?: TireStates | null;
+  /** `tire_fill` entries (REQ item 280): the car's recommended PSI when the fill was logged. */
+  psi?: { front: number | null; rear: number | null };
   note?: string | null;
   /** `kilometrage` entries: the odometer value and whether it is a member's reading or a manager's correction. */
   km?: number;
@@ -85,6 +87,7 @@ export function mergeCarHistory(
       reporterId: event.reported_by,
       reporterName: event.reported_by_profile?.full_name ?? null,
       tires: parseTireStates(event.tires),
+      ...(event.kind === "tire_fill" ? { psi: { front: event.tire_pressure_front_psi, rear: event.tire_pressure_rear_psi } } : {}),
       note: event.note,
     })),
     ...odometer.map((reading) => ({

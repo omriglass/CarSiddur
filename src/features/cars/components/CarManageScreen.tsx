@@ -1,6 +1,5 @@
 import { CarMaintenancePanel } from "@/features/fleet/components/CarMaintenancePanel";
 import { formatInTimeZone } from "date-fns-tz";
-import type { TireState } from "@/lib/enums";
 import { CarFront, ClipboardList, Droplets, Fuel, History as HistoryIcon, Route, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
@@ -40,6 +39,7 @@ import { CarOpenIssues } from "./CarOpenIssues";
 import { CarRegistrationCard } from "./CarRegistrationCard";
 import { CarReportsSection, type CarReportView } from "./CarReportsSection";
 import { CarStatusSelect } from "./CarStatusSelect";
+import { TireFillDialog, TireFillMiniCar } from "./TireFillView";
 import { useCarCareHistoryQuery, useCarCurrentKmQuery, useCarIssueHistoryQuery, useCarOdometerHistoryQuery, useCarReplacementHistoryQuery, useOpenCarIssuesQuery } from "../hooks";
 import { activeCarFuel, activeCarPlate, formatPlate } from "@/lib/plate";
 import { isCarOwner } from "@/lib/carOwners";
@@ -47,41 +47,9 @@ import { useProfile } from "@/features/auth/useProfile";
 import { formatKm } from "../lib/kilometrage";
 import { filterCarHistory, mergeCarHistory, type CarHistoryEntry, type CarHistoryFilter } from "../lib/history";
 
-const TIRE_ORDER: readonly (keyof NonNullable<CarHistoryEntry["tires"]>)[] = [
-  "front_left", "front_right", "rear_left", "rear_right", "spare",
-];
-
-const TIRE_DOT_CLASS: Record<TireState, string> = {
-  unchecked: "border border-muted-foreground/50 bg-transparent",
-  ok: "bg-available",
-  low: "bg-maintenance",
-  very_low: "bg-destructive",
-};
-
-const TIRE_STATE_LABEL: Record<TireState, string> = {
-  unchecked: he.carPage.exportTireStateUnchecked,
-  ok: he.carPage.exportTireStateOk,
-  low: he.carPage.exportTireStateLow,
-  very_low: he.carPage.exportTireStateVeryLow,
-};
-
-function TireDots({ tires }: { tires: NonNullable<CarHistoryEntry["tires"]> }) {
-  return (
-    <div className="flex items-center gap-1.5" role="list" aria-label={he.carPage.historyKindTireFill}>
-      {TIRE_ORDER.map((position) => (
-        <span
-          key={position}
-          role="listitem"
-          aria-label={`${he.carCare.tirePosition[position]}: ${TIRE_STATE_LABEL[tires[position]]}`}
-          title={`${he.carCare.tirePosition[position]}: ${TIRE_STATE_LABEL[tires[position]]}`}
-          className={`size-2.5 rounded-full ${TIRE_DOT_CLASS[tires[position]]}`}
-        />
-      ))}
-    </div>
-  );
-}
-
 function historyRow(entry: CarHistoryEntry, onIssue?: (entry: CarHistoryEntry) => void) {
+  // REQ item 280: a tire fill opens its read-only drawing; an open issue its sheet.
+  const testId = entry.kind === "tire_fill" ? "car-history-open-tire-fill" : "car-history-open-issue";
   const timestamp = formatInTimeZone(new Date(entry.createdAt), TZ, "dd/MM/yyyy HH:mm");
   const icon = entry.kind === "issue" ? Wrench : entry.kind === "tire_fill" ? CarFront : entry.kind === "kilometrage" ? Route : entry.kind === "task" ? ClipboardList : entry.kind === "urea_fill" ? Fuel : entry.kind === "replacement_started" || entry.kind === "replacement_ended" ? CarFront : Droplets;
   const Icon = icon;
@@ -90,15 +58,17 @@ function historyRow(entry: CarHistoryEntry, onIssue?: (entry: CarHistoryEntry) =
       key={`${entry.kind}:${entry.id}`}
       className={`bg-gradient-card shadow-card${onIssue ? " cursor-pointer hover:border-primary/50" : ""}`}
       {...(onIssue ? {
-        role: "button", tabIndex: 0, "data-testid": "car-history-open-issue",
+        role: "button", tabIndex: 0, "data-testid": testId,
         onClick: () => onIssue(entry),
         onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onIssue(entry); } },
       } : {})}
     >
       <CardContent className="flex items-start gap-3 p-3 text-sm">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
+        {entry.kind === "tire_fill" && entry.tires ? <TireFillMiniCar tires={entry.tires} /> : (
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Icon className="size-4" aria-hidden="true" />
+          </span>
+        )}
         <div className="flex-1 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">
@@ -145,7 +115,6 @@ function historyRow(entry: CarHistoryEntry, onIssue?: (entry: CarHistoryEntry) =
               </p>
             </>
           ) : null}
-          {entry.kind === "tire_fill" && entry.tires ? <TireDots tires={entry.tires} /> : null}
           {entry.note && entry.kind !== "task" ? <p className="text-xs text-muted-foreground">{entry.note}</p> : null}
           {entry.reporterName || entry.reporterId ? (
             <p className="text-xs text-muted-foreground">
@@ -202,6 +171,7 @@ export function CarManageScreen({ car, isAdmin, canEdit, canManageCar, canDefine
   const [dateTo, setDateTo] = useState("");
   const [logView, setLogView] = useState<"km" | CarReportView | null>(null);
   const [historyAll, setHistoryAll] = useState(false);
+  const [tireFill, setTireFill] = useState<CarHistoryEntry | null>(null);
   const [selectedIssue, setSelectedIssue] = useState<(IssueTarget & { reporterId?: string | null }) | null>(null);
   const openIssuesQuery = useOpenCarIssuesQuery([car.id]);
   const profile = useProfile().data;
@@ -279,6 +249,7 @@ export function CarManageScreen({ car, isAdmin, canEdit, canManageCar, canDefine
         canSelect={(issue) => canHandleIssues || issue.reported_by === profile?.id}
         onSelect={(issue) => setSelectedIssue({ id: issue.id, description: issue.description, createdAt: issue.created_at, isUnsafe: issue.is_unsafe, reporterId: issue.reported_by })}
       />
+      <TireFillDialog entry={tireFill} onOpenChange={(next) => { if (!next) setTireFill(null); }} />
       <CarIssueSheet
         car={car}
         issue={selectedIssue}
@@ -347,7 +318,7 @@ export function CarManageScreen({ car, isAdmin, canEdit, canManageCar, canDefine
           <EmptyState icon={HistoryIcon} message={he.carPage.historyEmpty} />
         ) : (
           <div className="space-y-2">
-            {shown.map((entry) => historyRow(entry, entry.kind === "issue" && entry.status === "open" && (canHandleIssues || entry.reporterId === profile?.id) ? openIssueFromHistory : undefined))}
+            {shown.map((entry) => historyRow(entry, entry.kind === "tire_fill" && entry.tires ? setTireFill : entry.kind === "issue" && entry.status === "open" && (canHandleIssues || entry.reporterId === profile?.id) ? openIssueFromHistory : undefined))}
           </div>
         )}
         {!historyAll && filtered.length > shown.length ? (

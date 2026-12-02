@@ -97,7 +97,8 @@ test("car page: formatted plate, open issues on top, in-place edits, the report 
     await expect(dialog.getByTestId("car-known-issues")).toContainText(description);
     await dialog.getByRole("button", { name: he.common.back }).click();
     await dialog.getByText(he.carCare.homeTireFillTitle).click();
-    await expect(dialog.getByTestId("tire-recommended")).toHaveText(tv("carCare.tireRecommended", { front: "32", rear: "30" }));
+    await expect(dialog.getByTestId("tire-psi-front_left")).toHaveText("32PSI");
+    await expect(dialog.getByTestId("tire-psi-rear_right")).toHaveText("30PSI");
   } finally {
     await member.context.close().catch(() => undefined);
   }

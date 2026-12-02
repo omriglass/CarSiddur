@@ -401,6 +401,7 @@ One row per replacement arrival (`kind = 'started'`, with `plate`) or return (`'
 | department_id | uuid | NN | | denormalized from car |
 | car_id | uuid | NN | | FK cars ON DELETE CASCADE |
 | kind | car_care_kind | NN | | `tire_fill` \| `wash` \| `urea_fill` (diesel cars only, `log_car_care` raises `car_not_diesel`; REQ item 219). CHECK `car_care_events_tires_ck`: tires only and always on a tire fill |
+| tire_pressure_front_psi, tire_pressure_rear_psi | smallint | | | `tire_fill` only (REQ item 280, `20261202090000`): the car's recommended PSI when the fill was logged, copied by the BEFORE INSERT trigger `car_care_events_keep_psi` (null on other kinds); earlier fills backfilled from the `cars` audit history |
 | tires | jsonb | | | `{front_left, front_right, rear_left, rear_right, spare}`, each a `tire_state` (`unchecked` = not checked, REQ §13.124; `log_car_care` refuses all five unchecked with `tires_none_checked`, and counts `unchecked` as neither low nor very_low); required (and validated) iff `kind = 'tire_fill'`, null iff `kind = 'wash'` (CHECK) |
 | note | text | | | optional |
 | reported_by | uuid | NN | | FK profiles |

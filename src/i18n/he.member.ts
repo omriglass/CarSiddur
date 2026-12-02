@@ -1489,8 +1489,6 @@ export const heMember = {
    * `dialogTitle` doubles as the opening icon button's `aria-label`.
    */
   carCare: {
-    /** CR1 (REQ item 257): the car's recommended pressure above the tire drawing. */
-    tireRecommended: "לחץ רצוי: קדמיים {{front}} · אחוריים {{rear}} PSI",
     /** CR1: the car's open issues first, so the same problem is not reported twice. */
     problemOpenIssues: "כבר דווח ועדיין פתוח:",
     dialogTitle: "דיווח על רכב {{car}}",
