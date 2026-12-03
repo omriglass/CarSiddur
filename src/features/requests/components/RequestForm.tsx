@@ -1286,10 +1286,12 @@ export function RequestForm({
         // All legs and both calls in parallel; a brand-new series with nobody named has nothing to set.
         submittedWeek = true;
         reportAskDone(formValues, seriesResult?.request_ids?.[0]);
-        const seriesPeople = seriesEdit || formValues.companions.length > 0 || formValues.children.length > 0;
+        // R25B1 (production 3.12): filed for someone else, the requester is out of the companion list (whoOf), as on one day
+        const seriesCompanions = whoOf(formValues).companions;
+        const seriesPeople = seriesEdit || seriesCompanions.length > 0 || formValues.children.length > 0;
         if (seriesPeople) {
           await Promise.all((seriesResult?.request_ids ?? []).flatMap((requestId) => [
-            setCompanionsMutation.mutateAsync({ requestId, profileIds: formValues.companions }),
+            setCompanionsMutation.mutateAsync({ requestId, profileIds: seriesCompanions }),
             setChildrenMutation.mutateAsync({ requestId, childIds: formValues.children }),
           ]));
         }
