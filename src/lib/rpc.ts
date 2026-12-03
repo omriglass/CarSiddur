@@ -394,6 +394,8 @@ const MESSAGE_TO_CODE: Record<string, ErrorCode> = {
   invalid_ride_description: "ride_description_invalid",
   invalid_passenger_names: "passenger_names_invalid",
   invalid_companions: "companions_invalid",
+  // R25B1 e: the person the ride is for, named again among the people with them
+  companion_cannot_be_requester: "companions_invalid",
   passenger_names_exceed_seats: "passenger_count_mismatch",
   invalid_quick_reservation: "quick_ride_unavailable",
   ride_seats_exceeded: "ride_seats_exceeded",

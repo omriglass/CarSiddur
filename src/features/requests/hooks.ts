@@ -346,7 +346,8 @@ export function useRequestChildrenQuery(requestId: string | undefined) {
   });
 }
 
-export function useSetRequestCompanionsMutation(options: { deferInvalidation?: boolean } = {}) {
+/** `quietErrors`: the caller shows its own message (R25B1 c - the request form, after the ride itself was saved). */
+export function useSetRequestCompanionsMutation(options: { deferInvalidation?: boolean; quietErrors?: boolean } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ requestId, profileIds }: { requestId: string; profileIds: string[] }) =>
@@ -355,16 +356,16 @@ export function useSetRequestCompanionsMutation(options: { deferInvalidation?: b
       if (options.deferInvalidation) return;
       for (const key of [siddurKeys.all, sadranKeys.all, requestsKeys.all]) void queryClient.invalidateQueries({ queryKey: key });
     },
-    onError: showErrorToast,
+    onError: options.quietErrors ? undefined : showErrorToast,
   });
 }
 
-export function useSetRequestChildrenMutation(options: { deferInvalidation?: boolean } = {}) {
+export function useSetRequestChildrenMutation(options: { deferInvalidation?: boolean; quietErrors?: boolean } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ requestId, childIds }: { requestId: string; childIds: string[] }) => setRequestChildren(requestId, childIds),
     onSuccess: () => { if (options.deferInvalidation) return; void queryClient.invalidateQueries({ queryKey: requestsKeys.all }); },
-    onError: showErrorToast,
+    onError: options.quietErrors ? undefined : showErrorToast,
   });
 }
 

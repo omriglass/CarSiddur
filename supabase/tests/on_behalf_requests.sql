@@ -70,8 +70,11 @@ begin
   perform public.submit_request(base||jsonb_build_object('request_id',q,'expected_version',(select version from public.requests where id=q),
     'depart_at',dt,'return_at',dt+interval '4 hours'));
   assert (select requester_id = m2 and return_at = dt+interval '4 hours' from public.requests where id = q), 'TEST 4 FAILED: filer edit stored, requester kept';
-  perform public.set_request_companions(q, array[m3]);
-  raise notice 'TEST 4 PASSED: the filer edits the request and its companions';
+  -- R25B1 e (production 3.12): the requester named again among the companions is skipped, never an error
+  perform public.set_request_companions(q, array[m2, m3, m3]);
+  assert (select array_agg(profile_id) = array[m3] from public.request_companions where request_id = q),
+    'TEST 4 FAILED: the requester is skipped, m3 once';
+  raise notice 'TEST 4 PASSED: the filer edits the request and its companions (the requester named again is skipped)';
 
   -- TEST 5: a companion edits it too, but cannot withdraw it; the filer can
   perform set_config('request.jwt.claims',jsonb_build_object('sub',m3,'role','authenticated')::text,true);

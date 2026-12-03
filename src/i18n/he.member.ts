@@ -350,6 +350,8 @@ export const heMember = {
     /** R9M3: confirmation when the server's own outcome toast stays silent. */
     submitSent: "הבקשה נשלחה לסדרן/ית",
     submitSaved: "השינויים נשמרו",
+    // R25B1 c (owner 2026-12-03): the ride was saved, only the people with it were not
+    peopleNotSaved: "הנסיעה נשמרה, אבל לא הצלחנו להוסיף את הנוסעים איתך. אפשר להוסיף אותם מהנסיעה (אנשים ← + נוסעים).",
     /** R9M1/R9B1: adults without a name (classic form stepper). */
     extraAdultsLabel: "מבוגרים נוספים (בלי שם)",
     extraAdultsMore: "עוד מבוגר/ת",

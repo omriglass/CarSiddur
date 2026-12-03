@@ -36,6 +36,7 @@ import { paths } from "@/app/routes";
 import { useSaveReservationMutation } from "@/features/planning/hooks";
 import { he, t, tv } from "@/i18n/he";
 import { asRequestFormSave, withFreedCarChoice } from "@/lib/appSurface";
+import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
 import { showErrorToast } from "@/lib/rpc";
 import { formatTime, weekdayIndex } from "@/lib/time";
 import { DEFAULT_HOP_MINUTES } from "@/lib/rideRoute";
@@ -374,8 +375,8 @@ export function RequestForm({
   const freedKeepRef = useRef(false);
   const submitSeriesMutation = useSubmitSeriesRequestMutation({ deferInvalidation: true });
   const joinableRidesMutation = useJoinableRidesMutation();
-  const setCompanionsMutation = useSetRequestCompanionsMutation({ deferInvalidation: true });
-  const setChildrenMutation = useSetRequestChildrenMutation({ deferInvalidation: true });
+  const setCompanionsMutation = useSetRequestCompanionsMutation({ deferInvalidation: true, quietErrors: true });
+  const setChildrenMutation = useSetRequestChildrenMutation({ deferInvalidation: true, quietErrors: true });
   const suggestDestinationMutation = useSuggestDestinationMutation(departmentId);
   const saveTemplateMutation = useSaveRequestTemplateMutation({ deferInvalidation: true });
   const saveReservationMutation = useSaveReservationMutation();
@@ -996,6 +997,18 @@ export function RequestForm({
     return isSeriesSubmission({ pickerShown: showReturnDayPicker, pickerOpen: returnAnotherDay, day: formValues.day, returnDay: formValues.returnDay });
   }
 
+  /**
+   * R25B1 c (owner 2026-12-03, production 3.12): the ride is already saved when its people are set - a failure there
+   * never reads as "the request failed" (that made a member file it twice more). The save goes on; one warning says
+   * the people were not added and where to add them; the failure is logged for us.
+   */
+  async function savePeopleAfterSave(calls: readonly Promise<unknown>[]): Promise<void> {
+    const failed = (await Promise.allSettled(calls)).filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+    if (failed.length === 0) return;
+    reportClientError(errorToReport(failed[0]?.reason, "request_form:people_after_save"));
+    toast.warning(t("request.peopleNotSaved"));
+  }
+
   /** R11B1: an edit that changes nothing is a no-op — no server call, no dialog. */
   function finishUnchanged() {
     toast(t("request.noChanges"));
@@ -1290,7 +1303,7 @@ export function RequestForm({
         const seriesCompanions = whoOf(formValues).companions;
         const seriesPeople = seriesEdit || seriesCompanions.length > 0 || formValues.children.length > 0;
         if (seriesPeople) {
-          await Promise.all((seriesResult?.request_ids ?? []).flatMap((requestId) => [
+          await savePeopleAfterSave((seriesResult?.request_ids ?? []).flatMap((requestId) => [
             setCompanionsMutation.mutateAsync({ requestId, profileIds: seriesCompanions }),
             setChildrenMutation.mutateAsync({ requestId, childIds: formValues.children }),
           ]));
@@ -1378,7 +1391,7 @@ export function RequestForm({
         if (companionsChanged(companionIds)) people.push(setCompanionsMutation.mutateAsync({ requestId, profileIds: companionIds }));
         if (childrenChanged(formValues.children)) people.push(setChildrenMutation.mutateAsync({ requestId, childIds: formValues.children }));
         peopleChanged = people.length > 0;
-        await Promise.all(people);
+        await savePeopleAfterSave(people);
 
         // "Repeat weekly" (UX_FLOWS §3.3/§3.4, REQ §76): capture/refresh the template when the
         // switch is on, or stop a template this request was already linked to when it's off.
