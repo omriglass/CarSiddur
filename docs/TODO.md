@@ -2393,3 +2393,13 @@ Plan:
 5. **Tests:** SQL suite (each source: companion, merged requester, added, Sadran; one-leg refusal; does_not_drive; הקפצה rider → choice; old driver stays as passenger; seats; notices; anyone-edits on/off; non-member refused), `department_isolation.sql` + TEST 14/21 classification, Vitest for the menu/eligibility, an e2e on the siddur ride sheet (member) and the board.
 6. **Docs:** a new REQUIREMENTS item; UX_FLOWS ride detail (אנשים tab); DATA_MODEL RPC list.
 7. **Wordings to approve (multiple choice, before building):** the menu item, each greyed reason, the confirmation, any new notice variant.
+
+## A multi-day ride filed for someone else fails after it is saved (production 3.12 21:56, R25B1) — HIGH
+
+A member took "אני" out and filed a Fri 4.12–Sat 5.12 ride for another member. The series was saved and placed, then the form's follow-up `set_request_companions` call sent the requester as their own companion → `companion_cannot_be_requester` (shown as "אירעה שגיאה" with the raw code under it, R14B6). The member saw a failure, tried twice more → two duplicate series, both waitlisted; at 21:58 she also filed a one-day Friday ride (assigned).
+
+- [x] **R25B1 a — the cause:** the series branch of `RequestForm` passed every named person as a companion; it now uses `whoOf()` like the one-day branch (a91cfb9, unreleased).
+- [ ] **R25B1 b — production data (owner's decision; production is read-only for Claude):** the requester now has the original series (assigned), two duplicate series (waitlisted, created 21:56:43 and 21:57:17) and a one-day Friday ride (assigned 21:58). Withdraw the duplicates from the app (the member or a Sadran), or Claude writes the repair SQL for the owner to run; ask the member which Friday ride she wants and cancel the other.
+- [ ] **R25B1 c — never show a failure once the ride is saved:** a failing follow-up call (companions / children / template) after a successful submit should not read as "the request failed" — that is what made her retry and create duplicates. Show the saved outcome and a separate line about what was not saved (wording to approve), or make the people part of the same server call.
+- [ ] **R25B1 d — test:** a RequestForm test for a multi-day ride filed for someone else (no requester in the companions call); an e2e on the sentence form is optional.
+- [ ] **R25B1 e (optional):** a Hebrew text for `companion_cannot_be_requester` (wording to approve), so it never shows as a raw code.
