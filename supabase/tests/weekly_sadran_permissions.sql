@@ -81,8 +81,10 @@ begin
   perform public.publish_siddur(d,w,scores->'profiles',public.publish_scores_fingerprint(d,w),
     coalesce(nullif(scores->'policies','null'::jsonb),'[]'::jsonb),array[w+6],false);
   assert (select phase='published' from public.weeks where department_id=d and week_start=w),'temporary member could not publish';
-  perform public.reopen_week(d,w,'solving',public.publish_scores_fingerprint(d,w));
-  assert (select phase='solving' from public.weeks where department_id=d and week_start=w),'temporary member could not reopen board';
+  -- UP1 (REQ item 281, 2026-12-03): a published week is taken back day by day (unpublish_days), never by reopen_week
+  perform public.unpublish_days(d,w,array[w+6],public.publish_scores_fingerprint(d,w));
+  assert (select phase in ('open','solving') and cardinality(coalesce(published_days,'{}'))=0 from public.weeks where department_id=d and week_start=w),
+    'temporary member could not take the published day back';
 
   perform set_config('request.jwt.claims',jsonb_build_object('sub',regular_id,'role','authenticated')::text,true);
   assert public.can_manage_week(d,w) and public.can_manage_week(d,w+7),'permanent sadran lost off-duty board';
