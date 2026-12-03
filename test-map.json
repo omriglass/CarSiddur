@@ -560,6 +560,10 @@
         "src/features/rides/components/VolunteerDriverChange.tsx",
         "supabase/migrations/**/*volunteer_driver_step_down_take_over*",
         "supabase/tests/volunteer_driver_change.sql",
+        "src/features/rides/components/SetDriverAction.tsx",
+        "src/features/rides/driverChoice*",
+        "supabase/migrations/**/*set_driver_from_people*",
+        "supabase/tests/set_driver_from_people.sql",
         "e2e/merged-ride-parts.spec.ts",
         "supabase/tests/merged_ride_parts.sql",
         "supabase/migrations/**/*ride_passengers_leg*",
@@ -608,6 +612,7 @@
         "ride_shorten.sql",
         "production_fixes_2026_11_01.sql",
         "volunteer_driver_change.sql",
+        "set_driver_from_people.sql",
         "member_merge_ride.sql",
         "merged_ride_parts.sql",
         "ride_members_move.sql"

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { tv } from "@/i18n/he";
@@ -12,7 +12,10 @@ vi.mock("../hooks", () => ({
   useRideStretchesQuery: () => ({ data: undefined }),
   useRideOffRouteMarksQuery: () => ({ data: undefined }),
   useLeaveRideAsGuestMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetRideDriverFromPeopleMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useRideDriverChoicesQuery: () => ({ data: choicesMock.current }),
 }));
+const choicesMock = vi.hoisted(() => ({ current: undefined as undefined | { available: boolean; people: Record<string, string | null>; told?: boolean } }));
 
 const person = (key: string, source: RidePerson["source"], name: string): RidePerson => ({
   key, source, request_id: null, ride_passenger_id: null, person_id: null, child_id: null,
@@ -69,3 +72,26 @@ describe("RidePassengersList on a merged ride (owner 2026-11-09)", () => {
   });
 });
 
+// WH1 (REQ item 282): tap any member's name → "הגדרה כנהג/ת"; greyed with the reason when they cannot drive.
+describe("RidePassengersList — set as driver", () => {
+  const withIds = [
+    { ...person("driver:d", "driver", "ירדן"), person_id: "d" },
+    { ...person("req:r2", "requester", "גיל"), person_id: "g", request_id: "r2" },
+    { ...person("added:a", "added", "שחר"), person_id: "s", leg: "out" as const },
+  ];
+  it("a requester's name opens the action; the out-only rider sees why not", () => {
+    choicesMock.current = { available: true, people: { "driver:d": "already_driver", "req:r2": null, "added:a": "one_leg_out" }, told: true };
+    render(<RidePassengersList rideId="r" expectedVersion={1} people={withIds} served={[]} canManagePeople viewerId="s" />);
+    fireEvent.click(screen.getByRole("button", { name: tv("addPassengers.setDriver.openAriaLabel", { name: "גיל" }) }));
+    const action = screen.getByTestId("ride-person-set-driver");
+    expect((action as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(action);
+    expect(screen.getByText(tv("addPassengers.setDriver.confirmTitle", { name: "גיל" }))).toBeTruthy();
+    expect(screen.getByText(tv("addPassengers.setDriver.oldStays", { name: "ירדן" }))).toBeTruthy();
+  });
+  it("no action when the server says it is not available", () => {
+    choicesMock.current = { available: false, people: {} };
+    render(<RidePassengersList rideId="r" expectedVersion={1} people={withIds} served={[]} canManagePeople />);
+    expect(screen.queryByRole("button", { name: tv("addPassengers.setDriver.openAriaLabel", { name: "גיל" }) })).toBeNull();
+  });
+});

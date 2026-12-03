@@ -1,6 +1,6 @@
 // REQ item 246 h (owner mock board 5): tap a name in the people summary - the dialog opens on how they ride now (the
 // simplest choice that describes it), with "שמירה" and "הסרה מהנסיעה". The seat line leaves the edited person out.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { FormDialog } from "@/components/FormDialog";
@@ -31,13 +31,15 @@ export interface RidePersonDialogProps {
   /** A person whose places do not count (a merged guest request's people): riding a way = all of it. */
   wholeLegsOnly: boolean;
   canRemove: boolean;
+  /** WH1 (REQ item 282): "הגדרה כנהג/ת" for this person (SetDriverAction), shown above the removal. */
+  driverAction?: ReactNode;
 }
 
 function sameParts(a: PersonParts, b: PersonParts): boolean {
   return JSON.stringify([a.out, a.return]) === JSON.stringify([b.out, b.return]);
 }
 
-export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedVersion, departmentId, weekStart, points, legs, initial, stretches, middle, allowedPositions, wholeLegsOnly, canRemove }: RidePersonDialogProps) {
+export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedVersion, departmentId, weekStart, points, legs, initial, stretches, middle, allowedPositions, wholeLegsOnly, canRemove, driverAction }: RidePersonDialogProps) {
   const [parts, setParts] = useState<PersonParts>(initial);
   const save = useSetRidePersonPartMutation();
   const remove = useRemoveRidePassengerMutation();
@@ -74,6 +76,7 @@ export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedV
           <RidePartsPicker points={points} legs={legs} value={parts} onChange={setParts} middle={middle} room={room}
             allowedPositions={allowedPositions} />
         ) : null}
+        {driverAction}
         {canRemove ? (
           <Button type="button" variant="outline" className="w-full text-destructive" disabled={busy} data-testid="ride-person-remove"
             onClick={async () => {

@@ -6897,6 +6897,7 @@ export type Database = {
         Args: { p_department_id: string; p_from: string; p_to: string }
         Returns: Json
       }
+      _driver_choice: { Args: { p_key: string; p_ride: string }; Returns: Json }
       _driver_not_assignable: {
         Args: { p_person: string; p_reason: string }
         Returns: undefined
@@ -7016,6 +7017,10 @@ export type Database = {
       }
       _maintenance_quarter_ceil: { Args: { p_t: string }; Returns: string }
       _maintenance_quarter_floor: { Args: { p_t: string }; Returns: string }
+      _may_set_driver_from_people: {
+        Args: { p_actor: string; p_ride: string }
+        Returns: boolean
+      }
       _may_use_ownerless_car: {
         Args: { p_car: string; p_person: string }
         Returns: boolean
@@ -9450,6 +9455,7 @@ export type Database = {
         Returns: Json
       }
       ride_busy_people: { Args: { p_ride_id: string }; Returns: string[] }
+      ride_driver_choices: { Args: { p_ride_id: string }; Returns: Json }
       ride_editor_cancel_ride: {
         Args: {
           p_expected_version?: number
@@ -9753,6 +9759,16 @@ export type Database = {
           p_driver_id: string
           p_expected_version: number
           p_ride_id: string
+        }
+        Returns: Json
+      }
+      set_ride_driver_from_people: {
+        Args: {
+          p_allow_busy?: boolean
+          p_expected_version: number
+          p_person_key: string
+          p_ride_id: string
+          p_round_trip?: boolean
         }
         Returns: Json
       }

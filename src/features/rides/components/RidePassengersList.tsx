@@ -11,11 +11,12 @@ import { formatTime } from "@/lib/time";
 import { canRemoveRidePerson, legMarkedName, type RidePerson } from "../ridePeople";
 import { baseRequestId, personDialogSetup, personWhereParts, rideLegs, rideNeedsStretches, type SummaryWords } from "../rideStretches";
 import type { ServedEntry } from "../servedOf";
-import { useLeaveRideAsGuestMutation, useRemoveRidePassengerMutation, useRideOffRouteMarksQuery, useRideStretchesQuery } from "../hooks";
+import { useLeaveRideAsGuestMutation, useRemoveRidePassengerMutation, useRideDriverChoicesQuery, useRideOffRouteMarksQuery, useRideStretchesQuery } from "../hooks";
 import { guestRoutePoints } from "../offRoute";
 import { useAskRidersLosingPlaces } from "../useAskRidersLosingPlaces";
 import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
 import { RidePersonDialog } from "./RidePersonDialog";
+import { SetDriverAction } from "./SetDriverAction";
 
 interface RidePassengersListProps {
   rideId: string | null;
@@ -71,12 +72,16 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   const stretches = needsStretches ? stretchesQuery.data : undefined;
   const [editing, setEditing] = useState<RidePerson | null>(null);
   const [leaving, setLeaving] = useState<RidePerson | null>(null);
+  // WH1 (REQ item 282): a name with nothing else to edit opens just "הגדרה כנהג/ת"
+  const [driverFor, setDriverFor] = useState<RidePerson | null>(null);
   const leave = useLeaveRideAsGuestMutation();
   // Silent drops item 3: a rider whose get-on / off place is no longer on the route is marked, and taking out a guest
   // whose places others get on / off at asks first.
   const offRoute = useRideOffRouteMarksQuery(rideId, expectedVersion, points.length >= 2).data ?? [];
   const { confirmRidersLosingPlaces, dialog: losingPlacesDialog } = useAskRidersLosingPlaces();
   const { confirmRemove, dialog: removeDialog } = useConfirmRemovePerson();
+  const choicesQuery = useRideDriverChoicesQuery(rideId, expectedVersion, canManagePeople && !rideCancelled && people.length > 0);
+  const choices = canManagePeople && !rideCancelled ? choicesQuery.data : undefined;
   if (!people.length) return null;
   // the ride's own (main) request: its people do not "leave" a ride that is theirs
   const mainRequest = baseRequestId(points) ?? served.find((entry) => entry.role === "driver")?.request_id ?? null;
@@ -94,6 +99,8 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
         {people.map((person) => {
           const locked = requestRowsLocked && (person.source === "requester" || person.source === "companion");
           const editable = canEditRows && EDITABLE.has(person.source) && !locked;
+          // WH1: every member's name can be tapped for "הגדרה כנהג/ת" - the same tap whatever brought them onto the ride
+          const driverOnly = !editable && !!choices?.available && !!person.person_id && rideId != null && expectedVersion != null;
           const ownGuestRow = !!viewerId && person.source === "requester" && person.person_id === viewerId && !!person.request_id
             && person.request_id !== mainRequest && rideId != null && expectedVersion != null && !rideCancelled;
           const removable = !editable && !ownGuestRow && rideId != null && expectedVersion != null &&
@@ -129,6 +136,13 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
                 <button type="button" className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md text-start hover:bg-muted"
                   aria-label={tv("addPassengers.editAriaLabel", { name: person.display_name })} onClick={() => setEditing(person)}
                   data-testid="ride-person-edit">
+                  {label}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+                </button>
+              ) : driverOnly ? (
+                <button type="button" className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md text-start hover:bg-muted"
+                  aria-label={tv("addPassengers.setDriver.openAriaLabel", { name: person.display_name })} onClick={() => setDriverFor(person)}
+                  data-testid="ride-person-open">
                   {label}
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                 </button>
@@ -185,6 +199,19 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
           )}
         />
       ) : null}
+      {driverFor && choices && rideId != null && expectedVersion != null ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => { if (!open) setDriverFor(null); }}
+          title={driverFor.display_name}
+          hideConfirm
+          cancelLabel={he.addPassengers.back}
+          onConfirm={() => setDriverFor(null)}
+        >
+          <SetDriverAction rideId={rideId} expectedVersion={expectedVersion} person={driverFor} people={people} choices={choices}
+            viewerId={viewerId} departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onDone={() => setDriverFor(null)} />
+        </ConfirmDialog>
+      ) : null}
       {losingPlacesDialog}
       {removeDialog}
       {editing && setup && rideId != null && expectedVersion != null ? (
@@ -205,6 +232,10 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
           allowedPositions={setup.allowedPositions}
           wholeLegsOnly={setup.wholeLegsOnly}
           canRemove={canRemoveRidePerson(editing, { canManagePeople, rideCancelled })}
+          driverAction={choices?.available && editing.person_id ? (
+            <SetDriverAction rideId={rideId} expectedVersion={expectedVersion} person={editing} people={people} choices={choices}
+              viewerId={viewerId} departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onDone={() => setEditing(null)} />
+          ) : undefined}
         />
       ) : null}
     </div>

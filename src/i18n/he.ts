@@ -980,6 +980,13 @@ export const he = {
       same_driver: { reason: "{{name}} כבר נוהג/ת בנסיעה הזו", todo: "אפשר לבחור נהג/ת אחר/ת, או להשאיר כך." },
       several_drivers: { reason: "בנסיעה יש כמה בקשות שנוהגות בעצמן", todo: "קודם מוציאים אחת מהבקשות מהנסיעה, ואז מחליפים נהג/ת." },
       linked: { reason: "הבקשה של {{name}} מחוברת לנסיעה נוספת (כמה ימים, או דרך שמתחלקת לשתי נסיעות)", todo: "את הנהג/ת משנים בעריכת הבקשה של {{name}}." },
+      // WH1: the same short reasons the אנשים tab greys the action with
+      one_leg_out: { reason: "רק בהלוך — כדי לנהוג צריך להיות בנסיעה הלוך וחזור", todo: "" },
+      one_leg_return: { reason: "רק בחזור — כדי לנהוג צריך להיות בנסיעה הלוך וחזור", todo: "" },
+      does_not_drive: { reason: "לפי הפרופיל לא נוהג/ת", todo: "" },
+      not_member: { reason: "אפשר לשבץ כנהג/ת רק חבר/ה במחלקה", todo: "" },
+      already_driver: { reason: "כבר הנהג/ת", todo: "" },
+      series: { reason: "נסיעה של כמה ימים — את הנהג/ת מחליפ/ה הסדרן/ית", todo: "" },
     },
     driverNotMember: "הנהג/ת שנבחר/ה אינו/ה חבר/ה במחלקה",
     luggageCapacityViolation: "לרכב אין תא מטען גדול לציוד של הבקשה הזו",

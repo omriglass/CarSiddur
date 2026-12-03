@@ -760,6 +760,27 @@ export const heMember = {
     removeFromRide: "הסרה מהנסיעה",
     back: "חזרה",
     editAriaLabel: "{{name}} — שינוי איפה עולה ויורד/ת",
+    /** WH1 (REQ item 282, owner 2026-12-03): tap a name in the אנשים tab → set them as the driver. */
+    setDriver: {
+      action: "הגדרה כנהג/ת",
+      openAriaLabel: "{{name}} — הגדרה כנהג/ת",
+      why: {
+        one_leg_out: "רק בהלוך — כדי לנהוג צריך להיות בנסיעה הלוך וחזור",
+        one_leg_return: "רק בחזור — כדי לנהוג צריך להיות בנסיעה הלוך וחזור",
+        does_not_drive: "לפי הפרופיל לא נוהג/ת",
+        not_member: "אפשר לשבץ כנהג/ת רק חבר/ה במחלקה",
+        already_driver: "כבר הנהג/ת",
+        series: "נסיעה של כמה ימים — את הנהג/ת מחליפ/ה הסדרן/ית",
+      },
+      confirmTitle: "לשבץ את {{name}} כנהג/ת?",
+      oldStays: "{{name}} נשאר/ת בנסיעה כנוסע/ת.",
+      told: "נודיע ל{{names}}.",
+      toldJoin: ", ל",
+      toldLast: " ול",
+      confirm: "לשבץ",
+      cancel: "ביטול",
+      done: "{{name}} שובץ/ה כנהג/ת",
+    },
     editHint: "לוחצים על שם כדי לשנות איפה עולה ויורד/ת, או להסיר.",
     // REQ item 246 h (phase 2d, owner mock board 4): a guest leaves someone else's ride with one tap
     leave: "לצאת מהנסיעה",

@@ -91,6 +91,28 @@ export async function handOverOwnRide(rideId: string, expectedVersion: number, n
   await rpc("hand_over_own_ride", { p_ride_id: rideId, p_expected_version: expectedVersion, p_new_driver: newDriver });
 }
 
+/** WH1 (REQ item 282): per person key, why they cannot drive this ride (null = they can); `available` false = no action. */
+export const rideDriverChoicesSchema = z.object({
+  available: z.boolean(),
+  people: z.record(z.string(), z.string().nullable()).default({}),
+  told: z.boolean().optional(),
+});
+export type RideDriverChoices = z.infer<typeof rideDriverChoicesSchema>;
+
+export async function fetchRideDriverChoices(rideId: string): Promise<RideDriverChoices> {
+  const data = await rpc("ride_driver_choices", { p_ride_id: rideId });
+  const parsed = rideDriverChoicesSchema.safeParse(data);
+  return parsed.success ? parsed.data : { available: false, people: {} };
+}
+
+/** WH1: anyone on the ride sets a person on it as the driver; the old driver stays on as a passenger. `roundTrip`
+ * answers `own_dropoff_driver_choice` (their הקפצה becomes a round trip they drive). Busy elsewhere asks first. */
+export async function setRideDriverFromPeople(rideId: string, personKey: string, expectedVersion: number, roundTrip = false): Promise<void> {
+  await withPersonBusyRetry((allowBusy) => rpc("set_ride_driver_from_people", {
+    p_ride_id: rideId, p_person_key: personKey, p_expected_version: expectedVersion, p_allow_busy: allowBusy, p_round_trip: roundTrip,
+  }));
+}
+
 /** REQ item 229: the driver (or the Sadran for them) leaves a merged ride — `newDriver` drives, or null = no driver. */
 export async function leaveMergedRide(rideId: string, expectedVersion: number, newDriver: string | null): Promise<void> {
   await rpc("leave_merged_ride", { p_ride_id: rideId, p_expected_version: expectedVersion, ...(newDriver ? { p_new_driver: newDriver } : {}) });

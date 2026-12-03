@@ -241,6 +241,9 @@ begin
   perform pg_temp.expect_refused('rides.cancel_ride', format('select public.cancel_ride(%L, %L, %L)', ride_b, 'attack', ride_b_version));
   -- REQ §13.101: placement / request features
   perform pg_temp.expect_refused('rides.set_ride_driver', format('select public.set_ride_driver(%L, %L, %L)', ride_b, member_b, ride_b_version));
+  -- WH1: setting the driver from the people list, and the choices behind it (empty for a ride the caller may not change)
+  perform pg_temp.expect_refused('rides.set_ride_driver_from_people', format('select public.set_ride_driver_from_people(%L, %L, %L)', ride_b, 'req:' || req_b, ride_b_version));
+  assert not (public.ride_driver_choices(ride_b)->>'available')::boolean, 'department_isolation.sql FAILED: ride_driver_choices offered another department''s ride';
   perform pg_temp.expect_refused('requests.withdraw_duplicate_request', format('select public.withdraw_duplicate_request(%L, 1)', req_b));
   perform pg_temp.expect_refused('requests.restore_duplicate_request', format('select public.restore_duplicate_request(%L)', req_b));
   -- REQ §13.162: closing a request (unmet card / ride cancel) and returning it are the request's own week's Sadran only
@@ -497,7 +500,7 @@ declare
     'planning_month','typical_usage','save_reservation',
     'create_policy_version','set_policy_active','policy_week_alignment','resolve_waitlist_group','cancel_waitlist_group','join_waitlist_discussion','waitlist_group_holds','siddur_waitlist','rides_awaiting_answer','place_waiting_request',
     'place_travel_for_week','car_start_locations','set_my_default_origin','set_my_preferred_car','route_minutes_preview','route_hops_preview','request_notes','request_skipped_stops','riders_losing_places','ride_off_route_marks','request_history',
-    'my_co_guardians','set_ride_driver','withdraw_duplicate_request','restore_duplicate_request','close_request','restore_closed_request','sadran_cancel_ride','place_on_own_car','set_own_private_car','add_car_owner','remove_car_owner','set_car_use_scope','child_request_overlaps',
+    'my_co_guardians','set_ride_driver','set_ride_driver_from_people','ride_driver_choices','withdraw_duplicate_request','restore_duplicate_request','close_request','restore_closed_request','sadran_cancel_ride','place_on_own_car','set_own_private_car','add_car_owner','remove_car_owner','set_car_use_scope','child_request_overlaps',
     'mark_car_move','shorten_series','split_series','leave_merged_ride','leave_merged_ride_fit','leave_ride_fit_preview','ride_busy_people','cancel_series_day','one_way_partner','place_one_way_pair','join_drop_off_legs','place_series_on_car',
     'create_car_maintenance','update_car_maintenance','delete_car_maintenance','report_car_issue_unsafe_maintenance','update_car_issue'
   ];

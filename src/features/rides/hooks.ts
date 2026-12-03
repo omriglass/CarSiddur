@@ -6,7 +6,7 @@ import { inboxKeys } from "@/features/inbox/queryKeys";
 import { requestsKeys } from "@/features/requests/queryKeys";
 import { sadranKeys } from "@/features/sadran/keys";
 import { siddurKeys } from "@/features/siddur/queryKeys";
-import { showErrorToast } from "@/lib/rpc";
+import { AppError, showErrorToast } from "@/lib/rpc";
 
 import { mergeRefusalOf } from "./addPassengerMatches";
 
@@ -25,6 +25,8 @@ import {
   removeRidePerson,
   fetchRideStretches,
   fetchRideOffRouteMarks,
+  fetchRideDriverChoices,
+  setRideDriverFromPeople,
   leaveRideAsGuest,
   setRidePersonPart,
   requestMakeRoom,
@@ -85,6 +87,15 @@ export function useRideStretchesQuery(rideId: string | null | undefined, version
   return useQuery({
     queryKey: ridesKeys.stretches(rideId ?? "", version),
     queryFn: () => fetchRideStretches(rideId as string),
+    enabled: enabled && !!rideId,
+  });
+}
+
+/** WH1: who can be set as the driver from the אנשים tab (read when the people list shows). */
+export function useRideDriverChoicesQuery(rideId: string | null | undefined, version: number | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ridesKeys.driverChoices(rideId ?? "", version),
+    queryFn: () => fetchRideDriverChoices(rideId as string),
     enabled: enabled && !!rideId,
   });
 }
@@ -165,6 +176,20 @@ export function useLeaveMergedRideFitMutation() {
 }
 
 /** REQ §13.129 (b): "remove me — <name> drives". */
+/** WH1: "הגדרה כנהג/ת" from the אנשים tab; own_dropoff_driver_choice is left to the caller (it asks). */
+export function useSetRideDriverFromPeopleMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rideId, personKey, expectedVersion, roundTrip }: {
+      rideId: string; personKey: string; expectedVersion: number; roundTrip?: boolean; departmentId: string; weekStart: string;
+    }) => setRideDriverFromPeople(rideId, personKey, expectedVersion, roundTrip),
+    onSuccess: (_data, { departmentId, weekStart, rideId }) => {
+      void invalidateWeekData(client, departmentId, weekStart, [rideId]);
+    },
+    onError: (error) => { if (!(error instanceof AppError && error.code === "own_dropoff_driver_choice")) showErrorToast(error); },
+  });
+}
+
 export function useHandOverOwnRideMutation() {
   const client = useQueryClient();
   return useMutation({
