@@ -903,7 +903,8 @@ declare
     'sadranim_of: policy helper, who coordinates a week',
     'leave_merged_ride_fit: delegates to leave_merged_ride',
     'leave_ride_fit_preview: delegates to leave_merged_ride (rolled back)',
-    'remove_ride_person_told: delegates to remove_ride_person (rolled back)'
+    'remove_ride_person_told: delegates to remove_ride_person (rolled back)',
+    'remove_ride_requester_told: delegates to remove_ride_requester (rolled back)'
     -- submit_series_request left this list in 20261114230000 (R20B12): it calls auth.uid() itself now.
   ];
   names text[] := (select array_agg(split_part(r, ':', 1)) from unnest(reviewed) r);

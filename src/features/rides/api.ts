@@ -341,6 +341,20 @@ export async function removeRidePerson(rideId: string, expectedVersion: number, 
 }
 
 /** R24U3: who would be told if this person were removed (a rolled-back dry run); null = the removal would be refused. */
+/** REQ item 283: what happens to the request of someone taken off a ride they ride on with their own request. */
+export type RemoveRequesterMode = "wait_all" | "wait_alone" | "remove";
+
+export async function removeRideRequester(rideId: string, requestId: string, expectedVersion: number, mode: RemoveRequesterMode): Promise<void> {
+  await rpc("remove_ride_requester", { p_ride_id: rideId, p_request_id: requestId, p_expected_version: expectedVersion, p_mode: mode });
+}
+
+/** Who `removeRideRequester` would tell (the real call, rolled back); null when it cannot answer. */
+export async function fetchRemoveRideRequesterTold(rideId: string, requestId: string, expectedVersion: number, mode: RemoveRequesterMode): Promise<string[] | null> {
+  const data = await rpc("remove_ride_requester_told", { p_ride_id: rideId, p_request_id: requestId, p_expected_version: expectedVersion, p_mode: mode });
+  const names = (data as { names?: unknown } | null)?.names;
+  return Array.isArray(names) ? names.filter((name): name is string => typeof name === "string") : null;
+}
+
 export async function fetchRemoveRidePersonTold(rideId: string, expectedVersion: number, key: string): Promise<string[] | null> {
   const data = await rpc("remove_ride_person_told", { p_ride_id: rideId, p_expected_version: expectedVersion, p_key: key });
   const names = (data as { names?: unknown } | null)?.names;

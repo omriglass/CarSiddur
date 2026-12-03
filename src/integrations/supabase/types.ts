@@ -7326,6 +7326,10 @@ export type Database = {
         Args: { p_request: string; p_ride: string }
         Returns: boolean
       }
+      _request_people_to_ride_passengers: {
+        Args: { p_actor: string; p_request_id: string; p_ride_id: string }
+        Returns: undefined
+      }
       _request_person_keys: {
         Args: { p_request_id: string }
         Returns: string[]
@@ -9200,6 +9204,24 @@ export type Database = {
       }
       remove_ride_person_told: {
         Args: { p_expected_version: number; p_key: string; p_ride_id: string }
+        Returns: Json
+      }
+      remove_ride_requester: {
+        Args: {
+          p_expected_version: number
+          p_mode: string
+          p_request_id: string
+          p_ride_id: string
+        }
+        Returns: Json
+      }
+      remove_ride_requester_told: {
+        Args: {
+          p_expected_version: number
+          p_mode: string
+          p_request_id: string
+          p_ride_id: string
+        }
         Returns: Json
       }
       render_notification_text: {

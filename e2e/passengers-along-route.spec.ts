@@ -151,6 +151,8 @@ test("'+ נוסע/ת' getting on in the middle; a one-way guest leaves with one 
     // member2 leaves their own place on the way back
     page = member2.page;
     await openRide(page, WEEK, ride.id);
+    // owner 2026-12-03 (parity): my own row opens its dialog; "לצאת מהנסיעה" is inside
+    await page.getByTestId("ride-person-open").filter({ hasText: SEEDED_USERS.member2.fullName }).first().click();
     await page.getByTestId("ride-guest-leave").click();
     const confirm = page.getByRole("dialog").filter({ hasText: tv("addPassengers.leaveTitle", { driver: SEEDED_USERS.member1.fullName }) });
     await confirm.getByRole("button", { name: he.addPassengers.leaveConfirm }).click();
@@ -192,6 +194,8 @@ test("a guest leaving takes a rider's place off the route: asked first, the ride
   try {
     let page = member2.page;
     await openRide(page, WEEK, ride.id);
+    // owner 2026-12-03 (parity): my own row opens its dialog; "לצאת מהנסיעה" is inside
+    await page.getByTestId("ride-person-open").filter({ hasText: SEEDED_USERS.member2.fullName }).first().click();
     await page.getByTestId("ride-guest-leave").click();
     const ask = page.getByRole("dialog").filter({ hasText: tv("offRoute.askTitle", { place: placeName }) });
     await expect(ask).toContainText(tv("offRoute.askBody", { names: SEEDED_USERS.admin.fullName, place: placeName }));

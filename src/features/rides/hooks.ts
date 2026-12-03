@@ -23,6 +23,7 @@ import {
   leaveMergedRideFit,
   releaseRideDriver,
   removeRidePerson,
+  removeRideRequester,
   fetchRideStretches,
   fetchRideOffRouteMarks,
   fetchRideDriverChoices,
@@ -36,6 +37,7 @@ import {
   type MakeRoomCut,
   type MakeRoomTarget,
   type RidePassengerInput,
+  type RemoveRequesterMode,
 } from "./api";
 import { mapCarNeighbours, type CarNeighbours } from "./carHandover";
 import { ridesKeys } from "./keys";
@@ -187,6 +189,20 @@ export function useSetRideDriverFromPeopleMutation() {
       void invalidateWeekData(client, departmentId, weekStart, [rideId]);
     },
     onError: (error) => { if (!(error instanceof AppError && error.code === "own_dropoff_driver_choice")) showErrorToast(error); },
+  });
+}
+
+/** REQ item 283: take out someone riding on their own request - back to waiting (with or without their people) or cancelled. */
+export function useRemoveRideRequesterMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rideId, requestId, expectedVersion, mode }: {
+      rideId: string; requestId: string; expectedVersion: number; mode: RemoveRequesterMode; departmentId: string; weekStart: string;
+    }) => removeRideRequester(rideId, requestId, expectedVersion, mode),
+    onSuccess: (_data, { departmentId, weekStart, rideId }) => {
+      void invalidateWeekData(client, departmentId, weekStart, [rideId]);
+    },
+    onError: showErrorToast,
   });
 }
 

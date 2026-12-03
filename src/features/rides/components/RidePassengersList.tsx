@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -16,6 +16,7 @@ import { guestRoutePoints } from "../offRoute";
 import { useAskRidersLosingPlaces } from "../useAskRidersLosingPlaces";
 import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
 import { RidePersonDialog } from "./RidePersonDialog";
+import { RemoveRequesterDialog } from "./RemoveRequesterDialog";
 import { SetDriverAction } from "./SetDriverAction";
 
 interface RidePassengersListProps {
@@ -72,8 +73,10 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   const stretches = needsStretches ? stretchesQuery.data : undefined;
   const [editing, setEditing] = useState<RidePerson | null>(null);
   const [leaving, setLeaving] = useState<RidePerson | null>(null);
-  // WH1 (REQ item 282): a name with nothing else to edit opens just "הגדרה כנהג/ת"
-  const [driverFor, setDriverFor] = useState<RidePerson | null>(null);
+  // A row with no "איזה חלק מהנסיעה?" opens a dialog with the rest (set as driver, take off / leave)
+  const [openPerson, setOpenPerson] = useState<RidePerson | null>(null);
+  // REQ item 283: taking out someone who rides on their own request asks what happens to it
+  const [removingOwn, setRemovingOwn] = useState<RidePerson | null>(null);
   const leave = useLeaveRideAsGuestMutation();
   // Silent drops item 3: a rider whose get-on / off place is no longer on the route is marked, and taking out a guest
   // whose places others get on / off at asks first.
@@ -91,20 +94,45 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   const time = (iso: string) => formatTime(new Date(iso));
   const canEditRows = canManagePeople && !rideCancelled && rideId != null && expectedVersion != null && legs.length > 0;
   const setup = editing ? personDialogSetup(editing, points, stretches) : null;
+  const isLocked = (person: RidePerson) => requestRowsLocked && (person.source === "requester" || person.source === "companion");
+  const isOwnGuestRow = (person: RidePerson) => !!viewerId && person.source === "requester" && person.person_id === viewerId && !!person.request_id
+    && person.request_id !== mainRequest && rideId != null && expectedVersion != null && !rideCancelled;
+  const isRemovable = (person: RidePerson) => !isOwnGuestRow(person) && rideId != null && expectedVersion != null
+    && canRemoveRidePerson(person, { canManagePeople, rideCancelled }) && !isLocked(person);
+  const canSetDriver = (person: RidePerson) => !!choices?.available && !!person.person_id;
+
+  async function removePerson(person: RidePerson) {
+    if (rideId == null || expectedVersion == null) return;
+    // a merged guest's own places leave the route with them
+    if (person.source === "requester" && person.request_id && person.request_id !== mainRequest) {
+      if (!(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
+      setOpenPerson(null);
+      setRemovingOwn(person);
+      return;
+    }
+    if (!(await confirmRemove(rideId, expectedVersion, person.key, person.display_name))) return;
+    mutation.mutate(
+      { rideId, expectedVersion, key: person.key, departmentId: departmentId ?? "", weekStart: weekStart ?? "" },
+      { onSuccess: () => { toast.success(he.addPassengers.removed); setOpenPerson(null); } },
+    );
+  }
+  async function leaveAsGuest(person: RidePerson) {
+    if (rideId == null) return;
+    if (person.request_id && !(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
+    setOpenPerson(null);
+    setLeaving(person);
+  }
 
   return (
     <div className="space-y-1">
       <span className="font-medium">{he.rideDetail.passengers}</span>
       <ul className="space-y-0.5">
         {people.map((person) => {
-          const locked = requestRowsLocked && (person.source === "requester" || person.source === "companion");
-          const editable = canEditRows && EDITABLE.has(person.source) && !locked;
-          // WH1: every member's name can be tapped for "הגדרה כנהג/ת" - the same tap whatever brought them onto the ride
-          const driverOnly = !editable && !!choices?.available && !!person.person_id && rideId != null && expectedVersion != null;
-          const ownGuestRow = !!viewerId && person.source === "requester" && person.person_id === viewerId && !!person.request_id
-            && person.request_id !== mainRequest && rideId != null && expectedVersion != null && !rideCancelled;
-          const removable = !editable && !ownGuestRow && rideId != null && expectedVersion != null &&
-            canRemoveRidePerson(person, { canManagePeople, rideCancelled }) && !locked;
+          const editable = canEditRows && EDITABLE.has(person.source) && !isLocked(person);
+          // Owner 2026-12-03 (parity): every row looks and taps the same - no ✕ or button on the row; what can be done
+          // with the person (set as driver, take off the ride, leave it myself) is inside the one dialog
+          const opens = !editable && rideId != null && expectedVersion != null
+            && (canSetDriver(person) || isRemovable(person) || isOwnGuestRow(person));
           const where = stretches ? personWhereParts(person, points, stretches, WORDS, time) : [];
           const name = stretches ? person.display_name.trim() : legMarkedName(person, served);
           const offPlaces = [...new Set(offRoute.filter((mark) => mark.personKey === person.key).map((mark) => mark.place))];
@@ -139,46 +167,14 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
                   {label}
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                 </button>
-              ) : driverOnly ? (
+              ) : opens ? (
                 <button type="button" className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md text-start hover:bg-muted"
-                  aria-label={tv("addPassengers.setDriver.openAriaLabel", { name: person.display_name })} onClick={() => setDriverFor(person)}
+                  aria-label={tv("addPassengers.openAriaLabel", { name: person.display_name })} onClick={() => setOpenPerson(person)}
                   data-testid="ride-person-open">
                   {label}
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                 </button>
               ) : label}
-              {ownGuestRow ? (
-                <Button type="button" variant="outline" size="sm" className="shrink-0 text-destructive" data-testid="ride-guest-leave"
-                  disabled={leave.isPending} onClick={async () => {
-                    if (person.request_id && !(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
-                    setLeaving(person);
-                  }}>
-                  {he.addPassengers.leave}
-                </Button>
-              ) : null}
-              {removable ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-6 shrink-0"
-                  aria-label={tv("addPassengers.removeAriaLabel", { name: person.display_name })}
-                  disabled={mutation.isPending}
-                  onClick={async () => {
-                    if (rideId == null || expectedVersion == null) return;
-                    // a merged guest's own places leave the route with them
-                    if (person.source === "requester" && person.request_id && person.request_id !== mainRequest
-                        && !(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
-                    if (!(await confirmRemove(rideId, expectedVersion, person.key, person.display_name))) return;
-                    mutation.mutate(
-                      { rideId, expectedVersion, key: person.key, departmentId: departmentId ?? "", weekStart: weekStart ?? "" },
-                      { onSuccess: () => toast.success(he.addPassengers.removed) },
-                    );
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              ) : null}
             </li>
           );
         })}
@@ -199,18 +195,39 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
           )}
         />
       ) : null}
-      {driverFor && choices && rideId != null && expectedVersion != null ? (
+      {openPerson && rideId != null && expectedVersion != null ? (
         <ConfirmDialog
           open
-          onOpenChange={(open) => { if (!open) setDriverFor(null); }}
-          title={driverFor.display_name}
+          onOpenChange={(open) => { if (!open) setOpenPerson(null); }}
+          title={openPerson.display_name}
           hideConfirm
           cancelLabel={he.addPassengers.back}
-          onConfirm={() => setDriverFor(null)}
+          onConfirm={() => setOpenPerson(null)}
         >
-          <SetDriverAction rideId={rideId} expectedVersion={expectedVersion} person={driverFor} people={people} choices={choices}
-            viewerId={viewerId} departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onDone={() => setDriverFor(null)} />
+          <div className="space-y-4" data-testid="ride-person-actions">
+            {choices && canSetDriver(openPerson) ? (
+              <SetDriverAction rideId={rideId} expectedVersion={expectedVersion} person={openPerson} people={people} choices={choices}
+                viewerId={viewerId} departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onDone={() => setOpenPerson(null)} />
+            ) : null}
+            {isOwnGuestRow(openPerson) ? (
+              <Button type="button" variant="outline" className="w-full text-destructive" data-testid="ride-guest-leave"
+                disabled={leave.isPending} onClick={() => void leaveAsGuest(openPerson)}>
+                {he.addPassengers.leave}
+              </Button>
+            ) : isRemovable(openPerson) ? (
+              <Button type="button" variant="outline" className="w-full text-destructive" data-testid="ride-person-remove"
+                disabled={mutation.isPending} onClick={() => void removePerson(openPerson)}>
+                {he.addPassengers.removeFromRide}
+              </Button>
+            ) : null}
+          </div>
         </ConfirmDialog>
+      ) : null}
+      {removingOwn && rideId != null && expectedVersion != null ? (
+        <RemoveRequesterDialog rideId={rideId} expectedVersion={expectedVersion} person={removingOwn}
+          others={people.filter((other) => other.request_id === removingOwn.request_id && other.key !== removingOwn.key
+            && (other.source === "companion" || other.source === "child" || other.source === "guest"))}
+          departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onClose={() => setRemovingOwn(null)} />
       ) : null}
       {losingPlacesDialog}
       {removeDialog}

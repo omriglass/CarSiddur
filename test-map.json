@@ -564,6 +564,9 @@
         "src/features/rides/driverChoice*",
         "supabase/migrations/**/*set_driver_from_people*",
         "supabase/tests/set_driver_from_people.sql",
+        "src/features/rides/components/RemoveRequesterDialog.tsx",
+        "supabase/migrations/**/*remove_rider_choices*",
+        "supabase/tests/remove_rider_choices.sql",
         "e2e/merged-ride-parts.spec.ts",
         "supabase/tests/merged_ride_parts.sql",
         "supabase/migrations/**/*ride_passengers_leg*",
@@ -613,6 +616,7 @@
         "production_fixes_2026_11_01.sql",
         "volunteer_driver_change.sql",
         "set_driver_from_people.sql",
+        "remove_rider_choices.sql",
         "member_merge_ride.sql",
         "merged_ride_parts.sql",
         "ride_members_move.sql"

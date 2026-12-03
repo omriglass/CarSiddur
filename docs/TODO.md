@@ -2394,6 +2394,12 @@ Plan:
 6. **Docs:** a new REQUIREMENTS item; UX_FLOWS ride detail (אנשים tab); DATA_MODEL RPC list.
 7. **Wordings to approve (multiple choice, before building):** the menu item, each greyed reason, the confirmation, any new notice variant.
 
+## Every name in the אנשים tab works the same (owner 2026-12-03, PR1) — ✅ BUILT 2026-12-03 (REQ item 283; `20261203110000`, suite `remove_rider_choices.sql`, Vitest, e2e `passengers-along-route.spec.ts`)
+
+Owner: "why do some passengers have an x and some don't? … I want parity. When clicking it, it might prompt if they are their own ride." Decisions (2026-12-03): every row opens one dialog with its actions (as in the screenshots); removing someone on their own request asks three choices with a hint line each — back to waiting with the passengers / back to waiting alone / only remove; the notice says the request was kept, who took them off, and "if the ride is irrelevant please cancel".
+
+Open: an e2e for the three-choice dialog itself (SQL TESTS 1–4 and the screenshots cover it today).
+
 ## A multi-day ride filed for someone else fails after it is saved (production 3.12 21:56, R25B1) — HIGH
 
 A member took "אני" out and filed a Fri 4.12–Sat 5.12 ride for another member. The series was saved and placed, then the form's follow-up `set_request_companions` call sent the requester as their own companion → `companion_cannot_be_requester` (shown as "אירעה שגיאה" with the raw code under it, R14B6). The member saw a failure, tried twice more → two duplicate series, both waitlisted; at 21:58 she also filed a one-day Friday ride (assigned).

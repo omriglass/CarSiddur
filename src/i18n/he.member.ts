@@ -760,10 +760,27 @@ export const heMember = {
     removeFromRide: "הסרה מהנסיעה",
     back: "חזרה",
     editAriaLabel: "{{name}} — שינוי איפה עולה ויורד/ת",
+    /** Owner 2026-12-03 (REQ item 283): taking out someone who rides on their own request asks what happens to it. */
+    removeOwn: {
+      ownRequest: "{{name}} נוסע/ת בבקשה משלו/ה.",
+      ownRequestWith: "{{name}} נוסע/ת בבקשה משלו/ה, עם {{others}}.",
+      waitAll: "{{name}} ומי שנוסע/ת איתו/ה חוזרים להמתנה",
+      waitAllHint: "רכב פנוי או רשימת ההמתנה, יחד עם {{others}}",
+      waitAlone: "רק {{name}} חוזר/ת להמתנה",
+      waitAloneHint: "{{others}} נשארים בנסיעה",
+      waitOnly: "{{name}} חוזר/ת להמתנה",
+      waitOnlyHint: "רכב פנוי או רשימת ההמתנה",
+      remove: "רק להוציא את {{name}}",
+      removeHint: "הבקשה של {{name}} מבוטלת",
+      removeHintWith: "הבקשה של {{name}} מבוטלת; {{others}} נשארים בנסיעה",
+      and: " ו",
+      done: "{{name}} יצא/ה מהנסיעה",
+    },
+    /** Owner 2026-12-03 (parity): every name in the אנשים tab opens the same dialog. */
+    openAriaLabel: "{{name}} — מה אפשר לעשות",
     /** WH1 (REQ item 282, owner 2026-12-03): tap a name in the אנשים tab → set them as the driver. */
     setDriver: {
       action: "הגדרה כנהג/ת",
-      openAriaLabel: "{{name}} — הגדרה כנהג/ת",
       why: {
         one_leg_out: "רק בהלוך — כדי לנהוג צריך להיות בנסיעה הלוך וחזור",
         one_leg_return: "רק בחזור — כדי לנהוג צריך להיות בנסיעה הלוך וחזור",
