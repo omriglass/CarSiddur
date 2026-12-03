@@ -5171,6 +5171,24 @@ end $$;
 ALTER FUNCTION "public"."_notify_short_turnaround_before"("p_car" "uuid", "p_start" timestamp with time zone, "p_exclude" "uuid", "p_actor" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_notify_unpublished_after_close"("p_department_id" "uuid", "p_week_start" "date", "p_close_at" timestamp with time zone) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_days text := public._unpublished_days_label(p_department_id, p_week_start);
+begin
+  if v_days = '' then return; end if;
+  perform public.enqueue_notification(s.profile_id, 'window_closed_solve_now', p_department_id, p_week_start,
+    jsonb_build_object('days', v_days), jsonb_build_object('variant', 'unpublished_days'),
+    format('unpublished_after_close:%s:%s:%s', p_department_id, p_week_start, p_close_at))
+  from public.sadranim_of(p_department_id, p_week_start) as s(profile_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."_notify_unpublished_after_close"("p_department_id" "uuid", "p_week_start" "date", "p_close_at" timestamp with time zone) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_off_route_riders"("p_ride_id" "uuid", "p_removed" "jsonb" DEFAULT '[]'::"jsonb") RETURNS TABLE("rider_key" "text", "request_id" "uuid", "name" "text", "leg" "public"."ride_leg", "place" "text", "recipients" "uuid"[])
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -9487,6 +9505,21 @@ $$;
 ALTER FUNCTION "public"."_unmerge_core"("p_ride_id" "uuid", "p_request_id" "uuid", "p_reason" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_unpublished_days_label"("p_department_id" "uuid", "p_week_start" "date", "p_now" timestamp with time zone DEFAULT "now"()) RETURNS "text"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select public._and_list(coalesce(array_agg(public.day_date_label(d::date) order by d), '{}'))
+  from public.weeks w, generate_series(w.week_start, w.week_start + 6, interval '1 day') d
+  where w.department_id = p_department_id and w.week_start = p_week_start
+    and d::date >= (p_now at time zone 'Asia/Jerusalem')::date
+    and not (d::date = any(coalesce(w.published_days, '{}')));
+$$;
+
+
+ALTER FUNCTION "public"."_unpublished_days_label"("p_department_id" "uuid", "p_week_start" "date", "p_now" timestamp with time zone) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_validate_alternative_payload"("p_request_id" "uuid", "p_payload" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -13624,6 +13657,12 @@ begin
   end if;
 
   select * into w from public.weeks where department_id = p_department_id and week_start = p_week_start for update;
+  if found and w.phase in ('published', 'live') and w.close_at > v_now then
+    perform set_config('app.audit_reason', 'close_week_requests', true);
+    update public.weeks set close_at = v_now where department_id = p_department_id and week_start = p_week_start;
+    perform public._notify_unpublished_after_close(p_department_id, p_week_start, v_now);
+    return;
+  end if;
   if not found or w.phase <> 'open' then
     raise exception 'week_close_not_editable';
   end if;
@@ -19333,6 +19372,28 @@ end $$;
 ALTER FUNCTION "public"."notify_profile_status_changed"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."notify_unpublished_after_close"("p_now" timestamp with time zone DEFAULT "now"()) RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare w record; n integer := 0;
+begin
+  for w in
+    select department_id, week_start, close_at from public.weeks
+    where phase in ('published', 'live') and published_at is not null and published_at < close_at
+      and close_at <= p_now and close_at > p_now - interval '1 day'
+  loop
+    perform public._notify_unpublished_after_close(w.department_id, w.week_start, w.close_at);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."notify_unpublished_after_close"("p_now" timestamp with time zone) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."notify_waitlist_contested"("_group_id" "uuid", "_variant" "text" DEFAULT NULL::"text", "_new_profile" "uuid" DEFAULT NULL::"uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -22634,7 +22695,10 @@ begin
   v_phase := case when p_week_start <= public.current_week_start() then 'live' else 'published' end;
 
   update public.weeks set published_version_id = v_version_id, published_at = now(), phase = v_phase, published_days=v_public_days,
-    open_at=least(open_at,now()-interval '1 second'),close_at=now(),publish_at=greatest(publish_at,now())
+    open_at=least(open_at,now()-interval '1 second'),
+    -- UP1: publishing more days keeps a published week's open request window (its other unpublished days still take requests)
+    close_at=case when phase in ('published','live') and close_at>now() then close_at else now() end,
+    publish_at=greatest(publish_at,now())
   where department_id = p_department_id and week_start = p_week_start;
 
   update public.rides set status = 'confirmed'
@@ -23343,21 +23407,16 @@ begin
   select * into w from public.weeks where department_id=p_department_id and week_start=p_week_start for update;
   if not found then raise exception 'week_not_open';end if;
   if w.phase='archived' or now()>=upper(public.week_range(p_week_start)) then raise exception 'week_archived';end if;
+  if w.phase in ('published','live') then raise exception 'week_published' using errcode='P0001';end if;
   lock table public.requests,public.rides,public.ride_requests,public.proposals,public.proposal_parties,public.ride_change_requests,public.ride_change_parties in share mode;
   if p_expected_fingerprint is null or p_expected_fingerprint<>public.publish_scores_fingerprint(p_department_id,p_week_start) then
     raise exception 'stale_input' using errcode='P0409';
   end if;
   deadline:=case when p_phase='open' then greatest(w.close_at,upper(public.week_range(p_week_start))) else now() end;
   perform set_config('app.audit_reason','reopen_week',true);
-  perform set_config('app.in_publish','on',true);
-  update public.weeks set phase=p_phase,published_days='{}',published_version_id=null,published_at=null,
+  update public.weeks set phase=p_phase,
     open_at=least(open_at,now()-interval '1 second'),close_at=deadline,publish_at=greatest(publish_at,deadline)
     where department_id=p_department_id and week_start=p_week_start;
-  -- Keep real ongoing/completed rides intact. Future assignments become private
-  -- drafts with all IDs, windows, drivers, seats, pins and request links preserved.
-  update public.rides set status='draft' where department_id=p_department_id and week_start=p_week_start
-    and status in ('confirmed','flagged') and starts_at>now();
-  perform set_config('app.in_publish','off',true);
 end;
 $$;
 
@@ -29086,18 +29145,30 @@ declare
   v_applies timestamptz;
   m record;
   v_notif uuid;
+  v_published boolean;
+  v_days text;
+  v_vars jsonb;
+  v_limit timestamptz;
 begin
   if not public.can_manage_week(p_department_id, p_week_start) then
     raise exception 'not_authorized';
   end if;
 
   select * into w from public.weeks where department_id = p_department_id and week_start = p_week_start for update;
-  if not found or w.phase not in ('open', 'solving') then
+  if not found or w.phase not in ('open', 'solving', 'published', 'live') then
     raise exception 'week_close_not_editable';
   end if;
+  -- UP1: a published/live week opens only its days not published yet (from today on), never a published one
+  v_published := w.phase in ('published', 'live');
+  if v_published then
+    v_days := public._unpublished_days_label(p_department_id, p_week_start);
+    if v_days = '' then raise exception 'week_all_published' using errcode = 'P0001'; end if;
+  end if;
 
-  if p_close_at is null or p_close_at <= w.open_at
-    or p_close_at > (p_week_start::timestamp at time zone 'Asia/Jerusalem')
+  -- an unpublished week closes by its start; a published one's extra window by the week's end
+  v_limit := p_week_start::timestamp at time zone 'Asia/Jerusalem';
+  if v_published then v_limit := upper(public.week_range(p_week_start)); end if;
+  if p_close_at is null or p_close_at <= w.open_at or p_close_at > v_limit
     or not public.is_quarter_hour(p_close_at) then
     raise exception 'week_close_out_of_range';
   end if;
@@ -29122,9 +29193,19 @@ begin
       '{}'::jsonb, '{}'::jsonb, format('window_closed_solve_now:%s:%s:%s', p_department_id, p_week_start, p_close_at))
     from public.sadranim_of(p_department_id, p_week_start) as s(profile_id);
   end if;
+  -- UP1: closing a published week's window now tells the Sadranim which days are still unpublished
+  if v_published and p_close_at <= now() and w.close_at > now() then
+    perform public._notify_unpublished_after_close(p_department_id, p_week_start, p_close_at);
+  end if;
 
   -- (a) the time that applies: a past time closes now
   v_applies := case when p_close_at <= now() then date_trunc('minute', now()) else p_close_at end;
+  v_vars := jsonb_build_object(
+    'closeDay', public.day_date_label((v_applies at time zone 'Asia/Jerusalem')::date),
+    'closeTime', to_char(v_applies at time zone 'Asia/Jerusalem', 'HH24:MI'));
+  -- a published week closing its window again: nothing to tell members
+  if v_published and p_close_at <= now() then return; end if;
+  if v_published then v_vars := v_vars || jsonb_build_object('days', v_days); end if;
 
   for m in
     select dm.profile_id from public.department_members dm
@@ -29140,11 +29221,8 @@ begin
     -- the auto {{closeTime}} is "DD/MM HH24:MI" (other window events), not the bare "HH:MM"
     -- this copy wants.
     v_notif := public.enqueue_notification(m.profile_id, 'window_changed', p_department_id, p_week_start,
-      jsonb_build_object(
-        'closeDay', public.day_date_label((v_applies at time zone 'Asia/Jerusalem')::date),
-        'closeTime', to_char(v_applies at time zone 'Asia/Jerusalem', 'HH24:MI')
-      ),
-      '{}'::jsonb,
+      v_vars,
+      case when v_published then jsonb_build_object('variant', 'unpublished_days') else '{}'::jsonb end,
       format('window_changed:%s:%s:%s', p_department_id, p_week_start, p_close_at));
     if v_notif is not null then
       update public.push_outbox set payload = payload || jsonb_build_object('tag', format('replace:window_changed:%s:%s', p_department_id, p_week_start))
@@ -30136,6 +30214,20 @@ begin
 
   if not public.is_approved() or not public.member_of(v_department_id) and not v_can_manage then raise exception 'not_authorized'; end if;
   if v_week.phase = 'archived' then raise exception 'week_archived'; end if;
+  -- UP1 (owner 2026-12-01): a published week opened for requests again (a closing time ahead, set_week_close_at) takes
+  -- member requests on the days not published yet as an open week does - they stay `submitted` for the Sadran, and a
+  -- request there is edited by the open-week rules. Published days keep their own rules (a request touching one, before
+  -- or after the edit, goes the published way).
+  if v_week.phase in ('published', 'live') and not v_can_manage and cardinality(v_week.published_days) > 0
+     and now() >= v_week.open_at and now() < v_week.close_at
+     and coalesce(v_depart_at, v_return_at) is not null
+     and not exists (select 1 from unnest(array[v_depart_at, v_return_at]) t(at)
+                     where t.at is not null and (t.at at time zone 'Asia/Jerusalem')::date = any(v_week.published_days))
+     and (v_request_id is null or not exists (
+       select 1 from public.requests q, unnest(array[q.depart_at, q.return_at]) t(at)
+       where q.id = v_request_id and t.at is not null and (t.at at time zone 'Asia/Jerusalem')::date = any(v_week.published_days))) then
+    v_week.phase := 'open';
+  end if;
   -- REQ §13.100 (QB16): an immediate ("car now") request needs a live week. Refuse clearly instead of
   -- leaving it `submitted` in a week nobody is placing right now.
   if v_series_id is null and v_week.phase not in ('published', 'live') and not v_can_manage
@@ -32604,6 +32696,80 @@ $$;
 
 
 ALTER FUNCTION "public"."unmerge_request"("p_ride_id" "uuid", "p_request_id" "uuid", "p_expected_version" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."unpublish_days"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[], "p_expected_fingerprint" "text", "p_dry_run" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  w public.weeks%rowtype;
+  v_actor uuid := (select auth.uid());
+  v_today date := (now() at time zone 'Asia/Jerusalem')::date;
+  v_people uuid[];
+  v_left date[];
+  v_label text;
+  v_pid uuid;
+begin
+  if not public.is_approved() or not public.can_manage_week(p_department_id, p_week_start) then raise exception 'not_authorized'; end if;
+  select * into w from public.weeks where department_id = p_department_id and week_start = p_week_start for update;
+  if not found or w.phase not in ('published', 'live') then raise exception 'week_not_published' using errcode = 'P0001'; end if;
+  if coalesce(cardinality(p_days), 0) = 0
+     or exists (select 1 from unnest(p_days) d where not (d = any(coalesce(w.published_days, '{}'))) or d < v_today) then
+    raise exception 'invalid_publication_days';
+  end if;
+
+  select coalesce(array_agg(distinct pid), '{}') into v_people from (
+    select r.driver_id as pid from public.rides r
+      where r.department_id = p_department_id and r.week_start = p_week_start and r.status in ('confirmed', 'flagged')
+        and r.starts_at > now() and (r.starts_at at time zone 'Asia/Jerusalem')::date = any(p_days)
+    union select q.requester_id from public.rides r join public.ride_requests rr on rr.ride_id = r.id join public.requests q on q.id = rr.request_id
+      where r.department_id = p_department_id and r.week_start = p_week_start and r.status in ('confirmed', 'flagged')
+        and r.starts_at > now() and (r.starts_at at time zone 'Asia/Jerusalem')::date = any(p_days)
+    union select c.profile_id from public.rides r join public.ride_requests rr on rr.ride_id = r.id join public.request_companions c on c.request_id = rr.request_id
+      where r.department_id = p_department_id and r.week_start = p_week_start and r.status in ('confirmed', 'flagged')
+        and r.starts_at > now() and (r.starts_at at time zone 'Asia/Jerusalem')::date = any(p_days)
+    union select rp.person_id from public.rides r join public.ride_passengers rp on rp.ride_id = r.id
+      where r.department_id = p_department_id and r.week_start = p_week_start and r.status in ('confirmed', 'flagged')
+        and r.starts_at > now() and (r.starts_at at time zone 'Asia/Jerusalem')::date = any(p_days)
+  ) x where pid is not null and pid is distinct from v_actor;
+  if p_dry_run then return jsonb_build_object('people', cardinality(v_people)); end if;
+
+  lock table public.requests,public.rides,public.ride_requests,public.proposals,public.proposal_parties,public.ride_change_requests,public.ride_change_parties in share mode;
+  if p_expected_fingerprint is null or p_expected_fingerprint <> public.publish_scores_fingerprint(p_department_id, p_week_start) then
+    raise exception 'stale_input' using errcode = 'P0409';
+  end if;
+
+  select coalesce(array_agg(d order by d), '{}') into v_left from unnest(w.published_days) d where not (d = any(p_days));
+  perform set_config('app.audit_reason', 'unpublish_days', true);
+  perform set_config('app.in_publish', 'on', true);
+  if cardinality(v_left) = 0 then
+    update public.weeks set published_days = '{}', published_version_id = null, published_at = null,
+      phase = case when close_at > now() then 'open'::public.week_phase else 'solving'::public.week_phase end
+      where department_id = p_department_id and week_start = p_week_start;
+  else
+    update public.weeks set published_days = v_left where department_id = p_department_id and week_start = p_week_start;
+  end if;
+  -- the rides keep every id, window, driver, seat, pin and request link (as reopen_week did per week)
+  update public.rides set status = 'draft' where department_id = p_department_id and week_start = p_week_start
+    and status in ('confirmed', 'flagged') and starts_at > now() and (starts_at at time zone 'Asia/Jerusalem')::date = any(p_days);
+  perform set_config('app.in_publish', 'off', true);
+
+  select public._and_list(array_agg(public.day_date_label(d) order by d)) into v_label from unnest(p_days) d;
+  -- told at once, also from the board (the Sadran confirmed it naming who is told)
+  perform set_config('app.publishing', 'on', true);
+  foreach v_pid in array v_people loop
+    perform public.enqueue_notification(v_pid, 'outcome_changed', p_department_id, p_week_start,
+      jsonb_build_object('days', v_label), jsonb_build_object('variant', 'day_unpublished'),
+      format('day_unpublished:%s:%s:%s:%s', p_department_id, p_week_start, array_to_string(p_days, ','), now()));
+  end loop;
+  perform set_config('app.publishing', '', true);
+  return jsonb_build_object('people', cardinality(v_people), 'published_days', to_jsonb(v_left));
+end;
+$$;
+
+
+ALTER FUNCTION "public"."unpublish_days"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[], "p_expected_fingerprint" "text", "p_dry_run" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."update_car_issue"("p_issue_id" "uuid", "p_action" "text", "p_description" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -42086,6 +42252,11 @@ GRANT ALL ON FUNCTION "public"."_notify_short_turnaround_before"("p_car" "uuid",
 
 
 
+REVOKE ALL ON FUNCTION "public"."_notify_unpublished_after_close"("p_department_id" "uuid", "p_week_start" "date", "p_close_at" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_unpublished_after_close"("p_department_id" "uuid", "p_week_start" "date", "p_close_at" timestamp with time zone) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_off_route_riders"("p_ride_id" "uuid", "p_removed" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_off_route_riders"("p_ride_id" "uuid", "p_removed" "jsonb") TO "service_role";
 
@@ -42914,6 +43085,11 @@ GRANT ALL ON FUNCTION "public"."_undo_tables"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."_unmerge_core"("p_ride_id" "uuid", "p_request_id" "uuid", "p_reason" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_unmerge_core"("p_ride_id" "uuid", "p_request_id" "uuid", "p_reason" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_unpublished_days_label"("p_department_id" "uuid", "p_week_start" "date", "p_now" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_unpublished_days_label"("p_department_id" "uuid", "p_week_start" "date", "p_now" timestamp with time zone) TO "service_role";
 
 
 
@@ -44241,6 +44417,11 @@ GRANT ALL ON FUNCTION "public"."notify_department_member_status_changed"() TO "s
 
 REVOKE ALL ON FUNCTION "public"."notify_profile_status_changed"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."notify_profile_status_changed"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."notify_unpublished_after_close"("p_now" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."notify_unpublished_after_close"("p_now" timestamp with time zone) TO "service_role";
 
 
 
@@ -45664,6 +45845,12 @@ GRANT ALL ON FUNCTION "public"."undo_board_change"("p_department_id" "uuid", "p_
 REVOKE ALL ON FUNCTION "public"."unmerge_request"("p_ride_id" "uuid", "p_request_id" "uuid", "p_expected_version" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."unmerge_request"("p_ride_id" "uuid", "p_request_id" "uuid", "p_expected_version" integer) TO "service_role";
 GRANT ALL ON FUNCTION "public"."unmerge_request"("p_ride_id" "uuid", "p_request_id" "uuid", "p_expected_version" integer) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."unpublish_days"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[], "p_expected_fingerprint" "text", "p_dry_run" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."unpublish_days"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[], "p_expected_fingerprint" "text", "p_dry_run" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "public"."unpublish_days"("p_department_id" "uuid", "p_week_start" "date", "p_days" "date"[], "p_expected_fingerprint" "text", "p_dry_run" boolean) TO "authenticated";
 
 
 

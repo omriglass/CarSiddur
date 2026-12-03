@@ -1184,6 +1184,17 @@ export async function reopenWeek(departmentId: string, weekStart: string, phase:
 }
 
 /**
+ * UP1 (owner 2026-12-01): "ביטול פרסום ימים" - the chosen published days go back to draft (hidden from members, every
+ * assignment kept) and the people on their rides are told. `dryRun` changes nothing and only counts who would be told.
+ */
+export async function unpublishDays(departmentId: string, weekStart: string, days: string[], expectedFingerprint: string | null, dryRun = false): Promise<{ people: number }> {
+  const result = await rpc("unpublish_days", {
+    p_department_id: departmentId, p_week_start: weekStart, p_days: days, p_expected_fingerprint: expectedFingerprint ?? "", p_dry_run: dryRun,
+  });
+  return { people: Number((result as { people?: number } | null)?.people ?? 0) };
+}
+
+/**
  * F2 (docs/TODO.md 2026-09-14): Sadran-only "change this week's request-closing time"
  * action, reached from the board's kebab menu (`SetWeekCloseAction`). `closeAt` is an ISO
  * instant already snapped to the 15-minute grid in Asia/Jerusalem; the RPC re-validates the

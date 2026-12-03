@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditRequest, isOnUnpublishedDay, isRequestWindowOpen, type RequestWindow } from "./window";
+import { canEditRequest, isOnUnpublishedDay, isRequestWindowOpen, isUnpublishedDayOpen, type RequestWindow } from "./window";
 
 const window: RequestWindow = {
   phase: "open",
@@ -78,5 +78,28 @@ describe("isOnUnpublishedDay (REQ §13.155, R15U1)", () => {
     const row = { window: partly, departAt: at("2026-11-03", "09:00"), returnAt: at("2026-11-04", "12:00") };
     expect(isOnUnpublishedDay(row)).toBe(true);
     expect(canEditRequest({ ...row, status: "submitted" }, Date.parse("2026-10-27T12:00:00Z"))).toBe(false);
+  });
+});
+
+describe("UP1 — a published week opened for requests again", () => {
+  const reopened: RequestWindow = { phase: "published", open_at: "2026-10-20T00:00:00Z", close_at: "2026-11-01T16:00:00Z", published_days: ["2026-11-03"] };
+  const at = (day: string, time: string) => `${day}T${time}:00+02:00`;
+  const during = Date.parse("2026-11-01T10:00:00Z");
+  const after = Date.parse("2026-11-01T17:00:00Z");
+
+  it("an unpublished day takes requests and edits until the window closes, as in an open week", () => {
+    const row = { window: reopened, departAt: at("2026-11-04", "09:00"), returnAt: at("2026-11-04", "12:00") };
+    expect(isUnpublishedDayOpen(row, during)).toBe(true);
+    expect(isOnUnpublishedDay(row, during)).toBe(false);
+    expect(canEditRequest({ ...row, status: "submitted", ride: null }, during)).toBe(true);
+    expect(canEditRequest({ ...row, status: "assigned", ride: { status: "draft" } }, during)).toBe(true);
+    expect(isOnUnpublishedDay(row, after)).toBe(true);
+    expect(canEditRequest({ ...row, status: "submitted", ride: null }, after)).toBe(false);
+  });
+
+  it("a request touching a published day keeps the published-day rules", () => {
+    const row = { window: reopened, departAt: at("2026-11-03", "09:00"), returnAt: at("2026-11-04", "12:00") };
+    expect(isUnpublishedDayOpen(row, during)).toBe(false);
+    expect(isOnUnpublishedDay(row, during)).toBe(true);
   });
 });

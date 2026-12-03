@@ -2359,7 +2359,7 @@ Tooling: 494+ side-effect lines checked (169 sent, 13 held, 312 on unpublished d
 
 Not tested: car-now (QA week is not the current week); act-on-others step 1 ("לצרף לנסיעה של…" needs a published day).
 
-## Opening for requests never unpublishes a day; unpublishing is its own action (owner 2026-12-01, UP1) — HIGH, after the current plan (release 2.12 evening, then QA runs 22/23 triage)
+## Opening for requests never unpublishes a day; unpublishing is its own action (owner 2026-12-01, UP1) — ✅ BUILT 2026-12-03 (REQ item 281; `20261203090000`/`20261203090100`, suite `open_unpublished_days.sql`, Vitest; seen on the QA week 6.12 through the board UI). Not built: an e2e spec; the live (current) week's "בקשה חדשה" button still only talks about next week
 
 Production 1.12, week 6.12 (read-only audit_log): 14:51 a Sadran published Wed–Sat (9–12.12); 16:57 a Sadran pressed the board's "ביטול הפרסום" / "פתיחה מחדש לבקשות" (`reopen_week`: `published_days='{}'`, future rides → `draft`, `close_at` = week end) to let members file again; 16:58 `set_week_close_at` 18:00; at 18:00 the week closed with Wed–Sat still drafts — members saw nothing for those days until a Sadran re-published. Today one button means three things (open for requests, unpublish everything, and implicitly "re-publish later by hand").
 

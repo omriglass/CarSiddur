@@ -24,10 +24,27 @@ export function isPublishedDayWindow(window: RequestWindow | null | undefined): 
  * yet — members may not file, edit or cancel there (`submit_request` answers `day_not_published`), so /my hides both.
  * Its first and last day both count (a multi-day request spanning such a day is refused too).
  */
-export function isOnUnpublishedDay(request: { window?: RequestWindow | null; departAt?: string | null; returnAt?: string | null }): boolean {
+export function isOnUnpublishedDay(request: { window?: RequestWindow | null; departAt?: string | null; returnAt?: string | null }, now = Date.now()): boolean {
+  return touchesUnpublishedDay(request) && !isUnpublishedDayOpen(request, now);
+}
+
+function touchesUnpublishedDay(request: { window?: RequestWindow | null; departAt?: string | null; returnAt?: string | null }): boolean {
   const days = request.window?.published_days ?? [];
   if (!isPublishedDayWindow(request.window) || days.length === 0) return false;
   return [request.departAt, request.returnAt].some((at) => !!at && !days.includes(dateKey(at)));
+}
+
+/**
+ * UP1 (owner 2026-12-01): a published week opened for requests again (`close_at` ahead) takes requests on its days not
+ * published yet as an open week does — the request lies wholly on such days (`submit_request` treats it the same way).
+ */
+export function isUnpublishedDayOpen(request: { window?: RequestWindow | null; departAt?: string | null; returnAt?: string | null }, now = Date.now()): boolean {
+  const window = request.window;
+  if (!window || !isPublishedDayWindow(window)) return false;
+  const days = window.published_days ?? [];
+  if (days.length === 0 || now < Date.parse(window.open_at) || now >= Date.parse(window.close_at)) return false;
+  const ats = [request.departAt, request.returnAt].filter((at): at is string => !!at);
+  return ats.length > 0 && ats.every((at) => !days.includes(dateKey(at)));
 }
 
 /**
@@ -50,7 +67,11 @@ export function canEditRequest(request: {
 }, now = Date.now()): boolean {
   if (["withdrawn", "cancelled"].includes(request.status)) return false;
   if (request.servedByAlternative) return false;
-  if (isOnUnpublishedDay(request)) return false;
+  if (isOnUnpublishedDay(request, now)) return false;
+  if (isUnpublishedDayOpen(request, now)) {
+    // UP1: the open-week rule while the window for the unpublished days is open (its rides are drafts)
+    return !request.hasPublishedRide && (!request.ride || request.ride.status === "draft" || request.ride.status === "cancelled");
+  }
   if (isPublishedDayWindow(request.window)) {
     const end = Math.max(
       request.departAt ? Date.parse(request.departAt) : Number.NEGATIVE_INFINITY,

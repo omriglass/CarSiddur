@@ -7187,6 +7187,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      _notify_unpublished_after_close: {
+        Args: {
+          p_close_at: string
+          p_department_id: string
+          p_week_start: string
+        }
+        Returns: undefined
+      }
       _off_route_riders: {
         Args: { p_removed?: Json; p_ride_id: string }
         Returns: {
@@ -7800,6 +7808,10 @@ export type Database = {
       _unmerge_core: {
         Args: { p_reason: string; p_request_id: string; p_ride_id: string }
         Returns: undefined
+      }
+      _unpublished_days_label: {
+        Args: { p_department_id: string; p_now?: string; p_week_start: string }
+        Returns: string
       }
       _validate_alternative_payload: {
         Args: { p_payload: Json; p_request_id: string }
@@ -8872,6 +8884,10 @@ export type Database = {
         }
         Returns: string
       }
+      notify_unpublished_after_close: {
+        Args: { p_now?: string }
+        Returns: number
+      }
       notify_waitlist_contested: {
         Args: { _group_id: string; _new_profile?: string; _variant?: string }
         Returns: undefined
@@ -9927,6 +9943,16 @@ export type Database = {
           p_ride_id: string
         }
         Returns: undefined
+      }
+      unpublish_days: {
+        Args: {
+          p_days: string[]
+          p_department_id: string
+          p_dry_run?: boolean
+          p_expected_fingerprint: string
+          p_week_start: string
+        }
+        Returns: Json
       }
       update_car_issue: {
         Args: { p_action: string; p_description?: string; p_issue_id: string }

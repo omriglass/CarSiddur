@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { differenceInCalendarDays, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import { fromZonedTime } from "date-fns-tz";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { he, tv } from "@/i18n/he";
 import { dateKey, formatTime, TZ } from "@/lib/time";
 
 import { useDepartmentSettings, useSetWeekCloseAtMutation, useWeekRow } from "../../hooks";
+import { dayListLabel, unpublishedDaysAhead } from "../../publish/weekDays";
 import { useRecordBoardUndo } from "../boardUndo";
 
 interface SetWeekCloseActionProps {
@@ -38,14 +39,22 @@ export function SetWeekCloseAction({ departmentId, weekStart, renderTrigger }: S
   const [day, setDay] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
 
+  const [now] = useState(() => Date.now());
   const week = weekQuery.data;
-  const editable = !!week && (week.phase === "open" || week.phase === "solving");
+  const today = dateKey(now);
+  // UP1 (owner 2026-12-01): a published/live week opens only its days not published yet; never unpublishes one
+  const unpublishedDays = unpublishedDaysAhead(week, weekStart, today);
+  const published = !!week && (week.phase === "published" || week.phase === "live");
+  const editable = !!week && (week.phase === "open" || week.phase === "solving" || (published && unpublishedDays.length > 0));
   if (!editable) return null;
 
   function openDialog() {
     if (!week) return;
-    setDay(dateKey(week.close_at));
-    setTime(formatTime(new Date(week.close_at)));
+    // UP1: a published week whose window already closed opens on the next 18:00 (its old closing time is behind it)
+    const fresh = published && Date.parse(week.close_at) <= now;
+    const todayAt18 = Date.parse(fromZonedTime(`${today}T18:00:00`, TZ).toISOString());
+    setDay(fresh ? (todayAt18 > now ? today : format(addDays(parseISO(today), 1), "yyyy-MM-dd")) : dateKey(week.close_at));
+    setTime(fresh ? "18:00" : formatTime(new Date(week.close_at)));
     setDialogOpen(true);
   }
 
@@ -58,8 +67,9 @@ export function SetWeekCloseAction({ departmentId, weekStart, renderTrigger }: S
     )).catch(() => undefined);
   }
 
-  const openDay = dateKey(week.open_at);
-  const dayCount = Math.max(1, differenceInCalendarDays(parseISO(weekStart), parseISO(openDay)));
+  // an unpublished week closes by its start; a published week's window by the week's last day
+  const openDay = published ? today : dateKey(week.open_at);
+  const dayCount = Math.max(1, differenceInCalendarDays(addDays(parseISO(weekStart), published ? 7 : 0), parseISO(openDay)));
   const settings = settingsQuery.data;
 
   return <>
@@ -70,7 +80,7 @@ export function SetWeekCloseAction({ departmentId, weekStart, renderTrigger }: S
       open={dialogOpen}
       onOpenChange={setDialogOpen}
       title={he.weekClose.dialogTitle}
-      description={he.weekClose.dialogDescription}
+      description={published ? tv("weekClose.publishedLine", { days: dayListLabel(unpublishedDays) }) : he.weekClose.dialogDescription}
       onSubmit={handleSubmit}
       submitLabel={he.weekClose.confirm}
       loading={mutation.isPending}

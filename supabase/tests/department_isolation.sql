@@ -366,6 +366,7 @@ begin
   perform pg_temp.expect_refused('weeks.reopen_week', format('select public.reopen_week(%L, %L, %L, %L)', dept_b, week_b, 'open', 'bogus'));
   perform pg_temp.expect_refused('weeks.set_week_phase', format('select public.set_week_phase(%L, %L, %L)', dept_b, week_b, 'solving'));
   perform pg_temp.expect_refused('weeks.set_week_close_at', format('select public.set_week_close_at(%L, %L, %L)', dept_b, week_b, now()));
+  perform pg_temp.expect_refused('weeks.unpublish_days', format('select public.unpublish_days(%L, %L, %L, %L)', dept_b, week_b, array[week_b + 1], 'bogus'));
   perform pg_temp.expect_refused('weeks.close_week_requests', format('select public.close_week_requests(%L, %L)', dept_b, week_b));
   perform pg_temp.expect_refused('weeks.ensure_department_weeks', format('select public.ensure_department_weeks(%L)', dept_b));
   perform pg_temp.expect_refused('weeks.publication_conflicts', format('select public.publication_conflicts(%L, %L)', dept_b, week_b));
@@ -490,7 +491,7 @@ declare
     'log_car_care','report_car_issue','log_car_kilometrage','set_car_kilometrage','submit_car_checklist','upsert_car_checklist_item','move_car_checklist_item','delete_car_checklist_item','upsert_car_guide_topic','move_car_guide_topic','delete_car_guide_topic','save_car_guide','delete_car_guide','request_car_tasks','withdraw_car_task','complete_car_task','merge_destination','suggest_destination','car_mileage_totals',
     'admin_approve_member','admin_update_member','admin_set_sadran_assignments',
     'create_proposal','send_proposal','send_draft_proposals','flush_held_notices','preview_send_all','send_all_board_changes','agree_proposal_offline','agree_proposals_offline','proposal_car_conflicts','discard_proposal','withdraw_proposal','apply_proposal','record_answer_on_behalf','proposal_party_texts',
-    'open_week','reopen_week','set_week_phase','set_week_close_at','close_week_requests','ensure_department_weeks',
+    'open_week','reopen_week','set_week_phase','set_week_close_at','close_week_requests','unpublish_days','ensure_department_weeks',
     'publication_readiness','publication_conflicts','publish_siddur','record_solver_preview','form_waitlist_groups',
     'publish_scores_fingerprint','solver_state_fingerprint','sadran_contact_of','fairness_stats','department_stats','joinable_rides_for_request',
     'planning_month','typical_usage','save_reservation',

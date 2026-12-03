@@ -327,6 +327,8 @@ export const heSadran = {
     saved: "מועד סגירת הבקשות עודכן",
     notEditable: "אי אפשר לשנות את מועד הסגירה בשלב הזה של השבוע",
     outOfRange: "מועד הסגירה חייב להיות בין פתיחת השבוע לתחילתו, ברבעי שעה עגולים",
+    /** UP1 (owner 2026-12-03): the dialog on a published week - only the days not published yet open. */
+    publishedLine: "הימים שכבר פורסמו לא משתנים. בקשות חדשות יתקבלו רק לימים שעוד לא פורסמו: {{days}}.",
   },
   sadranRideSheet: {
     /** R8U2: a merge waits for the guest's answer; the ride itself stays editable. */

@@ -834,6 +834,17 @@ export function useReopenWeekMutation() {
   });
 }
 
+/** UP1: "ביטול פרסום ימים" (`CancelPublicationAction`). */
+export function useUnpublishDaysMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ departmentId, weekStart, days, expectedFingerprint }: { departmentId: string; weekStart: string; days: string[]; expectedFingerprint: string }) =>
+      api.unpublishDays(departmentId, weekStart, days, expectedFingerprint),
+    onSuccess: (_data, { departmentId, weekStart }) => invalidateBoard(queryClient, departmentId, weekStart),
+    onError: showErrorToast,
+  });
+}
+
 /** F2: change this week's request-closing time (`SetWeekCloseAction`, board kebab menu). */
 export function useSetWeekCloseAtMutation() {
   const queryClient = useQueryClient();

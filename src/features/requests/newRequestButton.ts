@@ -17,6 +17,8 @@
 export interface NewRequestButtonWeek {
   week_start: string;
   phase: string;
+  /** UP1: a published week whose request window is open again (for its unpublished days) reads as an open week. */
+  close_at?: string | null;
 }
 
 export type NewRequestButtonState =
@@ -29,14 +31,17 @@ function latest(weeks: readonly NewRequestButtonWeek[]): NewRequestButtonWeek | 
   return weeks.slice().sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
 }
 
-export function newRequestButtonState(weeks: readonly NewRequestButtonWeek[]): NewRequestButtonState {
+export function newRequestButtonState(weeks: readonly NewRequestButtonWeek[], now = Date.now()): NewRequestButtonState {
   const nonArchived = weeks.filter((week) => week.phase !== "archived");
   const nextCandidate = latest(nonArchived.filter((week) => week.phase !== "live" && week.phase !== "upcoming"));
 
   if (nextCandidate) {
     if (nextCandidate.phase === "open") return { kind: "nextWeek", weekStart: nextCandidate.week_start };
     if (nextCandidate.phase === "solving") return { kind: "preparing" };
-    if (nextCandidate.phase === "published") return { kind: "waitlistNextWeek", weekStart: nextCandidate.week_start };
+    if (nextCandidate.phase === "published") {
+      const reopened = !!nextCandidate.close_at && Date.parse(nextCandidate.close_at) > now;
+      return { kind: reopened ? "nextWeek" : "waitlistNextWeek", weekStart: nextCandidate.week_start };
+    }
   }
 
   const live = latest(nonArchived.filter((week) => week.phase === "live"));

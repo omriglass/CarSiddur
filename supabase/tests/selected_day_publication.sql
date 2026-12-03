@@ -155,7 +155,10 @@ begin
   select count(*) into link_count from public.ride_requests rr join public.rides r on r.id=rr.ride_id where r.department_id=dept and r.week_start=w;
   select count(*) into versions from public.siddur_versions where department_id=dept and week_start=w;
   old_fingerprint:=public.publish_scores_fingerprint(dept,w);
-  perform public.reopen_week(dept,w,'solving',old_fingerprint);
+  -- UP1: reopening never unpublishes - the days go back with unpublish_days, then the week reopens
+  begin perform public.reopen_week(dept,w,'open',old_fingerprint);raise exception 'reopen_week unpublished a published week';
+  exception when raise_exception then if sqlerrm<>'week_published' then raise;end if;end;
+  perform public.unpublish_days(dept,w,(select published_days from public.weeks where department_id=dept and week_start=w),old_fingerprint);
   assert (select phase='solving' and published_days='{}' and published_version_id is null from public.weeks where department_id=dept and week_start=w),'unpublish did not remove public visibility';
   assert (select count(*)=ride_count from public.rides where department_id=dept and week_start=w),'unpublish deleted rides';
   assert (select count(*)=link_count from public.ride_requests rr join public.rides r on r.id=rr.ride_id where r.department_id=dept and r.week_start=w),'unpublish deleted assignments';

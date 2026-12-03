@@ -96,6 +96,10 @@ export const he = {
     reopenHelp: "הסידור יוסתר מהחברים וחלון הבקשות ייפתח מחדש. השיבוצים יישמרו לעריכה בלוח.",
     unpublishHelp: "הסידור יוסתר מהחברים ויישאר לעריכה בלוח. חלון הבקשות יישאר סגור.",
     reopenClosedHelp: "חלון הבקשות ייפתח מחדש. השיבוצים יישמרו לעריכה בלוח.",
+    /** UP1 (owner 2026-12-03): published days go back to draft one by one; opening for requests never unpublishes. */
+    unpublishDays: "ביטול פרסום ימים",
+    unpublishDaysHelp: "הימים שנבחרו יוסתרו מהחברים ויחזרו לעריכה בלוח. השיבוצים נשמרים. {{count}} אנשים בנסיעות של הימים האלה יקבלו הודעה.",
+    unpublishDaysConfirm: "ביטול פרסום",
     reopened: "חלון הבקשות נפתח מחדש",
     confirmCancel: "אישור הביטול",
     cancelled: "הפרסום בוטל והשיבוצים נשמרו",

@@ -27,6 +27,15 @@ describe("newRequestButtonState", () => {
     expect(newRequestButtonState(weeks)).toEqual({ kind: "waitlistNextWeek", weekStart: "2026-09-13" });
   });
 
+  it("UP1: a published next week opened for requests again (closing time ahead) -> nextWeek; once closed -> waitlistNextWeek", () => {
+    const weeks = [
+      { week_start: "2026-09-06", phase: "live" },
+      { week_start: "2026-09-13", phase: "published", close_at: "2026-09-10T15:00:00Z" },
+    ];
+    expect(newRequestButtonState(weeks, Date.parse("2026-09-10T10:00:00Z"))).toEqual({ kind: "nextWeek", weekStart: "2026-09-13" });
+    expect(newRequestButtonState(weeks, Date.parse("2026-09-10T16:00:00Z"))).toEqual({ kind: "waitlistNextWeek", weekStart: "2026-09-13" });
+  });
+
   it("state 4 (edge): only a live week exists, nothing newer yet -> disabled nextWeekNotOpenYet (never 'this week')", () => {
     const weeks = [{ week_start: "2026-09-06", phase: "live" }];
     expect(newRequestButtonState(weeks)).toEqual({ kind: "nextWeekNotOpenYet" });
