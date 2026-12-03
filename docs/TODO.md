@@ -2048,7 +2048,7 @@ Owner: after a member answers a הצעה (accept / decline) on `/p/<token>` or t
 
 Owner: on this week's siddur a member should be able to put themselves on the רשימת המתנה for a day. Show the waiting-list column (REQ §13.182/183) as the last column of every day **even when nobody is in it**; tapping / double-tapping an empty spot in it opens a request for that day and hours **for no particular car** — straight into the waiting list (the existing `waitlist=1` flow, which still tries to place it first and says "car was free" when it could, consistency decision 24). Check: phone day list + desktop grid, /my week view, the board's own waiting-list column, and the column header wording.
 
-## QA run 22 findings (2026-11-22; seed 4652, department `qa-s4652`, QA week 29.11–5.12; main @ 8b8bada; two Sonnet agents on the disposable stack; Tue + Thu through the board UI) — **awaiting owner triage**
+## QA run 22 findings (2026-11-22; seed 4652, department `qa-s4652`, QA week 29.11–5.12; main @ 8b8bada; two Sonnet agents on the disposable stack; Tue + Thu through the board UI) — **triaged by the owner 2026-11-22 + 2026-12-03 (closed)**
 
 Scope: everything unreleased since v2026.11.17-3, AI off. Thorough on board placement, what members read, and how features interact (CM1 chains, one-way joins, multi-stop, companions on one trip, RP1, RT1, ED1, OB1, ND1, SN1); sanity only for CG1, PX1, proposals, WL1. The lead filed extra cases the QA Sadran was not told about (school run + work + pickup, a companion on one trip only, a one-way join, a multi-stop work ride, a non-driver's הקפצה, a ride filed for someone else). Whole week published and put live. Car-now not tested (the QA week is not the current week).
 
@@ -2090,8 +2090,8 @@ Scope: everything unreleased since v2026.11.17-3, AI off. Thorough on board plac
 ### Missing obvious features
 - **R22M1 — drop only one trip of a chain** (see R22B1).
 - **R22M2 — bulk "assign volunteer drivers"** for the many driverless chauffeur rides (5–8 a day Mon–Thu); `assign-driver` does not consider where the driver is or their neighbouring rides.
-- **R22M3 — the week summary does not show unmet legs blocked only by a missing driver** (Thu READY with noDriver 6, yet publish needs `--allow-unanswered`).
-- **R22M4 — a late request with no car on a published day:** only a time shift can be proposed (`deny` is refused `proposal_day_public`), so the Sadran falls back to the mailbox.
+- **R22M3 — the week summary does not show unmet legs blocked only by a missing driver** (Thu READY with noDriver 6, yet publish needs `--allow-unanswered`). **Owner 2026-12-03: a missing driver must not block publishing, only warn — already so** (R12M3, REQ §13.119: `missingDriverRides` does not make a day not ready; the publish screen asks "לפרסם בכל זאת?" → `p_allow_driverless`); the QA agent used `--allow-unanswered` where `qa:sadran publish --allow-driverless` exists. Nothing to build.
+- **R22M4 — a late request with no car on a published day:** only a time shift can be proposed (`deny` is refused `proposal_day_public`), so the Sadran falls back to the mailbox. **Owner 2026-12-03: leave as is** (the request stays on the waiting list and is offered freed cars).
 - **R22M5 — no freed-car prompt after a live cancellation was seen** — ✅ verified 2026-11-22, not a bug: the lead had not connected the disposable stack to the `on-ride-cancelled` edge function (QA_SIMULATION "Freed-slot offers on the disposable stack"), so offers stayed `open`. Resolved afterwards: Tue's chain cancellation offered the van to 3 candidates (`pending_approval`, the Sadran picks), Thu's placed a waiting request (`auto_assigned`), Wed's closed with no candidate (the one request inside the window starts in Haifa).
 
 ### Additional features
@@ -2235,7 +2235,7 @@ Case: Mon 30.11 08:00 ride to בנימינה (car מריסה, driver אביב). 
 
 - "פרטי הנסיעה": the summary section shows the ride's hours together with its day **and date**, e.g. "8:00–14:00, יום ד׳ 2.12" (owner 2026-11-27: day and date; render with `formatDayDate`).
 
-## QA run 23 findings (2026-11-28; seed 3954, department `qa-s3954`, QA week 29.11–5.12; main @ 1d7e614; two Sonnet agents on the disposable stack; Monday 30.11 only, through the board UI) — **awaiting owner triage**
+## QA run 23 findings (2026-11-28; seed 3954, department `qa-s3954`, QA week 29.11–5.12; main @ 1d7e614; two Sonnet agents on the disposable stack; Monday 30.11 only, through the board UI) — **triaged by the owner 2026-11-29 + 2026-12-03 (closed)**
 
 Scope: everything unreleased since v2026.11.27-1 (DB3, NS1, SB1–SB7, RS2, SW1). The lead added a טיפול period (קורולה לבנה, Mon 09:00–13:00), and after the run, rides for the NS1 and DB3 /my screenshots. Monday published and put live; 4 live events (cancel, edit, 2 late requests) all reached the right members. Screenshots: artifact "CarSiddur — unreleased features".
 
@@ -2257,7 +2257,7 @@ Scope: everything unreleased since v2026.11.27-1 (DB3, NS1, SB1–SB7, RS2, SW1)
 - R23M1 (SB6) — the day car swap gives no warning when the result leaves a car away from where its next ride starts (it produced a chain break and a publish blocker).
 
 ### Additional features
-- R23A1 — preview the chain impact in the car swap dialog; a "who is held" list of sent, unanswered proposals on the board.
+- R23A1 — preview the chain impact in the car swap dialog; a "who is held" list of sent, unanswered proposals on the board. **Owner 2026-12-03: neither for now** (R23M1 asks on a chain break; R23U2 marks "ממתין לתשובה").
 
 Checked, not bugs: driverless Monday rides are on /my (top, "בקשות שלא שובצו", "חסר/ה נהג/ת"); the /my טיפול card shows only when the טיפול overlaps the member's own ride on that car (lead's screenshot confirms it).
 
