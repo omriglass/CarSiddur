@@ -1,5 +1,5 @@
 -- REQ item 246 h (LT1 phase 2d): "לצאת מהנסיעה" for a guest. m2's one-way request rides m1's way back; m2 leaves:
--- off the ride, the ride gives back the added driving, the request is its own again and is tried on a free car at
+-- off the ride, the ride keeps m2's places and hours (RM1, 2026-12-04; marked for the driver), the request is its own again and is tried on a free car at
 -- once (placed or waiting), m1 hears it once; a member not related to the request and the ride's own main request are
 -- refused; the Sadran's unmerge still works the same way (shared `_unmerge_core`). Transactional (rolled back).
 begin;
@@ -68,7 +68,12 @@ begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', m2, 'role', 'authenticated')::text, true);
   v_x := public.leave_ride_as_guest(rA, qB, (select version from public.rides where id = rA));
   assert not exists (select 1 from public.ride_requests where ride_id = rA and request_id = qB), 'TEST 2 FAILED: off the ride';
-  assert (select ends_at < d0 + interval '8 hours 30 minutes' from public.rides where id = rA), 'TEST 2 FAILED: the ride gives back the added driving';
+  -- RM1 (owner 2026-12-04): the places of whoever leaves stay on the ride - the hours stay, the place is marked for the
+  -- driver and named in their notice
+  assert (select ends_at = d0 + interval '8 hours 30 minutes' from public.rides where id = rA), 'TEST 2 FAILED: the ride keeps its hours';
+  assert exists (select 1 from jsonb_array_elements(public.ride_route_json(rA)) e
+                 where e ->> 'leg' = 'return' and e ->> 'place_id' = zich::text and (e ->> 'maybe_unneeded')::boolean),
+    format('TEST 2 FAILED: Zichron stays on the way back, marked: %s', public.ride_route_json(rA));
   assert v_x ->> 'request_status' in ('assigned', 'waitlisted'), format('TEST 2 FAILED: placed or waiting (%s)', v_x);
   assert (select count(*) from public.notifications where recipient_id = m1) = 1
      and exists (select 1 from public.notifications where recipient_id = m1 and data ->> 'variant' in ('passenger_left', 'passenger_left_many')),
@@ -76,8 +81,10 @@ begin
   -- R24B4 (owner 2026-12-01): the driver's notice names the hours the ride has now and asks to check them
   assert exists (select 1 from public.notifications n join public.rides r on r.id = rA where n.recipient_id = m1
       and n.body_he like '%' || public._frag('ride.hours_check', jsonb_build_object(
-        'from', to_char(r.starts_at at time zone 'Asia/Jerusalem', 'HH24:MI'), 'to', to_char(r.ends_at at time zone 'Asia/Jerusalem', 'HH24:MI')))),
+        'from', to_char(r.starts_at at time zone 'Asia/Jerusalem', 'HH24:MI'), 'to', to_char(r.ends_at at time zone 'Asia/Jerusalem', 'HH24:MI'))) || '%'),
     'TEST 2 FAILED (R24B4): the driver is asked to check the hours';
+  assert exists (select 1 from public.notifications where recipient_id = m1 and body_he like '%ייתכן שכבר לא צריך לעצור בזכרון יעקב%'),
+    'TEST 2 FAILED (RM1): the driver is told the stop may no longer be needed';
 
   -----------------------------------------------------------------------
   -- 3) QA run seed 3972 (R-LT1-M4): a הקפצה guest leaves - never auto-placed, so on the published day it waits on the

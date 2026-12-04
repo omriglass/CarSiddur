@@ -339,7 +339,9 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                     </Button>
                   ))}
 
-                  {onRemoveMe ? (
+                  {/* RM1 (U3, owner 2026-12-04): a "+ נוסעים" rider leaves from their own name in the אנשים list
+                      ("לצאת מהנסיעה"), the same as everyone else - no second "הסר אותי" button when that list offers it */}
+                  {onRemoveMe ? (showAddPassengers && !leavingSomeonesRide && !removingMyRequest ? null : (
                     <>
                       <Button className="w-full" size="lg" variant="destructive" disabled={removingMe} onClick={() => setConfirmRemoveMe(true)} data-testid="remove-me">
                         {leavingSomeonesRide ? he.rideDetail.leaveRide : removingMyRequest ? t("action.cancelRide") : he.rideDetail.removeMe}
@@ -363,7 +365,7 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                         ) : null}
                       </ConfirmDialog>
                     </>
-                  ) : onRemoveOwnRide ? (
+                  )) : onRemoveOwnRide ? (
                     <>
                       {/* Owner 2026-11-15: with others on the ride the one entry is "אני לא נוסע/ת" — then cancel for everyone, or
                           remove only me; a bare "בטל נסיעה" read as either. */}

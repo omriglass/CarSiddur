@@ -3181,7 +3181,24 @@ begin
       v_before_related := v_first.change_kind <> 'joins';
       if v_before_related = v_now_related
          and (not v_now_related or public._held_views_equal(v_first.before_view, v_now)) then
-        null;  -- nothing they would notice
+        -- RM1 (B6): the ride itself is the same for them, but who rides with them changed - "X הוסר/ה" / "X לא נוסע/ת
+        -- איתך יותר" still goes out, unless everyone it names is back on the ride
+        if v_now_related then
+          for v_row in
+            select * from public.held_notices h
+            where h.id = any(g.ids) and h.data ->> 'variant' in ('passengers_removed', 'passenger_left', 'passenger_left_many')
+              and (not (h.data ? 'gone') or jsonb_array_length(h.data -> 'gone') = 0 or exists (
+                select 1 from jsonb_array_elements(h.data -> 'gone') x
+                where case when x ? 'person' then not public.ride_related(g.subject_id, (x ->> 'person')::uuid)
+                           else not exists (select 1 from public.ride_passengers rp where rp.ride_id = g.subject_id and rp.child_id = (x ->> 'child')::uuid)
+                            and not exists (select 1 from public.request_children rc join public.ride_requests rr on rr.request_id = rc.request_id
+                                            where rr.ride_id = g.subject_id and rc.child_id = (x ->> 'child')::uuid) end))
+            order by h.seq
+          loop
+            perform public._send_held(v_row);
+            v_sent := v_sent + 1;
+          end loop;
+        end if;
       else
         v_mem := null;
         select * into v_mem from public.held_notices
@@ -3783,6 +3800,53 @@ $$;
 
 
 ALTER FUNCTION "public"."_keep_guests_after_host_edit"("p_host" "uuid", "p_guests" "jsonb", "p_host_reason" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_keep_request_stops"("p_ride_id" "uuid", "p_request_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare r public.rides%rowtype; v_out boolean; v_ret boolean; v_swap boolean; l text; v_src public.ride_leg;
+begin
+  select * into r from public.rides where id = p_ride_id;
+  if r.id is null then return; end if;
+  select coalesce(bool_or(rr.covers_out), false), coalesce(bool_or(rr.covers_return), false) into v_out, v_ret
+  from public.ride_requests rr where rr.ride_id = p_ride_id and rr.request_id = p_request_id;
+  if not (v_out or v_ret) then return; end if;
+  -- R6B5: a one-way request riding a round trip's way back in its own direction
+  v_swap := public._merge_guest_swapped(p_ride_id, p_request_id);
+  delete from public.ride_kept_stops where ride_id = p_ride_id and request_id = p_request_id;
+  foreach l in array array['out', 'return'] loop
+    continue when (l = 'out' and (not v_out or v_swap)) or (l = 'return' and not (v_ret or (v_swap and v_out)));
+    v_src := case when v_swap then 'out' else l end::public.ride_leg;
+    insert into public.ride_kept_stops (ride_id, department_id, week_start, request_id, leg, "position", place_id, place_text)
+    select r.id, r.department_id, r.week_start, p_request_id, l::public.ride_leg, p."position", p.place_id, nullif(btrim(p.place_text), '')
+    from public.request_leg_route_points(p_request_id, v_src) p
+    where p.place_id is not null or nullif(btrim(p.place_text), '') is not null;
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_keep_request_stops"("p_ride_id" "uuid", "p_request_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_names text[] := public._ride_kept_unneeded_names(p_ride_id); v_at text[]; n int;
+begin
+  n := cardinality(v_names);
+  if n = 0 then return ''; end if;
+  select array_agg(public._frag('ride.stop_at', jsonb_build_object('place', x.nm)) order by x.o) into v_at
+  from unnest(v_names) with ordinality x(nm, o);
+  return public._frag('ride.stop_maybe_unneeded', jsonb_build_object('places',
+    case when n = 1 then v_at[1]
+         else array_to_string(v_at[1 : n - 1], ', ') || public._frag('ride.stop_and') || v_at[n] end));
+end $$;
+
+
+ALTER FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_long_detour_mode"("p_allow" boolean) RETURNS "void"
@@ -5161,7 +5225,7 @@ CREATE OR REPLACE FUNCTION "public"."_notify_rider_left"("p_recipient" "uuid", "
     AS $$
 declare
   r public.rides%rowtype; v_old record; v_old_ids uuid[]; v_leavers jsonb := to_jsonb(array[coalesce(p_leaver_name, '')]);
-  v_names text; v_notif uuid; v_hours text := '';
+  v_names text; v_notif uuid; v_hours text := ''; v_stop text := '';
 begin
   select * into r from public.rides where id = p_ride_id;
   for v_old in
@@ -5184,9 +5248,11 @@ begin
     v_hours := public._frag('ride.hours_check', jsonb_build_object(
       'from', to_char(r.starts_at at time zone 'Asia/Jerusalem', 'HH24:MI'),
       'to', to_char(r.ends_at at time zone 'Asia/Jerusalem', 'HH24:MI')));
+    -- RM1: a place on the ride nobody needs any more since they left
+    v_stop := public._kept_stop_line(r.id);
   end if;
   v_notif := public.enqueue_notification(p_recipient, 'outcome_changed', r.department_id, r.week_start,
-    jsonb_build_object('names', v_names, 'route', coalesce(p_route, ''), 'day', p_day, 'hoursLine', v_hours),
+    jsonb_build_object('names', v_names, 'route', coalesce(p_route, ''), 'day', p_day, 'hoursLine', v_hours, 'stopLine', v_stop),
     jsonb_build_object('variant', case when jsonb_array_length(v_leavers) > 1 then 'passenger_left_many' else 'passenger_left' end,
       'ride_id', r.id, 'leavers', v_leavers),
     p_dedupe);
@@ -6108,8 +6174,12 @@ begin
            where rc.request_id = p_request_id and rc.profile_id is distinct from r.driver_id loop
     delete from public.request_companions where request_id = p_request_id and profile_id = c.profile_id;
     update public.requests set adults = greatest(adults - 1, 1) where id = p_request_id;
-    insert into public.ride_passengers (ride_id, department_id, week_start, person_id, display_name, seat_kind, added_by, leg)
-    values (r.id, r.department_id, r.week_start, c.profile_id, coalesce(c.full_name, ''), 'adult', p_actor, v_leg)
+    insert into public.ride_passengers (ride_id, department_id, week_start, person_id, display_name, seat_kind, added_by, leg,
+      board_place_id, board_place_text, alight_place_id, alight_place_text,
+      return_board_place_id, return_board_place_text, return_alight_place_id, return_alight_place_text)
+    select r.id, r.department_id, r.week_start, c.profile_id, coalesce(c.full_name, ''), 'adult', p_actor, v_leg,
+      pl.b_id, pl.b_text, pl.a_id, pl.a_text, pl.rb_id, pl.rb_text, pl.ra_id, pl.ra_text
+    from public._request_rider_places(q, v_leg) pl
     on conflict do nothing;
   end loop;
   for c in select ch.id, ch.full_name, ch.birth_year from public.request_children rc join public.children ch on ch.id = rc.child_id
@@ -6120,13 +6190,21 @@ begin
     update public.requests set adults = case when v_adult then greatest(adults - 1, 1) else adults end,
       child_seats = case when v_adult then child_seats else greatest(child_seats - 1, 0) end
     where id = p_request_id;
-    insert into public.ride_passengers (ride_id, department_id, week_start, child_id, display_name, seat_kind, added_by, leg)
-    values (r.id, r.department_id, r.week_start, c.id, c.full_name, case when v_adult then 'adult' else 'child_seat' end, p_actor, v_leg)
+    insert into public.ride_passengers (ride_id, department_id, week_start, child_id, display_name, seat_kind, added_by, leg,
+      board_place_id, board_place_text, alight_place_id, alight_place_text,
+      return_board_place_id, return_board_place_text, return_alight_place_id, return_alight_place_text)
+    select r.id, r.department_id, r.week_start, c.id, c.full_name, case when v_adult then 'adult' else 'child_seat' end, p_actor, v_leg,
+      pl.b_id, pl.b_text, pl.a_id, pl.a_text, pl.rb_id, pl.rb_text, pl.ra_id, pl.ra_text
+    from public._request_rider_places(q, v_leg) pl
     on conflict do nothing;
   end loop;
   foreach g in array coalesce(q.guest_passenger_names, '{}') loop
-    insert into public.ride_passengers (ride_id, department_id, week_start, display_name, seat_kind, added_by, leg)
-    values (r.id, r.department_id, r.week_start, g, 'adult', p_actor, v_leg);
+    insert into public.ride_passengers (ride_id, department_id, week_start, display_name, seat_kind, added_by, leg,
+      board_place_id, board_place_text, alight_place_id, alight_place_text,
+      return_board_place_id, return_board_place_text, return_alight_place_id, return_alight_place_text)
+    select r.id, r.department_id, r.week_start, g, 'adult', p_actor, v_leg,
+      pl.b_id, pl.b_text, pl.a_id, pl.a_text, pl.rb_id, pl.rb_text, pl.ra_id, pl.ra_text
+    from public._request_rider_places(q, v_leg) pl;
   end loop;
   if cardinality(coalesce(q.guest_passenger_names, '{}')) > 0 then
     update public.requests set adults = greatest(adults - cardinality(q.guest_passenger_names), 1), guest_passenger_names = '{}'
@@ -6150,6 +6228,155 @@ $$;
 
 
 ALTER FUNCTION "public"."_request_person_keys"("p_request_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) RETURNS boolean
+    LANGUAGE "sql" IMMUTABLE
+    AS $$
+  select extract(epoch from _t)::bigint % 900 = 0;
+$$;
+
+
+ALTER FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."is_same_day_end"("p_end" timestamp with time zone) RETURNS boolean
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select (p_end at time zone 'Asia/Jerusalem')::time = time '23:59:00';
+$$;
+
+
+ALTER FUNCTION "public"."is_same_day_end"("p_end" timestamp with time zone) OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."requests" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "department_id" "uuid" NOT NULL,
+    "week_start" "date" NOT NULL,
+    "requester_id" "uuid" NOT NULL,
+    "filed_by" "uuid" NOT NULL,
+    "destination_id" "uuid",
+    "destination_text" "text",
+    "ride_type_id" "uuid" NOT NULL,
+    "trip_shape" "public"."trip_shape" DEFAULT 'round_trip'::"public"."trip_shape" NOT NULL,
+    "depart_at" timestamp with time zone,
+    "return_at" timestamp with time zone,
+    "one_way_car_mode" "public"."leg_car_mode",
+    "needs_car_at_destination" boolean DEFAULT true NOT NULL,
+    "adults" smallint DEFAULT 1 NOT NULL,
+    "child_seats" smallint DEFAULT 0 NOT NULL,
+    "boosters" smallint DEFAULT 0 NOT NULL,
+    "has_luggage" boolean DEFAULT false NOT NULL,
+    "flex_depart_early" interval DEFAULT '00:00:00'::interval NOT NULL,
+    "flex_depart_late" interval DEFAULT '00:00:00'::interval NOT NULL,
+    "flex_return_early" interval DEFAULT '00:00:00'::interval NOT NULL,
+    "flex_return_late" interval DEFAULT '00:00:00'::interval NOT NULL,
+    "notes" "text",
+    "is_late" boolean DEFAULT false NOT NULL,
+    "submitted_at" timestamp with time zone,
+    "status" "public"."request_status" DEFAULT 'draft'::"public"."request_status" NOT NULL,
+    "status_reason" "text",
+    "changed_since_solve" boolean DEFAULT false NOT NULL,
+    "freed_slot_opt_out" boolean DEFAULT false NOT NULL,
+    "manual_boost" numeric(6,2) DEFAULT 0 NOT NULL,
+    "manual_boost_reason" "text",
+    "join_ride_id" "uuid",
+    "template_id" "uuid",
+    "version" integer DEFAULT 1 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "preferred_car_id" "uuid",
+    "original_depart_at" timestamp with time zone,
+    "original_return_at" timestamp with time zone,
+    "ride_description" "text",
+    "guest_passenger_names" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "series_id" "uuid",
+    "series_index" smallint,
+    "series_count" smallint,
+    "origin_id" "uuid",
+    "origin_text" "text",
+    "trip_type" "public"."trip_type" DEFAULT 'round_trip'::"public"."trip_type" NOT NULL,
+    "kept_return_at" timestamp with time zone,
+    "depart_anchor" "public"."time_anchor" DEFAULT 'leave'::"public"."time_anchor" NOT NULL,
+    "arrive_by" timestamp with time zone,
+    "return_anchor" "public"."time_anchor" DEFAULT 'arrive'::"public"."time_anchor" NOT NULL,
+    "leave_dest_at" timestamp with time zone,
+    "luggage_waived_at" timestamp with time zone,
+    "luggage_waived_by" "uuid",
+    "duration_locked" boolean DEFAULT false NOT NULL,
+    "fallback" "public"."request_fallback" DEFAULT 'none'::"public"."request_fallback" NOT NULL,
+    "served_by_alternative" boolean DEFAULT false NOT NULL,
+    "plan_b_parent_id" "uuid",
+    "keep_car_at_destination" boolean DEFAULT false NOT NULL,
+    "reserved_at" timestamp with time zone,
+    "needs_tow_hitch" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "requests_adults_ck" CHECK (("adults" >= 1)),
+    CONSTRAINT "requests_arrive_by_qh_ck" CHECK ("public"."is_quarter_hour"("arrive_by")),
+    CONSTRAINT "requests_boosters_ck" CHECK (("boosters" >= 0)),
+    CONSTRAINT "requests_child_seats_ck" CHECK (("child_seats" >= 0)),
+    CONSTRAINT "requests_depart_presence_ck" CHECK ((("depart_at" IS NOT NULL) = ("trip_shape" <> 'one_way_from'::"public"."trip_shape"))),
+    CONSTRAINT "requests_depart_qh_ck" CHECK ("public"."is_quarter_hour"("depart_at")),
+    CONSTRAINT "requests_destination_ck" CHECK ((("destination_id" IS NOT NULL) OR ("destination_text" IS NOT NULL))),
+    CONSTRAINT "requests_flex_depart_early_ck" CHECK (("flex_depart_early" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval]))),
+    CONSTRAINT "requests_flex_depart_late_ck" CHECK ((("flex_depart_late" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval])) OR ("duration_locked" AND ("flex_depart_late" > '00:00:00'::interval) AND ("flex_depart_late" <= '1 day'::interval) AND (((EXTRACT(epoch FROM "flex_depart_late"))::bigint % (900)::bigint) = 0)))),
+    CONSTRAINT "requests_flex_return_early_ck" CHECK (("flex_return_early" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval]))),
+    CONSTRAINT "requests_flex_return_late_ck" CHECK ((("flex_return_late" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval])) OR ("duration_locked" AND ("flex_return_late" > '00:00:00'::interval) AND ("flex_return_late" <= '1 day'::interval) AND (((EXTRACT(epoch FROM "flex_return_late"))::bigint % (900)::bigint) = 0)))),
+    CONSTRAINT "requests_keep_car_at_destination_ck" CHECK (((NOT "keep_car_at_destination") OR (("trip_type" = 'drop_off'::"public"."trip_type") AND ("trip_shape" = 'round_trip'::"public"."trip_shape")))),
+    CONSTRAINT "requests_leave_dest_qh_ck" CHECK ("public"."is_quarter_hour"("leave_dest_at")),
+    CONSTRAINT "requests_luggage_waiver_ck" CHECK ((("luggage_waived_at" IS NULL) OR "has_luggage" OR "needs_tow_hitch")),
+    CONSTRAINT "requests_manual_boost_ck" CHECK ((("manual_boost" = (0)::numeric) OR ("manual_boost_reason" IS NOT NULL))),
+    CONSTRAINT "requests_one_way_mode_ck" CHECK (((("one_way_car_mode" IS NULL) = ("trip_shape" = 'round_trip'::"public"."trip_shape")) AND (("one_way_car_mode" IS NULL) OR ("one_way_car_mode" = ANY (ARRAY['relay'::"public"."leg_car_mode", 'passenger'::"public"."leg_car_mode"]))))),
+    CONSTRAINT "requests_origin_ck" CHECK ((("origin_id" IS NOT NULL) OR ("origin_text" IS NOT NULL))),
+    CONSTRAINT "requests_return_after_depart_ck" CHECK ((("depart_at" IS NULL) OR ("return_at" IS NULL) OR ("return_at" > "depart_at"))),
+    CONSTRAINT "requests_return_presence_ck" CHECK ((("return_at" IS NOT NULL) = ("trip_shape" <> 'one_way_to'::"public"."trip_shape"))),
+    CONSTRAINT "requests_return_qh_ck" CHECK (("public"."is_quarter_hour"("return_at") OR "public"."is_same_day_end"("return_at"))),
+    CONSTRAINT "requests_series_ck" CHECK (((("series_id" IS NULL) AND ("series_index" IS NULL) AND ("series_count" IS NULL)) OR (("series_id" IS NOT NULL) AND ("series_index" IS NOT NULL) AND ("series_count" IS NOT NULL) AND ("series_count" >= 2) AND ("series_index" >= 1) AND ("series_index" <= "series_count"))))
+);
+
+ALTER TABLE ONLY "public"."requests" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."requests" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."requests"."preferred_car_id" IS 'Optional car the member asked for when filing (quick-request-from-empty-slot flow, UX_FLOWS.md §18). try_auto_approve() tries it first in live weeks, then falls back to any free car exactly as before; visible to the Sadran alongside the request, never required.';
+
+
+
+COMMENT ON COLUMN "public"."requests"."kept_return_at" IS 'Last real return time while return_at is cleared by a switch to one-way; restored by set_request_trip_type / submit_request, cleared once return_at is stored again.';
+
+
+
+COMMENT ON COLUMN "public"."requests"."luggage_waived_at" IS 'REQ §13.111 (a): set when a Sadran/member placing by hand accepted a car without a large trunk for this large-luggage request; cleared when has_luggage changes.';
+
+
+
+COMMENT ON COLUMN "public"."requests"."keep_car_at_destination" IS 'REQ §13.126 g: a member-driven round trip whose car stays at the destination between the legs (two connected relay legs on one car, never split by the wait-needed-elsewhere rule).';
+
+
+
+COMMENT ON COLUMN "public"."requests"."needs_tow_hitch" IS 'REQ §13.200: the request needs a car with the tow_hitch feature (at most one such request per ride). Waived together with large luggage by luggage_waived_at.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."_request_rider_places"("q" "public"."requests", "p_leg" "public"."ride_leg") RETURNS TABLE("b_id" "uuid", "b_text" "text", "a_id" "uuid", "a_text" "text", "rb_id" "uuid", "rb_text" "text", "ra_id" "uuid", "ra_text" "text")
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select case when p_leg = 'return' then q.destination_id else q.origin_id end,
+         nullif(btrim(case when p_leg = 'return' then q.destination_text else q.origin_text end), ''),
+         case when p_leg = 'return' then q.origin_id else q.destination_id end,
+         nullif(btrim(case when p_leg = 'return' then q.origin_text else q.destination_text end), ''),
+         case when p_leg = 'both' then q.destination_id end,
+         case when p_leg = 'both' then nullif(btrim(q.destination_text), '') end,
+         case when p_leg = 'both' then q.origin_id end,
+         case when p_leg = 'both' then nullif(btrim(q.origin_text), '') end
+$$;
+
+
+ALTER FUNCTION "public"."_request_rider_places"("q" "public"."requests", "p_leg" "public"."ride_leg") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") RETURNS "jsonb"
@@ -6683,6 +6910,28 @@ $$;
 
 
 ALTER FUNCTION "public"."_ride_has_rider_spans"("p_ride_id" "uuid", "p_with_passengers" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ride_kept_unneeded_names"("p_ride_id" "uuid") RETURNS "text"[]
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select coalesce(array_agg(x.nm order by x.o), '{}'::text[]) from (
+    select nm, min(o) as o from (
+      select coalesce(e ->> 'name', e ->> 'place_text') as nm, t.ord as o
+      from jsonb_array_elements(public._route_kept_marks(p_ride_id,
+             coalesce((select jsonb_agg(jsonb_build_object('leg', r.leg, 'position', r."position", 'place_id', r.place_id,
+                 'place_text', r.place_text, 'name', d.name, 'request_id', r.request_id, 'kind', r.kind)
+                 order by r.leg::text, r."position")
+               from public._ride_route(p_ride_id) r left join public.destinations d on d.id = r.place_id), '[]'::jsonb)))
+           with ordinality t(e, ord)
+      where (e ->> 'maybe_unneeded')::boolean) y
+    where nm is not null and btrim(nm) <> ''
+    group by nm) x
+$$;
+
+
+ALTER FUNCTION "public"."_ride_kept_unneeded_names"("p_ride_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_ride_leg_fits_along"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_extra" "jsonb", "p_with_passengers" boolean DEFAULT false) RETURNS boolean
@@ -7278,6 +7527,7 @@ declare
   v_n int; i int; v_t timestamptz; v_e jsonb; v_prev_id uuid; v_cur_id uuid;
   v_b_id uuid; v_b_text text; v_a_id uuid; v_a_text text; v_covers boolean; v_swap boolean; v_fwd boolean;
   v_chain_req uuid; v_chain_side text; v_p jsonb;
+  v_phantom uuid; kg record; v_kb record; v_ka record;
 begin
   select * into v_ride from public.rides r where r.id = p_ride_id;
   if v_ride.id is null then return; end if;
@@ -7303,7 +7553,16 @@ begin
     end if;
   end if;
 
+  -- RM1 (owner 2026-12-04): nobody left on the ride is travelling on a request of their own - the ride keeps the route
+  -- of the trip it was for (the request that left first), its places kept as they were
   if v_base is null then
+    select k.request_id into v_phantom from public.ride_kept_stops k
+     where k.ride_id = p_ride_id
+       and not exists (select 1 from public.ride_requests rx where rx.ride_id = p_ride_id and rx.request_id = k.request_id)
+     group by k.request_id order by min(k.created_at), k.request_id limit 1;
+  end if;
+
+  if v_base is null and v_phantom is null then
     leg := 'out'; "position" := 0; place_id := v_ride.origin_id; place_text := null; request_id := null; kind := 'origin'; eta := v_ride.starts_at; refused := null;
     return next;
     "position" := 1; place_id := v_ride.destination_id; kind := 'destination'; eta := v_ride.ends_at;
@@ -7311,8 +7570,13 @@ begin
     return;
   end if;
 
-  select coalesce(bool_or(rr.covers_out), false), coalesce(bool_or(rr.covers_return), false) into v_out, v_ret
-  from public.ride_requests rr where rr.ride_id = p_ride_id and rr.request_id = v_base;
+  if v_phantom is not null then
+    select coalesce(bool_or(k.leg = 'out'), false), coalesce(bool_or(k.leg = 'return'), false) into v_out, v_ret
+    from public.ride_kept_stops k where k.ride_id = p_ride_id and k.request_id = v_phantom;
+  else
+    select coalesce(bool_or(rr.covers_out), false), coalesce(bool_or(rr.covers_return), false) into v_out, v_ret
+    from public.ride_requests rr where rr.ride_id = p_ride_id and rr.request_id = v_base;
+  end if;
   if v_chain_req is not null then v_out := true; v_ret := true; end if;   -- a chain's base rides both ways
 
   foreach v_leg in array array['out', 'return'] loop
@@ -7325,6 +7589,16 @@ begin
                      else 'stop' end) order by p."position"), '[]'::jsonb)
       into v_route
     from public.request_leg_route_points(v_base, v_leg::public.ride_leg) p;
+    if v_phantom is not null then
+      select coalesce(jsonb_agg(jsonb_build_object('place_id', k.place_id, 'place_text', k.place_text, 'request_id', v_phantom,
+          'kind', case when k."position" = x.lo then 'origin' when k."position" = x.hi then 'destination' else 'stop' end)
+          order by k."position"), '[]'::jsonb)
+        into v_route
+      from public.ride_kept_stops k
+      cross join (select min(k2."position") as lo, max(k2."position") as hi from public.ride_kept_stops k2
+                   where k2.ride_id = p_ride_id and k2.request_id = v_phantom and k2.leg = v_leg::public.ride_leg) x
+      where k.ride_id = p_ride_id and k.request_id = v_phantom and k.leg = v_leg::public.ride_leg;
+    end if;
     if jsonb_array_length(v_route) < 2 then continue; end if;
 
     -- before: out = [start] ++ the chained trip's way there (its stops, its far end) ++ the base's way there;
@@ -7400,6 +7674,34 @@ begin
       v_route := v_tmp.o_route; v_board := v_tmp.o_idx;
       select * into v_tmp from public._route_add_place(v_route, v_a_id, v_a_text, g.id, 'alight', v_board);
       if v_tmp.o_idx >= 0 then v_route := v_tmp.o_route; end if;
+    end loop;
+
+    -- RM1: the places of someone who left the ride stay on it (where they boarded and got off, as a guest's would);
+    -- a place inserted for them is a plain stop. ride_kept_unneeded() tells which of them nobody on the ride needs.
+    for kg in
+      select k.request_id from public.ride_kept_stops k
+       where k.ride_id = p_ride_id and k.leg = v_leg::public.ride_leg and k.request_id is distinct from v_phantom
+         and k.request_id is distinct from p_extra_request
+         and not exists (select 1 from public.ride_requests rx where rx.ride_id = p_ride_id and rx.request_id = k.request_id)
+       group by k.request_id order by min(k.created_at), k.request_id
+    loop
+      select k.place_id, k.place_text into v_kb from public.ride_kept_stops k
+       where k.ride_id = p_ride_id and k.request_id = kg.request_id and k.leg = v_leg::public.ride_leg order by k."position" limit 1;
+      select k.place_id, k.place_text into v_ka from public.ride_kept_stops k
+       where k.ride_id = p_ride_id and k.request_id = kg.request_id and k.leg = v_leg::public.ride_leg order by k."position" desc limit 1;
+      select * into v_tmp from public._route_add_place(v_route, v_kb.place_id, v_kb.place_text, kg.request_id, 'board', 0);
+      continue when v_tmp.o_idx < 0;
+      v_route := v_tmp.o_route; v_board := v_tmp.o_idx;
+      if v_route -> (v_board - 1) ->> 'request_id' = kg.request_id::text then
+        v_route := jsonb_set(v_route, array[(v_board - 1)::text, 'kind'], '"stop"'::jsonb);
+      end if;
+      select * into v_tmp from public._route_add_place(v_route, v_ka.place_id, v_ka.place_text, kg.request_id, 'alight', v_board);
+      if v_tmp.o_idx >= 0 then
+        v_route := v_tmp.o_route;
+        if v_route -> (v_tmp.o_idx - 1) ->> 'request_id' = kg.request_id::text then
+          v_route := jsonb_set(v_route, array[(v_tmp.o_idx - 1)::text, 'kind'], '"stop"'::jsonb);
+        end if;
+      end if;
     end loop;
 
     v_n := jsonb_array_length(v_route);
@@ -7634,7 +7936,7 @@ begin
     perform public._ride_rows_mark(array(select r.id from public.rides r
       where r.status <> 'cancelled'
         and r.car_id in (case when tg_op <> 'INSERT' then old.car_id end, case when tg_op <> 'DELETE' then new.car_id end)));
-  when 'ride_passengers' then
+  when 'ride_passengers', 'ride_kept_stops' then
     perform public._ride_rows_mark(array_remove(array[
       case when tg_op <> 'INSERT' then old.ride_id end,
       case when tg_op <> 'DELETE' then new.ride_id end], null));
@@ -7827,137 +8129,6 @@ $$;
 
 
 ALTER FUNCTION "public"."_ride_shorten_plan"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) RETURNS boolean
-    LANGUAGE "sql" IMMUTABLE
-    AS $$
-  select extract(epoch from _t)::bigint % 900 = 0;
-$$;
-
-
-ALTER FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."is_same_day_end"("p_end" timestamp with time zone) RETURNS boolean
-    LANGUAGE "sql" IMMUTABLE
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-  select (p_end at time zone 'Asia/Jerusalem')::time = time '23:59:00';
-$$;
-
-
-ALTER FUNCTION "public"."is_same_day_end"("p_end" timestamp with time zone) OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."requests" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "department_id" "uuid" NOT NULL,
-    "week_start" "date" NOT NULL,
-    "requester_id" "uuid" NOT NULL,
-    "filed_by" "uuid" NOT NULL,
-    "destination_id" "uuid",
-    "destination_text" "text",
-    "ride_type_id" "uuid" NOT NULL,
-    "trip_shape" "public"."trip_shape" DEFAULT 'round_trip'::"public"."trip_shape" NOT NULL,
-    "depart_at" timestamp with time zone,
-    "return_at" timestamp with time zone,
-    "one_way_car_mode" "public"."leg_car_mode",
-    "needs_car_at_destination" boolean DEFAULT true NOT NULL,
-    "adults" smallint DEFAULT 1 NOT NULL,
-    "child_seats" smallint DEFAULT 0 NOT NULL,
-    "boosters" smallint DEFAULT 0 NOT NULL,
-    "has_luggage" boolean DEFAULT false NOT NULL,
-    "flex_depart_early" interval DEFAULT '00:00:00'::interval NOT NULL,
-    "flex_depart_late" interval DEFAULT '00:00:00'::interval NOT NULL,
-    "flex_return_early" interval DEFAULT '00:00:00'::interval NOT NULL,
-    "flex_return_late" interval DEFAULT '00:00:00'::interval NOT NULL,
-    "notes" "text",
-    "is_late" boolean DEFAULT false NOT NULL,
-    "submitted_at" timestamp with time zone,
-    "status" "public"."request_status" DEFAULT 'draft'::"public"."request_status" NOT NULL,
-    "status_reason" "text",
-    "changed_since_solve" boolean DEFAULT false NOT NULL,
-    "freed_slot_opt_out" boolean DEFAULT false NOT NULL,
-    "manual_boost" numeric(6,2) DEFAULT 0 NOT NULL,
-    "manual_boost_reason" "text",
-    "join_ride_id" "uuid",
-    "template_id" "uuid",
-    "version" integer DEFAULT 1 NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "preferred_car_id" "uuid",
-    "original_depart_at" timestamp with time zone,
-    "original_return_at" timestamp with time zone,
-    "ride_description" "text",
-    "guest_passenger_names" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
-    "series_id" "uuid",
-    "series_index" smallint,
-    "series_count" smallint,
-    "origin_id" "uuid",
-    "origin_text" "text",
-    "trip_type" "public"."trip_type" DEFAULT 'round_trip'::"public"."trip_type" NOT NULL,
-    "kept_return_at" timestamp with time zone,
-    "depart_anchor" "public"."time_anchor" DEFAULT 'leave'::"public"."time_anchor" NOT NULL,
-    "arrive_by" timestamp with time zone,
-    "return_anchor" "public"."time_anchor" DEFAULT 'arrive'::"public"."time_anchor" NOT NULL,
-    "leave_dest_at" timestamp with time zone,
-    "luggage_waived_at" timestamp with time zone,
-    "luggage_waived_by" "uuid",
-    "duration_locked" boolean DEFAULT false NOT NULL,
-    "fallback" "public"."request_fallback" DEFAULT 'none'::"public"."request_fallback" NOT NULL,
-    "served_by_alternative" boolean DEFAULT false NOT NULL,
-    "plan_b_parent_id" "uuid",
-    "keep_car_at_destination" boolean DEFAULT false NOT NULL,
-    "reserved_at" timestamp with time zone,
-    "needs_tow_hitch" boolean DEFAULT false NOT NULL,
-    CONSTRAINT "requests_adults_ck" CHECK (("adults" >= 1)),
-    CONSTRAINT "requests_arrive_by_qh_ck" CHECK ("public"."is_quarter_hour"("arrive_by")),
-    CONSTRAINT "requests_boosters_ck" CHECK (("boosters" >= 0)),
-    CONSTRAINT "requests_child_seats_ck" CHECK (("child_seats" >= 0)),
-    CONSTRAINT "requests_depart_presence_ck" CHECK ((("depart_at" IS NOT NULL) = ("trip_shape" <> 'one_way_from'::"public"."trip_shape"))),
-    CONSTRAINT "requests_depart_qh_ck" CHECK ("public"."is_quarter_hour"("depart_at")),
-    CONSTRAINT "requests_destination_ck" CHECK ((("destination_id" IS NOT NULL) OR ("destination_text" IS NOT NULL))),
-    CONSTRAINT "requests_flex_depart_early_ck" CHECK (("flex_depart_early" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval]))),
-    CONSTRAINT "requests_flex_depart_late_ck" CHECK ((("flex_depart_late" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval])) OR ("duration_locked" AND ("flex_depart_late" > '00:00:00'::interval) AND ("flex_depart_late" <= '1 day'::interval) AND (((EXTRACT(epoch FROM "flex_depart_late"))::bigint % (900)::bigint) = 0)))),
-    CONSTRAINT "requests_flex_return_early_ck" CHECK (("flex_return_early" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval]))),
-    CONSTRAINT "requests_flex_return_late_ck" CHECK ((("flex_return_late" = ANY (ARRAY['00:00:00'::interval, '00:15:00'::interval, '00:30:00'::interval, '01:00:00'::interval, '02:00:00'::interval, '1 day'::interval])) OR ("duration_locked" AND ("flex_return_late" > '00:00:00'::interval) AND ("flex_return_late" <= '1 day'::interval) AND (((EXTRACT(epoch FROM "flex_return_late"))::bigint % (900)::bigint) = 0)))),
-    CONSTRAINT "requests_keep_car_at_destination_ck" CHECK (((NOT "keep_car_at_destination") OR (("trip_type" = 'drop_off'::"public"."trip_type") AND ("trip_shape" = 'round_trip'::"public"."trip_shape")))),
-    CONSTRAINT "requests_leave_dest_qh_ck" CHECK ("public"."is_quarter_hour"("leave_dest_at")),
-    CONSTRAINT "requests_luggage_waiver_ck" CHECK ((("luggage_waived_at" IS NULL) OR "has_luggage" OR "needs_tow_hitch")),
-    CONSTRAINT "requests_manual_boost_ck" CHECK ((("manual_boost" = (0)::numeric) OR ("manual_boost_reason" IS NOT NULL))),
-    CONSTRAINT "requests_one_way_mode_ck" CHECK (((("one_way_car_mode" IS NULL) = ("trip_shape" = 'round_trip'::"public"."trip_shape")) AND (("one_way_car_mode" IS NULL) OR ("one_way_car_mode" = ANY (ARRAY['relay'::"public"."leg_car_mode", 'passenger'::"public"."leg_car_mode"]))))),
-    CONSTRAINT "requests_origin_ck" CHECK ((("origin_id" IS NOT NULL) OR ("origin_text" IS NOT NULL))),
-    CONSTRAINT "requests_return_after_depart_ck" CHECK ((("depart_at" IS NULL) OR ("return_at" IS NULL) OR ("return_at" > "depart_at"))),
-    CONSTRAINT "requests_return_presence_ck" CHECK ((("return_at" IS NOT NULL) = ("trip_shape" <> 'one_way_to'::"public"."trip_shape"))),
-    CONSTRAINT "requests_return_qh_ck" CHECK (("public"."is_quarter_hour"("return_at") OR "public"."is_same_day_end"("return_at"))),
-    CONSTRAINT "requests_series_ck" CHECK (((("series_id" IS NULL) AND ("series_index" IS NULL) AND ("series_count" IS NULL)) OR (("series_id" IS NOT NULL) AND ("series_index" IS NOT NULL) AND ("series_count" IS NOT NULL) AND ("series_count" >= 2) AND ("series_index" >= 1) AND ("series_index" <= "series_count"))))
-);
-
-ALTER TABLE ONLY "public"."requests" FORCE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."requests" OWNER TO "postgres";
-
-
-COMMENT ON COLUMN "public"."requests"."preferred_car_id" IS 'Optional car the member asked for when filing (quick-request-from-empty-slot flow, UX_FLOWS.md §18). try_auto_approve() tries it first in live weeks, then falls back to any free car exactly as before; visible to the Sadran alongside the request, never required.';
-
-
-
-COMMENT ON COLUMN "public"."requests"."kept_return_at" IS 'Last real return time while return_at is cleared by a switch to one-way; restored by set_request_trip_type / submit_request, cleared once return_at is stored again.';
-
-
-
-COMMENT ON COLUMN "public"."requests"."luggage_waived_at" IS 'REQ §13.111 (a): set when a Sadran/member placing by hand accepted a car without a large trunk for this large-luggage request; cleared when has_luggage changes.';
-
-
-
-COMMENT ON COLUMN "public"."requests"."keep_car_at_destination" IS 'REQ §13.126 g: a member-driven round trip whose car stays at the destination between the legs (two connected relay legs on one car, never split by the wait-needed-elsewhere rule).';
-
-
-
-COMMENT ON COLUMN "public"."requests"."needs_tow_hitch" IS 'REQ §13.200: the request needs a car with the tow_hitch feature (at most one such request per ride). Waived together with large luggage by luggage_waived_at.';
-
 
 
 CREATE OR REPLACE FUNCTION "public"."_ride_shorten_request"("p_request_id" "uuid") RETURNS "public"."requests"
@@ -8422,6 +8593,64 @@ $$;
 
 
 ALTER FUNCTION "public"."_route_hop_minutes"("p_from" "uuid", "p_to" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_route_kept_marks"("p_ride_id" "uuid", "p_route" "jsonb") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select case
+    when p_route is null or jsonb_typeof(p_route) <> 'array'
+      or not exists (select 1 from public.ride_kept_stops k where k.ride_id = p_ride_id) then p_route
+    else (
+      with gone as (
+        select distinct k.request_id from public.ride_kept_stops k
+         where k.ride_id = p_ride_id
+           and not exists (select 1 from public.ride_requests rr where rr.ride_id = p_ride_id and rr.request_id = k.request_id)),
+      no_requests as (select not exists (select 1 from public.ride_requests rr where rr.ride_id = p_ride_id) as v),
+      wanted as (
+        select x.leg, coalesce(x.pid::text, 't:' || lower(btrim(x.ptext))) as k
+        from public.ride_passengers rp
+        cross join lateral (values
+          (case when rp.leg = 'return' then 'return' else 'out' end, rp.board_place_id, rp.board_place_text),
+          (case when rp.leg = 'return' then 'return' else 'out' end, rp.alight_place_id, rp.alight_place_text),
+          ('return', case when rp.leg = 'both' then rp.return_board_place_id end, case when rp.leg = 'both' then rp.return_board_place_text end),
+          ('return', case when rp.leg = 'both' then rp.return_alight_place_id end, case when rp.leg = 'both' then rp.return_alight_place_text end)
+        ) x(leg, pid, ptext)
+        where rp.ride_id = p_ride_id
+        union all
+        select s.leg::text, coalesce(x.pid::text, 't:' || lower(btrim(x.ptext)))
+        from public.request_rider_stops s
+        join public.ride_requests rr on rr.request_id = s.request_id and rr.ride_id = p_ride_id
+        cross join lateral (values (s.board_place_id, s.board_place_text), (s.alight_place_id, s.alight_place_text)) x(pid, ptext)
+        where s.rides),
+      -- riders with no places of their own on a leg ride it to its far end
+      placeless as (
+        select l.leg from (values ('out'), ('return')) l(leg)
+        where exists (
+          select 1 from public.ride_passengers rp
+          where rp.ride_id = p_ride_id and (rp.leg::text = 'both' or rp.leg::text = l.leg)
+            and case when l.leg = 'out' or rp.leg = 'return'
+                     then rp.board_place_id is null and rp.board_place_text is null and rp.alight_place_id is null and rp.alight_place_text is null
+                     else rp.return_board_place_id is null and rp.return_board_place_text is null
+                          and rp.return_alight_place_id is null and rp.return_alight_place_text is null end)),
+      last_ret as (select max((e ->> 'position')::int) as p from jsonb_array_elements(p_route) e where e ->> 'leg' = 'return')
+      select jsonb_agg(case when
+            (t.e ->> 'request_id') in (select g.request_id::text from gone g)
+            and not (t.e ->> 'leg' = 'out' and (t.e ->> 'position')::int = 0)
+            and not (t.e ->> 'leg' = 'return' and (t.e ->> 'position')::int = (select p from last_ret))
+            and not exists (select 1 from wanted w where w.leg = t.e ->> 'leg'
+                            and w.k = coalesce(nullif(t.e ->> 'place_id', ''), 't:' || lower(btrim(t.e ->> 'place_text'))))
+            and not ((select v from no_requests)
+                     and ((t.e ->> 'leg' = 'out' and t.e ->> 'kind' = 'destination') or (t.e ->> 'leg' = 'return' and t.e ->> 'kind' = 'origin'))
+                     and exists (select 1 from placeless pl where pl.leg = t.e ->> 'leg'))
+          then t.e || '{"maybe_unneeded": true}'::jsonb else t.e end order by t.ord)
+      from jsonb_array_elements(p_route) with ordinality t(e, ord))
+  end
+$$;
+
+
+ALTER FUNCTION "public"."_route_kept_marks"("p_ride_id" "uuid", "p_route" "jsonb") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_rr_on_leg"("p_leg" "text", "p_covers_out" boolean, "p_covers_return" boolean, "p_chain" "text") RETURNS boolean
@@ -17903,6 +18132,8 @@ begin
   end if;
   -- the other people on the ride hear it as a passenger leaving (ride_requests_notify_fellows, merged when unread)
   perform set_config('app.audit_reason', 'passenger_cancelled_own_request', true);
+  -- RM1: the places of their trip stay on the ride (the driver is told when nobody needs them any more)
+  perform public._keep_request_stops(p_ride_id, p_request_id);
   perform public._unmerge_core(p_ride_id, p_request_id, 'LEFT_SHARED_RIDE');
   perform set_config('app.audit_reason', 'leave_ride_as_guest', true);
   -- and the ride's driver too (that trigger leaves the driver to the caller): one notice, merged the same way
@@ -23274,6 +23505,7 @@ declare
   v_child_adult boolean;
   v_leg public.ride_leg;
   v_still_rides boolean := false;
+  v_rp_board_id uuid; v_rp_board_text text; v_rp_alight_id uuid; v_rp_alight_text text;
 begin
   select * into v_ride from public.rides where id = p_ride_id for update;
   if not found or v_ride.status = 'cancelled' then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
@@ -23304,7 +23536,9 @@ begin
     select person_id, child_id, display_name into v_removed_person_id, v_removed_child_id, v_removed_display_name
     from public.ride_passengers where id = v_ride_passenger_id and ride_id = p_ride_id;
     if not found then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
-    select leg into v_leg from public.ride_passengers where id = v_ride_passenger_id;
+    select leg, board_place_id, board_place_text, alight_place_id, alight_place_text
+      into v_leg, v_rp_board_id, v_rp_board_text, v_rp_alight_id, v_rp_alight_text
+      from public.ride_passengers where id = v_ride_passenger_id;
     delete from public.ride_passengers where id = v_ride_passenger_id;
     v_skip_notify := v_removed_person_id is null and v_removed_child_id is null; -- free-text guest
 
@@ -23357,6 +23591,7 @@ begin
     then
       raise exception 'ride_not_found' using errcode = 'P0001';
     end if;
+    select guest_passenger_names[v_n] into v_removed_display_name from public.requests where id = v_request_id;
     update public.requests
       set guest_passenger_names = guest_passenger_names[1 : v_n - 1] || guest_passenger_names[v_n + 1 : cardinality(guest_passenger_names)],
           adults = greatest(adults - 1, 1)   -- DP1-4: a named guest is one of the request's adults
@@ -23378,6 +23613,8 @@ begin
     end if;
     select full_name into v_removed_display_name from public.profiles where id = v_profile_id;
     select leg into v_leg from public.ride_requests where ride_id = p_ride_id and request_id = v_request_id;
+    -- RM1: the places of their trip stay on the ride (marked for the driver when nobody needs them)
+    perform public._keep_request_stops(p_ride_id, v_request_id);
     delete from public.ride_requests where ride_id = p_ride_id and request_id = v_request_id;
     perform set_config('app.system_status_transition', 'on', true);
     update public.requests set status = 'withdrawn', status_reason = 'WITHDRAWN_BY_MEMBER' where id = v_request_id;
@@ -23409,20 +23646,42 @@ begin
         and (rp.person_id = v_removed_person_id or rp.child_id = v_removed_child_id));
   end if;
 
-  if not v_skip_notify then
-    select full_name into v_actor_name from public.profiles where id = v_actor;
+  select full_name into v_actor_name from public.profiles where id = v_actor;
+  -- RM1 / B1: a notice names the person's own trip - their request's route, or where a "+ נוסעים" rider gets on and
+  -- off - never only where the car ends (home, for a round trip)
+  if v_request_id is not null then
+    v_route := public.request_route_label(v_request_id);
+    select coalesce(d.name, q.destination_text) into v_destination_name
+      from public.requests q left join public.destinations d on d.id = q.destination_id where q.id = v_request_id;
+  elsif v_rp_alight_id is not null or v_rp_alight_text is not null then
+    v_route := public.route_label(v_ride.department_id, v_rp_board_id, v_rp_board_text, v_rp_alight_id, v_rp_alight_text);
+    v_destination_name := coalesce((select d.name from public.destinations d where d.id = v_rp_alight_id), v_rp_alight_text);
+  end if;
+  v_route := coalesce(nullif(v_route, ''), public.ride_notice_route(p_ride_id));
+  if v_destination_name is null then
+    select name into v_destination_name from public.destinations where id = v_ride.destination_id;
+  end if;
 
-    -- The driver is always told who was removed, unless the driver is the one removing them.
-    if v_ride.driver_id is not null and v_ride.driver_id is distinct from v_actor and not v_still_rides then
+  -- The driver is always told who was taken off (a free-text guest too), unless the driver did it (RM1). Someone who
+  -- left on their own is "X לא נוסע/ת איתך יותר", never "X הסיר/ה את X". A place nobody needs any more is named.
+  if v_ride.driver_id is not null and v_ride.driver_id is distinct from v_actor and not v_still_rides then
+    if v_actor is not null and v_removed_person_id is not distinct from v_actor then
+      perform public._notify_rider_left(v_ride.driver_id, p_ride_id, v_removed_display_name, v_route,
+        public.day_date_label(v_ride.starts_at), format('passenger_left:%s:%s:%s', p_ride_id, v_new_version, v_ride.driver_id));
+    else
       perform public.enqueue_notification(v_ride.driver_id, 'outcome_changed', v_ride.department_id, v_ride.week_start,
-        jsonb_build_object('byName', coalesce(v_actor_name, ''), 'names', coalesce(v_removed_display_name, '')),
-        jsonb_build_object('variant', 'passengers_removed', 'ride_id', p_ride_id),
+        jsonb_build_object('byName', coalesce(v_actor_name, ''), 'names', coalesce(v_removed_display_name, ''),
+          'stopLine', public._kept_stop_line(p_ride_id)),
+        jsonb_build_object('variant', 'passengers_removed', 'ride_id', p_ride_id,
+          'gone', case when v_removed_person_id is not null then jsonb_build_array(jsonb_build_object('person', v_removed_person_id))
+                       when v_removed_child_id is not null then jsonb_build_array(jsonb_build_object('child', v_removed_child_id))
+                       else '[]'::jsonb end),
         format('passengers_removed:%s:%s:%s', p_ride_id, v_new_version, v_ride.driver_id));
     end if;
+  end if;
 
+  if not v_skip_notify then
     if v_removed_person_id is not null and v_removed_person_id is distinct from v_actor and not v_still_rides then
-      select name into v_destination_name from public.destinations where id = v_ride.destination_id;
-      v_route := public.route_label(v_ride.department_id, v_ride.origin_id, null, v_ride.destination_id, null);
       perform public.enqueue_notification(v_removed_person_id, 'outcome_changed', v_ride.department_id, v_ride.week_start,
         jsonb_build_object('byName', coalesce(v_actor_name, ''), 'destination', coalesce(v_destination_name, ''), 'route', coalesce(v_route, '')),
         jsonb_build_object('variant', case when v_prefix = 'req' then 'passenger_removed_request' else 'passenger_removed_you' end, 'ride_id', p_ride_id),
@@ -23432,7 +23691,6 @@ begin
     -- DP1-6: the person whose request it is hears who was taken off it (not the driver: told above; not the actor)
     if v_prefix = 'comp' and v_requester is not null and v_requester is distinct from v_actor
        and v_requester is distinct from v_ride.driver_id and v_requester is distinct from v_removed_person_id then
-      v_route := public.route_label(v_ride.department_id, v_ride.origin_id, null, v_ride.destination_id, null);
       perform public.enqueue_notification(v_requester, 'outcome_changed', v_ride.department_id, v_ride.week_start,
         jsonb_build_object('byName', coalesce(v_actor_name, ''), 'names', coalesce(v_removed_display_name, ''), 'route', coalesce(v_route, '')),
         jsonb_build_object('variant', 'companion_removed', 'ride_id', p_ride_id, 'request_id', v_request_id),
@@ -23440,8 +23698,6 @@ begin
     end if;
 
     if v_removed_child_id is not null and not v_still_rides then
-      select name into v_destination_name from public.destinations where id = v_ride.destination_id;
-      v_route := public.route_label(v_ride.department_id, v_ride.origin_id, null, v_ride.destination_id, null);
       for v_guardian in select cg.profile_id from public.child_guardians cg where cg.child_id = v_removed_child_id loop
         if v_guardian.profile_id is distinct from v_actor then
           perform public.enqueue_notification(v_guardian.profile_id, 'outcome_changed', v_ride.department_id, v_ride.week_start,
@@ -23503,6 +23759,7 @@ CREATE OR REPLACE FUNCTION "public"."remove_ride_requester"("p_ride_id" "uuid", 
 declare
   v_ride public.rides%rowtype; v_actor uuid := (select auth.uid()); q public.requests%rowtype;
   v_told uuid[]; v_by text; v_route text; v_day text; v_prev text; v_res jsonb; p uuid; v_name text;
+  v_stays text[] := '{}'; v_stays_line text := '';
 begin
   if p_mode not in ('wait_all', 'wait_alone', 'remove') then raise exception 'invalid_ride_passenger' using errcode = 'P0001'; end if;
   select * into v_ride from public.rides where id = p_ride_id for update;
@@ -23522,6 +23779,23 @@ begin
   end if;
   if q.requester_id = v_ride.driver_id then raise exception 'ride_driver_not_removable' using errcode = 'P0001'; end if;
 
+  -- RM1 (Q2 decided 2026-12-04): "back to waiting alone" stays - the people riding with them may well be riding on a
+  -- favour - and their own notice says who continues on the ride
+  if p_mode = 'wait_alone' then
+    select coalesce(array_agg(x.nm order by x.o, x.nm), '{}') into v_stays from (
+      select p2.full_name as nm, 1 as o from public.request_companions rc join public.profiles p2 on p2.id = rc.profile_id
+       where rc.request_id = p_request_id and rc.profile_id is distinct from v_ride.driver_id
+      union all
+      select ch.full_name, 2 from public.request_children rc join public.children ch on ch.id = rc.child_id where rc.request_id = p_request_id
+      union all
+      select g, 3 from unnest(coalesce(q.guest_passenger_names, '{}')) g) x
+    where nullif(btrim(x.nm), '') is not null;
+    if cardinality(v_stays) > 0 then
+      v_stays_line := public._frag(case when cardinality(v_stays) = 1 then 'ride.continue_one' else 'ride.continue_many' end,
+        jsonb_build_object('names', case when cardinality(v_stays) = 1 then v_stays[1]
+          else array_to_string(v_stays[1 : cardinality(v_stays) - 1], ', ') || public._frag('list.and') || v_stays[cardinality(v_stays)] end));
+    end if;
+  end if;
   if p_mode <> 'wait_all' then
     perform set_config('app.audit_reason', 'remove_ride_requester', true);
     perform public._request_people_to_ride_passengers(p_ride_id, p_request_id, v_actor);
@@ -23535,6 +23809,8 @@ begin
   -- back to waiting: who goes with the request is told (before the companions leave with it)
   v_told := array(select q.requester_id union select rc.profile_id from public.request_companions rc where rc.request_id = p_request_id);
   perform set_config('app.audit_reason', 'passenger_cancelled_own_request', true);
+  -- RM1: the places of their trip stay on the ride (so the ride keeps its route and hours)
+  perform public._keep_request_stops(p_ride_id, p_request_id);
   perform public._unmerge_core(p_ride_id, p_request_id, 'REMOVED_TO_WAITLIST');
   perform set_config('app.audit_reason', 'remove_ride_requester', true);
   if (select status from public.requests where id = p_request_id) = 'submitted' then
@@ -23554,7 +23830,8 @@ begin
     foreach p in array v_told loop
       continue when p is null or p = v_actor;
       perform public.enqueue_notification(p, 'outcome_changed', v_ride.department_id, v_ride.week_start,
-        jsonb_build_object('byName', coalesce(v_by, ''), 'route', v_route, 'day', v_day),
+        jsonb_build_object('byName', coalesce(v_by, ''), 'route', v_route, 'day', v_day,
+          'staysLine', case when p = q.requester_id then v_stays_line else '' end),
         jsonb_build_object('variant', 'passenger_removed_waiting', 'ride_id', p_ride_id, 'request_id', p_request_id),
         format('passenger_removed_waiting:%s:%s:%s', p_ride_id, p_request_id, p));
     end loop;
@@ -26072,6 +26349,8 @@ CREATE OR REPLACE FUNCTION "public"."ride_notice_route"("p_ride_id" "uuid") RETU
     AS $$
   select coalesce(
     public.request_route_label(public.ride_notice_request(p_ride_id)),
+    public.request_route_label((select k.request_id from public.ride_kept_stops k where k.ride_id = p_ride_id
+                                 group by k.request_id order by min(k.created_at), k.request_id limit 1)),
     (select public.route_label(r.department_id, r.origin_id, null, r.destination_id, null) from public.rides r where r.id = p_ride_id),
     '');
 $$;
@@ -26391,12 +26670,12 @@ CREATE OR REPLACE FUNCTION "public"."ride_route_json"("p_ride_id" "uuid") RETURN
     AS $$
   -- REQ item 249 (b)/(c): the route's ~hours count the margin and rush hours (display only)
   select case when public._ride_route_visible(p_ride_id) then
-    public._route_eta_shown_if_middle(
+    public._route_kept_marks(p_ride_id, public._route_eta_shown_if_middle(
       coalesce((select jsonb_agg(jsonb_build_object('leg', r.leg, 'position', r."position", 'place_id', r.place_id,
           'place_text', r.place_text, 'name', d.name, 'request_id', r.request_id, 'kind', r.kind, 'eta', r.eta)
           order by r.leg::text, r."position")
         from public._ride_route(p_ride_id) r left join public.destinations d on d.id = r.place_id), '[]'::jsonb),
-      x.department_id, x.starts_at, x.ends_at)
+      x.department_id, x.starts_at, x.ends_at))
     else '[]'::jsonb end
   from public.rides x where x.id = p_ride_id;
 $$;
@@ -26458,8 +26737,10 @@ CREATE OR REPLACE FUNCTION "public"."ride_routes_json"("p_ride_ids" "uuid"[]) RE
   -- a ride carrying any other request has guests: the full route builder
   guested as (
     select b.ride_id from base b
-     where b.request_id is not null
-       and exists (select 1 from public.ride_requests rr where rr.ride_id = b.ride_id and rr.request_id <> b.request_id)
+     where (b.request_id is not null
+            and exists (select 1 from public.ride_requests rr where rr.ride_id = b.ride_id and rr.request_id <> b.request_id))
+        -- RM1: a ride keeping the places of someone who left
+        or exists (select 1 from public.ride_kept_stops k where k.ride_id = b.ride_id)
   ),
   legs as (
     select b.ride_id, b.request_id, l.leg
@@ -26540,7 +26821,7 @@ CREATE OR REPLACE FUNCTION "public"."ride_routes_json"("p_ride_ids" "uuid"[]) RE
     select b.ride_id, 'out'::public.ride_leg, e.pos, e.place_id, null::text, null::uuid, e.kind, e.eta
       from base b join vis v on v.id = b.ride_id
       cross join lateral (values (0, v.origin_id, 'origin', v.starts_at), (1, v.destination_id, 'destination', v.ends_at)) e(pos, place_id, kind, eta)
-     where b.request_id is null
+     where b.request_id is null and b.ride_id not in (select g.ride_id from guested g)
   ),
   simple_json as (
     select sr.ride_id,
@@ -26553,13 +26834,13 @@ CREATE OR REPLACE FUNCTION "public"."ride_routes_json"("p_ride_ids" "uuid"[]) RE
   select r.id,
          -- REQ item 249 (b)/(c): the route's ~hours count the margin and rush hours (display only); only a route with
          -- places in the middle is re-timed (PF1: the others skip the department lookup)
-         public._route_eta_shown_if_middle(case when v.id is null then '[]'::jsonb
+         public._route_kept_marks(r.id, public._route_eta_shown_if_middle(case when v.id is null then '[]'::jsonb
               when g.ride_id is not null then
                 coalesce((select jsonb_agg(jsonb_build_object('leg', rt.leg, 'position', rt."position", 'place_id', rt.place_id,
                     'place_text', rt.place_text, 'name', d.name, 'request_id', rt.request_id, 'kind', rt.kind, 'eta', rt.eta)
                     order by rt.leg::text, rt."position")
                   from public._ride_route(r.id) rt left join public.destinations d on d.id = rt.place_id), '[]'::jsonb)
-              else coalesce(sj.route, '[]'::jsonb) end, v.department_id, v.starts_at, v.ends_at)
+              else coalesce(sj.route, '[]'::jsonb) end, v.department_id, v.starts_at, v.ends_at))
     from r
     left join vis v on v.id = r.id
     left join guested g on g.ride_id = r.id
@@ -29183,7 +29464,8 @@ begin
     if v_old is not null and v_old is distinct from v_actor then
       perform public.enqueue_notification(v_old, 'outcome_changed', r.department_id, r.week_start,
         jsonb_build_object('byName', coalesce(v_by, ''), 'driverName', coalesce(v_driver_name, ''), 'route', v_route, 'day', v_day, 'car', coalesce(v_car, '')),
-        jsonb_build_object('variant', 'driver_replaced_stays', 'ride_id', r.id),
+        -- RM1 (U1): someone taking the wheel themselves is "X לוקח/ת את הנהיגה", never "X שיבצ/ה את X"
+        jsonb_build_object('variant', case when v_new = v_actor then 'driver_took_over_stays' else 'driver_replaced_stays' end, 'ride_id', r.id),
         format('driver_replaced_stays:%s:%s:%s', r.id, r.version, v_old));
     end if;
     for p in
@@ -35867,6 +36149,33 @@ COMMENT ON TABLE "public"."ride_editors" IS 'REQ §13.202: owner_id lets editor_
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."ride_kept_stops" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "ride_id" "uuid" NOT NULL,
+    "department_id" "uuid" NOT NULL,
+    "week_start" "date" NOT NULL,
+    "request_id" "uuid" NOT NULL,
+    "leg" "public"."ride_leg" NOT NULL,
+    "position" smallint NOT NULL,
+    "place_id" "uuid",
+    "place_text" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "ride_kept_stops_leg_check" CHECK (("leg" = ANY (ARRAY['out'::"public"."ride_leg", 'return'::"public"."ride_leg"]))),
+    CONSTRAINT "ride_kept_stops_place_ck" CHECK ((("place_id" IS NULL) OR ("place_text" IS NULL))),
+    CONSTRAINT "ride_kept_stops_place_text_check" CHECK ((("place_text" IS NULL) OR (("length"("place_text") >= 1) AND ("length"("place_text") <= 200))))
+);
+
+ALTER TABLE ONLY "public"."ride_kept_stops" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."ride_kept_stops" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."ride_kept_stops" IS 'RM1: the route places of a request that left a ride, kept on that ride''s route. Internal (no browser access); written by _keep_request_stops().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."ride_passengers" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "ride_id" "uuid" NOT NULL,
@@ -37487,6 +37796,16 @@ ALTER TABLE ONLY "public"."ride_editors"
 
 
 
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_ride_id_request_id_leg_position_key" UNIQUE ("ride_id", "request_id", "leg", "position");
+
+
+
 ALTER TABLE ONLY "public"."ride_passengers"
     ADD CONSTRAINT "ride_passengers_pkey" PRIMARY KEY ("id");
 
@@ -37942,6 +38261,14 @@ CREATE INDEX "ride_change_week" ON "public"."ride_change_requests" USING "btree"
 
 
 CREATE INDEX "ride_editors_editor_idx" ON "public"."ride_editors" USING "btree" ("editor_id", "department_id");
+
+
+
+CREATE INDEX "ride_kept_stops_request_idx" ON "public"."ride_kept_stops" USING "btree" ("request_id");
+
+
+
+CREATE INDEX "ride_kept_stops_ride_idx" ON "public"."ride_kept_stops" USING "btree" ("ride_id");
 
 
 
@@ -38643,6 +38970,10 @@ CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "publi
 
 
 
+CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "public"."ride_kept_stops" FOR EACH ROW EXECUTE FUNCTION "public"."audit_row"();
+
+
+
 CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "public"."ride_passengers" FOR EACH ROW EXECUTE FUNCTION "public"."audit_row"();
 
 
@@ -39147,6 +39478,10 @@ CREATE OR REPLACE TRIGGER "ride_rows_mark" AFTER INSERT OR DELETE OR UPDATE ON "
 
 
 
+CREATE OR REPLACE TRIGGER "ride_rows_mark" AFTER INSERT OR DELETE OR UPDATE ON "public"."ride_kept_stops" FOR EACH ROW EXECUTE FUNCTION "public"."_ride_rows_mark_trg"();
+
+
+
 CREATE OR REPLACE TRIGGER "ride_rows_mark" AFTER INSERT OR DELETE OR UPDATE ON "public"."ride_passengers" FOR EACH ROW EXECUTE FUNCTION "public"."_ride_rows_mark_trg"();
 
 
@@ -39404,6 +39739,10 @@ CREATE OR REPLACE TRIGGER "set_updated_at" BEFORE UPDATE ON "public"."ride_chang
 
 
 CREATE OR REPLACE TRIGGER "set_updated_at" BEFORE UPDATE ON "public"."ride_change_requests" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "set_updated_at" BEFORE UPDATE ON "public"."ride_kept_stops" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -40664,6 +41003,31 @@ ALTER TABLE ONLY "public"."ride_editors"
 
 
 
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_department_id_fkey" FOREIGN KEY ("department_id") REFERENCES "public"."departments"("id");
+
+
+
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_place_id_fkey" FOREIGN KEY ("place_id") REFERENCES "public"."destinations"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_request_id_fkey" FOREIGN KEY ("request_id") REFERENCES "public"."requests"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_ride_id_fkey" FOREIGN KEY ("ride_id") REFERENCES "public"."rides"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."ride_kept_stops"
+    ADD CONSTRAINT "ride_kept_stops_week_fk" FOREIGN KEY ("department_id", "week_start") REFERENCES "public"."weeks"("department_id", "week_start");
+
+
+
 ALTER TABLE ONLY "public"."ride_passengers"
     ADD CONSTRAINT "ride_passengers_added_by_fkey" FOREIGN KEY ("added_by") REFERENCES "public"."profiles"("id");
 
@@ -41844,6 +42208,9 @@ CREATE POLICY "ride_editors_select" ON "public"."ride_editors" FOR SELECT TO "au
 
 
 
+ALTER TABLE "public"."ride_kept_stops" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."ride_passengers" ENABLE ROW LEVEL SECURITY;
 
 
@@ -42484,6 +42851,16 @@ GRANT ALL ON FUNCTION "public"."_keep_guests_after_host_edit"("p_host" "uuid", "
 
 
 
+REVOKE ALL ON FUNCTION "public"."_keep_request_stops"("p_ride_id" "uuid", "p_request_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_keep_request_stops"("p_ride_id" "uuid", "p_request_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) TO "service_role";
 
@@ -42800,223 +43177,6 @@ GRANT ALL ON FUNCTION "public"."_request_person_keys"("p_request_id" "uuid") TO 
 
 
 
-REVOKE ALL ON FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_restore_original_main"("p_request_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_restore_original_main"("p_request_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_capture"("p_request" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_capture"("p_request" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_capture_request"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_capture_request"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_capture_row"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_capture_row"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_flush"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_flush"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_lines"("b" "jsonb", "a" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_lines"("b" "jsonb", "a" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_notice_applies"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_notice_applies"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."_ride_edit_notice_applies"() TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_pending"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_pending"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."_ride_edit_pending"() TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_edit_snapshot"("p_request" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_edit_snapshot"("p_request" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_fp"("p_ride_id" "uuid", "p_status" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_fp"("p_ride_id" "uuid", "p_status" "text") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_fp_legacy"("p_ride_id" "uuid", "p_status" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_fp_legacy"("p_ride_id" "uuid", "p_status" "text") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_fp_matches"("p_ride_id" "uuid", "p_stored" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_fp_matches"("p_ride_id" "uuid", "p_stored" "text") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_has_rider_spans"("p_ride_id" "uuid", "p_with_passengers" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_has_rider_spans"("p_ride_id" "uuid", "p_with_passengers" boolean) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_leg_fits_along"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_extra" "jsonb", "p_with_passengers" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_leg_fits_along"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_extra" "jsonb", "p_with_passengers" boolean) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_leg_fits_with_guest"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_guest" "uuid", "p_guest_leg" "public"."ride_leg", "p_extra" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_leg_fits_with_guest"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_guest" "uuid", "p_guest_leg" "public"."ride_leg", "p_extra" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_leg_riders"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_with_passengers" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_leg_riders"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_with_passengers" boolean) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_matching_leg"("p_ride_id" "uuid", "p_request_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_matching_leg"("p_ride_id" "uuid", "p_request_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_matching_request"("p_ride_id" "uuid", "p_person_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_matching_request"("p_ride_id" "uuid", "p_person_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_member_may_move"("p_ride" "uuid", "p_actor" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_member_may_move"("p_ride" "uuid", "p_actor" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_moved_by_member"("p_ride_id" "uuid", "p_before" "jsonb", "p_agreed" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_moved_by_member"("p_ride_id" "uuid", "p_before" "jsonb", "p_agreed" boolean) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_other_names"("p_ride_id" "uuid", "p_viewer" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_other_names"("p_ride_id" "uuid", "p_viewer" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_owner_id"("p_ride_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_owner_id"("p_ride_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_people_fit"("p_ride_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_people_fit"("p_ride_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_person_ids"("p_ride_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_person_ids"("p_ride_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_route"("p_ride_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_route"("p_ride_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_route_visible"("p_ride_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_route_visible"("p_ride_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg", "p_chain" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg", "p_chain" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_build_into"("p_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_build_into"("p_ids" "uuid"[]) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_flush"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_flush"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_flush_trg"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_flush_trg"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_mark"("p_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_mark"("p_ids" "uuid"[]) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_car_week"("p_department_id" "uuid", "p_car_id" "uuid", "p_week_start" "date") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_mark_car_week"("p_department_id" "uuid", "p_car_id" "uuid", "p_week_start" "date") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_department"("p_department_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_mark_department"("p_department_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_requests"("p_request_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_mark_requests"("p_request_ids" "uuid"[]) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_trg"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_mark_trg"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_rows_not_archived"("p_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_rows_not_archived"("p_ids" "uuid"[]) TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_seat_dupes"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_guests" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_seat_dupes"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_guests" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_shorten_car_fits"("p_request_id" "uuid", "p_car_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_shorten_car_fits"("p_request_id" "uuid", "p_car_id" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_shorten_parties_json"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_shorten_parties_json"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."_ride_shorten_plan"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."_ride_shorten_plan"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") TO "service_role";
-
-
-
 REVOKE ALL ON FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."is_quarter_hour"("_t" timestamp with time zone) TO "service_role";
@@ -43270,6 +43430,233 @@ GRANT SELECT("needs_tow_hitch") ON TABLE "public"."requests" TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."_request_rider_places"("q" "public"."requests", "p_leg" "public"."ride_leg") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_request_rider_places"("q" "public"."requests", "p_leg" "public"."ride_leg") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_restore_original_main"("p_request_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_restore_original_main"("p_request_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_capture"("p_request" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_capture"("p_request" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_capture_request"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_capture_request"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_capture_row"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_capture_row"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_flush"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_flush"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_lines"("b" "jsonb", "a" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_lines"("b" "jsonb", "a" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_notice_applies"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_notice_applies"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."_ride_edit_notice_applies"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_pending"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_pending"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."_ride_edit_pending"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_edit_snapshot"("p_request" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_edit_snapshot"("p_request" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_fp"("p_ride_id" "uuid", "p_status" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_fp"("p_ride_id" "uuid", "p_status" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_fp_legacy"("p_ride_id" "uuid", "p_status" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_fp_legacy"("p_ride_id" "uuid", "p_status" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_fp_matches"("p_ride_id" "uuid", "p_stored" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_fp_matches"("p_ride_id" "uuid", "p_stored" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_has_rider_spans"("p_ride_id" "uuid", "p_with_passengers" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_has_rider_spans"("p_ride_id" "uuid", "p_with_passengers" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_kept_unneeded_names"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_kept_unneeded_names"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_leg_fits_along"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_extra" "jsonb", "p_with_passengers" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_leg_fits_along"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_extra" "jsonb", "p_with_passengers" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_leg_fits_with_guest"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_guest" "uuid", "p_guest_leg" "public"."ride_leg", "p_extra" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_leg_fits_with_guest"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_car_id" "uuid", "p_guest" "uuid", "p_guest_leg" "public"."ride_leg", "p_extra" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_leg_riders"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_with_passengers" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_leg_riders"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_with_passengers" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_matching_leg"("p_ride_id" "uuid", "p_request_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_matching_leg"("p_ride_id" "uuid", "p_request_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_matching_request"("p_ride_id" "uuid", "p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_matching_request"("p_ride_id" "uuid", "p_person_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_member_may_move"("p_ride" "uuid", "p_actor" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_member_may_move"("p_ride" "uuid", "p_actor" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_moved_by_member"("p_ride_id" "uuid", "p_before" "jsonb", "p_agreed" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_moved_by_member"("p_ride_id" "uuid", "p_before" "jsonb", "p_agreed" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_other_names"("p_ride_id" "uuid", "p_viewer" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_other_names"("p_ride_id" "uuid", "p_viewer" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_owner_id"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_owner_id"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_people_fit"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_people_fit"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_person_ids"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_person_ids"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_route"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_route"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_route_visible"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_route_visible"("p_ride_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg", "p_chain" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_route_with"("p_ride_id" "uuid", "p_extra_request" "uuid", "p_extra_leg" "public"."ride_leg", "p_chain" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_build_into"("p_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_build_into"("p_ids" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_flush"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_flush"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_flush_trg"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_flush_trg"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_mark"("p_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_mark"("p_ids" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_car_week"("p_department_id" "uuid", "p_car_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_mark_car_week"("p_department_id" "uuid", "p_car_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_department"("p_department_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_mark_department"("p_department_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_requests"("p_request_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_mark_requests"("p_request_ids" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_mark_trg"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_mark_trg"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_rows_not_archived"("p_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_rows_not_archived"("p_ids" "uuid"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_seat_dupes"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_guests" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_seat_dupes"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_guests" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_shorten_car_fits"("p_request_id" "uuid", "p_car_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_shorten_car_fits"("p_request_id" "uuid", "p_car_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_shorten_parties_json"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_shorten_parties_json"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_shorten_plan"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_shorten_plan"("p_department_id" "uuid", "p_week_start" "date", "p_car_id" "uuid", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_exclude_ride" "uuid", "p_requester" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_ride_shorten_request"("p_request_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ride_shorten_request"("p_request_id" "uuid") TO "service_role";
 
@@ -43342,6 +43729,11 @@ GRANT ALL ON FUNCTION "public"."_route_eta_shown_if_middle"("p_route" "jsonb", "
 
 REVOKE ALL ON FUNCTION "public"."_route_hop_minutes"("p_from" "uuid", "p_to" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_route_hop_minutes"("p_from" "uuid", "p_to" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_route_kept_marks"("p_ride_id" "uuid", "p_route" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_route_kept_marks"("p_ride_id" "uuid", "p_route" "jsonb") TO "service_role";
 
 
 
@@ -46882,6 +47274,10 @@ GRANT ALL ON TABLE "public"."ride_change_parties" TO "service_role";
 
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."ride_editors" TO "authenticated";
 GRANT ALL ON TABLE "public"."ride_editors" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."ride_kept_stops" TO "service_role";
 
 
 

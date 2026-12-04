@@ -5,6 +5,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Flag, MapPin, Navigation } from "lucide-react";
 
 import { he, tv } from "@/i18n/he";
+import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/time";
 import { entryCoversLeg, type ServedEntry } from "../servedOf";
 import { parseRideRoute, routeHasIntermediates, type RouteKind, type RoutePoint } from "@/lib/rideRoute";
@@ -46,11 +47,13 @@ export function RideRoute({ route, served }: RideRouteProps) {
             <p className="font-medium text-foreground">{leg === "out" ? he.rideRoute.out : he.rideRoute.return}</p>
             <ol className="space-y-0.5">
               {legPoints.map((point) => {
-                const Icon = KIND_ICON[point.kind];
+                const Icon = point.maybeUnneeded ? MapPin : KIND_ICON[point.kind];
                 return (
-                  <li key={`${point.leg}:${point.position}`} className="flex items-center gap-1.5" data-route-kind={point.kind}>
-                    <Icon className="size-3 shrink-0" aria-hidden="true" />
+                  <li key={`${point.leg}:${point.position}`} className={cn("flex items-center gap-1.5", point.maybeUnneeded && "opacity-60")}
+                    data-route-kind={point.kind} data-maybe-unneeded={point.maybeUnneeded ? "true" : undefined}>
+                    <Icon className="size-3 shrink-0" aria-hidden="true" strokeDasharray={point.maybeUnneeded ? "3 2" : undefined} />
                     <span>{kindLabel(point)}</span>
+                    {point.maybeUnneeded ? <span data-testid="route-maybe-unneeded">· {he.rideRoute.maybeUnneeded}</span> : null}
                     {point.eta ? <span dir="ltr" className="tabular-nums">{formatTime(new Date(point.eta))}</span> : null}
                   </li>
                 );

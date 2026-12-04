@@ -555,16 +555,19 @@ begin
   ), 'the driver was not told which child was removed from their ride';
   assert (select (adults, child_seats) = (2, 0) from public.requests where id = req5), 'DP1-4: removing a child under eight frees its child seat';
 
-  -- guest: removal — nobody is notified at all (free-text guest), and the name is dropped
-  -- from the request's guest_passenger_names array.
+  -- guest: removal — only the driver is told (RM1, 2026-12-04: the driver hears whoever is taken off their ride; a
+  -- free-text guest has nobody else to tell), and the name is dropped from the request's guest_passenger_names array.
   select count(*) into n from public.notifications where data->>'ride_id' = ride5::text;
-  assert public.remove_ride_person_told(ride5, (select version from public.rides where id = ride5), 'guest:' || req5 || ':1') = '{"names": []}'::jsonb,
-    'R24U3: a free-text guest removal tells nobody';
+  assert public.remove_ride_person_told(ride5, (select version from public.rides where id = ride5), 'guest:' || req5 || ':1')
+         = jsonb_build_object('names', jsonb_build_array((select full_name from public.profiles where id = driver))),
+    'R24U3: a free-text guest removal tells the driver only';
   perform public.remove_ride_person(ride5, (select version from public.rides where id = ride5), 'guest:' || req5 || ':1');
   assert (select guest_passenger_names from public.requests where id = req5) = '{}'::text[], 'the guest name was not dropped from the array';
   assert (select adults from public.requests where id = req5) = 1, 'DP1-4: removing a named guest frees their seat';
-  assert (select count(*) from public.notifications where data->>'ride_id' = ride5::text) = n,
-    'a free-text guest removal must notify nobody at all (not even the driver)';
+  assert (select count(*) from public.notifications where data->>'ride_id' = ride5::text) = n + 1
+     and exists (select 1 from public.notifications where recipient_id = driver and data->>'variant' = 'passengers_removed'
+                 and data->>'ride_id' = ride5::text and body_he like '%06_אורח%'),
+    'a free-text guest removal tells the driver, and nobody else';
 
   -- req: removal on a *published* week, by someone other than the requester or a manager
   -- (rule 1): the ride and its driver are untouched, only this one request's participation

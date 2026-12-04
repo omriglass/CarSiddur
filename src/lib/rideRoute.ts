@@ -23,6 +23,8 @@ export interface RoutePoint {
   kind: RouteKind;
   /** ISO instant; `null` only on a hand-built point that was never timed. */
   eta: string | null;
+  /** RM1: a place kept on the ride for someone who left it, which nobody on it needs now (SQL `_route_kept_marks`). */
+  maybeUnneeded?: boolean;
 }
 
 /** Minutes of driving between two places (`null` place = free text / unknown -> default hop). */
@@ -54,6 +56,7 @@ export function parseRideRoute(raw: unknown): RoutePoint[] {
         requestId: typeof o.request_id === "string" ? o.request_id : null,
         kind,
         eta: typeof o.eta === "string" ? o.eta : null,
+        ...(o.maybe_unneeded === true ? { maybeUnneeded: true } : {}),
       }];
     })
     .sort((a, b) => (a.leg === b.leg ? a.position - b.position : a.leg === "out" ? -1 : 1));

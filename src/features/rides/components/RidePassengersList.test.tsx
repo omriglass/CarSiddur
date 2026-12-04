@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { tv } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
 
 import type { RidePerson } from "../ridePeople";
 import { RidePassengersList } from "./RidePassengersList";
@@ -94,5 +94,16 @@ describe("RidePassengersList — set as driver", () => {
     choicesMock.current = { available: false, people: {} };
     render(<RidePassengersList rideId="r" expectedVersion={1} people={withIds} served={[]} />);
     expect(openFor("גיל")).toBeNull();
+  });
+});
+
+// RM1 (U3, owner 2026-12-04): my own "+ נוסעים" row offers "לצאת מהנסיעה", not "הסרה מהנסיעה".
+describe("RidePassengersList — my own row", () => {
+  it("reads leave, not remove", () => {
+    choicesMock.current = undefined;
+    const me = { ...person("added:me", "added", "אני"), person_id: "me" };
+    render(<RidePassengersList rideId="r" expectedVersion={1} people={[person("driver:d", "driver", "דנה"), me]} served={[]} canManagePeople viewerId="me" />);
+    fireEvent.click(openFor("אני") as HTMLElement);
+    expect(screen.getByTestId("ride-person-remove").textContent).toBe(he.addPassengers.leave);
   });
 });

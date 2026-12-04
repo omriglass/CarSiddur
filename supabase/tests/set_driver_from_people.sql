@@ -104,7 +104,8 @@ begin
   assert (select driver_id=e from public.rides where id=r) and (select role='driver' from public.ride_requests where ride_id=r and request_id=q),
     'TEST 3 FAILED: the companion drives the same request';
   assert (select requester_id=a and status='assigned' from public.requests where id=q), 'TEST 3 FAILED: the requester stays on their request';
-  assert exists(select 1 from public.notifications where recipient_id=a and data->>'variant'='driver_replaced_stays' and data->>'ride_id'=r::text),
+  -- e took the wheel themselves (RM1): "e לוקח/ת את הנהיגה"
+  assert exists(select 1 from public.notifications where recipient_id=a and data->>'variant'='driver_took_over_stays' and data->>'ride_id'=r::text),
     'TEST 3 FAILED: the requester is told';
   raise notice 'TEST 3 PASSED: a companion drives the driver''s own request';
 
@@ -162,6 +163,10 @@ begin
     'TEST 5 FAILED: the הקפצה became a round trip';
   assert (select role='driver' and car_mode='keep' from public.ride_requests where ride_id=r and request_id=q), 'TEST 5 FAILED: b''s request drives';
   assert exists(select 1 from public.ride_passengers where ride_id=r and person_id=c), 'TEST 5 FAILED: the replaced volunteer c stays on';
+  -- RM1 (U1): b took the wheel themselves - c hears "b לוקח/ת את הנהיגה", never "b שיבצ/ה את b"
+  select title_he || ' | ' || body_he into v_text from public.notifications where recipient_id=c and data->>'variant'='driver_took_over_stays' and data->>'ride_id'=r::text;
+  assert v_text like (select full_name from public.profiles where id=b) || ' לוקח/ת את הנהיגה | %נשאר/ת בנסיעה כנוסע/ת.',
+    format('TEST 5 FAILED: the old driver hears the new one took the wheel: %s', v_text);
   raise notice 'TEST 5 PASSED: a הקפצה rider is asked first, then drives it as a round trip; a replaced volunteer stays on';
 end $$;
 rollback;

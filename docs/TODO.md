@@ -2409,3 +2409,31 @@ A member took "אני" out and filed a Fri 4.12–Sat 5.12 ride for another memb
 - [x] **R25B1 c — never show a failure once the ride is saved:** built 2026-12-03 — the people calls after a save never fail the save: one warning "הנסיעה נשמרה, אבל לא הצלחנו להוסיף את הנוסעים איתך. אפשר להוסיף אותם מהנסיעה (אנשים ← + נוסעים)." (owner-approved), the failure goes to `client_errors` (`request_form:people_after_save`). Was: a failing follow-up call (companions / children / template) after a successful submit should not read as "the request failed" — that is what made her retry and create duplicates. Show the saved outcome and a separate line about what was not saved (wording to approve), or make the people part of the same server call.
 - [x] **R25B1 d — test:** built 2026-12-03 — `RequestForm.onBehalfSeries.test.tsx` (the series filed for Dana names only Gil; a failing people call shows the warning, not the error). Was: a RequestForm test for a multi-day ride filed for someone else (no requester in the companions call); an e2e on the sentence form is optional.
 - [x] **R25B1 e:** built 2026-12-03 — owner: "it simply shouldn't be an issue": `set_request_companions` skips the requester (`20261203120000`, `on_behalf_requests.sql` TEST 4), and the code maps to the companions text if any other path raises it. Was: a Hebrew text for `companion_cannot_be_requester` (wording to approve), so it never shows as a raw code.
+
+## QA run 25 findings — taking people off a ride (2026-12-04; seed 2834, department `qa-s2834`, QA week 6.12–12.12; main @ e0ab5d0; scripted + one Sonnet agent on the disposable stack; Monday 7.12, siddur + board, actors: a member on the ride, the Sadran, the driver) — **triaged by the owner 2026-12-04, built as RM1 (REQ item 284)**
+
+Worked: back to waiting with their passengers, only remove, set as driver, the driver removing their own companion and child, held notices sent by "שלח את כל ההצעות".
+
+**Silent changes**
+- [x] **S1** — riders who stayed on a ride whose route changed were not told. Owner: the route never changes (RM1 a); a stop nobody needs is flagged to the driver only (RM1 b).
+- [x] **S2** — the driver was not told when a rider or a named guest was taken off ("nobody will be told"). Owner: the driver is told, unless they did it; other passengers are not (RM1 d).
+
+**Bugs**
+- [x] **B1** — "הוסרת מנסיעה" (and a removed companion / child) named where the car ends (home), not the person's own trip; in production since DP1. Fixed: the person's request route (RM1 e).
+- [x] **B2** — "back to waiting alone": the children stayed on the ride but their stop (עין שמר) left the route. Fixed: places stay; the children keep their places (RM1 a, c).
+- [x] **B3** — the parent's notice did not say the children stay. Fixed: "אמי ו-שני ממשיכים בנסיעה." (RM1 c).
+- [x] **B4** — removing the person whose ride it was (after handing over the wheel) left the others on a "home → home, one way" ride. Fixed: the ride keeps that trip's route (RM1 a).
+- [x] **B5** — in that case the told line left out a rider who stayed (not told). Owner: passengers are not told (RM1 d) — by design now.
+- [x] **B6** — on the board, the driver's held "X הוסר/ה" was dropped by send-all as "no net change". Fixed (RM1 d).
+
+**UI changes**
+- [x] **U1** — "דניאל צור שיבצ/ה את דניאל צור כנהג/ת". Fixed: "X לוקח/ת את הנהיגה" (RM1 f).
+- [x] **U2** — "אביב כהן הסיר/ה את אביב כהן" for someone who left on their own. Fixed: "X לא נוסע/ת איתך יותר" (RM1 f).
+- [x] **U3** — a "+ נוסעים" rider's own row said "הסרה מהנסיעה" and the sheet had a second "הסר אותי". Fixed (RM1 g).
+- [x] **U4** — a merged requester is locked on the board but removable in the siddur. Owner: no parity needed there — kept.
+- [ ] **U5** — the driver's notice said "עדיין 07:30–18:15" although the start had moved. Moot once the hours stay (RM1 a); re-check on the next QA run.
+
+**Owner decisions 2026-12-04:** "back to waiting alone" stays offered ("someone may be doing you a favour"); a ride left with only its driver is a legitimate ride; stops are never dropped — flagged to the driver ("ייתכן שכבר לא צריך לעצור ב…", in the same notice); the driver is told unless they did it; the board need not match the siddur for merged riders.
+
+**Not tested:** `ride-guest-leave` for a merged guest, a companion removing herself.
+**Open:** a kept place cannot be removed by the driver (owner chose mark + notice, not a remove button); the guardian of a child who already left is still told about the child's removal (not decided).

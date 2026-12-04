@@ -4611,6 +4611,133 @@ export type Database = {
           },
         ]
       }
+      ride_kept_stops: {
+        Row: {
+          created_at: string
+          department_id: string
+          id: string
+          leg: Database["public"]["Enums"]["ride_leg"]
+          place_id: string | null
+          place_text: string | null
+          position: number
+          request_id: string
+          ride_id: string
+          updated_at: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          department_id: string
+          id?: string
+          leg: Database["public"]["Enums"]["ride_leg"]
+          place_id?: string | null
+          place_text?: string | null
+          position: number
+          request_id: string
+          ride_id: string
+          updated_at?: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          department_id?: string
+          id?: string
+          leg?: Database["public"]["Enums"]["ride_leg"]
+          place_id?: string | null
+          place_text?: string | null
+          position?: number
+          request_id?: string
+          ride_id?: string
+          updated_at?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ride_kept_stops_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_place_id_fkey"
+            columns: ["place_id"]
+            isOneToOne: false
+            referencedRelation: "destinations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "v_my_requests"
+            referencedColumns: ["request_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "rides"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_board_rides"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_car_locations"
+            referencedColumns: ["leaving_ride_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_my_requests"
+            referencedColumns: ["ride_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_ride_car_neighbours"
+            referencedColumns: ["next_ride_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_ride_car_neighbours"
+            referencedColumns: ["prev_ride_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_ride_id_fkey"
+            columns: ["ride_id"]
+            isOneToOne: false
+            referencedRelation: "v_ride_car_neighbours"
+            referencedColumns: ["ride_id"]
+          },
+          {
+            foreignKeyName: "ride_kept_stops_week_fk"
+            columns: ["department_id", "week_start"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["department_id", "week_start"]
+          },
+        ]
+      }
       ride_passengers: {
         Row: {
           added_by: string
@@ -7010,6 +7137,11 @@ export type Database = {
         Args: { p_guests: Json; p_host: string; p_host_reason: string }
         Returns: Json
       }
+      _keep_request_stops: {
+        Args: { p_request_id: string; p_ride_id: string }
+        Returns: undefined
+      }
+      _kept_stop_line: { Args: { p_ride_id: string }; Returns: string }
       _long_detour_mode: { Args: { p_allow: boolean }; Returns: undefined }
       _maintenance_conflict_detail: {
         Args: { p_car_id: string; p_from: string; p_to: string }
@@ -7334,6 +7466,22 @@ export type Database = {
         Args: { p_request_id: string }
         Returns: string[]
       }
+      _request_rider_places: {
+        Args: {
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          q: Database["public"]["Tables"]["requests"]["Row"]
+        }
+        Returns: {
+          a_id: string
+          a_text: string
+          b_id: string
+          b_text: string
+          ra_id: string
+          ra_text: string
+          rb_id: string
+          rb_text: string
+        }[]
+      }
       _request_riders_json: { Args: { p_request_id: string }; Returns: Json }
       _request_save_unchanged: {
         Args: {
@@ -7375,6 +7523,10 @@ export type Database = {
       _ride_has_rider_spans: {
         Args: { p_ride_id: string; p_with_passengers?: boolean }
         Returns: boolean
+      }
+      _ride_kept_unneeded_names: {
+        Args: { p_ride_id: string }
+        Returns: string[]
       }
       _ride_leg_fits_along: {
         Args: {
@@ -7676,6 +7828,10 @@ export type Database = {
       _route_hop_minutes: {
         Args: { p_from: string; p_to: string }
         Returns: number
+      }
+      _route_kept_marks: {
+        Args: { p_ride_id: string; p_route: Json }
+        Returns: Json
       }
       _rr_on_leg: {
         Args: {

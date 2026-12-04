@@ -31,6 +31,8 @@ export interface RidePersonDialogProps {
   /** A person whose places do not count (a merged guest request's people): riding a way = all of it. */
   wholeLegsOnly: boolean;
   canRemove: boolean;
+  /** RM1: "לצאת מהנסיעה" on my own row; default "הסרה מהנסיעה". */
+  removeLabel?: string;
   /** WH1 (REQ item 282): "הגדרה כנהג/ת" for this person (SetDriverAction), shown above the removal. */
   driverAction?: ReactNode;
 }
@@ -39,7 +41,7 @@ function sameParts(a: PersonParts, b: PersonParts): boolean {
   return JSON.stringify([a.out, a.return]) === JSON.stringify([b.out, b.return]);
 }
 
-export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedVersion, departmentId, weekStart, points, legs, initial, stretches, middle, allowedPositions, wholeLegsOnly, canRemove, driverAction }: RidePersonDialogProps) {
+export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedVersion, departmentId, weekStart, points, legs, initial, stretches, middle, allowedPositions, wholeLegsOnly, canRemove, removeLabel, driverAction }: RidePersonDialogProps) {
   const [parts, setParts] = useState<PersonParts>(initial);
   const save = useSetRidePersonPartMutation();
   const remove = useRemoveRidePassengerMutation();
@@ -86,7 +88,7 @@ export function RidePersonDialog({ open, onOpenChange, person, rideId, expectedV
                 { onSuccess: () => { toast.success(he.addPassengers.removed); onOpenChange(false); } },
               );
             }}>
-            {he.addPassengers.removeFromRide}
+            {removeLabel ?? he.addPassengers.removeFromRide}
           </Button>
         ) : null}
       </div>

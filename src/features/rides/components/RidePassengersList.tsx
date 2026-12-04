@@ -100,6 +100,9 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   const isRemovable = (person: RidePerson) => !isOwnGuestRow(person) && rideId != null && expectedVersion != null
     && canRemoveRidePerson(person, { canManagePeople, rideCancelled }) && !isLocked(person);
   const canSetDriver = (person: RidePerson) => !!choices?.available && !!person.person_id;
+  // RM1 (U3): taking myself off reads "לצאת מהנסיעה", never "הסרה מהנסיעה"
+  const removeLabelFor = (person: RidePerson) => !!viewerId && person.person_id === viewerId && person.source !== "driver"
+    ? he.addPassengers.leave : he.addPassengers.removeFromRide;
 
   async function removePerson(person: RidePerson) {
     if (rideId == null || expectedVersion == null) return;
@@ -217,7 +220,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
             ) : isRemovable(openPerson) ? (
               <Button type="button" variant="outline" className="w-full text-destructive" data-testid="ride-person-remove"
                 disabled={mutation.isPending} onClick={() => void removePerson(openPerson)}>
-                {he.addPassengers.removeFromRide}
+                {removeLabelFor(openPerson)}
               </Button>
             ) : null}
           </div>
@@ -249,6 +252,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
           allowedPositions={setup.allowedPositions}
           wholeLegsOnly={setup.wholeLegsOnly}
           canRemove={canRemoveRidePerson(editing, { canManagePeople, rideCancelled })}
+          removeLabel={removeLabelFor(editing)}
           driverAction={choices?.available && editing.person_id ? (
             <SetDriverAction rideId={rideId} expectedVersion={expectedVersion} person={editing} people={people} choices={choices}
               viewerId={viewerId} departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onDone={() => setEditing(null)} />

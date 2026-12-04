@@ -715,6 +715,8 @@ export const heMember = {
     stop: "עצירה",
     board: "עלייה: {{name}}",
     alight: "ירידה: {{name}}",
+    /** RM1 (owner 2026-12-04): a place kept for someone who left the ride, which nobody on it needs now. */
+    maybeUnneeded: "אולי כבר לא צריך",
   },
   /**
    * The "+ נוסעים" button (siddur `RideDetailSheet` and the board's `RideSheet`, REQ §13.85):

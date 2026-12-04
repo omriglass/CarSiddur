@@ -568,6 +568,11 @@
         "src/features/rides/components/RemoveRequesterDialog.tsx",
         "supabase/migrations/**/*remove_rider_choices*",
         "supabase/tests/remove_rider_choices.sql",
+        "supabase/migrations/**/*ride_kept_stops*",
+        "supabase/migrations/**/*removal_notices*",
+        "supabase/tests/removal_keeps_stops.sql",
+        "src/features/rides/components/RideRoute.tsx",
+        "src/features/rides/components/RideRoute.test.tsx",
         "e2e/merged-ride-parts.spec.ts",
         "supabase/tests/merged_ride_parts.sql",
         "supabase/migrations/**/*ride_passengers_leg*",
@@ -596,6 +601,7 @@
       ],
       "vitest": [
         "src/lib/personBusy.test.ts",
+        "src/features/rides/components/RideRoute.test.tsx",
         "src/features/rides/driverWanted.test.ts",
         "src/features/rides/carHandover.test.ts",
         "src/features/requests/rowHandover.test.ts",
@@ -618,6 +624,7 @@
         "volunteer_driver_change.sql",
         "set_driver_from_people.sql",
         "remove_rider_choices.sql",
+        "removal_keeps_stops.sql",
         "member_merge_ride.sql",
         "merged_ride_parts.sql",
         "ride_members_move.sql"
