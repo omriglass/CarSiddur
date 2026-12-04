@@ -39,22 +39,32 @@ export interface RideEditors {
   grantedToMe: RideEditorLink[];
 }
 
-/** My editor links both ways (`my_ride_editor_links`): the people I named or share a child with, and those who named me or share one. */
 /**
- * SW1: `my_ride_editor_links` rows; callers asking at the same moment (the editors list and my-requests read both
- * want it on page load) share one call. Nothing is kept once it settles.
+ * My editor links both ways (`my_ride_editor_links`): the people I named or share a child with, and those who named me
+ * or share one. SW1: the editors list and my-requests read both want it on page load, a moment apart, so one answer
+ * serves every caller for a few seconds; `setRideEditors` drops it.
  */
-let editorLinksInFlight: ReturnType<typeof fetchEditorLinkRowsNow> | null = null;
+const EDITOR_LINKS_REUSE_MS = 5_000;
+let editorLinks: { profileId: string; promise: ReturnType<typeof fetchEditorLinkRowsNow>; at: number } | null = null;
 function fetchEditorLinkRowsNow() {
   return rpc("my_ride_editor_links", undefined as never);
 }
-export function fetchEditorLinkRows(): ReturnType<typeof fetchEditorLinkRowsNow> {
-  editorLinksInFlight ??= fetchEditorLinkRowsNow().finally(() => { editorLinksInFlight = null; });
-  return editorLinksInFlight;
+export function fetchEditorLinkRows(profileId: string): ReturnType<typeof fetchEditorLinkRowsNow> {
+  const now = Date.now();
+  if (editorLinks?.profileId === profileId && now - editorLinks.at < EDITOR_LINKS_REUSE_MS) return editorLinks.promise;
+  const entry = { profileId, promise: fetchEditorLinkRowsNow(), at: now };
+  // a failed call is never reused
+  entry.promise.catch(() => { if (editorLinks === entry) editorLinks = null; });
+  editorLinks = entry;
+  return entry.promise;
+}
+/** Forget the shared answer (my editors changed). */
+export function forgetEditorLinkRows(): void {
+  editorLinks = null;
 }
 
-export async function fetchRideEditors(): Promise<RideEditors> {
-  const rows = await fetchEditorLinkRows();
+export async function fetchRideEditors(profileId: string): Promise<RideEditors> {
+  const rows = await fetchEditorLinkRows(profileId);
   const link = (row: (typeof rows)[number]): RideEditorLink => ({
     departmentId: row.department_id, person: { id: row.person_id, name: row.person_name }, named: row.named, coParent: row.co_parent,
   });
@@ -68,4 +78,5 @@ export async function fetchRideEditors(): Promise<RideEditors> {
 /** The whole list of my editors in one department (adds tell the new editor once; removals are silent). */
 export async function setRideEditors(departmentId: string, editorIds: readonly string[]): Promise<void> {
   await rpc("set_ride_editors", { p_department_id: departmentId, p_editor_ids: [...editorIds] });
+  forgetEditorLinkRows();
 }

@@ -25677,20 +25677,22 @@ begin
     raise exception 'invalid_request_status_transition' using errcode = 'P0001',
       detail = format('request %s status %s is terminal', old.id, old.status);
   end if;
+  -- SW1: whoever manages the request's own week may move it either way; no need to ask who is related.
+  if new.department_id = old.department_id and new.week_start = old.week_start
+     and public.can_manage_week(old.department_id, old.week_start) then
+    return new;
+  end if;
   -- REQ §13.127: whoever filed the request (or is related to it) moves it like the requester.
   if (select auth.uid()) = old.requester_id or public.request_related(old.id, (select auth.uid())) then
-    -- Unchanged from 20260907092800: a requester may move their own request only to
-    -- withdrawn/cancelled, unless they can also manage the week (Sadran/admin acting on
-    -- their own request).
+    -- A requester may move their own request only to withdrawn/cancelled, unless they can also manage
+    -- the week (Sadran/admin acting on their own request).
     if not public.can_manage_week(old.department_id, old.week_start) and new.status not in ('withdrawn', 'cancelled') then
       raise exception 'invalid_request_status_transition' using errcode = 'P0001',
         detail = format('member cannot move request %s from %s to %s', old.id, old.status, new.status);
     end if;
     return new;
   end if;
-  -- New (R12): anyone else touching this row must manage ITS OWN department/week — closes
-  -- the gap a Sadran of a different department, or an under-scoped RPC, would otherwise fall
-  -- through.
+  -- R12: anyone else touching this row must manage ITS OWN department/week.
   if public.can_manage_week(new.department_id, new.week_start) then
     return new;
   end if;

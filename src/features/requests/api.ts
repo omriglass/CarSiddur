@@ -779,11 +779,16 @@ function isDuplicateWithdrawn(row: { status: string; status_reason: string | nul
 export async function fetchMyRequests(profileId: string, departmentId?: string): Promise<MyRequestRow[]> {
   // REQ §13.127 (d): the requests I filed for others are listed besides my own.
   // Owner 2026-10-16 (REQ §13.135): requests that name me as a companion are listed too (RLS lets a companion read them).
-  const { data: companionLinks, error: companionError } = await supabase.from("request_companions").select("request_id").eq("profile_id", profileId);
+  // REQ §13.202: and the requests of the people who named me an editor of their rides or share a child with me (RLS lets them read).
+  // REQ §13.202 (j): and the requests my children are on, whoever filed them (RLS lets a guardian read them).
+  // SW1: the three lookups do not depend on each other — asked together, not one after another.
+  const [{ data: companionLinks, error: companionError }, links, { data: guarded, error: guardedError }] = await Promise.all([
+    supabase.from("request_companions").select("request_id").eq("profile_id", profileId),
+    fetchEditorLinkRows(profileId),
+    supabase.from("child_guardians").select("child_id").eq("profile_id", profileId),
+  ]);
   if (companionError) throw toAppError(companionError);
   const companionIds = (companionLinks ?? []).map((link) => link.request_id);
-  // REQ §13.202: and the requests of the people who named me an editor of their rides or share a child with me (RLS lets them read).
-  const links = await fetchEditorLinkRows();
   const owners = new Map<string, { named: boolean; coParent: boolean }>();
   for (const link of links ?? []) {
     if (link.direction !== "granted" || (departmentId && link.department_id !== departmentId)) continue;
@@ -791,8 +796,6 @@ export async function fetchMyRequests(profileId: string, departmentId?: string):
     owners.set(link.person_id, { named: link.named || !!seen?.named, coParent: link.co_parent || !!seen?.coParent });
   }
   const ownerIds = new Set(owners.keys());
-  // REQ §13.202 (j): and the requests my children are on, whoever filed them (RLS lets a guardian read them).
-  const { data: guarded, error: guardedError } = await supabase.from("child_guardians").select("child_id").eq("profile_id", profileId);
   if (guardedError) throw toAppError(guardedError);
   const myChildIds = new Set((guarded ?? []).map((row) => row.child_id));
   const { data: childLinks, error: childLinkError } = myChildIds.size
