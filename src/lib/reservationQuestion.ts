@@ -13,7 +13,7 @@ export type ReservationAnswer = "keep" | "shorten" | "remove" | "join";
 /** `{"<reservation id>": answer, "rides": "keep"}` - what the server reads from the header. */
 export type ReservationAnswers = Record<string, ReservationAnswer>;
 
-interface ReservationDetail {
+export interface ReservationDetail {
   reservation_id: string;
   starts_at: string;
   ends_at: string;
@@ -87,7 +87,12 @@ export function reservationPrompt(error: AppError): ReservationPrompt | null {
   }
   if (error.code !== "ride_over_reservation") return null;
   const d = parse<ReservationDetail>(error);
-  if (!d?.reservation_id || !d.starts_at || !d.ends_at) return null;
+  return d ? reservationDetailPrompt(d) : null;
+}
+
+/** The same question from a reservation the screen already has (the board's drop outside a request's hours). */
+export function reservationDetailPrompt(d: ReservationDetail): ReservationPrompt | null {
+  if (!d.reservation_id || !d.starts_at || !d.ends_at) return null;
   const names = (d.names ?? []).filter((n) => n.trim() !== "");
   const named = names.length > 0;
   const who = andList(names);
@@ -122,6 +127,14 @@ export function registerReservationAsker(asker: ReservationAsker | null): void {
 /** The answer to send, or null ("חזרה", or no dialog mounted: never go ahead without an explicit answer). */
 export async function askReservation(error: AppError): Promise<ReservationAnswers | null> {
   const prompt = reservationPrompt(error);
+  if (!prompt || !hostAsker) return null;
+  const answer = await hostAsker(prompt);
+  return answer ? { [prompt.key]: answer } : null;
+}
+
+/** The board's drop outside a request's hours: the same question from data on screen, the answer kept for the proposal. */
+export async function askReservationDetail(detail: ReservationDetail): Promise<ReservationAnswers | null> {
+  const prompt = reservationDetailPrompt(detail);
   if (!prompt || !hostAsker) return null;
   const answer = await hostAsker(prompt);
   return answer ? { [prompt.key]: answer } : null;

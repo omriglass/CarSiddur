@@ -64,13 +64,14 @@ import { isoToDayMinutes, slotToIso, wouldOverlap } from "../geometry";
 import { parseRideRoute } from "@/lib/rideRoute";
 import { guestRoutePoints } from "@/features/rides/offRoute";
 import { useAskRidersLosingPlaces } from "@/features/rides/useAskRidersLosingPlaces";
-import { trimmedReservation } from "../reservationOverride";
+import { reservationDropDetail } from "../reservationOverride";
 import { guestDropQuestion, movedPastStopHour, rideDropAsksMerge, splitOutcome, type DropAnswer, type DropAsk, type DropAskSpec } from "../dropQuestions";
 import { planBSwitchPrefill } from "../planBSwitch";
 import { seriesSpanSuggestionPrefill } from "../seriesSpan";
 import { buildDisplacementSteps, checklistRideIds, isDisplacementSuggestion, type ChecklistStep, type DisplacementSuggestion } from "../displacementChecklist";
 import { peopleNames, peopleOf } from "@/features/rides/ridePeople";
-import { isReservation } from "@/features/rides/servedOf";
+import { askReservationDetail, type ReservationAnswers } from "@/lib/reservationQuestion";
+import { holdsTimeOnly, isReservation } from "@/features/rides/servedOf";
 import { formatDayDate } from "@/lib/dayLabels";
 import { buildRidePassengerInputs, splitReservationDriverAndPassengers } from "../reservationPeople";
 import {
@@ -811,19 +812,18 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     }
     if (!(await askSmallTrunk())) return;
     if (!requestWithinFlex(req, window.startsAt, window.endsAt)) {
-      // R24U4 (owner 2026-12-01): off the request's hours onto a "שמירת זמן" asks the same "override?" question as an
-      // exact-time drop; the answer is applied (one board undo) and the request's hours are then shifted to fit as usual.
-      if (held) {
-        const reservation = await askAboutReservation(held, { starts_at: window.startsAt, ends_at: window.endsAt });
-        if (!reservation) return;
-        try {
-          await recordUndo(reservation.trimmed ? he.dropAsk.override.trim : he.dropAsk.override.remove, async () => {
-            if (reservation.trimmed) await editRideMutation.mutateAsync({ input: reservation.trimmed, expectedVersion: reservation.version, departmentId, weekStart });
-            else await unassignRideMutation.mutateAsync({ rideId: reservation.id, expectedVersion: reservation.version, departmentId, weekStart });
-          });
-        } catch { return; /* The mutation shows the error. */ }
+      // DB3-R follow-up (owner 2026-12-04): off the request's hours onto a "שמירת זמן" asks the same question as
+      // everywhere (REQ item 285: keep / shorten / remove, "לצרף את X" for a named one). The drop is a shift proposal,
+      // so the answer travels in it (`reservation_answers`) and is applied with the ride when the proposal is applied
+      // (owner: "when the ride is placed" - a declined proposal leaves the שמירת זמן as it was).
+      let reservationAnswers: ReservationAnswers | null = null;
+      if (held?.id && held.starts_at && held.ends_at) {
+        reservationAnswers = await askReservationDetail(reservationDropDetail(
+          { id: held.id, startsAt: held.starts_at, endsAt: held.ends_at, notes: held.notes, canKeep: holdsTimeOnly(held), names: peopleNames(peopleOf(held)) },
+          window, dropCtx.turnaroundMinutes ?? 30));
+        if (!reservationAnswers) return;
       }
-      goToComposer({ requestId: req.id, rideId: null, type: "shift", payload: { ...unmetShiftPayload(req, carId, window, placement, item.leg), ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}), ...(allowChainBreak ? { allow_chain_break: true } : {}) } });
+      goToComposer({ requestId: req.id, rideId: null, type: "shift", payload: { ...unmetShiftPayload(req, carId, window, placement, item.leg), ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}), ...(allowChainBreak ? { allow_chain_break: true } : {}), ...(reservationAnswers ? { reservation_answers: reservationAnswers } : {}) } });
       return;
     }
     try {
@@ -926,21 +926,6 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
     } catch {
       // toast already shown by the mutation
     }
-  }
-
-  /** SB5: "לדרוס אותה?" - what to do with the reservation in the way of `window`; `null` = the Sadran does nothing. */
-  async function askAboutReservation(held: (typeof rides)[number], window: { starts_at: string; ends_at: string }) {
-    if (!held.id || held.version == null || !held.starts_at || !held.ends_at || !held.car_id || !held.origin_id || !held.destination_id) return null;
-    const left = trimmedReservation({ startsAt: held.starts_at, endsAt: held.ends_at }, { startsAt: window.starts_at, endsAt: window.ends_at }, dropCtx.turnaroundMinutes ?? 30);
-    const answer = await askDrop({ kind: "reservation", car: carsData.find((c) => c.id === held.car_id)?.name ?? "",
-      start: held.starts_at, end: held.ends_at, names: peopleNames(peopleOf(held)), canTrim: !!left, note: held.notes });
-    if (answer === "no") return null;
-    const trimmed: EditRideInput | null = answer === "yes" && left ? {
-      id: held.id, department_id: departmentId, week_start: weekStart, car_id: held.car_id, starts_at: left.startsAt, ends_at: left.endsAt,
-      origin_id: held.origin_id, destination_id: held.destination_id, driver_id: held.driver_id, needs_driver: !!held.needs_driver,
-      notes: held.notes ?? undefined, is_pinned: !!held.is_pinned, pin_reason: held.pin_reason, served: [],
-    } : null;
-    return { id: held.id, version: held.version, trimmed };
   }
 
   async function handleUnassignRide(rideId: string) {

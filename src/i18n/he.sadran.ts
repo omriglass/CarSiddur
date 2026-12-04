@@ -1038,17 +1038,6 @@ export const heSadran = {
   },
   /** REQ §13.161 (c), docs/UX_FLOWS.md "Board drag questions": merge and split ask in words first. */
   dropAsk: {
-    override: {
-      /** R24U1 (owner 2026-12-01): the title names the reservation by its hours. */
-      title: "לדרוס את שמירת הזמן {{from}}–{{to}}?",
-      body: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}}.",
-      bodyNamed: "ברכב {{car}} יש שמירת זמן {{from}}–{{to}} ({{names}}).",
-      /** R23U1 (owner 2026-11-29): the reservation's note after the hours. */
-      note: "הערה: {{note}}",
-      trim: "לקצר את שמירת הזמן",
-      remove: "לבטל את שמירת הזמן",
-      nothing: "לא לעשות כלום",
-    },
     /** SB7 (owner-approved 2026-11-28): a reservation with people dragged onto a ride. */
     join: {
       title: "לצרף לנסיעה של {{host}}?",

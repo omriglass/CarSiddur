@@ -53,8 +53,6 @@ export type DropAskSpec =
   | { kind: "unplace"; name: string; /** REQ §13.194: a reservation is deleted, not returned to the list. */ reservation?: boolean }
   /** Silent drops item 5 (owner 2026-11-24): the move takes a stop past its stated hour (REQ item 246) - asked, never refused. */
   | { kind: "stopHour"; stop: StopHourBreak }
-  /** SB5: only a "שמירת זמן" is in the way. "yes" shortens it (or removes it when nothing would stay), "alt" removes it. */
-  | { kind: "reservation"; car: string; start: string; end: string; names: string[]; canTrim: boolean; note?: string | null }
   /** SB7: a reservation with people dropped on a ride. "yes" adds them and removes it, "alt" only moves it. */
   | { kind: "join"; host: string; car: string; names: string[] };
 export type DropAsk = DropAskSpec & { resolve: (answer: DropAnswer) => void };

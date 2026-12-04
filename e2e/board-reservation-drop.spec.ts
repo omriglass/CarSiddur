@@ -11,7 +11,8 @@ import {
 // board drop is a question, not a refusal.
 //  - DB3-R: a request dropped at its own hours, or a ride moved, onto a reservation asks the app's one question
 //    ("הרכב שמור בזמן הזה", `ReservationQuestionHost`) - remove or shorten it - and places the request or moves the ride.
-//  - R24U4: a drop outside the request's flexibility still asks the board's item-269 question first.
+//  - R24U4: a drop outside the request's flexibility asks the same question; the answer is saved on the shift proposal and
+//    applied when the shift is placed (owner 2026-12-04).
 //  - SB7: a reservation with people dragged onto someone's ride offers to add them as passengers and remove it.
 const WEEK = "2044-12-04"; // a winter week (the helpers assume UTC+2)
 const DAY = dayOfWeek(WEEK, 1);
@@ -114,7 +115,7 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
     });
   }
 
-  test("R24U4: a request dropped onto a reservation off its own hours asks the same question, then offers the shift", async ({ browser }) => {
+  test("R24U4 / DB3-R: a request dropped onto a reservation off its own hours asks the same question; the answer applies when the shift is placed", async ({ browser }) => {
     const reservationId = await reserveCar(service, WEEK, carId, DAY, "10:00", "13:00");
     const requestId = await insertRequest(service, DAY, {
       week: WEEK, requester: PROFILE_IDS.member1, depart: "08:00", return: "09:00", destinationId: PLACES.haifa.id, flex: "00:00:00",
@@ -127,13 +128,19 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     await dragRequestToCar(page, requestId, carId, 10 * 60 + 30);
 
-    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
+    const dialog = page.getByRole("dialog").filter({ hasText: he.reservationQuestion.title });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    await dialog.getByRole("button", { name: he.reservationQuestion.remove, exact: true }).click();
+    // the request's hours move to fit: the usual "did you talk with them?" step of a shift; nothing changed yet
+    const chooser = page.getByTestId("draft-choice-dialog");
+    await expect(chooser).toBeVisible();
+    expect((await service.from("rides").select("status").eq("id", reservationId).single()).data?.status).not.toBe("cancelled");
+    await page.getByTestId("draft-choice-agreed").click();
+    // "כבר סיכמנו" places the shift, and the answer removes the reservation with it
     await expect.poll(async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status, { timeout: 15_000 }).toBe("cancelled");
-    // the request's hours move to fit: the usual "did you talk with them?" step of a shift
-    await expect(page.getByTestId("draft-choice-dialog")).toBeVisible();
+    await expect.poll(async () => (await service.from("ride_requests").select("ride_id").eq("request_id", requestId)).data?.length ?? 0, { timeout: 15_000 }).toBeGreaterThan(0);
     await expect(page.getByText(he.sadranBoard.placementOverlap)).toHaveCount(0);
+    await expect(page.getByText(he.errors.unknown)).toHaveCount(0);
   });
 
   test("R23B1 / DB3-R: a draft ride moved onto a reservation on an unpublished day asks too", async ({ browser }) => {

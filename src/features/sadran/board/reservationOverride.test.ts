@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { trimmedReservation } from "./reservationOverride";
+import { reservationDropDetail } from "./reservationOverride";
 
-const at = (time: string) => `2026-11-30T${time}:00.000Z`;
-const span = (from: string, to: string) => ({ startsAt: at(from), endsAt: at(to) });
-
-describe("trimmedReservation", () => {
-  it("keeps the part after the ride, past the turnaround", () => {
-    expect(trimmedReservation(span("08:00", "14:00"), span("08:00", "10:00"), 30)).toEqual(span("10:30", "14:00"));
+describe("reservationDropDetail", () => {
+  const res = { id: "r1", startsAt: "2026-12-07T07:00:00.000Z", endsAt: "2026-12-07T12:00:00.000Z", canKeep: true, names: [] as string[] };
+  it("keeps both sides of a ride in the middle, with the turnaround", () => {
+    const d = reservationDropDetail(res, { startsAt: "2026-12-07T09:00:00.000Z", endsAt: "2026-12-07T10:00:00.000Z" }, 30);
+    expect(d.before).toEqual(["2026-12-07T07:00:00.000Z", "2026-12-07T08:30:00.000Z"]);
+    expect(d.after).toEqual(["2026-12-07T10:30:00.000Z", "2026-12-07T12:00:00.000Z"]);
+    expect(d.can_keep).toBe(true);
   });
-  it("keeps the part before the ride", () => {
-    expect(trimmedReservation(span("08:00", "14:00"), span("12:00", "15:00"), 30)).toEqual(span("08:00", "11:30"));
+  it("offers no side shorter than 15 minutes", () => {
+    const d = reservationDropDetail(res, { startsAt: "2026-12-07T07:30:00.000Z", endsAt: "2026-12-07T11:30:00.000Z" }, 30);
+    expect(d.before).toBeNull();
+    expect(d.after).toBeNull();
   });
-  it("keeps the longer part when the ride is in the middle", () => {
-    expect(trimmedReservation(span("08:00", "18:00"), span("09:00", "10:00"), 30)).toEqual(span("10:30", "18:00"));
-  });
-  it("is null when nothing is left", () => {
-    expect(trimmedReservation(span("08:00", "10:00"), span("08:00", "10:00"), 30)).toBeNull();
+  it("carries the people for the named question", () => {
+    expect(reservationDropDetail({ ...res, canKeep: false, names: ["Dana"] }, { startsAt: res.startsAt, endsAt: res.endsAt }, 30).names).toEqual(["Dana"]);
   });
 });

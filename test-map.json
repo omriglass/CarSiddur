@@ -763,6 +763,8 @@
         "supabase/migrations/**/*car_chain*",
         "supabase/tests/reservations_neutral.sql",
         "supabase/tests/reservation_overlap.sql",
+        "supabase/tests/proposal_reservation_answers.sql",
+        "supabase/migrations/**/*proposal_reservation_answers*",
         "supabase/migrations/**/*reservation_holds_time_only*",
         "src/lib/reservationQuestion.ts",
         "src/lib/reservationQuestion.test.ts",
@@ -876,6 +878,8 @@
         "src/lib/weekSettings.test.ts"
       ],
       "sql": [
+        "reservation_overlap.sql",
+        "proposal_reservation_answers.sql",
         "todo_board_semantics.sql",
         "coordinator_planning.sql",
         "car_chain_healing.sql",

@@ -1,6 +1,6 @@
 /**
- * SB5 (owner 2026-11-28): a move onto a "שמירת זמן" asks what to do with the reservation. These are the pure parts:
- * which part of the reservation could stay beside the moved ride.
+ * A drop onto a "שמירת זמן" asks what to do with the reservation (REQ item 285). The pure part: what the question
+ * offers, built from the board's data.
  */
 const QUARTER_MS = 15 * 60_000;
 
@@ -10,19 +10,29 @@ export interface Window {
 }
 
 /**
- * The longer part of the reservation left before or after the moved ride, keeping the turnaround between them and
- * staying on the 15-minute grid; `null` when less than 15 minutes would be left.
+ * DB3-R follow-up (owner 2026-12-04): the question for a drop outside a request's hours onto a "שמירת זמן" — the same
+ * detail the server sends with `ride_over_reservation` (`_reservation_question`), built from the board's data. What
+ * could stay mirrors the server's "shorten": before the ride with the turnaround, after the ride's own turnaround.
  */
-export function trimmedReservation(reservation: Window, ride: Window, bufferMinutes: number): Window | null {
+export function reservationDropDetail(
+  reservation: Window & { id: string; notes?: string | null; canKeep: boolean; names: readonly string[] },
+  ride: Window,
+  bufferMinutes: number,
+): { reservation_id: string; starts_at: string; ends_at: string; notes: string | null; can_keep: boolean; names: string[];
+     before: [string, string] | null; after: [string, string] | null } {
   const buffer = bufferMinutes * 60_000;
   const start = Date.parse(reservation.startsAt);
   const end = Date.parse(reservation.endsAt);
-  const beforeEnd = Math.floor((Date.parse(ride.startsAt) - buffer) / QUARTER_MS) * QUARTER_MS;
-  const afterStart = Math.ceil((Date.parse(ride.endsAt) + buffer) / QUARTER_MS) * QUARTER_MS;
-  const before = Math.min(beforeEnd, end) - start;
-  const after = end - Math.max(afterStart, start);
-  if (Math.max(before, after) < QUARTER_MS) return null;
-  return after >= before
-    ? { startsAt: new Date(Math.max(afterStart, start)).toISOString(), endsAt: reservation.endsAt }
-    : { startsAt: reservation.startsAt, endsAt: new Date(Math.min(beforeEnd, end)).toISOString() };
+  const beforeEnd = Date.parse(ride.startsAt) - buffer;
+  const afterStart = Date.parse(ride.endsAt) + buffer;
+  return {
+    reservation_id: reservation.id,
+    starts_at: reservation.startsAt,
+    ends_at: reservation.endsAt,
+    notes: reservation.notes ?? null,
+    can_keep: reservation.canKeep,
+    names: [...reservation.names],
+    before: beforeEnd - start >= QUARTER_MS ? [reservation.startsAt, new Date(beforeEnd).toISOString()] : null,
+    after: end - afterStart >= QUARTER_MS ? [new Date(afterStart).toISOString(), reservation.endsAt] : null,
+  };
 }

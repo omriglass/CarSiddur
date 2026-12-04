@@ -103,21 +103,6 @@ export function DropAskDialog({ ask, onAnswer }: DropAskDialogProps) {
           onConfirm={() => onAnswer("yes")}
         />
       );
-    case "reservation":
-      return (
-        <ConfirmDialog
-          open
-          onOpenChange={close}
-          title={tv("dropAsk.override.title", { from: formatTime(new Date(ask.start)), to: formatTime(new Date(ask.end)) })}
-          description={[tv(ask.names.length ? "dropAsk.override.bodyNamed" : "dropAsk.override.body", {
-            car: ask.car, from: formatTime(new Date(ask.start)), to: formatTime(new Date(ask.end)), names: ask.names.join(", "),
-          }), ask.note?.trim() ? tv("dropAsk.override.note", { note: ask.note.trim() }) : null].filter(Boolean).join(" ")}
-          confirmLabel={ask.canTrim ? he.dropAsk.override.trim : he.dropAsk.override.remove}
-          cancelLabel={he.dropAsk.override.nothing}
-          onConfirm={() => onAnswer("yes")}
-          extraAction={ask.canTrim ? <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={() => onAnswer("alt")}>{he.dropAsk.override.remove}</Button> : undefined}
-        />
-      );
     case "join":
       return (
         <ConfirmDialog
