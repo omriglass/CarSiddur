@@ -12,8 +12,6 @@ import { canRemoveRidePerson, legMarkedName, type RidePerson } from "../ridePeop
 import { baseRequestId, personDialogSetup, personWhereParts, rideLegs, rideNeedsStretches, type SummaryWords } from "../rideStretches";
 import type { ServedEntry } from "../servedOf";
 import { useLeaveRideAsGuestMutation, useRemoveRidePassengerMutation, useRideDriverChoicesQuery, useRideOffRouteMarksQuery, useRideStretchesQuery } from "../hooks";
-import { guestRoutePoints } from "../offRoute";
-import { useAskRidersLosingPlaces } from "../useAskRidersLosingPlaces";
 import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
 import { RidePersonDialog } from "./RidePersonDialog";
 import { RemoveRequesterDialog } from "./RemoveRequesterDialog";
@@ -81,7 +79,6 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   // Silent drops item 3: a rider whose get-on / off place is no longer on the route is marked, and taking out a guest
   // whose places others get on / off at asks first.
   const offRoute = useRideOffRouteMarksQuery(rideId, expectedVersion, points.length >= 2).data ?? [];
-  const { confirmRidersLosingPlaces, dialog: losingPlacesDialog } = useAskRidersLosingPlaces();
   const { confirmRemove, dialog: removeDialog } = useConfirmRemovePerson();
   const choicesQuery = useRideDriverChoicesQuery(rideId, expectedVersion, canManagePeople && !rideCancelled && people.length > 0);
   const choices = canManagePeople && !rideCancelled ? choicesQuery.data : undefined;
@@ -106,9 +103,9 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
 
   async function removePerson(person: RidePerson) {
     if (rideId == null || expectedVersion == null) return;
-    // a merged guest's own places leave the route with them
+    // a merged guest: their request leaves the ride; its places stay on the route (REQ item 284 a), so nobody
+    // riding along loses a place and there is nothing to ask about them
     if (person.source === "requester" && person.request_id && person.request_id !== mainRequest) {
-      if (!(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
       setOpenPerson(null);
       setRemovingOwn(person);
       return;
@@ -119,9 +116,9 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
       { onSuccess: () => { toast.success(he.addPassengers.removed); setOpenPerson(null); } },
     );
   }
-  async function leaveAsGuest(person: RidePerson) {
+  function leaveAsGuest(person: RidePerson) {
     if (rideId == null) return;
-    if (person.request_id && !(await confirmRidersLosingPlaces(rideId, guestRoutePoints(points, person.request_id)))) return;
+    // REQ item 284 a: the places stay on the route when a guest leaves - no "leaves the route" question
     setOpenPerson(null);
     setLeaving(person);
   }
@@ -214,7 +211,7 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
             ) : null}
             {isOwnGuestRow(openPerson) ? (
               <Button type="button" variant="outline" className="w-full text-destructive" data-testid="ride-guest-leave"
-                disabled={leave.isPending} onClick={() => void leaveAsGuest(openPerson)}>
+                disabled={leave.isPending} onClick={() => leaveAsGuest(openPerson)}>
                 {he.addPassengers.leave}
               </Button>
             ) : isRemovable(openPerson) ? (
@@ -232,7 +229,6 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
             && (other.source === "companion" || other.source === "child" || other.source === "guest"))}
           departmentId={departmentId ?? ""} weekStart={weekStart ?? ""} onClose={() => setRemovingOwn(null)} />
       ) : null}
-      {losingPlacesDialog}
       {removeDialog}
       {editing && setup && rideId != null && expectedVersion != null ? (
         <RidePersonDialog

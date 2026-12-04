@@ -170,7 +170,9 @@ test("'+ נוסע/ת' getting on in the middle; a one-way guest leaves with one 
 
 // Silent drops item 3 (REQ item 267 f, owner 2026-11-24): a guest whose drop-off puts a place on the route leaves; the
 // rider getting off there is asked about first, told once, and marked "⚠ <place> לא במסלול".
-test("a guest leaving takes a rider's place off the route: asked first, the rider told and marked", { tag: ["@ride-passengers"] }, async ({ browser }) => {
+// REQ item 284 a (RM1, owner 2026-12-04): the places of someone leaving stay on the route, so nobody riding along
+// loses a place - no "ייצא מהמסלול" question, no off-route notice or mark.
+test("a guest leaving keeps its places on the route: no question, the rider keeps their place", { tag: ["@ride-passengers"] }, async ({ browser }) => {
   test.slow();
   const WEEK = "2041-05-26";
   const PARDES_HANA = "00000000-0000-0000-0000-000000000017";
@@ -197,19 +199,21 @@ test("a guest leaving takes a rider's place off the route: asked first, the ride
     // owner 2026-12-03 (parity): my own row opens its dialog; "לצאת מהנסיעה" is inside
     await page.getByTestId("ride-person-open").filter({ hasText: SEEDED_USERS.member2.fullName }).first().click();
     await page.getByTestId("ride-guest-leave").click();
-    const ask = page.getByRole("dialog").filter({ hasText: tv("offRoute.askTitle", { place: placeName }) });
-    await expect(ask).toContainText(tv("offRoute.askBody", { names: SEEDED_USERS.admin.fullName, place: placeName }));
-    await ask.getByRole("button", { name: he.offRoute.askConfirm }).click();
+    await expect(page.getByRole("dialog").filter({ hasText: tv("offRoute.askTitle", { place: placeName }) })).toHaveCount(0);
     const confirm = page.getByRole("dialog").filter({ hasText: tv("addPassengers.leaveTitle", { driver: SEEDED_USERS.member1.fullName }) });
     await confirm.getByRole("button", { name: he.addPassengers.leaveConfirm }).click();
     await expect.poll(async () => (await service.from("ride_requests").select("request_id").eq("ride_id", ride.id).eq("request_id", guest!.id)).data?.length).toBe(0);
-    await expect.poll(async () => (await service.from("notifications").select("id").eq("recipient_id", ADMIN)
-      .eq("data->>variant", "rider_place_off_route").eq("data->>ride_id", ride.id)).data?.length).toBe(1);
+    const { data: routeRow } = await service.from("v_board_rides").select("route").eq("id", ride.id).single();
+    expect(JSON.stringify(routeRow?.route)).toContain(PARDES_HANA);
+    const { data: offRouteNotices } = await service.from("notifications").select("id").eq("recipient_id", ADMIN)
+      .eq("data->>variant", "rider_place_off_route").eq("data->>ride_id", ride.id);
+    expect(offRouteNotices ?? []).toHaveLength(0);
 
-    // the rider sees their row marked
+    // the rider's row is not marked
     page = admin.page;
     await openRide(page, WEEK, ride.id);
-    await expect(page.getByTestId("ride-person-off-route")).toHaveText(tv("offRoute.mark", { place: placeName }));
+    await expect(page.getByRole("listitem").filter({ hasText: SEEDED_USERS.admin.fullName }).first()).toContainText(placeName);
+    await expect(page.getByTestId("ride-person-off-route")).toHaveCount(0);
   } finally {
     await member2.context.close().catch(() => undefined);
     await admin.context.close().catch(() => undefined);

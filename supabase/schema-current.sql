@@ -21904,14 +21904,36 @@ CREATE OR REPLACE FUNCTION "public"."private_car_users"("p_department" "uuid", "
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
+  with sadran_weeks as (
+    select sa.profile_id from public.sadran_assignments sa
+     where sa.department_id = p_department
+       and (sa.week_start = p_week
+         or (p_week is null and sa.week_start >= (now() at time zone 'Asia/Jerusalem')::date
+               - extract(dow from (now() at time zone 'Asia/Jerusalem'))::int))
+  )
   select c.id, dm.profile_id
-  from public.cars c
-  join public.department_members dm on dm.department_id = c.department_id and dm.removed_at is null
-  where c.department_id = p_department and c.type = 'temporary' and c.use_scope <> 'owners'
-    and public.member_of(p_department)
-    and not public.is_car_owner(c.id, dm.profile_id)
-    and public.may_use_private_car(c.id, dm.profile_id, p_week)
-  order by c.id, dm.profile_id;
+    from public.cars c
+    join public.department_members dm on dm.department_id = c.department_id and dm.removed_at is null
+    join public.profiles p on p.id = dm.profile_id and p.approval_status = 'approved'
+   where c.department_id = p_department and c.type = 'temporary' and c.use_scope <> 'owners'
+     and (select public.member_of(p_department))
+     and not exists (select 1 from public.car_owners o where o.car_id = c.id and o.profile_id = dm.profile_id)
+     and (c.use_scope = 'everyone'
+       -- a co-parent of an owner (every level from co_parents up)
+       or exists (select 1 from public.car_owners o
+                    join public.child_guardians ga on ga.profile_id = o.profile_id
+                    join public.children ch on ch.id = ga.child_id and ch.department_id = c.department_id
+                    join public.child_guardians gb on gb.child_id = ga.child_id and gb.profile_id = dm.profile_id
+                   where o.car_id = c.id)
+       -- someone an owner named as their rides' editor
+       or (c.use_scope in ('editors', 'sadranim') and exists (
+             select 1 from public.car_owners o
+               join public.ride_editors e on e.department_id = c.department_id and e.owner_id = o.profile_id
+                                         and e.editor_id = dm.profile_id
+              where o.car_id = c.id))
+       -- a Sadran: permanent, or assigned for the week (no week: this week or later)
+       or (c.use_scope = 'sadranim' and (dm.role = 'sadran' or dm.profile_id in (select s.profile_id from sadran_weeks s))))
+   order by c.id, dm.profile_id;
 $$;
 
 
@@ -27521,7 +27543,7 @@ begin
       and not r.draft_hold
       and (not same_window or not r.planning_conflict)
       -- REQ §13.77: consecutive legs of one multi-day series need no turnaround buffer.
-      and not (new.series_id is not null and r.series_id = new.series_id)
+      and not (new.series_id is not null and r.series_id is not distinct from new.series_id)
       -- DB3-R: a שמירת זמן over the ride's own time was asked about above (and answered); next to one the turnaround
       -- stays as it was. A שמירת זמן with nobody on it that shares the ride's time was kept there ("לשבץ בכל זאת").
       and not (public.ride_is_reservation(r.id) and v_answers ? r.id::text)
