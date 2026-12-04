@@ -694,8 +694,12 @@ try {
       check("  nor remove it", !!refusedDelete.error && /not_authorized/.test(refusedDelete.error.message), errText(refusedDelete));
       // a ride after the period is flagged (and its driver told) when the period is extended over it
       const r = await ride({ n: 51, car: CAR_A, day: 2, driver: m2Id, hour: 10, endHour: 11 });
-      const extended = await m1.rpc("update_car_maintenance", { p_block_id: blockId, p_starts_at: at(51, 2, 6), p_ends_at: at(51, 2, 11) });
-      check("extending the period over a ride reports it", !extended.error && extended.data?.flagged_rides === 1, errText(extended));
+      // DB3-R (REQ item 285): over a booked ride it asks first; the app's "yes" calls again with x-confirm-overlap
+      const asked = await m1.rpc("update_car_maintenance", { p_block_id: blockId, p_starts_at: at(51, 2, 6), p_ends_at: at(51, 2, 11) });
+      check("extending the period over a ride asks first", !!asked.error && /maintenance_over_rides/.test(asked.error.message), errText(asked));
+      const extended = await m1.rpc("update_car_maintenance", { p_block_id: blockId, p_starts_at: at(51, 2, 6), p_ends_at: at(51, 2, 11) })
+        .setHeader("x-confirm-overlap", "1");
+      check("  confirmed, it reports the ride", !extended.error && extended.data?.flagged_rides === 1, errText(extended));
       check("  the ride is flagged for maintenance", (await rideRow(r.id)).status === "flagged" && (await rideRow(r.id)).flag_reason === "maintenance");
       const told = must(await svc.from("notifications").select("id").eq("recipient_id", m2Id).eq("event", "maintenance_affects").eq("data->>ride_id", r.id), "notice").length;
       check("  its driver is notified", told === 1, String(told));
