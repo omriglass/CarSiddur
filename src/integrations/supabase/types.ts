@@ -8391,6 +8391,14 @@ export type Database = {
         Args: { _after: string; _car: string }
         Returns: string
       }
+      car_replaced_days: {
+        Args: { p_car_ids: string[]; p_from: string; p_to: string }
+        Returns: {
+          car_id: string
+          day: string
+          plate: string
+        }[]
+      }
       car_start_locations: {
         Args: { p_department_id: string; p_week_start: string }
         Returns: {

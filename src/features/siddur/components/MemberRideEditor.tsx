@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Car } from "@/features/fleet/api";
 import { he, tv } from "@/i18n/he";
 import { dateKey, formatTime } from "@/lib/time";
-import { siddurCarName } from "@/lib/siddurCarName";
+import { CarLabel } from "@/components/CarLabel";
+import { siddurCarParts } from "@/lib/siddurCarName";
 import type { BoardRide } from "../api";
 import type { RideMove } from "@/features/rides/api";
 import { ownCarMoveBody } from "@/features/rides/ownCarMove";
@@ -45,7 +46,7 @@ export function MemberRideEditor({ ride, cars, saving, onSave, viewerId, private
       <h3 className="font-medium">{he.rideEditing.edit}</h3>
       <Select value={carId} onValueChange={setCarId}>
         <SelectTrigger aria-label={he.rideDetail.car}><SelectValue /></SelectTrigger>
-        <SelectContent>{choices.map((c) => <SelectItem key={c.id} value={c.id}>{siddurCarName(c)}</SelectItem>)}</SelectContent>
+        <SelectContent>{choices.map((c) => <SelectItem key={c.id} value={c.id}><CarLabel parts={siddurCarParts(c)} /></SelectItem>)}</SelectContent>
       </Select>
       <div className="grid grid-cols-2 gap-3">
         <div><Label>{he.field.depart}</Label><TimeField15 min="00:00" aria-label={he.field.depart} value={start} onChange={setStart} /></div>

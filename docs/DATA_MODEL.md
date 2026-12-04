@@ -393,6 +393,8 @@ Index `(car_id) where status = 'open'`. Insert-only via `report_car_issue(_car_i
 
 One row per replacement arrival (`kind = 'started'`, with `plate`) or return (`'ended'`), with `actor_id`. Written only by the `car_access_codes_log_replacement` trigger, never holds a code. SELECT for department members, Sadranim and admins; no browser writes. `car_access_codes.replacement_fuel_type` is the replacement's optional fuel; `car_active_fuel(car)` (internal) is the fuel in use, and `log_car_care` / `report_car_issue` check urea against it.
 
+`car_replaced_days(car_ids, from, to)` (RC2, REQ item 286, `20261204140000`; security invoker, `authenticated`): one row `(car_id, day, plate)` per day in [from, to] (at most 400 days) each car shows as replaced — on at any point that day (Asia/Jerusalem), both ends included, every later day while on; the plate of the start row. A car switched on with no start row counts from today. Read by the siddur, the board and /my (`useCarsOnDay`, `carOnDay` in `src/lib/siddurCarName.ts`).
+
 #### `car_care_events` (§6.6, new 2026-09-09)
 
 | column | type | null | default | notes |

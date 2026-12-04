@@ -212,3 +212,15 @@ export async function fetchMyTemporaryCars(ownerId: string): Promise<Car[]> {
   if (error) throw toAppError(error);
   return ((data ?? []) as unknown as (Database["public"]["Tables"]["cars"]["Row"] & { mine?: unknown })[]).map(({ mine: _mine, ...car }) => car);
 }
+
+/** RC2: one row per car and day in [from, to] the car shows as replaced (`car_replaced_days`, per-day rule in SQL). */
+export interface CarReplacedDay {
+  car_id: string;
+  day: string;
+  plate: string | null;
+}
+
+export async function fetchCarReplacedDays(carIds: readonly string[], from: string, to: string): Promise<CarReplacedDay[]> {
+  if (carIds.length === 0) return [];
+  return (await rpc("car_replaced_days", { p_car_ids: [...carIds], p_from: from, p_to: to })) ?? [];
+}

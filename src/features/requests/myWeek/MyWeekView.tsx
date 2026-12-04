@@ -11,7 +11,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import { formatMinutes, MAX_MINUTES } from "@/components/timeField15Format";
 import { WeekGrid, type WeekGridBlock, type WeekGridCar } from "@/components/WeekGrid";
-import { useCars, useMaintenanceBlocks } from "@/features/fleet/hooks";
+import { useCars, useCarsOnDay, useMaintenanceBlocks, weekLastDay } from "@/features/fleet/hooks";
 import { useDepartmentSettings } from "@/features/sadran/hooks";
 import { parseTimeToMinutes } from "@/features/solverBridge/buildSolverInput";
 import { CalendarDialog } from "@/features/calendar/CalendarDialog";
@@ -120,6 +120,8 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
   const nowQuarter = useNowQuarter();
   const ridesQuery = useBoardRides(departmentId, weekStart);
   const carsQuery = useCars(departmentId);
+  // RC2: "(חלופי)" beside the car's name on the days it is replaced
+  const carOnDayOf = useCarsOnDay((carsQuery.data ?? []).map((car) => car.id), weekStart, weekLastDay(weekStart));
   const settingsQuery = useDepartmentSettings(departmentId);
   const suggestionsQuery = useTemplateSuggestionsQuery();
   const maintenanceQuery = useMaintenanceBlocks(departmentId);
@@ -167,7 +169,12 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
       const fresh = owners.filter((name) => !named.has(name));
       if (fresh.length) related.set(ride.id, [...(related.get(ride.id) ?? []), ...fresh.map((name) => ({ kind: "editor" as const, name }))]);
     }
-    const carNameById = new Map((carsQuery.data ?? []).map((car) => [car.id, car.name]));
+    const carById = new Map((carsQuery.data ?? []).map((car) => [car.id, car]));
+    const carNameOn = (carId: string, startsAt: string | null) => {
+      const car = carById.get(carId);
+      if (!car) return "";
+      return carOnDayOf(car, startsAt ? dateKey(startsAt) : null).is_replaced ? tv("siddurCar.replacementName", { name: car.name }) : car.name;
+    };
     const filedFor = new Map<string, string>();
     for (const ride of ridesQuery.data ?? []) {
       if (!ride.id || isMyBoardRide(ride, profileId, myRequestIds)) continue;
@@ -191,7 +198,7 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
     const alongside = [...alongsideMyRides((ridesQuery.data ?? []).filter((ride) => isMyBoardRide(ride, profileId, myRequestIds)), ridesQuery.data ?? [], maintenanceQuery.data ?? []).values()].flat();
     const alongsideIds = new Set(alongside.map((item) => item.id));
     const inside = (ridesQuery.data ?? []).filter((ride) => !shownIds.has(ride.id) && (alongsideIds.has(ride.id!) || gaps.some((gap) => inGap(gap, ride.car_id, ride.starts_at, ride.ends_at))));
-    const blocks = rideBlocks([...mine, ...inside], dayKeys, (ride) => rideWithCarLabel(ride.car_id ? carNameById.get(ride.car_id) ?? "" : "", rideRouteLabel(ride, homeDestinationId)), myRequestsById, { tightIds, related, filedFor, handoverLines, viewerId: profileId, others: new Set(inside.map((ride) => ride.id!)),
+    const blocks = rideBlocks([...mine, ...inside], dayKeys, (ride) => rideWithCarLabel(ride.car_id ? carNameOn(ride.car_id, ride.starts_at) : "", rideRouteLabel(ride, homeDestinationId)), myRequestsById, { tightIds, related, filedFor, handoverLines, viewerId: profileId, others: new Set(inside.map((ride) => ride.id!)),
       seatsShort: new Map([...seatShortfalls].flatMap(([id, short]) => { const text = seatsShortText(short); return text ? [[id, text] as const] : []; })) });
     blocks.push(...maintenanceCards((maintenanceQuery.data ?? []).filter((period) => alongsideIds.has(period.id)), dayKeys, he.myWeek.maintenanceBlock));
     if (!isPast) {
@@ -202,7 +209,7 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
       blocks.push(...suggestionBlocks(suggestions, dayKeys, homeDestinationId));
     }
     return withLanes(blocks);
-  }, [carsQuery.data, childIds, dayKeys, guardianIds, departmentId, homeDestinationId, isPast, maintenanceQuery.data, profileId, requests, ridesQuery.data, showKidsRides, showCoParentRides, serverNeighbours, settingsQuery.data, suggestionsQuery.data, week, weekStart, seatShortfalls]);
+  }, [carsQuery.data, carOnDayOf, childIds, dayKeys, guardianIds, departmentId, homeDestinationId, isPast, maintenanceQuery.data, profileId, requests, ridesQuery.data, showKidsRides, showCoParentRides, serverNeighbours, settingsQuery.data, suggestionsQuery.data, week, weekStart, seatShortfalls]);
 
   // NS1: the hatched "the car is at X" band between my way there and my way back; a טיפול inside it shows too.
   const awayBlocks = useMemo((): WeekGridBlock[] => {

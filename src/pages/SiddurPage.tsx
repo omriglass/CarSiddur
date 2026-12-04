@@ -53,7 +53,7 @@ import { useMyRequests, useCancelRideMutation } from "@/features/requests/hooks"
 import { isSeriesDay, useCancelSeriesDay } from "@/features/requests/useCancelSeriesDay";
 import { canEditRequest } from "@/features/requests/window";
 import { usePrivateCarUsers } from "@/features/cars/hooks";
-import { useCars, useDestinations, useRideTypes, useMaintenanceBlocks } from "@/features/fleet/hooks";
+import { useCars, useCarsOnDay, useDestinations, useRideTypes, useMaintenanceBlocks, weekLastDay } from "@/features/fleet/hooks";
 import { AddRideFab } from "@/features/requests/components/AddRideFab";
 import { RequestDeadlineNote } from "@/features/requests/components/RequestDeadlineNote";
 import { CarNowButton } from "@/features/requests/components/CarNowButton";
@@ -184,6 +184,8 @@ export function SiddurPage() {
   const boardRidesQuery = useBoardRides(departmentId, weekStart);
   const waitlistGroupsQuery = useWaitlistGroupsQuery(departmentId, weekStart);
   const carsQuery = useCars(departmentId);
+  // RC2: "(חלופי)" per day — every car label on this page reads the car as it is on the day shown.
+  const carOnDayOf = useCarsOnDay((carsQuery.data ?? []).map((car) => car.id), weekStart, weekStart ? weekLastDay(weekStart) : undefined);
   // PE1 (REQ item 263): who besides the owners may use each private car this week
   const privateCarUsers = usePrivateCarUsers(weekStart ? departmentId : undefined, weekStart) // SW1: not first without the week;
   const maintenanceQuery = useMaintenanceBlocks(departmentId);
@@ -465,7 +467,8 @@ export function SiddurPage() {
   const onDragHint = useDragHint();
   const sheetCarActions = useRideSheetCarActions({ departmentId, profileId, myRequestIds, week: resolvedWeek, isMember: isMyDepartment, now });
 
-  const selectedCar = selectedRide ? (carsQuery.data ?? []).find((c) => c.id === selectedRide.car_id) ?? null : null;
+  const selectedCarRow = selectedRide ? (carsQuery.data ?? []).find((c) => c.id === selectedRide.car_id) ?? null : null;
+  const selectedCar = selectedCarRow && selectedRide?.starts_at ? carOnDayOf(selectedCarRow, dateKey(selectedRide.starts_at)) : selectedCarRow;
   // R17B11: where the car is when this ride starts — the away row covering that moment, not the car's first one.
   const selectedLocation = selectedRide?.starts_at
     ? carLocationsQuery.data?.find((l) => {
@@ -478,7 +481,7 @@ export function SiddurPage() {
   const destinationsQuery = useDestinations(departmentId);
   const weekGridCars: WeekGridCar[] = (() => {
     const destinationNameById = new Map((destinationsQuery.data ?? []).map((d) => [d.id, d.name]));
-    return (carsQuery.data ?? []).map((c) => ({
+    return (carsQuery.data ?? []).map((car) => carOnDayOf(car, activeDay ?? weekStart)).map((c) => ({
       id: c.id,
       name: siddurCarName(c),
       headerParts: siddurCarParts(c),
@@ -604,7 +607,7 @@ export function SiddurPage() {
   ) : null;
 
   const memberRideEditor = selectedRide?.id && ownsEditableRide(selectedRide.id) && !editLinksForRide.length
-    ? <MemberRideEditor key={`${selectedRide.id}:${selectedRide.version}:editor`} ride={selectedRide} cars={carsQuery.data ?? []} viewerId={profileId} privateCarUsers={privateCarUsers} saving={rideMoves.saving} onSave={(move) => void saveMove(move)} />
+    ? <MemberRideEditor key={`${selectedRide.id}:${selectedRide.version}:editor`} ride={selectedRide} cars={(carsQuery.data ?? []).map((car) => carOnDayOf(car, selectedRide.starts_at ? dateKey(selectedRide.starts_at) : activeDay))} viewerId={profileId} privateCarUsers={privateCarUsers} saving={rideMoves.saving} onSave={(move) => void saveMove(move)} />
     : null;
 
   return (
@@ -703,7 +706,7 @@ export function SiddurPage() {
               {!boardRidesQuery.isLoading && activeDayRides.length > 0 ? (
                 <DayCarsStrip
                   cars={weekGridVisibleCars.filter((car) => car.group !== "phantom")}
-                  renderCarGlance={(carId) => <CarGlance carId={carId} />}
+                  renderCarGlance={(carId) => <CarGlance carId={carId} day={activeDay ?? weekStart} />}
                   canSwap={canSwapCarsOnActiveDay}
                   onCarSwap={(carA, carB) => setCarSwapPair({ carA, carB })}
                   enableCarReport
@@ -758,7 +761,11 @@ export function SiddurPage() {
                     isMine: isMyRideToPaint(r),
                     tightSchedule: tightRideIds.has(r.id as string),
                     seatsShort: seatsShortText(seatShortfalls.get(r.id as string)),
-                    carName: siddurCarName(carsQuery.data?.find((c) => c.id === r.car_id)) || null,
+                    ...(() => {
+                      const rideCar = carsQuery.data?.find((c) => c.id === r.car_id);
+                      const dayCar = rideCar ? carOnDayOf(rideCar, r.starts_at ? dateKey(r.starts_at) : activeDay) : undefined;
+                      return { carName: siddurCarName(dayCar) || null, carParts: dayCar ? siddurCarParts(dayCar) : undefined };
+                    })(),
                     carId: r.car_id,
                     carType: (carsQuery.data ?? []).find((c) => c.id === r.car_id)?.type,
                     rideTypeCode: representativeRideTypeCode(servedOf(r)),
@@ -783,7 +790,7 @@ export function SiddurPage() {
               {pendingChanges.filter((c) => dateKey(c.starts_at) === activeDay).map((c) => (
                 <div key={c.id} className="rounded-md border border-dashed border-primary p-3 text-sm">
                   <p className="font-medium">{c.requester?.full_name} · {he.rideEditing.pending}</p>
-                  <p>{siddurCarName(carsQuery.data?.find((car) => car.id === c.car_id))} · <span dir="ltr">{formatTime(new Date(c.starts_at))}–{formatTime(new Date(c.ends_at))}</span></p>
+                  <p>{(() => { const car = carsQuery.data?.find((x) => x.id === c.car_id); return siddurCarName(car ? carOnDayOf(car, activeDay) : car); })()} · <span dir="ltr">{formatTime(new Date(c.starts_at))}–{formatTime(new Date(c.ends_at))}</span></p>
                 </div>
               ))}
               {isMyDepartment
@@ -853,7 +860,7 @@ export function SiddurPage() {
                 rangeResetKey={activeDay ?? undefined}
                 enableCarReport
                 onOpenCarPage={(carId) => navigate(paths.car(carId))}
-                renderCarGlance={(carId) => <CarGlance carId={carId} />}
+                renderCarGlance={(carId) => <CarGlance carId={carId} day={activeDay ?? weekStart} />}
                 discussionBlocks={weekGridDiscussionBlocks}
                 onDiscussionClick={setSelectedGroupId}
                 canSwapCars={canSwapCarsOnActiveDay}

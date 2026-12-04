@@ -148,6 +148,8 @@ export const he = {
   siddurCar: {
     replacementName: "{{name}} (חלופי)",
     replacementTag: "(חלופי)",
+    /** RC2 (owner 2026-12-04): the yellow marker in front of a replacement's code / plate, like the car menu's "רכב חלופי". */
+    replacementChip: "חלופי",
     withCode: "{{name}} · {{code}}",
   },
   /**

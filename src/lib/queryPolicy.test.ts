@@ -53,7 +53,7 @@ describe("query cache policy: key factories", () => {
   checkFactory("operationsKeys", operationsKeys, { departments: "permissions" });
   checkFactory("fleetKeys", fleetKeys, {
     cars: "catalog", destinations: "catalog", rideTypes: "catalog", seatConfigs: "catalog", turnaroundMinutes: "catalog",
-    myTemporaryCars: "live", maintenanceBlocks: "live",
+    myTemporaryCars: "live", maintenanceBlocks: "live", replacedDays: "catalog",
   });
   checkFactory("siddurKeys", siddurKeys, {
     departments: "permissions", currentWeekStart: "live", weeks: "weeks", boardRides: "live", boardRideById: "live",

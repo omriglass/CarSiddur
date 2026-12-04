@@ -597,7 +597,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
             canSwapCars={board.boardCanSwapCars}
             enableCarReport
             onOpenCarPage={(carId) => navigate(paths.car(carId))}
-            renderCarGlance={(carId) => <CarGlance carId={carId} />}
+            renderCarGlance={(carId) => <CarGlance carId={carId} day={board.selectedDay} />}
             onCarSwap={(carA, carB) => { dnd.setCarSwapPair({ carA, carB }); }}
           />
         </div>
@@ -608,7 +608,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
             <div className="mb-2">
               <DayCarsStrip
                 cars={hideIdleTemporaryCars(board.weekGridCars, board.weekGridRides).filter((car) => car.group !== "phantom")}
-                renderCarGlance={(carId) => <CarGlance carId={carId} />}
+                renderCarGlance={(carId) => <CarGlance carId={carId} day={board.selectedDay} />}
                 canSwap={board.boardCanSwapCars}
                 onCarSwap={(carA, carB) => { dnd.setCarSwapPair({ carA, carB }); }}
                 enableCarReport
@@ -987,7 +987,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
         requests={board.requestsQuery.data ?? []}
         departmentId={departmentId}
         weekStart={weekStart}
-        cars={board.carsQuery.data ?? []}
+        cars={(board.carsQuery.data ?? []).map((car) => board.carOnDayOf(car, selectedRide?.starts_at ? dateKey(selectedRide.starts_at) : board.selectedDay))}
         driverName={selectedRideDriverName}
         homeDestinationId={board.department?.home_destination_id ?? null}
         destinations={(board.destinationsQuery.data ?? []).map((d) => ({ id: d.id, name: d.name, aliases: d.aliases, zone: d.zone }))}

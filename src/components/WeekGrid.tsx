@@ -2,6 +2,7 @@ import { CarFront, ChevronDown, Pin, Clock3, UserRoundX, Star, X } from "lucide-
 import type { MouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from "react";
 
+import { CarLabel } from "@/components/CarLabel";
 import { CarMenu } from "@/components/CarMenu";
 import { CarSparkle } from "@/components/CarSparkle";
 import { edgeScrollRamp, edgeScrollStep } from "@/components/dragAutoScroll";
@@ -14,6 +15,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { CarReportDialog } from "@/features/carCare/components/CarReportDialog";
 import { he, tv } from "@/i18n/he";
 import { useRideTypeColorClasses } from "@/components/rideTypeColorsContext";
+import type { CarLabelParts } from "@/lib/siddurCarName";
 import { cn } from "@/lib/utils";
 import type { RichLine } from "@/lib/ridePublicDetails";
 import { GuestChips, type GuestDropTarget, type WeekGridGuest } from "./GuestChips";
@@ -54,7 +56,7 @@ export interface WeekGridCar {
   id: string;
   name: string;
   /** The siddur's header: the name may wrap, the replacement mark and the code keep their own line so a long name never hides them (owner 2026-11-23). */
-  headerParts?: { name: string; replaced: boolean; code: string | null };
+  headerParts?: CarLabelParts;
   /** Temporary cars are tinted and separated with a stronger divider (UX_FLOWS §4.2). */
   group?: "shared" | "temporary" | "phantom";
   /** e.g. "בבנימינה" while away from its base — shown next to the car name. */
@@ -374,17 +376,11 @@ const LONG_CAR_NAME_CHARS = 14;
 
 function CarHeaderName({ car }: { car: WeekGridCar }) {
   const name = car.headerParts?.name ?? car.name;
-  const code = car.headerParts?.code;
-  const replaced = car.headerParts?.replaced;
+  const nameClassName = cn("min-w-0 whitespace-normal break-words line-clamp-2", name.length > LONG_CAR_NAME_CHARS && "text-xs md:text-sm");
+  // RC2: the code on its own line; a replaced day puts its code (or, with none, its plate) in the yellow "חלופי" box.
   return (
-    <span className="flex min-w-0 flex-col items-center" title={car.name}>
-      <span className={cn("min-w-0 whitespace-normal break-words line-clamp-2", name.length > LONG_CAR_NAME_CHARS && "text-xs md:text-sm")}>{name}</span>
-      {replaced || code ? (
-        <span className="flex flex-wrap items-center justify-center gap-x-1 text-xs">
-          {replaced ? <span className="whitespace-nowrap" data-testid="week-grid-car-replaced">{he.siddurCar.replacementTag}</span> : null}
-          {code ? <span className="whitespace-nowrap font-semibold" dir="ltr" data-testid="week-grid-car-code">{code}</span> : null}
-        </span>
-      ) : null}
+    <span title={car.name} data-testid="week-grid-car-label">
+      <CarLabel parts={car.headerParts ?? { name, replaced: false, code: null, plate: null }} stacked nameClassName={nameClassName} />
     </span>
   );
 }

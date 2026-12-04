@@ -54,12 +54,18 @@ export function HomeCarCard({ car, addRideTo, checklistPrompt, hasGuides, missin
                   <CarFront className="size-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-medium">{car.is_replaced ? tv("siddurCar.replacementName", { name: car.name }) : car.name}</p>
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <p className="font-medium">{car.name}</p>
+                  {/* RC2 (owner 2026-12-04): while replaced, the plate, fuel and code sit in the yellow "רכב חלופי" box (the car menu's look). */}
+                  <p className={car.is_replaced
+                    ? "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-amber-500 bg-amber-100 p-1 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+                    : "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"}
+                    data-testid={car.is_replaced ? "home-car-replacement" : undefined}
+                  >
+                    {car.is_replaced ? <span className="rounded bg-amber-500 px-1.5 py-0.5 font-semibold text-black">{he.adminCars.replacedBadge}</span> : null}
                     <span dir="ltr">{formatPlate(activeCarPlate(car))}</span>
                     <CarFuelChip fuel={activeCarFuel(car)} />
                     {code ? (
-                      <span className="font-medium text-foreground" data-testid="home-car-code">
+                      <span className={car.is_replaced ? "font-medium" : "font-medium text-foreground"} data-testid="home-car-code">
                         {he.carPage.homeCarCode} <span dir="ltr">{code}</span>
                       </span>
                     ) : null}

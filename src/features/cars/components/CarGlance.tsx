@@ -1,4 +1,5 @@
 import { useAllProfiles } from "@/features/admin/members/hooks";
+import { useCarsOnDay } from "@/features/fleet/hooks";
 import { he, tv } from "@/i18n/he";
 import { carOwnerIds } from "@/lib/carOwners";
 import { formatDayDate } from "@/lib/dayLabels";
@@ -13,8 +14,10 @@ import { activeCarFuel, activeCarPlate, formatPlate } from "@/lib/plate";
  * fuel, whose car it is ("הרכב של …" for a private car, else "אחראי/ת רכב: …"), and the last wash (the urea fill is
  * shown on the car page only, owner 2026-11-13). Mounted only while the menu is open, so the reads run on demand.
  */
-export function CarGlance({ carId }: { carId: string }) {
-  const car = useCarQuery(carId).data;
+export function CarGlance({ carId, day }: { carId: string; /** RC2: the day shown — "רכב חלופי" when the car is replaced that day. */ day?: string | null }) {
+  const liveCar = useCarQuery(carId).data;
+  const onDay = useCarsOnDay([carId], day ?? undefined, day ?? undefined);
+  const car = liveCar && day ? onDay(liveCar, day) : liveCar;
   const care = useCarCareHistoryQuery(carId).data;
   const profiles = useAllProfiles().data;
   // R20B11: until the names are in, a car with an owner or a responsible person would read "אין בעלים" / nobody.

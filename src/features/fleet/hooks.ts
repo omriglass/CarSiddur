@@ -9,6 +9,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useCallback } from "react";
 
 import { showErrorToast } from "@/lib/rpc";
+import { carOnDay, carReplacedKey } from "@/lib/siddurCarName";
+import { dateKey } from "@/lib/time";
 
 import {
   createCarMaintenance,
@@ -16,6 +18,8 @@ import {
   markIssueUnsafeMaintenance,
   updateCarMaintenance,
   fetchCars,
+  fetchCarReplacedDays,
+  type CarReplacedDay,
   fetchCarSeatConfigs,
   fetchDestinations,
   fetchMaintenanceBlocks,
@@ -172,5 +176,42 @@ export function useCanEditMaintenance(departmentId: string | undefined, forceSta
         isCarAdminOfSharedCar: isCarAdmin && car?.type === "shared",
       }),
     [isAdmin, isDepartmentSadran, isCarAdmin, profileId],
+  );
+}
+
+function toReplacedDaysMap(rows: readonly CarReplacedDay[]): ReadonlyMap<string, string | null> {
+  return new Map(rows.map((row) => [carReplacedKey(row.car_id, row.day), row.plate] as const));
+}
+
+/**
+ * RC2: which of these cars show as "(חלופי)" on which days in [from, to] (`yyyy-MM-dd`, Asia/Jerusalem). A Map keyed
+ * `carReplacedKey(car, day)` → the replacement's plate (null when none was recorded). Use with `carOnDay()`.
+ */
+export function useCarReplacedDays(carIds: readonly string[], from: string | undefined, to: string | undefined) {
+  return useQuery({
+    queryKey: fleetKeys.replacedDays(carIds, from, to),
+    queryFn: () => fetchCarReplacedDays(carIds, from as string, to as string),
+    // The cache is saved to the browser as JSON: keep the rows there, build the Map on read.
+    select: toReplacedDaysMap,
+    enabled: carIds.length > 0 && !!from && !!to,
+    staleTime: 60_000,
+  });
+}
+
+/** RC2: a week's last day (`yyyy-MM-dd`), plain date arithmetic. */
+export function weekLastDay(weekStart: string): string {
+  return new Date(Date.parse(`${weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * RC2: `onDay(car, day)` - the car as it reads on that day ("(חלופי)" per day, `carOnDay`), for the cars and the days
+ * [from, to] a screen shows. Until the days load, the live switch decides (as before RC2).
+ */
+export function useCarsOnDay(carIds: readonly string[], from: string | undefined, to: string | undefined) {
+  const replacedDays = useCarReplacedDays(carIds, from, to).data;
+  const today = dateKey(new Date());
+  return useCallback(
+    <C extends Parameters<typeof carOnDay>[0]>(car: C, day: string | null | undefined): C => carOnDay(car, replacedDays, day, today),
+    [replacedDays, today],
   );
 }

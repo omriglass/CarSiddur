@@ -15,7 +15,7 @@ import { CarNameWithReport } from "@/features/carCare/components/CarNameWithRepo
 import { MyCarTasksCard } from "@/features/carTasks/components/MyCarTasksCard";
 import { formatDayDate } from "@/lib/dayLabels";
 import { rideBlockLabel } from "@/lib/rideLabel";
-import { siddurCarName } from "@/lib/siddurCarName";
+import { siddurCarName, siddurCarParts } from "@/lib/siddurCarName";
 import { ridePassengerParts } from "@/lib/ridePassengerSummary";
 import { ridePublicDetailLines, type RichLine } from "@/lib/ridePublicDetails";
 import { RichLines } from "@/components/RichLines";
@@ -278,7 +278,7 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                   {car ? (
                     <p className="flex items-center gap-1">
                       <CarIcon className="size-4 shrink-0 text-muted-foreground" aria-label={he.rideDetail.car} />
-                      <CarNameWithReport carId={car.id} carName={siddurCarName(car)} />
+                      <CarNameWithReport carId={car.id} carName={siddurCarName(car)} carParts={siddurCarParts(car)} showPlate />
                       {car.type === "temporary" ? ` · ${he.car.type.temporary}` : ""}
                     </p>
                   ) : null}

@@ -1,7 +1,9 @@
 import { CarFront } from "lucide-react";
 import { useState } from "react";
 
+import { CarLabel } from "@/components/CarLabel";
 import { tv } from "@/i18n/he";
+import type { CarLabelParts } from "@/lib/siddurCarName";
 import { cn } from "@/lib/utils";
 
 import { CarReportDialog } from "./CarReportDialog";
@@ -9,6 +11,10 @@ import { CarReportDialog } from "./CarReportDialog";
 export interface CarNameWithReportProps {
   carId: string;
   carName: string;
+  /** RC2: render the name with its day's replacement box (`CarLabel`) instead of the plain `carName` text. */
+  carParts?: CarLabelParts;
+  /** RC2: the replacement's plate too (the ride sheet). */
+  showPlate?: boolean;
   className?: string;
   /** Overrides how the name text wraps (default wraps; the week grid header truncates with a tooltip). */
   nameClassName?: string;
@@ -32,7 +38,7 @@ export interface CarNameWithReportProps {
  * padding visually so the icon still looks its usual small size while its
  * tap target is >= 40px, per CLAUDE.md's mobile-first tap-target guidance.
  */
-export function CarNameWithReport({ carId, carName, className, nameClassName }: CarNameWithReportProps) {
+export function CarNameWithReport({ carId, carName, carParts, showPlate, className, nameClassName }: CarNameWithReportProps) {
   const [open, setOpen] = useState(false);
   const label = tv("carCare.dialogTitle", { car: carName });
 
@@ -62,7 +68,9 @@ export function CarNameWithReport({ carId, carName, className, nameClassName }: 
       >
         <CarFront className="size-3.5" aria-hidden="true" />
       </span>
-      <span className={cn("min-w-0", nameClassName ?? "whitespace-normal break-words")} title={nameClassName ? carName : undefined}>{carName}</span>
+      {carParts
+        ? <CarLabel parts={carParts} showPlate={showPlate} className={cn("min-w-0", nameClassName ?? "whitespace-normal break-words")} />
+        : <span className={cn("min-w-0", nameClassName ?? "whitespace-normal break-words")} title={nameClassName ? carName : undefined}>{carName}</span>}
       <CarReportDialog carId={carId} carName={carName} open={open} onOpenChange={setOpen} />
     </span>
   );

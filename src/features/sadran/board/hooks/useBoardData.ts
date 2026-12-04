@@ -20,7 +20,7 @@ import { addedPeopleNames, riderShortNames } from "@/features/rides/ridePeople";
 import { rideCardLabel } from "@/features/rides/rideGridLabel";
 import { useRideSummaries } from "@/features/rides/useRideSummaries";
 import { usePrivateCarUsers } from "@/features/cars/hooks";
-import { useCarSeatConfigs, useDestinations, useRideTypes } from "@/features/fleet/hooks";
+import { useCarSeatConfigs, useCarsOnDay, useDestinations, useRideTypes, weekLastDay } from "@/features/fleet/hooks";
 import { buildWeek } from "@/features/solverBridge/buildSolverInput";
 import { useCarLocations, useDepartments } from "@/features/siddur/hooks";
 import { useRideChanges } from "@/features/rides/hooks";
@@ -112,6 +112,8 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
 
   const weekRowQuery = useWeekRow(departmentId, weekStart);
   const carsQuery = useCarsForDepartment(departmentId);
+  // RC2: "(חלופי)" on the board's car headers, per day.
+  const carOnDayOf = useCarsOnDay((carsQuery.data ?? []).map((car) => car.id), weekStart, weekStart ? weekLastDay(weekStart) : undefined);
   // PE1 (REQ item 263): who besides the owners may use each private car this week
   const privateCarUsers = usePrivateCarUsers(departmentId, weekStart);
   const carLocationsQuery = useCarLocations(departmentId, weekStart);
@@ -732,6 +734,8 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     return {
       id: c.id,
       name: c.name,
+      // RC2: the board shows names only — "(חלופי)" beside it on a replaced day, no code or plate (those are in the car menu)
+      headerParts: { name: c.name, replaced: !!carOnDayOf(c, selectedDay).is_replaced, code: null, plate: null },
       group: c.type,
       // QB21: where the car is at the START of the selected day (its away window containing that
       // instant), not the week's first away interval; with no scan yet, the stored location.
@@ -1114,6 +1118,7 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     pendingConsentRideIds,
     dayStartIso,
     weekGridCars,
+    carOnDayOf,
     boardCanSwapCars,
     pendingMerges,
     draftPlacements,

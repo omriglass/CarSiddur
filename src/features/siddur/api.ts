@@ -2,7 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppError, rpc, toAppError } from "@/lib/rpc";
 import { fetchWeekPart } from "@/features/rides/api";
 import { isMyDraftRide } from "@/features/rides/myRides";
-import { siddurCarName } from "@/lib/siddurCarName";
+import { carOnDay, carReplacedKey, siddurCarName, siddurCarParts, type CarLabelParts } from "@/lib/siddurCarName";
+import { dateKey } from "@/lib/time";
 import { ensureOncePerSession } from "./ensureWeeksCache";
 
 import type { Database } from "@/integrations/supabase/types";
@@ -22,6 +23,8 @@ export type BoardRide = Database["public"]["Views"]["v_board_rides"]["Row"] & {
 };
 export type MyUpcomingRide = BoardRide & {
   car_name: string | null;
+  /** RC2: the car as it reads on the ride's day ("(חלופי)" per day). */
+  car_parts?: CarLabelParts;
   car_type: CarType | null;
   /** REQ §13.176: my own part of someone else's ride (picked up on the way back, e.g.); absent = the whole ride. */
   my_part?: { starts_at: string; ends_at: string };
@@ -77,29 +80,42 @@ async function withCarNames(rideList: BoardRide[], departmentId?: string): Promi
   for (const ride of rideList) if (ride.id) rides.set(ride.id, ride);
 
   const carIds = [...new Set([...rides.values()].flatMap((ride) => ride.car_id ? [ride.car_id] : []))];
-  const cars = new Map<string, { label: string; type: CarType }>();
+  const carRowsById = new Map<string, { id: string; name: string; type: CarType; access_code: string | null; is_replaced: boolean; replacement_code: string | null; replacement_plate: string | null }>();
+  let replacedDays = new Map<string, string | null>();
   if (carIds.length) {
-    const { data: carRows, error: carError } = await supabase.from("cars")
-      .select("id, name, type, codes:car_access_codes(access_code, is_replaced, replacement_code)")
-      .in("id", carIds);
+    const days = [...rides.values()].flatMap((ride) => ride.starts_at ? [dateKey(ride.starts_at)] : []).sort();
+    const [{ data: carRows, error: carError }, replaced] = await Promise.all([
+      supabase.from("cars")
+        .select("id, name, type, codes:car_access_codes(access_code, is_replaced, replacement_code, replacement_plate)")
+        .in("id", carIds),
+      // RC2: "(חלופי)" per ride day
+      days.length ? rpc("car_replaced_days", { p_car_ids: carIds, p_from: days[0]!, p_to: days[days.length - 1]! }) : Promise.resolve([]),
+    ]);
     if (carError) throw toAppError(carError);
+    replacedDays = new Map((replaced ?? []).map((row) => [carReplacedKey(row.car_id, row.day), row.plate] as const));
     for (const car of carRows ?? []) {
       const codes = Array.isArray(car.codes) ? car.codes[0] : car.codes;
-      cars.set(car.id, {
-        label: siddurCarName({
-          name: car.name,
-          access_code: codes?.access_code ?? null,
-          is_replaced: codes?.is_replaced ?? false,
-          replacement_code: codes?.replacement_code ?? null,
-        }),
-        type: car.type,
+      carRowsById.set(car.id, {
+        id: car.id, name: car.name, type: car.type,
+        access_code: codes?.access_code ?? null,
+        is_replaced: codes?.is_replaced ?? false,
+        replacement_code: codes?.replacement_code ?? null,
+        replacement_plate: codes?.replacement_plate ?? null,
       });
     }
   }
+  const today = dateKey(new Date());
+  const carOf = (ride: BoardRide) => {
+    const car = carRowsById.get(ride.car_id ?? "");
+    return car ? carOnDay(car, replacedDays, ride.starts_at ? dateKey(ride.starts_at) : null, today) : null;
+  };
   return [...rides.values()]
     .filter((ride) => !departmentId || ride.department_id === departmentId)
     .sort((a, b) => (a.starts_at ?? "").localeCompare(b.starts_at ?? "") || (a.id ?? "").localeCompare(b.id ?? ""))
-    .map((ride) => ({ ...ride, car_name: cars.get(ride.car_id ?? "")?.label ?? null, car_type: cars.get(ride.car_id ?? "")?.type ?? null }));
+    .map((ride) => {
+      const car = carOf(ride);
+      return { ...ride, car_name: car ? siddurCarName(car) : null, car_parts: car ? siddurCarParts(car) : undefined, car_type: car?.type ?? null };
+    });
 }
 
 export interface MyChild {

@@ -399,7 +399,7 @@ export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenCha
                       <SelectContent>
                         {cars.map((c) => (
                           <SelectItem key={c.id} value={c.id}>
-                            {c.name}
+                            {c.is_replaced ? tv("siddurCar.replacementName", { name: c.name }) : c.name}
                           </SelectItem>
                         ))}
                       </SelectContent>

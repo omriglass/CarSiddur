@@ -4,7 +4,9 @@ import { Link } from "react-router-dom";
 import { paths } from "@/app/routes";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { CarLabel } from "@/components/CarLabel";
 import { CarNameWithReport } from "@/features/carCare/components/CarNameWithReport";
+import type { CarLabelParts } from "@/lib/siddurCarName";
 import { CarGuidesChip } from "@/features/cars/guides/components/CarGuidesChip";
 import type { CarHandoverNotes } from "@/features/rides/carHandover";
 import { RideDeltaLine } from "@/components/RideDeltaLine";
@@ -53,6 +55,8 @@ export interface RideCardData {
   highlighted?: boolean;
   tightSchedule?: boolean;
   carName: string | null;
+  /** RC2: the car's name as it reads on the ride's day (the yellow "חלופי" box); `carName` stays the plain text. */
+  carParts?: CarLabelParts;
   /** Owner 2026-11-17: "my rides" shows the car at the top, beside the day (a member looks for which car first). */
   carOnTop?: boolean;
   /**
@@ -97,7 +101,8 @@ export function RideCard({ ride, onClick }: RideCardProps) {
   const dayLabel = (date: Date) => formatDayDate(date);
   const endsOnAnotherDay = end && dateKey(start) !== dateKey(end);
   const carNameNode = ride.carName
-    ? ride.carId ? <CarNameWithReport carId={ride.carId} carName={ride.carName} /> : <span>{ride.carName}</span>
+    ? ride.carId ? <CarNameWithReport carId={ride.carId} carName={ride.carName} carParts={ride.carParts} />
+      : ride.carParts ? <CarLabel parts={ride.carParts} /> : <span>{ride.carName}</span>
     : null;
 
   return (

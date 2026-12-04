@@ -1,3 +1,4 @@
+import type { CarLabelParts } from "@/lib/siddurCarName";
 import type { RideCardData } from "@/components/RideCard";
 import type { MyRequestRow } from "@/features/requests/api";
 import { chauffeurRideLabel } from "@/lib/rideLabel";
@@ -11,7 +12,7 @@ import { rideCardLabel } from "@/features/rides/rideGridLabel";
 import type { BoardRide } from "./api";
 
 export function myRideCard(
-  ride: BoardRide & { car_name: string | null; car_type?: "shared" | "temporary" | null; my_part?: { starts_at: string; ends_at: string } },
+  ride: BoardRide & { car_name: string | null; car_parts?: CarLabelParts; car_type?: "shared" | "temporary" | null; my_part?: { starts_at: string; ends_at: string } },
   requests: readonly MyRequestRow[],
   rideTypes: readonly { code: string; name_he: string }[],
   /** REQ §13.108 f: the signed-in member and this ride's neighbours on its car — enables the "be back on time" note. */
@@ -63,7 +64,7 @@ export function myRideCard(
     purpose: ownRequest?.rideTypeName || purposes.join(" / ") || rideTypes.find((type) => type.code === "other")?.name_he,
     joining: homeDestinationId ? undefined : joining,
     ...rideDescriptionFields(ride.notes, served, { addedNames: addedPeopleNames(ride, served), driverName: ride.needs_driver ? null : ride.driver_name, includeCompanions: !cardLabel?.namesEveryone }),
-    driverName: ride.driver_name, carName: ride.car_name, carOnTop: true, carId: ride.car_id, carType: ride.car_type ?? undefined,
+    driverName: ride.driver_name, carName: ride.car_name, carParts: ride.car_parts, carOnTop: true, carId: ride.car_id, carType: ride.car_type ?? undefined,
     isChauffeur: chauffeur, needsDriver: !!ride.needs_driver, isMine: !handover?.relatedLabel,
     rideTypeCode: ownRequest?.rideTypeCode ?? served[0]?.ride_type,
     ...viewerSeriesDay(ride, (id) => requests.find((request) => request.id === id), handover?.viewerId),
