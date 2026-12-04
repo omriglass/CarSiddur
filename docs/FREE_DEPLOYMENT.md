@@ -64,6 +64,8 @@ Save these Supabase Edge Function secrets using the dashboard's secret editor:
   and the app shows the form instead.
 - `ASK_MODEL` (optional): the Gemini model id; default `gemini-3.5-flash-lite` (free tier). Check a new model first with
   `node scripts/ai-eval/run.mjs --model <id>`.
+- `ASK_FALLBACK_MODEL` (optional): used when the main model is overloaded or down (after one retry); default
+  `gemini-3.1-flash-lite` (64/66 on the evaluation set, 2026-12-05); an empty value turns the fallback off.
 
 Keep the VAPID pair stable across deployments so existing browser subscriptions continue to work. The frontend also requires the public key; its environment validation rejects an empty value.
 

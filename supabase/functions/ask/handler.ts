@@ -37,7 +37,11 @@ export interface AskDependencies {
   recordTurn: (conversationId: string, position: number, turn: AskTurnRecord) => Promise<string>;
   apiKey: string;
   model: string;
+  /** Used when `model` is overloaded or down (owner 2026-12-05: retry once, then fall back). */
+  fallbackModel?: string;
   fetch: typeof fetch;
+  /** Tests only: the pause before the retry. */
+  retryDelayMs?: number;
   now?: () => Date;
 }
 
@@ -62,13 +66,20 @@ export function resetProbeCache() { probeCache.clear(); }
 /** Is the service usable right now? Never calls the generation endpoint. */
 async function probe(deps: AskDependencies): Promise<{ available: boolean; code?: string }> {
   if (!deps.apiKey) return { available: false, code: "ask_not_configured" };
-  const key = `${deps.apiKey.slice(-6)}:${deps.model}`;
+  const main = await probeModel(deps, deps.model);
+  if (main.available || !deps.fallbackModel || deps.fallbackModel === deps.model) return main;
+  const fallback = await probeModel(deps, deps.fallbackModel);
+  return fallback.available ? fallback : main;
+}
+
+async function probeModel(deps: AskDependencies, model: string): Promise<{ available: boolean; code?: string }> {
+  const key = `${deps.apiKey.slice(-6)}:${model}`;
   const now = Date.now();
   const hit = probeCache.get(key);
   if (hit && hit.until > now) return hit.code ? { available: hit.available, code: hit.code } : { available: hit.available };
   let result: { available: boolean; code?: string };
   try {
-    const res = await deps.fetch(`${GEMINI}/${encodeURIComponent(deps.model)}`, {
+    const res = await deps.fetch(`${GEMINI}/${encodeURIComponent(model)}`, {
       headers: { "x-goog-api-key": deps.apiKey }, signal: AbortSignal.timeout(5_000),
     });
     result = res.ok ? { available: true }
@@ -82,21 +93,23 @@ async function probe(deps: AskDependencies): Promise<{ available: boolean; code?
   return result;
 }
 
-/** The model call: a machine code on failure (quota = Google's 429, the free tier's daily limit). */
-async function callModel(deps: AskDependencies, body: unknown): Promise<{ answer: AskModelAnswer; raw: unknown } | { error: string }> {
+type ModelResult = { answer: AskModelAnswer; raw: unknown } | { error: string; status?: number };
+
+/** One model call: a machine code on failure (quota = Google's 429, the free tier's limit), with Google's HTTP status. */
+async function callModel(deps: AskDependencies, model: string, body: unknown, timeoutMs: number): Promise<ModelResult> {
   let res: Response;
   try {
-    res = await deps.fetch(`${GEMINI}/${encodeURIComponent(deps.model)}:generateContent`, {
+    res = await deps.fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": deps.apiKey },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { error: "timeout" };
   }
-  if (res.status === 429) return { error: "quota" };
-  if (!res.ok) return { error: "unavailable" };
+  if (res.status === 429) return { error: "quota", status: 429 };
+  if (!res.ok) return { error: "unavailable", status: res.status };
   try {
     const json = await res.json();
     const text = (json?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
@@ -106,6 +119,34 @@ async function callModel(deps: AskDependencies, body: unknown): Promise<{ answer
   } catch {
     return { error: "bad_answer" };
   }
+}
+
+/** A failure worth another try: Google overloaded / down, its limit, or no answer in time. */
+const transient = (r: ModelResult) => "error" in r && (r.error === "unavailable" || r.error === "quota" || r.error === "timeout");
+const attemptFlag = (model: string, r: ModelResult) => `model_failed:${model}:${"error" in r ? r.error : "ok"}${"status" in r && r.status ? `:${r.status}` : ""}`;
+
+/**
+ * Owner 2026-12-05 (production: about half the turns failed with Google's "unavailable", none with the quota): the
+ * main model, once more after a short pause when it failed fast, then the fallback model. Every failed attempt is
+ * kept as a flag on the turn; `model` is the one that answered (or the last one tried).
+ */
+async function generate(deps: AskDependencies, body: unknown): Promise<{ result: ModelResult; model: string; flags: string[] }> {
+  const flags: string[] = [];
+  let result = await callModel(deps, deps.model, body, 12_000);
+  if (!transient(result)) return { result, model: deps.model, flags };
+  flags.push(attemptFlag(deps.model, result));
+  // a quick refusal (overloaded) is often gone a second later; a timeout already cost the member 12 s
+  if ("error" in result && result.error === "unavailable") {
+    await new Promise((resolve) => setTimeout(resolve, deps.retryDelayMs ?? 1_000));
+    result = await callModel(deps, deps.model, body, 12_000);
+    if (!transient(result)) return { result, model: deps.model, flags };
+    flags.push(attemptFlag(deps.model, result));
+  }
+  const fallback = deps.fallbackModel;
+  if (!fallback || fallback === deps.model) return { result, model: deps.model, flags };
+  result = await callModel(deps, fallback, body, 15_000);
+  if ("error" in result) flags.push(attemptFlag(fallback, result));
+  return { result, model: fallback, flags };
 }
 
 export async function handleAsk(req: Request, deps: AskDependencies): Promise<Response> {
@@ -145,7 +186,7 @@ export async function handleAsk(req: Request, deps: AskDependencies): Promise<Re
   const { context, refs, people } = buildAskContext(row, now);
   const previous = (draftOverride as AskDraft | null) ?? begin.previous_draft;
   const started = Date.now();
-  const result = await callModel(deps, buildGenerateRequest(context, message, { draft: previous, messages: begin.messages }));
+  const { result, model, flags: attemptFlags } = await generate(deps, buildGenerateRequest(context, message, { draft: previous, messages: begin.messages }));
   const latency = Date.now() - started;
   const draft = "answer" in result ? normalizeAnswer(result.answer, context, previous) : null;
 
@@ -153,8 +194,8 @@ export async function handleAsk(req: Request, deps: AskDependencies): Promise<Re
   try {
     turnId = await deps.recordTurn(begin.conversation_id, begin.position, {
       user_text: message, draft_in: previous, raw_answer: "raw" in result ? result.raw : null, draft,
-      flags: draft?.flags ?? [], error: "error" in result ? result.error : null,
-      prompt_version: PROMPT_VERSION, model: deps.model, latency_ms: latency,
+      flags: [...(draft?.flags ?? []), ...attemptFlags], error: "error" in result ? result.error : null,
+      prompt_version: PROMPT_VERSION, model, latency_ms: latency,
     });
   } catch {
     // the member still gets their answer; a lost record is not worth failing the turn

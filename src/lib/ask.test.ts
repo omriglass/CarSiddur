@@ -39,6 +39,7 @@ function setup(overrides: Partial<AskDependencies> = {}) {
     fetch: vi.fn().mockResolvedValue(gemini({ intent: 'new_request', date: '2026-11-19', time: '10:00', time_mode: 'arrive_by',
       destination: { text: 'binyamina', list_name: 'Binyamina' } })),
     now: () => NOW,
+    retryDelayMs: 0,
     ...overrides,
   } satisfies AskDependencies;
 }
@@ -186,6 +187,35 @@ describe('ask edge function', () => {
     expect(deps.beginTurn).not.toHaveBeenCalled();
   });
 
+  it('an overloaded model is tried once more, then the fallback model answers; each failure is kept on the turn', async () => {
+    const ok = () => gemini({ intent: 'new_request', date: '2026-11-19', time: '10:00', time_mode: 'arrive_by', destination: { text: 'binyamina', list_name: 'Binyamina' } });
+    // the second try of the main model answers
+    let deps = setup({ fallbackModel: 'backup-model', fetch: vi.fn().mockResolvedValueOnce(gemini({}, 503)).mockResolvedValueOnce(ok()) });
+    expect((await handleAsk(request(), deps)).status).toBe(200);
+    expect(vi.mocked(deps.fetch).mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('/test-model:'), expect.stringContaining('/test-model:')]);
+    expect(vi.mocked(deps.recordTurn).mock.calls[0]![2]).toMatchObject({ model: 'test-model', error: null, flags: ['model_failed:test-model:unavailable:503'] });
+    // overloaded twice: the fallback answers
+    deps = setup({ fallbackModel: 'backup-model', fetch: vi.fn().mockResolvedValueOnce(gemini({}, 503)).mockResolvedValueOnce(gemini({}, 503)).mockResolvedValueOnce(ok()) });
+    expect((await handleAsk(request(), deps)).status).toBe(200);
+    expect(String(vi.mocked(deps.fetch).mock.calls[2]![0])).toContain('/backup-model:generateContent');
+    expect(vi.mocked(deps.recordTurn).mock.calls[0]![2]).toMatchObject({ model: 'backup-model', error: null });
+    // the main model's limit or a timeout goes straight to the fallback
+    for (const first of [() => Promise.resolve(gemini({}, 429)), () => Promise.reject(new Error('timeout'))]) {
+      deps = setup({ fallbackModel: 'backup-model', fetch: vi.fn().mockImplementationOnce(first).mockResolvedValueOnce(ok()) });
+      expect((await handleAsk(request(), deps)).status).toBe(200);
+      expect(deps.fetch).toHaveBeenCalledTimes(2);
+    }
+    // a bad answer is not retried
+    deps = setup({ fallbackModel: 'backup-model', fetch: vi.fn().mockResolvedValue(Response.json({ candidates: [{ content: { parts: [{ text: 'x' }] } }] })) });
+    expect((await handleAsk(request(), deps)).status).toBe(503);
+    expect(deps.fetch).toHaveBeenCalledTimes(1);
+    // everything down: the last code, every attempt recorded
+    deps = setup({ fallbackModel: 'backup-model', fetch: vi.fn().mockResolvedValue(gemini({}, 503)) });
+    const res = await handleAsk(request(), deps);
+    expect(await res.json()).toEqual({ error: { code: 'unavailable' }, conversation_id: conversation });
+    expect(vi.mocked(deps.recordTurn).mock.calls[0]![2].flags).toEqual(['model_failed:test-model:unavailable:503', 'model_failed:test-model:unavailable:503', 'model_failed:backup-model:unavailable:503']);
+  });
+
   it('still answers when recording the turn fails', async () => {
     const res = await handleAsk(request(), setup({ recordTurn: vi.fn().mockRejectedValue(new Error('db down')) }));
     expect(res.status).toBe(200);
@@ -222,6 +252,12 @@ describe('ask probe (the app greys the option out before anyone types)', () => {
       resetProbeCache();
       expect(await (await handleAsk(request({ probe: true }), setup({ fetch: fetchImpl }))).json()).toEqual({ available: false, code });
     }
+  });
+
+  it('the fallback model keeps the option available when the main one is down', async () => {
+    resetProbeCache();
+    const fetchImpl = vi.fn((url: string) => Promise.resolve(url.endsWith('/test-model') ? new Response('{}', { status: 503 }) : Response.json({ name: 'models/backup-model' })));
+    expect(await (await handleAsk(request({ probe: true }), setup({ fallbackModel: 'backup-model', fetch: fetchImpl as unknown as typeof fetch }))).json()).toEqual({ available: true });
   });
 
   it('still needs a session', async () => {

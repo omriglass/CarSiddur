@@ -6,6 +6,8 @@ import { AskError, handleAsk, type AskBegin } from "./handler.ts";
 
 /** Default model (REQ item 258 e: "the model is a setting" — the ASK_MODEL secret overrides it). */
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+/** Owner 2026-12-05: when the main model is overloaded / down (eval 2026-12-05: 64/66, the main one 66/66; ASK_FALLBACK_MODEL overrides, "" turns it off). */
+const DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const CODES = ["not_authorized", "not_found", "conversation_ended", "daily_limit", "conversation_too_long"];
 
 function caller(jwt: string) {
@@ -40,5 +42,6 @@ Deno.serve((req: Request) => handleAsk(req, {
   },
   apiKey: optionalEnv("GEMINI_API_KEY"),
   model: optionalEnv("ASK_MODEL", DEFAULT_MODEL),
+  fallbackModel: Deno.env.get("ASK_FALLBACK_MODEL") ?? DEFAULT_FALLBACK_MODEL,
   fetch,
 }));

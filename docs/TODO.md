@@ -2000,6 +2000,7 @@ Owner: type "אני צריכה להיות בבנימינה עד 10 מחר" and g
 
 **Open:**
 - The Gemini free tier's daily limits vs a department's use; what to show when the quota is out.
+- **"Stops after ~20 uses" (owner 2026-12-05):** production (read-only) had no quota error at all — 18 of 32 turns since 24.11 failed with Google's "unavailable" (an error status, most likely overloaded) or a 20 s timeout, often several in a row. **Built 2026-12-05 (owner's choice):** retry once after 1 s, then the fallback model `gemini-3.1-flash-lite` (eval 64/66; `gemini-2.5-flash-lite` 0/66 — cannot follow our schema); the probe counts either model; each failed attempt is a `model_failed:…` flag on the turn with Google's status. Check the flags after a week.
 - An evaluation set (~40–60 real Hebrew phrasings, scored per field) before rollout; rerun on every prompt or model change.
 - Wordings (the + menu, the box's placeholder and examples, "לא הבנתי", the plan screen) — owner approval.
 - Further ideas, not decided: example chips under the box; voice input (browser speech recognition, Hebrew quality varies); the box remembers nothing between sessions.
