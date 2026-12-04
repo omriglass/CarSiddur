@@ -14,6 +14,27 @@ exception when others then
   if sqlerrm <> _code then raise exception 'expected %, got % from: %', _code, sqlerrm, _sql; end if;
 end $$;
 
+-- PF2: private_car_users (one set query) lists exactly the pairs may_use_private_car allows, owners left out
+create function pg_temp.users_match(_dept uuid, _week date) returns void language plpgsql as $$
+declare claims text := current_setting('request.jwt.claims', true); diff int;
+begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000103');
+  select count(*) into diff from (
+    (select u.car_id, u.person_id from public.private_car_users(_dept, _week) u
+     except
+     select c.id, dm.profile_id from public.cars c join public.department_members dm on dm.department_id = c.department_id
+      where c.department_id = _dept and c.type = 'temporary' and not public.is_car_owner(c.id, dm.profile_id)
+        and public.may_use_private_car(c.id, dm.profile_id, _week))
+    union all
+    (select c.id, dm.profile_id from public.cars c join public.department_members dm on dm.department_id = c.department_id
+      where c.department_id = _dept and c.type = 'temporary' and not public.is_car_owner(c.id, dm.profile_id)
+        and public.may_use_private_car(c.id, dm.profile_id, _week)
+     except
+     select u.car_id, u.person_id from public.private_car_users(_dept, _week) u)) d;
+  perform set_config('request.jwt.claims', coalesce(claims, ''), true);
+  assert diff = 0, format('private_car_users differs from may_use_private_car by %s pairs (week %s)', diff, _week);
+end $$;
+
 do $$
 declare
   dept uuid := '00000000-0000-0000-0000-000000000001';
@@ -36,6 +57,7 @@ begin
   insert into public.children(department_id, full_name) values (dept, 'kid') returning id into kid;
   insert into public.child_guardians(child_id, profile_id) values (kid, owner), (kid, member);
   assert public.may_use_private_car(car, member, w), 'a co-parent may';
+  perform pg_temp.users_match(dept, w);
 
   -- the owner sets the level; nobody else may
   perform pg_temp.as_user(member);
@@ -46,6 +68,7 @@ begin
   perform public.set_car_use_scope(car, 'owners');
   assert (select use_scope from public.cars where id = car) = 'owners', 'set by the owner';
   assert not public.may_use_private_car(car, member, w), '"רק בעלי הרכב": not even a co-parent';
+  perform pg_temp.users_match(dept, w);
 
   -- + ride editors (named ones; co-parents still in)
   delete from public.child_guardians where child_id = kid and profile_id = member;
@@ -54,9 +77,11 @@ begin
   assert not public.may_use_private_car(car, member, w), 'a named editor is not a co-parent';
   perform public.set_car_use_scope(car, 'editors');
   assert public.may_use_private_car(car, member, w), 'a named editor may on "+ מי שנתתי לו/ה לערוך"';
+  perform pg_temp.users_match(dept, w);
   delete from public.ride_editors where owner_id = owner and editor_id = member;
   insert into public.child_guardians(child_id, profile_id) values (kid, member);
   assert public.may_use_private_car(car, member, w), 'co-parents are included in the editors level';
+  perform pg_temp.users_match(dept, w);
   delete from public.child_guardians where child_id = kid and profile_id = member;
   assert not public.may_use_private_car(car, sadran, w), 'not a Sadran on the editors level';
 
@@ -68,10 +93,14 @@ begin
   assert not public.may_use_private_car(car, weekly, w + 7), 'not another week';
   assert public.may_use_private_car(car, weekly, null), 'no week at hand: an assignment this week or later counts';
   assert not public.may_use_private_car(car, member, w), 'a plain member may not';
+  perform pg_temp.users_match(dept, w);
+  perform pg_temp.users_match(dept, w + 7);
+  perform pg_temp.users_match(dept, null);
 
   -- everyone
   perform public.set_car_use_scope(car, 'everyone');
   assert public.may_use_private_car(car, member, w), 'everyone';
+  perform pg_temp.users_match(dept, w);
   update public.department_members set removed_at = now() where department_id = dept and profile_id = member;
   assert not public.may_use_private_car(car, member, w), 'only members of the car''s department';
   update public.department_members set removed_at = null where department_id = dept and profile_id = member;

@@ -70,8 +70,15 @@ async function fetchMyRideParts(rideIds: string[]): Promise<Map<string, { starts
 
 /** DB3/NS1: the rides still ahead on these cars — what else is on my car during my ride. */
 export async function fetchRidesOnCars(carIds: readonly string[]): Promise<BoardRide[]> {
-  const { data, error } = await supabase.from("v_board_rides").select("*").in("car_id", [...carIds]).gte("ends_at", new Date().toISOString()).neq("status", "cancelled");
+  if (!carIds.length) return [];
+  // PF2: find the rides on the plain table, then read their stored rows (`board_rides_by_ids`) — the
+  // `v_board_rides` view rebuilt every ride (983 ms average in production, ~10 ms this way on a copy).
+  const { data: ids, error } = await supabase.from("rides").select("id").in("car_id", [...carIds])
+    .gte("ends_at", new Date().toISOString()).neq("status", "cancelled");
   if (error) throw toAppError(error);
+  if (!ids?.length) return [];
+  const { data, error: rowsError } = await supabase.rpc("board_rides_by_ids", { p_ride_ids: ids.map((row) => row.id) });
+  if (rowsError) throw toAppError(rowsError);
   return data ?? [];
 }
 
