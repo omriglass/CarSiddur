@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "2026-12-04-fixes-speed",
+    date: "2026-12-04",
+    title: "תיקוני באגים ושיפורי מהירות",
+    users: ["תיקוני באגים ושיפורי מהירות."],
+    sadran: [],
+    admin: [],
+  },
+  {
     id: "2026-11-29-car-questions",
     date: "2026-11-29",
     title: "פחות חסימות, יותר שאלות",
