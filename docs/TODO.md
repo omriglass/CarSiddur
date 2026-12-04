@@ -2441,7 +2441,7 @@ Worked: back to waiting with their passengers, only remove, set as driver, the d
 **Owner decisions 2026-12-04:** "back to waiting alone" stays offered ("someone may be doing you a favour"); a ride left with only its driver is a legitimate ride; stops are never dropped — flagged to the driver ("ייתכן שכבר לא צריך לעצור ב…", in the same notice); the driver is told unless they did it; the board need not match the siddur for merged riders.
 
 **Not tested:** `ride-guest-leave` for a merged guest, a companion removing herself.
-**Open:** a kept place cannot be removed by the driver (owner chose mark + notice, not a remove button); the guardian of a child who already left is still told about the child's removal (not decided).
+**Open:** a kept place cannot be removed by the driver (owner chose mark + notice, not a remove button); a guardian who already left the ride ("back to waiting alone") is still told when their child, who stayed, is taken off it — **owner 2026-12-04: keep telling them** (they are still the guardian and the child has lost the ride); no change.
 
 ## Performance and e2e pass (owner 2026-12-04, PF2)
 - **Full e2e (test stack, from a reset):** 267 passed, 1 failed, 1 flaky (board car selector, passed on retry), 4 skipped. The failure was real: since RM1 (REQ item 284 a) a guest leaving / a merged guest taken off from the siddur keeps their places on the route, yet the people list still asked "{place} ייצא מהמסלול" first. **Fixed:** the siddur people list no longer asks (the board's split / transfer still take places off and still ask); `passengers-along-route.spec.ts` asserts the new behaviour.
