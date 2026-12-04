@@ -141,8 +141,9 @@ begin
 
   -- ======== (4) the booked car is taken by another ride at the new hours ========
   day:=w+4; d0:=(day+time '00:00') at time zone 'Asia/Jerusalem';
-  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
-    values(dept,w,car40,d0+interval '8 hours',d0+interval '11 hours',home,home,m2,'confirmed',true,'SADRAN_MANUAL',sadran) returning id into r2;
+  -- DB3-R: a real ride (a car move), not a שמירת זמן - an edit into one of those asks the reservation question instead
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,auto_relocation)
+    values(dept,w,car40,d0+interval '8 hours',d0+interval '11 hours',home,home,m2,'confirmed',true,'SADRAN_MANUAL',sadran,true) returning id into r2;
   set constraints all immediate; set constraints all deferred;
   perform pg_temp.as_user(m1);
   res:=public.submit_request(base || jsonb_build_object('depart_at',d0+interval '12 hours','return_at',d0+interval '14 hours'));

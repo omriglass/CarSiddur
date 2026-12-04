@@ -8,6 +8,8 @@
 --   5 an empty reservation made over a ride asks (reservation_over_rides); {"rides":"keep"} goes ahead; naming a
 --     person on it afterwards is refused (two real rides never share a car)
 --   6 shrinking a ride never asks; an empty reservation loses holds_time_only once someone is on it
+--   9 a member's own published-day edit into a reservation on the ride's car asks the same question (not the PR3
+--     car-taken question, though another car is free); "remove" cancels it and the ride stays on its car
 -- Transactional. Seeded נבו department, Sadran …0102, members …0103/…0104, home …0010, car …0040.
 begin;
 create function pg_temp.ride_edit(rid uuid, changes jsonb) returns jsonb language sql stable as $f$
@@ -234,6 +236,56 @@ begin
   perform set_config('request.headers', '{}', true);
   assert exists(select 1 from public.car_maintenance_blocks where car_id=car and starts_at=pg_temp.at(d,'10:00')), 'TEST 8 FAILED: added';
   raise notice 'TEST 8 PASSED: a טיפול over a ride asks, then is added';
+  set constraints all immediate;
+end $$;
+-- 9) a member's own edit (submit_request, published day) into a reservation on the ride's car asks the one question
+do $$
+declare
+  dept uuid:='00000000-0000-0000-0000-000000000001'; sadran uuid:='00000000-0000-0000-0000-000000000102';
+  a uuid:='00000000-0000-0000-0000-000000000103'; home uuid:='00000000-0000-0000-0000-000000000010';
+  dest uuid:='00000000-0000-0000-0000-000000000011'; typ uuid:='00000000-0000-0000-0000-000000000021';
+  car uuid:='00000000-0000-0000-0000-000000000040'; w date:=public.current_week_start()+938; d date; q uuid; ride uuid; hold uuid;
+  pub uuid; base jsonb; res jsonb; msg text; dtext text; det jsonb;
+begin
+  d := w + 1;
+  insert into public.weeks(department_id,week_start,phase,open_at,close_at,publish_at)
+    values(dept,w,'solving',now()-interval '9 days',now()-interval '8 days',now()-interval '7 days');
+  insert into public.siddur_versions(department_id,week_start,snapshot,published_by) values(dept,w,'{}',sadran) returning id into pub;
+  perform set_config('app.in_publish','on',true);
+  update public.weeks set phase='published',published_version_id=pub,published_days=array[w,w+1,w+2,w+3,w+4,w+5,w+6] where department_id=dept and week_start=w;
+  perform set_config('app.in_publish','off',true);
+  insert into public.requests(department_id,week_start,requester_id,filed_by,origin_id,destination_id,ride_type_id,depart_at,return_at,trip_shape,trip_type,needs_car_at_destination,status)
+    values(dept,w,a,a,home,dest,typ,pg_temp.at(d,'10:00'),pg_temp.at(d,'12:00'),'round_trip','round_trip',true,'assigned') returning id into q;
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,created_by)
+    values(dept,w,car,pg_temp.at(d,'10:00'),pg_temp.at(d,'12:00'),home,home,a,'confirmed',a) returning id into ride;
+  insert into public.ride_requests(ride_id,request_id,role,leg,car_mode) values(ride,q,'driver','both','keep');
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,status,created_by,notes)
+    values(dept,w,car,pg_temp.at(d,'13:00'),pg_temp.at(d,'16:00'),home,home,'confirmed',sadran,'ציוד') returning id into hold;
+  set constraints all immediate; set constraints all deferred;
+  base := jsonb_build_object('department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,'origin_id',home,
+    'trip_type','round_trip','adults',1,'request_id',q,'depart_at',pg_temp.at(d,'10:00'),'return_at',pg_temp.at(d,'14:00'),
+    'short_turnaround_ask',true,'short_turnaround_before_ask',true,'car_change_ask',true);
+
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+  begin
+    res := public.submit_request(base || jsonb_build_object('expected_version',(select version from public.requests where id=q)));
+    assert false, format('TEST 9 FAILED: must ask, got %s', res);
+  exception when others then
+    get stacked diagnostics msg = message_text, dtext = pg_exception_detail; det := nullif(dtext, '')::jsonb;
+    assert msg = 'ride_over_reservation' and det->>'reservation_id' = hold::text, format('TEST 9 FAILED: %s %s', msg, det);
+  end;
+  assert (select return_at from public.requests where id=q) = pg_temp.at(d,'12:00'), 'TEST 9 FAILED: nothing changed before the answer';
+
+  perform pg_temp.answer(jsonb_build_object(hold::text, 'remove'));
+  res := public.submit_request(base || jsonb_build_object('expected_version',(select version from public.requests where id=q)));
+  perform set_config('request.headers', '{}', true);
+  set constraints all immediate; set constraints all deferred;
+  assert coalesce(res->>'edit_refused','') = '' and coalesce(res->>'needs_confirmation','') = '', format('TEST 9 FAILED: saved, got %s', res);
+  assert (select return_at from public.requests where id=q) = pg_temp.at(d,'14:00'), 'TEST 9 FAILED: the new hours are saved';
+  assert (select status from public.rides where id=hold) = 'cancelled', 'TEST 9 FAILED: the reservation is removed';
+  assert (select r.car_id from public.ride_requests rr join public.rides r on r.id=rr.ride_id
+          where rr.request_id=q and r.status<>'cancelled') = car, 'TEST 9 FAILED: the ride stays on its car';
+  raise notice 'TEST 9 PASSED: a member''s edit into a reservation asks; remove keeps the car';
   set constraints all immediate;
 end $$;
 rollback;

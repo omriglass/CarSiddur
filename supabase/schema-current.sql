@@ -1126,6 +1126,9 @@ CREATE OR REPLACE FUNCTION "public"."_auto_approve_free_car"("p_request_id" "uui
         and tstzrange(r.starts_at,
               case when p_before_waived and r.ends_at <= q.depart_at then r.ends_at else r.blocked_until end, '[)')
             && tstzrange(q.depart_at, p_end + p_after, '[)')
+        -- DB3-R: an edit over a שמירת זמן on its own car is asked about by the ride trigger, not refused here
+        and not coalesce(r.car_id::text = nullif(current_setting('app.edit_over_reservation', true), '')
+                         and public.ride_is_reservation(r.id), false)
     )
     and not public._draft_hold_conflict(c.id, q.depart_at, p_end + p_turnaround, array[q.id])
     -- REQ §13.114: never inside a scheduled maintenance period (incl. the turnaround buffer before it).
@@ -33126,6 +33129,7 @@ declare
   v_blocker jsonb;
   v_ask_after boolean;
   v_ask_before boolean;
+  v_over_res uuid;
 begin
   select * into v_req from public.requests where id = p_request_id for update;
   if v_req.id is null or v_req.status not in ('submitted', 'waitlisted') then
@@ -33191,6 +33195,20 @@ begin
   -- an edited request's own car (submit_request sets it while the booking is released and placed again)
   v_edit_car := nullif(current_setting('app.edit_prefer_car', true), '')::uuid;
   v_strict := public._auto_approve_free_car(p_request_id, v_end, v_turnaround, v_turnaround, v_pref, v_is_one_way, false, null);
+  -- DB3-R (owner 2026-12-04): an edit whose own car is held only by a שמירת זמן stays on it - writing the ride asks the
+  -- one reservation question (`ride_over_reservation`) or applies its answer; another car is not offered.
+  if v_edit_car is not null and v_strict is distinct from v_edit_car and exists (
+       select 1 from public.rides r
+       where r.car_id = v_edit_car and r.status <> 'cancelled' and public.ride_is_reservation(r.id)
+         -- only time the two really share (REQ item 285): the turnaround beside a reservation stays as before
+         and tstzrange(r.starts_at, r.ends_at, '[)') && tstzrange(v_req.depart_at, v_end, '[)')) then
+    perform set_config('app.edit_over_reservation', v_edit_car::text, true);
+    v_over_res := public._auto_approve_free_car(p_request_id, v_end, v_turnaround, v_turnaround, v_pref, v_is_one_way, false, v_edit_car);
+    perform set_config('app.edit_over_reservation', '', true);
+    if v_over_res is not null then
+      v_strict := v_over_res;
+    end if;
+  end if;
   -- An edit stays on its own car when only a turnaround is in the way, before any other car is looked at.
   if v_edit_car is not null and v_strict is distinct from v_edit_car and (v_mode = 'allow' or (v_mode = 'offer' and v_public)) then
     v_waived := public._auto_approve_free_car(p_request_id, v_end, interval '0', v_turnaround, v_pref, v_is_one_way, v_before_ok, v_edit_car);

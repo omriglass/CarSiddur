@@ -48,6 +48,7 @@ export const FIXTURE_WEEKS = {
   liveEvents: "2045-03-19",
   joinForOther: "2045-03-26",
   guestFewerPeople: "2045-04-09", // 2045-04-02 is publish-driverless-conflicts.spec.ts's week
+  reservationEdit: "2044-12-11", // a winter week (the helpers assume UTC+2)
 } as const;
 
 /** `yyyy-MM-dd` of the `index`-th day (0 = Sunday) of a week. */

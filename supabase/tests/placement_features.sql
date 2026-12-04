@@ -245,8 +245,9 @@ begin
   rid:=(res->>'ride_id')::uuid;
   -- (f) nothing free at the new time: REQ §13.158 refuses the edit and changes nothing, confirmed or not
   perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
-  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
-    select dept,w,c,dt+interval '12 hours',dt+interval '13 hours',home,home,sadran,'confirmed',true,'SADRAN_MANUAL',sadran
+  -- DB3-R: real rides (car moves), not שמירות זמן - an edit into one of those is asked about, not refused
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,auto_relocation)
+    select dept,w,c,dt+interval '12 hours',dt+interval '13 hours',home,home,sadran,'confirmed',true,'SADRAN_MANUAL',sadran,true
     from unnest(array[car40,car41,car42]) c;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',m1,'role','authenticated')::text,true);
   res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),
@@ -287,8 +288,9 @@ begin
     'R24B1: the passenger is not told the driver cancelled';
   -- the car is taken at the next new hours: it cannot move, so the driver is asked first
   perform set_config('request.jwt.claims',jsonb_build_object('sub',sadran,'role','authenticated')::text,true);
-  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
-    values(dept,w,car41,dt-interval '3 hours',dt-interval '30 minutes',home,home,sadran,'confirmed',true,'TEST',sadran);
+  -- DB3-R: a real ride (a car move), not a שמירת זמן
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,auto_relocation)
+    values(dept,w,car41,dt-interval '3 hours',dt-interval '30 minutes',home,home,sadran,'confirmed',true,'TEST',sadran,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',m1,'role','authenticated')::text,true);
   res:=public.submit_request(jsonb_build_object('request_id',q1,'expected_version',(select version from public.requests where id=q1),
     'department_id',dept,'week_start',w,'destination_id',dest,'ride_type_id',typ,

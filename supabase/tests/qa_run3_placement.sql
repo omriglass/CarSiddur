@@ -353,8 +353,9 @@ begin
   assert not exists(select 1 from public.notifications where recipient_id=p103 and data->>'variant'='car_changed' and data->>'request_id'=q::text), 'no car-change notice when the car is kept';
 
   -- carB gets busy at the new time -> the request moves, and the confirmation says old -> new
-  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
-    values(dept,w,carB,t+interval '4 hours',t+interval '9 hours',home,home,p104,'confirmed',true,'TEST',manager);
+  -- DB3-R: a real ride (a car move), not a שמירת זמן - an edit into one of those is asked about
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,auto_relocation)
+    values(dept,w,carB,t+interval '4 hours',t+interval '9 hours',home,home,p104,'confirmed',true,'TEST',manager,true);
   select version into ver from public.requests where id=q;
   res:=public.submit_request(jsonb_build_object('request_id',q,'expected_version',ver,'confirm_release',true,'department_id',dept,'week_start',w,
     'origin_id',home,'destination_id',dest,'ride_type_id',typ,'trip_shape','round_trip','adults',1,'depart_at',t+interval '4 hours','return_at',t+interval '7 hours'));

@@ -6,7 +6,7 @@ import { NEVO_DEPARTMENT_ID, SEEDED_USERS, serviceRoleClient, signIn, submitRequ
 import { publishedFixtureWeek } from "./published-week";
 import {
   chooseDestination, dayOfWeek, deleteRequests, FIXTURE_WEEKS, fillTimeField, insertRequest, jerusalemTime, memberOpenWeek, PLACES, PROFILE_IDS,
-  removeWeek, saveEditedRequest, setClassicForm, sharedCarIdByName, winterAt,
+  removeWeek, reserveCar, saveEditedRequest, setClassicForm, sharedCarIdByName, winterAt,
 } from "./request-form";
 
 // REQ §13.101 (f)/(h) (R11B1), §13.112 (e) "placement-neutral save": editing a request in the sentence form.
@@ -213,6 +213,8 @@ test.describe("request edits", { tag: ["@request-form"] }, () => {
             department_id: NEVO_DEPARTMENT_ID, week_start: week, car_id: car.id as string, driver_id: PROFILE_IDS.sadran, created_by: PROFILE_IDS.sadran,
             starts_at: winterAt(day, "08:00"), ends_at: winterAt(day, "09:30"), blocked_until: winterAt(day, "09:30"),
             origin_id: PLACES.home.id, destination_id: PLACES.home.id, status: "confirmed", notes: "E2E edit refusal blocker",
+            // DB3-R: a real ride (a car move), not a שמירת זמן - an edit into one of those asks the reservation question
+            auto_relocation: true,
           }).select("id").single();
           if (blockerError) throw blockerError;
           blockerIds.push(blocker.id as string);
@@ -293,6 +295,79 @@ test.describe("request edits", { tag: ["@request-form"] }, () => {
       if (blockerIds.length > 0) await service.from("rides").delete().in("id", blockerIds);
       if (requestId) await deleteRequests(service, [requestId, ...extraIds]);
       // The empty publication snapshot is immutable, so the week row itself may stay behind; its rows are removed.
+      await removeWeek(service, week);
+    }
+  });
+
+  // DB3-R (REQ item 285): a member's own edit into a שמירת זמן on the ride's car asks the app's one question
+  // ("הרכב שמור בזמן הזה") from `submit_request` — "back" saves nothing; "remove" cancels it and saves the edit on the same car.
+  test("published day: an edit into a reservation on the car asks; back changes nothing, remove saves it", async ({ page }) => {
+    const service = serviceRoleClient();
+    const week = FIXTURE_WEEKS.reservationEdit;
+    const day = dayOfWeek(week, 1);
+    const admin = await publishedFixtureWeek(week);
+    await admin.auth.signOut();
+    let requestId: string | undefined;
+    const rideIds: string[] = [];
+    try {
+      const carId = await sharedCarIdByName(service, "יונדאי 1");
+      requestId = await insertRequest(service, day, {
+        week, requester: PROFILE_IDS.member1, depart: "10:00", return: "12:00", destinationId: PLACES.haifa.id, status: "assigned",
+      });
+      const { data: ride, error: rideError } = await service.from("rides").insert({
+        department_id: NEVO_DEPARTMENT_ID, week_start: week, car_id: carId, driver_id: PROFILE_IDS.member1, created_by: PROFILE_IDS.member1,
+        starts_at: winterAt(day, "10:00"), ends_at: winterAt(day, "12:00"), blocked_until: winterAt(day, "12:30"),
+        origin_id: PLACES.home.id, destination_id: PLACES.home.id, status: "confirmed",
+      }).select("id").single();
+      if (rideError) throw rideError;
+      const rideId = ride.id as string;
+      rideIds.push(rideId);
+      const { error: linkError } = await service.from("ride_requests").insert({ ride_id: rideId, request_id: requestId, role: "driver", leg: "both", car_mode: "keep" });
+      if (linkError) throw linkError;
+      const reservationId = await reserveCar(service, week, carId, day, "13:00", "16:00");
+      rideIds.push(reservationId);
+      const { error: confirmError } = await service.from("rides").update({ status: "confirmed" }).eq("id", reservationId);
+      if (confirmError) throw confirmError;
+
+      await signIn(page, SEEDED_USERS.member1);
+      const editReturn = async () => {
+        await page.goto(paths.requests.edit(requestId as string));
+        await expect(page.getByTestId("request-sentence")).toBeVisible();
+        await page.getByTestId("chip-return").click();
+        await fillTimeField(page.getByTestId("time-sheet-return"), he.field.return, "14:00");
+        await page.getByRole("button", { name: he.requestSentence.sheetDone, exact: true }).click();
+        await saveEditedRequest(page);
+      };
+      const question = page.getByRole("dialog").filter({ hasText: he.reservationQuestion.title });
+      const returnAt = async () => jerusalemTime((await service.from("requests").select("return_at").eq("id", requestId as string).single()).data!.return_at as string);
+      const reservationStatus = async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status;
+
+      await test.step("the save asks about the reservation; 'back' saves nothing", async () => {
+        await editReturn();
+        await expect(question).toBeVisible();
+        await expect(question).toContainText("(E2E reservation)");
+        await question.getByRole("button", { name: he.reservationQuestion.back, exact: true }).click();
+        await expect(question).toHaveCount(0);
+        expect(await returnAt()).toBe("12:00");
+        expect(await reservationStatus()).not.toBe("cancelled");
+      });
+
+      await test.step("'remove' cancels the reservation and saves the edit on the same car", async () => {
+        await editReturn();
+        await expect(question).toBeVisible();
+        await question.getByRole("button", { name: he.reservationQuestion.remove, exact: true }).click();
+        await expect(page).toHaveURL(/\/my$/);
+        expect(await returnAt()).toBe("14:00");
+        expect(await reservationStatus()).toBe("cancelled");
+        const { data: rides } = await service.from("rides").select("id, car_id, status, ride_requests!inner(request_id)")
+          .eq("ride_requests.request_id", requestId as string).neq("status", "cancelled");
+        expect(rides).toHaveLength(1);
+        expect(rides![0]).toMatchObject({ car_id: carId });
+        rideIds.push(rides![0]!.id as string);
+      });
+    } finally {
+      if (requestId) await deleteRequests(service, [requestId]);
+      if (rideIds.length > 0) await service.from("rides").delete().in("id", rideIds);
       await removeWeek(service, week);
     }
   });
