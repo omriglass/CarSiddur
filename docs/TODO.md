@@ -2403,7 +2403,7 @@ Plan:
 
 Owner: "why do some passengers have an x and some don't? … I want parity. When clicking it, it might prompt if they are their own ride." Decisions (2026-12-03): every row opens one dialog with its actions (as in the screenshots); removing someone on their own request asks three choices with a hint line each — back to waiting with the passengers / back to waiting alone / only remove; the notice says the request was kept, who took them off, and "if the ride is irrelevant please cancel".
 
-Open: an e2e for the three-choice dialog itself (SQL TESTS 1–4 and the screenshots cover it today).
+~~Open: an e2e for the three-choice dialog itself~~ **Done 2026-12-04:** `e2e/remove-rider-choices.spec.ts` (the driver picks each choice; the told line names the rider, not the driver).
 
 ## A multi-day ride filed for someone else fails after it is saved (production 3.12 21:56, R25B1) — ✅ DONE 2026-12-03 (a–e)
 
