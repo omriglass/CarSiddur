@@ -129,8 +129,9 @@ begin
     'origin_id',home,'destination_id',home,'starts_at',dt+interval '3 hours','ends_at',dt+interval '4 hours','served','[]'::jsonb));
   assert (select turnaround_override_minutes=0 and blocked_until=ends_at from public.rides where id=host),'zero-gap override not persisted';
   select * into r from public.rides where id=adjacent;
+  -- DB3-R (REQ item 285): a שמירת זמן with nobody on it moved onto a ride is asked about, not refused
   begin perform public.edit_ride(to_jsonb(r)||jsonb_build_object('starts_at',dt+interval '165 minutes'),r.version);raise exception 'actual overlap allowed';
-  exception when exclusion_violation then null;end;
+  exception when others then if sqlerrm <> 'reservation_over_rides' then raise; end if;end;
   perform public.edit_ride(to_jsonb(r)||jsonb_build_object('starts_at',dt+interval '210 minutes','ends_at',dt+interval '270 minutes'),r.version);
   assert (select turnaround_override_minutes is null from public.rides where id=host),'obsolete shortened turnaround not restored';
   -- (create_proposal now refuses seats like apply does, REQ 109 g: put the served passenger back to one seat first.)

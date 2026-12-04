@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { router } from "@/app/router";
 import { OverlapConfirmHost } from "@/components/OverlapConfirmHost";
+import { ReservationQuestionHost } from "@/components/ReservationQuestionHost";
 import { PersonBusyHost } from "@/components/PersonBusyHost";
 import { RideMoveAgreementHost } from "@/components/RideMoveAgreementHost";
 import { DriverReminderHost } from "@/components/DriverReminderHost";
@@ -132,6 +133,7 @@ createRoot(rootElement).render(
           <DriverReminderHost />
           <PersonBusyHost />
           <OverlapConfirmHost />
+          <ReservationQuestionHost />
           <RideMoveAgreementHost />
         </SessionProvider>
       </QueryClientProvider>

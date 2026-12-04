@@ -1,7 +1,8 @@
 import { toast } from "sonner";
 
-import { CONFIRM_OVERLAP_HEADER } from "@/lib/appSurface";
+import { CONFIRM_OVERLAP_HEADER, RESERVATION_ANSWERS_HEADER } from "@/lib/appSurface";
 import { askMaintenanceOverlap, isMaintenanceRefusal } from "@/lib/overlapConfirm";
+import { askReservation, isReservationQuestion, reservationPrompt, type ReservationAnswers } from "@/lib/reservationQuestion";
 import { isUnexpectedErrorCode } from "@/features/diagnostics/report";
 import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
 import { supabase } from "@/integrations/supabase/client";
@@ -155,6 +156,10 @@ export type ErrorCode =
   | "ride_overlap"
   | "ride_turnaround"
   | "ride_maintenance"
+  /** DB3-R (REQ item 285): a שמירת זמן in the way - a question (lib/reservationQuestion.ts), not a refusal. */
+  | "ride_over_reservation"
+  | "reservation_over_rides"
+  | "maintenance_over_rides"
   | "ride_seats"
   | "ride_private_car"
   | "car_not_available"
@@ -341,6 +346,9 @@ const MESSAGE_TO_CODE: Record<string, ErrorCode> = {
   offer_not_pending: "offer_not_pending",
   car_unavailable: "car_not_available",
   ride_conflicts_with_maintenance: "ride_maintenance",
+  ride_over_reservation: "ride_over_reservation",
+  reservation_over_rides: "reservation_over_rides",
+  maintenance_over_rides: "maintenance_over_rides",
   // REQ §13.114 scheduled maintenance (create/update/delete_car_maintenance).
   invalid_maintenance_period: "maintenance_period_invalid",
   maintenance_in_past: "maintenance_in_past",
@@ -532,6 +540,9 @@ const CODE_TO_MESSAGE: Record<ErrorCode, string> = {
   ride_overlap: he.rideEditing.overlap,
   ride_turnaround: he.rideEditing.turnaround,
   ride_maintenance: he.rideEditing.maintenance,
+  ride_over_reservation: he.reservationQuestion.refused,
+  reservation_over_rides: he.reservationQuestion.refused,
+  maintenance_over_rides: he.overlapConfirm.ridesTitle,
   ride_seats: he.rideEditing.seats,
   ride_private_car: he.rideEditing.privateCar,
   car_not_available: he.rideEditing.carNotAvailable,
@@ -767,7 +778,7 @@ function toAppErrorOf(error: unknown): AppError {
     const description = pgError?.details || pgError?.hint || bareCode || undefined;
     return new AppError(code, message, description ?? undefined);
   }
-  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "own_dropoff_driver_choice" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" || code === "ride_maintenance" ? (pgError?.details ?? undefined) : undefined);
+  return new AppError(code, message, undefined, code === "needs_large_trunk" || code === "person_busy" || code === "own_dropoff_driver_choice" || code === "merge_refused" || code === "ride_move_needs_agreement" || code === "car_stays_away" || code === "host_edit_guests" || code === "riders_off_route" || code === "series_car_unavailable" || code === "ride_maintenance" || code === "ride_over_reservation" || code === "reservation_over_rides" || code === "maintenance_over_rides" ? (pgError?.details ?? undefined) : undefined);
 }
 
 /**
@@ -827,16 +838,26 @@ export async function rpc<Name extends keyof Functions & string>(
   args: Functions[Name]["Args"],
   /** DB3: this call was confirmed over the car's maintenance - only it carries the header, never a call beside it. */
   confirmOverlap = false,
+  /** DB3-R: what the person answered about each שמירת זמן in the way (sent with this call only). */
+  reservationAnswers: ReservationAnswers = {},
 ): Promise<Functions[Name]["Returns"]> {
-  const call = supabase.rpc(name, args as never);
-  const { data, error } = await (confirmOverlap ? call.setHeader(CONFIRM_OVERLAP_HEADER, "1") : call);
+  let call = supabase.rpc(name, args as never);
+  if (confirmOverlap) call = call.setHeader(CONFIRM_OVERLAP_HEADER, "1");
+  if (Object.keys(reservationAnswers).length > 0) call = call.setHeader(RESERVATION_ANSWERS_HEADER, JSON.stringify(reservationAnswers));
+  const { data, error } = await call;
   if (error) {
     const appError = toAppError(error);
     const retryArgs = refusalAsker ? await refusalAsker(name, args, appError) : null;
-    if (retryArgs) return rpc(name, retryArgs as Functions[Name]["Args"], confirmOverlap);
+    if (retryArgs) return rpc(name, retryArgs as Functions[Name]["Args"], confirmOverlap, reservationAnswers);
     // DB3: a car in maintenance is a question, not a refusal - a yes calls again, confirmed.
     if (!appError.declined && !confirmOverlap && isMaintenanceRefusal(appError)) {
-      if (await askMaintenanceOverlap(appError)) return rpc(name, args, true);
+      if (await askMaintenanceOverlap(appError)) return rpc(name, args, true, reservationAnswers);
+      appError.declined = true;
+    }
+    // DB3-R: a שמירת זמן in the way is a question too - the answer is applied by the server with the same call.
+    if (!appError.declined && isReservationQuestion(appError) && !(reservationPrompt(appError)!.key in reservationAnswers)) {
+      const answer = await askReservation(appError);
+      if (answer) return rpc(name, args, confirmOverlap, { ...reservationAnswers, ...answer });
       appError.declined = true;
     }
     throw appError;

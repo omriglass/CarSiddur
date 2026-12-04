@@ -89,3 +89,16 @@ describe("rpc() and a car in maintenance (DB3)", () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("a טיפול over booked rides (DB3-R)", () => {
+  it("asks naming the rides, with its own title and button", async () => {
+    const ask = vi.fn(async (_body: string | null, _labels?: { title: string; confirm: string }) => false);
+    registerMaintenanceOverlapAsker(ask);
+    mocks.rpc.mockImplementation(() => call({ data: null, error: { code: "P0001", message: "maintenance_over_rides", hint: null,
+      details: JSON.stringify({ kind: "rides", rides: [{ ride_id: "r1", name: "דנה", starts_at: "2026-11-30T07:00:00Z", ends_at: "2026-11-30T09:00:00Z" }] }) } }));
+    await rpc("create_car_maintenance" as never, {} as never).catch(() => null);
+    expect(ask.mock.calls[0]?.[0]).toContain("דנה");
+    expect(ask.mock.calls[0]?.[0]).toContain("הם יקבלו הודעה");
+    expect(ask.mock.calls[0]?.[1]?.confirm).toBe("להוסיף טיפול בכל זאת");
+  });
+});

@@ -60,6 +60,7 @@ import { longDetourText, type MergeWaitChoice } from "@/features/rides/mergeQues
 import { requestRouteLine } from "../requestRoute";
 import { parseTimeToMinutes } from "@/features/solverBridge/buildSolverInput";
 import { representativeRideTypeCode, servedOf, servedToEditRideLegs, withChildNames } from "../../solverRun";
+import { isReservation } from "@/features/rides/servedOf";
 import { useCancelSeriesDayBoardMutation, useFreedOffersForWeek, useHeldNoticesQuery, useMergePreview, useMergePreviews, type MergePreviewSpec } from "../../hooks";
 import { heldUpdateCount } from "../heldUpdates";
 import { useBoardSurface, useUnsentLeaveGuard } from "../useBoardSurface";
@@ -1004,7 +1005,9 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
         onSave={(input) => {
           if (!selectedRide?.id || !selectedRide.origin_id || !selectedRide.destination_id) return;
           if (Date.parse(input.endsAt) <= Date.parse(input.startsAt)) { toast.error(he.sadranBoard.invalidWindow); return; }
+          // DB3-R (REQ item 285): a שמירת זמן is not a collision - the server asks about it when the ride is saved.
           const hasCollision = board.rides.some((other) => other.id !== selectedRide.id && other.car_id === input.carId && other.starts_at && other.ends_at
+            && !isReservation(other)
             && Date.parse(other.starts_at) < Date.parse(input.endsAt) && Date.parse(input.startsAt) < Date.parse(other.ends_at));
           const outsideFlex = servedOf(selectedRide).map((entry) => (board.requestsQuery.data ?? []).find((req) => req.id === entry.request_id))
             .find((req) => req && !requestWithinFlex(req, input.startsAt, input.endsAt));
@@ -1049,10 +1052,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
               };
           const expectedVersion = selectedPlanningChange?.expected_version ?? selectedRide.version ?? undefined;
           void (async () => {
-            // SB5: only a reservation in the way - ask about it instead of saving a pending change.
-            const over = hasCollision ? await dnd.moveOverReservation(nextInput, expectedVersion, selectedRide.destination_name ?? selectedRide.id!) : null;
-            if (over === "done") dnd.setSelectedRideId(null);
-            if (over) return;
+            // DB3-R: a שמירת זמן in the way is asked about by the server (rpc() shows the question and saves again).
             await dnd.editRideMutation.mutateAsync({ input: nextInput, expectedVersion, departmentId, weekStart });
             if (hasCollision && selectedRide.status !== "draft") toast.success(he.boardCoordination.planningSaved);
             dnd.setSelectedRideId(null);

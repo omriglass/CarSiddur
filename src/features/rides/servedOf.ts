@@ -92,6 +92,28 @@ export function isReservation(ride: Pick<BoardRide, "served" | "auto_relocation"
   return !ride.auto_relocation && servedOf(ride as BoardRide).length === 0;
 }
 
+/** DB3-R (REQ item 285): a reservation with nobody on it - the server's `rides.holds_time_only`. */
+export function holdsTimeOnly(ride: Pick<BoardRide, "served" | "auto_relocation" | "driver_id" | "people">): boolean {
+  return isReservation(ride) && !ride.driver_id && !(Array.isArray(ride.people) && ride.people.length > 0);
+}
+
+/**
+ * DB3-R: the empty reservations that share time with a ride on the same car ("לשבץ בכל זאת — שמירת הזמן נשארת"). They
+ * are drawn as a faded band behind the ride and are never a conflict.
+ */
+export function underlayRideIds(rides: readonly Pick<BoardRide, "id" | "car_id" | "starts_at" | "ends_at" | "status" | "served" | "auto_relocation" | "driver_id" | "people">[]): Set<string> {
+  const live = rides.filter((r) => r.id && r.car_id && r.starts_at && r.ends_at && r.status !== "cancelled");
+  const out = new Set<string>();
+  for (const hold of live) {
+    if (!holdsTimeOnly(hold)) continue;
+    const from = Date.parse(hold.starts_at!);
+    const to = Date.parse(hold.ends_at!);
+    if (live.some((r) => r.id !== hold.id && r.car_id === hold.car_id && !holdsTimeOnly(r)
+      && Date.parse(r.starts_at!) < to && from < Date.parse(r.ends_at!))) out.add(hold.id!);
+  }
+  return out;
+}
+
 /** `v_board_rides.relay_partner` (REQUIREMENTS §13.93 "Display"): the paired relay leg (out ↔
  *  return) on the same car, same day — its ride id, driver (or first requester) name and time.
  *  Null when this ride carries no relay leg, or no matching ride was found yet. */

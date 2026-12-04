@@ -66,6 +66,9 @@ function keepFreedCar(): boolean {
  */
 export const CONFIRM_OVERLAP_HEADER = "x-confirm-overlap";
 
+/** DB3-R (REQ item 285): `{"<reservation id>": keep|shorten|remove|join, "rides": "keep"}` - set on one call by `rpc()`. */
+export const RESERVATION_ANSWERS_HEADER = "x-reservation-answers";
+
 /** Adds the surface (and request-form, freed-car) header to a PostgREST call (`/rest/v1/`); anything else is untouched. */
 export function withAppSurface(input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
   const surface = current;

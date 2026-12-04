@@ -149,6 +149,8 @@ export function buildChecks(opts) {
       from public.rides a
       join public.rides b on b.car_id = a.car_id and b.id > a.id and b.status <> 'cancelled' and not b.planning_conflict
         and tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(b.starts_at, b.ends_at, '[)')
+        -- DB3-R (REQ item 285): an empty time reservation kept under a ride is allowed (to_jsonb: works before the column exists)
+        and not coalesce((to_jsonb(a) ->> 'holds_time_only')::boolean, false) and not coalesce((to_jsonb(b) ->> 'holds_time_only')::boolean, false)
       join public.cars c on c.id = a.car_id
       ${inScope("a")}
       where a.status <> 'cancelled' and not a.planning_conflict

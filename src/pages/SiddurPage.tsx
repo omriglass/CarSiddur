@@ -97,7 +97,7 @@ import { SiddurDisplayMenu } from "@/features/siddur/components/SiddurDisplayMen
 import { EditModeButton } from "@/features/rides/components/EditModeButton";
 import { useDragHint, useEditMode } from "@/features/rides/editMode";
 import type { Week, BoardRide } from "@/features/siddur/api";
-import { representativeRideTypeCode, servedOf } from "@/features/rides/servedOf";
+import { representativeRideTypeCode, servedOf, underlayRideIds } from "@/features/rides/servedOf";
 import { rideCardLabel } from "@/features/rides/rideGridLabel";
 import { useRideSummaries } from "@/features/rides/useRideSummaries";
 import { isRideDayEditable } from "@/features/rides/rideDayEditable";
@@ -504,6 +504,7 @@ export function SiddurPage() {
   // wired into this screen. `v_board_rides.served` already carries the real
   // per-request destination + requester name (RLS permits any approved
   // member to read it for a published week, REQUIREMENTS §10).
+  const underlayIds = underlayRideIds(activeDayRides);
   const weekGridRides: WeekGridRide[] = activeDayRides
     .filter((r) => r.car_id && r.starts_at && r.ends_at)
     .map((r) => ({
@@ -522,6 +523,8 @@ export function SiddurPage() {
       needsDriver: !!r.needs_driver,
       isMine: isMyRideToPaint(r),
       tightSchedule: tightRideIds.has(r.id as string),
+      // DB3-R (REQ item 285): an empty שמירת זמן kept under a ride - a faded band behind it
+      underlay: underlayIds.has(r.id as string),
       seatsShortWarning: seatsShortText(seatShortfalls.get(r.id as string)),
       seriesIndex: r.series_index,
       seriesCount: r.series_count,

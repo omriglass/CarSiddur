@@ -5170,6 +5170,7 @@ export type Database = {
           driver_id: string | null
           ends_at: string
           flag_reason: string | null
+          holds_time_only: boolean
           id: string
           is_pinned: boolean
           needs_driver: boolean
@@ -5205,6 +5206,7 @@ export type Database = {
           driver_id?: string | null
           ends_at: string
           flag_reason?: string | null
+          holds_time_only?: boolean
           id?: string
           is_pinned?: boolean
           needs_driver?: boolean
@@ -5240,6 +5242,7 @@ export type Database = {
           driver_id?: string | null
           ends_at?: string
           flag_reason?: string | null
+          holds_time_only?: boolean
           id?: string
           is_pinned?: boolean
           needs_driver?: boolean
@@ -6654,6 +6657,16 @@ export type Database = {
         Args: { p_proposal_id: string }
         Returns: boolean
       }
+      _apply_reservation_answer: {
+        Args: {
+          p_action: string
+          p_from: string
+          p_res: string
+          p_ride: string
+          p_until: string
+        }
+        Returns: undefined
+      }
       _apply_series_span: {
         Args: { p_car_id: string; p_request_id: string; p_span: Json }
         Returns: string
@@ -7147,6 +7160,16 @@ export type Database = {
         Args: { p_car_id: string; p_from: string; p_to: string }
         Returns: string
       }
+      _maintenance_over_rides: {
+        Args: {
+          p_car: string
+          p_end: string
+          p_old_end?: string
+          p_old_start?: string
+          p_start: string
+        }
+        Returns: undefined
+      }
       _maintenance_quarter_ceil: { Args: { p_t: string }; Returns: string }
       _maintenance_quarter_floor: { Args: { p_t: string }; Returns: string }
       _may_set_driver_from_people: {
@@ -7498,6 +7521,11 @@ export type Database = {
           payload: Json
         }
         Returns: boolean
+      }
+      _reservation_answers: { Args: never; Returns: Json }
+      _reservation_question: {
+        Args: { p_from: string; p_res: string; p_until: string }
+        Returns: Json
       }
       _restore_original_main: {
         Args: { p_request_id: string }

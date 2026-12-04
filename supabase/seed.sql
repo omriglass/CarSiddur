@@ -757,3 +757,17 @@ insert into public.text_fragments (key, body) values
   ('sadran_digest.waitlisted', '{{n}} נכנסו להמתנה'),
   ('sadran_digest.waitlisted_one', 'בקשה אחת נכנסה להמתנה')
 on conflict (key) do nothing;
+
+-- DB3-R (REQ item 285, owner 2026-12-04): the people on a שמירת זמן hear that it was cancelled / shortened to place a
+-- ride (same rows as 20261204120000_reservation_holds_time_only.sql).
+insert into public.notification_templates(event, channel, variant, title, body, default_title, default_body)
+select 'outcome_changed', ch, v.variant, v.title, v.body, v.title, v.body
+from unnest(array['inbox', 'push']::public.notification_channel[]) ch
+cross join (values
+  ('reservation_removed', 'שמירת הזמן שלך בוטלה',
+   '{{byName}} ביטל/ה את שמירת הזמן ביום {{day}} {{timeRange}}, {{car}}, כדי לשבץ שם נסיעה. אם עדיין צריך רכב — אפשר להגיש בקשה.'),
+  ('reservation_shortened', 'שמירת הזמן שלך קוצרה',
+   '{{byName}} קיצר/ה את שמירת הזמן ביום {{day}}, {{car}}, כדי לשבץ שם נסיעה: עכשיו {{timeRange}} (היה {{oldRange}}).')
+) as v(variant, title, body)
+on conflict (event, channel, (coalesce(variant, ''))) do update set title = excluded.title, body = excluded.body,
+  default_title = excluded.default_title, default_body = excluded.default_body;

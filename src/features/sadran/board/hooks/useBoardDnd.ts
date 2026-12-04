@@ -85,7 +85,6 @@ import {
   useSetRidePassengersMutation,
   useJoinDropOffLegsMutation,
   useUnassignRideMutation,
-  useEditRideOverReservationMutation,
   useReservationIntoRideMutation,
   useRestoreRemovedReservationMutation,
   useUnmergeRequestMutation,
@@ -231,7 +230,6 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   const undoStack = useUndoStack<void>();
   // TODO UN1: every other board action records its own server-side undo (`boardUndo.tsx`).
   const recordUndo = useBoardUndoRecorder(departmentId, weekStart, undoStack);
-  const overReservationMutation = useEditRideOverReservationMutation();
   const reservationIntoRideMutation = useReservationIntoRideMutation();
   const U = he.sadranBoard.undoLabel;
   // REQ §13.111 (a): "צריך תא מטען גדול ... לשבץ בכל זאת?" - asked before a hand placement that would put a
@@ -847,10 +845,9 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
         ...(waiver.allowSmallTrunk ? { allow_small_trunk: true } : {}),
       };
       if (held) {
-        const reservation = await askAboutReservation(held, placeInput);
-        if (!reservation) return;
-        // one transaction, so the board's own undo restores both
-        await recordUndo(req.requester_full_name ?? "", () => overReservationMutation.mutateAsync({ input: placeInput, reservation, departmentId, weekStart }));
+        // DB3-R: the server asks about the שמירת זמן ("לשבץ בכל זאת" / "לקצר" / "להסיר" / "לצרף") and applies the answer
+        // with the placement - one transaction, so the board's own undo restores both
+        await recordUndo(req.requester_full_name ?? "", () => editRideMutation.mutateAsync({ input: placeInput, departmentId, weekStart }));
         toast.success(tv("sadranBoard.dragPlacedToast", { car: carNameOf(carId), start: formatTime(new Date(placeInput.starts_at)) })); // R23B4
         return;
       }
@@ -944,35 +941,6 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       notes: held.notes ?? undefined, is_pinned: !!held.is_pinned, pin_reason: held.pin_reason, served: [],
     } : null;
     return { id: held.id, version: held.version, trimmed };
-  }
-
-  /**
-   * SB5: a published ride moved onto hours where only one "שמירת זמן" stands on the car: ask what to do with it and do
-   * both at once. `null` = not this case (the caller saves as usual); `"nothing"` = the Sadran left everything as it was.
-   */
-  async function moveOverReservation(nextInput: EditRideInput, expectedVersion: number | undefined, label: string,
-    carLocationOk: () => Promise<boolean> = async () => true): Promise<"done" | "nothing" | null> {
-    const moving = rides.find((r) => r.id === nextInput.id);
-    // R23B1: a draft ride (unpublished day) is asked about too, not only a published one.
-    if (!moving || expectedVersion == null) return null;
-    const inTheWay = rides.filter((r) => r.id !== moving.id && r.car_id === nextInput.car_id && r.starts_at && r.ends_at
-      && Date.parse(r.starts_at) < Date.parse(nextInput.ends_at) && Date.parse(nextInput.starts_at) < Date.parse(r.ends_at));
-    const held = inTheWay[0];
-    if (inTheWay.length !== 1 || !held || !isReservation(held) || !held.id || held.version == null || !held.starts_at || !held.ends_at
-      || !held.car_id || !held.origin_id || !held.destination_id) return null;
-    const reservation = await askAboutReservation(held, nextInput);
-    if (!reservation) return "nothing";
-    // R23B2: the move itself still asks "לשבץ בכל זאת?" when it puts the ride where the car is not standing.
-    if (!(await carLocationOk())) return "nothing";
-    try {
-      await recordUndo(label, () => overReservationMutation.mutateAsync({
-        input: nextInput, expectedVersion, reservation, departmentId, weekStart }));
-      // R23B4: says where it went, not "within flexibility - updated on publish"
-      toast.success(tv("sadranBoard.dragPlacedToast", { car: carNameOf(nextInput.car_id), start: formatTime(new Date(nextInput.starts_at)) }));
-    } catch {
-      return "nothing"; // toast already shown by the mutation
-    }
-    return "done";
   }
 
   async function handleUnassignRide(rideId: string) {
@@ -1155,8 +1123,9 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       allowSmallTrunk = asked.waived;
     }
     // (the drop checks' view: a drafted ride stands at its draft's time, its old time is free - REQ §13.161 b)
+    // DB3-R (REQ item 285): a שמירת זמן is not a collision - the server asks about it when the move is saved.
     const otherRidesOnTargetCar = dropCtx.rides
-      .filter((r) => r.id !== ride.id && r.car_id === carId && r.starts_at && r.ends_at)
+      .filter((r) => r.id !== ride.id && r.car_id === carId && r.starts_at && r.ends_at && !isReservation(r))
       .map((r) => ({ startsAt: r.starts_at as string, endsAt: r.ends_at as string }));
     const hasCollision = wouldOverlap({ startsAt: newStartsAt, endsAt: newEndsAt }, otherRidesOnTargetCar, 0);
     // Owner 2026-11-19 (ריטה): a move that needs the member's consent goes to the server as a shift, which refuses to
@@ -1249,7 +1218,6 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
       // Captured outside `applyMove` (a closure): TS's property-narrowing from the early
       // `!ride?.id` guard above does not carry into a nested function body.
       const undoLabel = ride.destination_name ?? ride.id;
-      if (hasCollision && await moveOverReservation(nextInput, planningChange?.expected_version ?? ride.version ?? undefined, undoLabel, askCarLocation)) return;
       // R23M1 (owner 2026-11-29): a plain move that leaves the car away from where this ride starts, or where its next
       // ride starts, asks "לשבץ בכל זאת?" too (the server only flags it).
       if (!(await askCarLocation())) return;
@@ -1505,7 +1473,6 @@ export function useBoardDnd(departmentId: string, weekStart: string, board: Boar
   const selectedWaitlistGroup = (board.waitlistGroupsQuery.data ?? []).find((group) => group.id === selectedGroupId) ?? null;
 
   return {
-    moveOverReservation,
     selectedRideId,
     setSelectedRideId,
     selectedGroupId,

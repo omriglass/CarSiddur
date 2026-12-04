@@ -122,6 +122,8 @@ export interface WeekGridRide {
   isMine?: boolean;
   /** Owner 2026-10-16: a read-only ride of my child / their other guardian on "my rides" — drawn faded, never "mine". */
   muted?: boolean;
+  /** DB3-R (REQ item 285): an empty "שמירת זמן" under a ride - a faded hatched band drawn behind the ride. */
+  underlay?: boolean;
   /** REQ §13.202: an unplaced request of someone who named me their editor ("my rides") — its own dashed teal look. */
   othersRequest?: boolean;
   highlighted?: boolean;
@@ -766,7 +768,8 @@ export function WeekGrid({
   }, [dragActive, pageScroll]);
 
   function ridesFor(carId: string) {
-    return rides.filter((r) => r.carId === carId);
+    // DB3-R: an underlay first, so the ride over it is drawn on top
+    return rides.filter((r) => r.carId === carId).sort((a, b) => Number(!!b.underlay) - Number(!!a.underlay));
   }
   function blocksFor(carId: string) {
     return blocks.filter((b) => b.carId === carId);
@@ -1466,6 +1469,7 @@ export function WeekGrid({
               data-my-ride={ride.isMine || undefined}
               data-tight-schedule={ride.tightSchedule || undefined}
               data-kind={ride.kind}
+              data-underlay={ride.underlay || undefined}
               className={cn(
                 "absolute flex flex-col overflow-clip rounded-sm border-s-4 text-start text-foreground shadow-sm transition-smooth",
                 !laned && "inset-x-1",
@@ -1483,6 +1487,7 @@ export function WeekGrid({
                 dragEnabled && (canDragRide?.(ride) ?? true) && (holdToDrag ? "select-none [-webkit-touch-callout:none]" : "touch-none"),
                 ride.shadowed && "opacity-50",
                 ride.muted && "border-dotted opacity-70 shadow-none",
+                ride.underlay && "border-dashed border-muted-foreground/60 bg-[repeating-linear-gradient(45deg,hsl(var(--muted-foreground)/0.18),hsl(var(--muted-foreground)/0.18)_4px,transparent_4px,transparent_8px)] text-muted-foreground opacity-60 shadow-none",
                 ride.isMine && "shadow-md",
                 ride.isMine && !ride.needsDriver && "ring-[3px] ring-mine",
                 ride.needsDriver && "border-2 border-dashed border-destructive bg-destructive/10",

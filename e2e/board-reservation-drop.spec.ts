@@ -7,9 +7,11 @@ import {
   dayOfWeek, dragRequestToCar, ensureUnpublishedWeek, insertRequest, PLACES, PROFILE_IDS, removeWeek, reserveCar, sharedCarIdByName, winterAt,
 } from "./request-form";
 
-// SB5 / SB7 (owner 2026-11-25/28, REQ item 269): a "שמירת זמן" in the way of a board drop is a question, not a refusal.
-//  - SB5: a request from the unplaced list dropped onto a reservation asks "לדרוס את שמירת הזמן …?" - remove or shorten it - and
-//    places the request (production-shaped regression: the call once failed for a new ride, PGRST202).
+// SB5 / SB7 (owner 2026-11-25/28, REQ item 269) and DB3-R (REQ item 285, owner 2026-12-04): a "שמירת זמן" in the way of a
+// board drop is a question, not a refusal.
+//  - DB3-R: a request dropped at its own hours, or a ride moved, onto a reservation asks the app's one question
+//    ("הרכב שמור בזמן הזה", `ReservationQuestionHost`) - remove or shorten it - and places the request or moves the ride.
+//  - R24U4: a drop outside the request's flexibility still asks the board's item-269 question first.
 //  - SB7: a reservation with people dragged onto someone's ride offers to add them as passengers and remove it.
 const WEEK = "2044-12-04"; // a winter week (the helpers assume UTC+2)
 const DAY = dayOfWeek(WEEK, 1);
@@ -82,9 +84,12 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
       await dragRequestToCar(page, requestId, carId, 8 * 60);
 
-      const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
+      const dialog = page.getByRole("dialog").filter({ hasText: he.reservationQuestion.title });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: choice === "trim" ? he.dropAsk.override.trim : he.dropAsk.override.remove, exact: true }).click();
+      await expect(dialog).toContainText("(E2E reservation)");
+      await (choice === "trim"
+        ? dialog.getByRole("button", { name: /^לקצר את שמירת הזמן/ })
+        : dialog.getByRole("button", { name: he.reservationQuestion.remove, exact: true })).click();
       await expect(dialog).toHaveCount(0);
 
       await expect.poll(async () => {
@@ -131,7 +136,7 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
     await expect(page.getByText(he.sadranBoard.placementOverlap)).toHaveCount(0);
   });
 
-  test("R23B1: a draft ride moved onto a reservation on an unpublished day asks too", async ({ browser }) => {
+  test("R23B1 / DB3-R: a draft ride moved onto a reservation on an unpublished day asks too", async ({ browser }) => {
     const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
     const rideId = await placedRide(service, PROFILE_IDS.member1, otherCarId, "08:00", "09:00");
     const reservationId = await reserveCar(service, WEEK, carId, DAY, "08:00", "10:00");
@@ -143,17 +148,18 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     await dragRideToCar(page, rideId, carId, 8 * 60);
 
-    const dialog = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
+    const dialog = page.getByRole("dialog").filter({ hasText: he.reservationQuestion.title });
     await expect(dialog).toBeVisible();
     // R23U1: the reservation's note is part of the question
-    await expect(dialog).toContainText(tv("dropAsk.override.note", { note: "E2E reservation" }));
-    await dialog.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    await expect(dialog).toContainText("(E2E reservation)");
+    await dialog.getByRole("button", { name: he.reservationQuestion.remove, exact: true }).click();
     await expect.poll(async () => (await service.from("rides").select("status").eq("id", reservationId).single()).data?.status, { timeout: 15_000 }).toBe("cancelled");
     expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(carId);
-    await expect(page.getByText(tv("sadranBoard.dragPlacedToast", { car: CAR, start: "08:00" }))).toBeVisible();
+    // a plain move: the board's usual move feedback, no error
+    await expect(page.getByText(he.errors.unknown)).toHaveCount(0);
   });
 
-  test("R23B2: moving onto a reservation where the car is not standing asks \"לשבץ בכל זאת?\" before changing anything", async ({ browser }) => {
+  test("R23B2 / DB3-R: moving onto a reservation where the car is not standing asks both questions; \"חזרה\" changes nothing", async ({ browser }) => {
     const otherCarId = await sharedCarIdByName(service, OTHER_CAR);
     // an earlier car move ("העברת רכב") leaves CAR in Haifa
     const { error: moveError } = await service.from("rides").insert({
@@ -172,13 +178,14 @@ test.describe("a reservation in the way of a board drop", { tag: ["@board"] }, (
 
     await dragRideToCar(page, rideId, carId, 10 * 60);
 
-    const override = page.getByRole("dialog").filter({ hasText: he.dropAsk.override.title.split(" {{")[0] });
-    await expect(override).toBeVisible();
-    await override.getByRole("button", { name: he.dropAsk.override.remove, exact: true }).click();
+    // the board asks about where the car stands first; the server then asks about the reservation
     const chain = page.getByRole("dialog").filter({ hasText: he.sadranBoard.chainBreakTitle });
     await expect(chain).toBeVisible();
-    await chain.getByRole("button", { name: he.common.cancel, exact: true }).click();
-    await expect(chain).toHaveCount(0);
+    await chain.getByRole("button", { name: he.sadranBoard.chainBreakConfirm, exact: true }).click();
+    const question = page.getByRole("dialog").filter({ hasText: he.reservationQuestion.title });
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: he.reservationQuestion.back, exact: true }).click();
+    await expect(question).toHaveCount(0);
     // nothing changed: the reservation stands and the ride stays on its car
     expect((await service.from("rides").select("status").eq("id", reservationId).single()).data?.status).not.toBe("cancelled");
     expect((await service.from("rides").select("car_id").eq("id", rideId).single()).data?.car_id).toBe(otherCarId);

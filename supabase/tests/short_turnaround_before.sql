@@ -49,8 +49,9 @@ begin
 
   -- ======== (1) a member's move: m2 rides 10-12, m1 moves their 14-16 ride to 12:15 ========
   day:=w+1; d0:=(day+time '00:00') at time zone 'Asia/Jerusalem';
-  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
-    values(dept,w,car40,d0+interval '10 hours',d0+interval '12 hours',home,home,m2,'confirmed',true,'SADRAN_MANUAL',sadran) returning id into r2;
+  -- DB3-R: a real ride (a car move), not a שמירת זמן - one would be asked about, not refused
+  insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,auto_relocation)
+    values(dept,w,car40,d0+interval '10 hours',d0+interval '12 hours',home,home,m2,'confirmed',true,'SADRAN_MANUAL',sadran,true) returning id into r2;
   insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)
     values(dept,w,car40,d0+interval '14 hours',d0+interval '16 hours',home,home,m1,'confirmed',true,'SADRAN_MANUAL',sadran) returning id into r1;
   insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by)

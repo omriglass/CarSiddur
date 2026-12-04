@@ -24,7 +24,7 @@ import { useCarSeatConfigs, useDestinations, useRideTypes } from "@/features/fle
 import { buildWeek } from "@/features/solverBridge/buildSolverInput";
 import { useCarLocations, useDepartments } from "@/features/siddur/hooks";
 import { useRideChanges } from "@/features/rides/hooks";
-import { isReservation } from "@/features/rides/servedOf";
+import { isReservation, underlayRideIds } from "@/features/rides/servedOf";
 import { seatsShortText, useSeatShortfalls } from "@/features/rides/useSeatShortfalls";
 import { useMyDepartments } from "@/features/auth/useMyDepartments";
 import { useProfile } from "@/features/auth/useProfile";
@@ -635,13 +635,16 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
 
   const weekStartMs = fromZonedTime(`${weekStart}T00:00:00`, TZ).getTime();
 
+  // DB3-R (REQ item 285): an empty שמירת זמן kept under a ride is drawn behind it and is never a conflict.
+  const underlayIds = underlayRideIds(rides);
   const conflictScan =
     daySettings && department?.home_destination_id
       ? (() => {
           // R16B2: a drafted ride stands at its draft's time (its old time is free), so a ride placed there is no conflict.
           const validRides = ridesAsDrafted.filter(
             (r): r is typeof r & { id: string; car_id: string; starts_at: string; ends_at: string; origin_id: string; destination_id: string } =>
-              !!r.id && !!r.car_id && !!r.starts_at && !!r.ends_at && !!r.origin_id && !!r.destination_id && !mergeGuestRideIds.has(r.id),
+              !!r.id && !!r.car_id && !!r.starts_at && !!r.ends_at && !!r.origin_id && !!r.destination_id && !mergeGuestRideIds.has(r.id)
+              && !underlayIds.has(r.id),
           );
           const weekDays = buildWeek(weekStart, daySettings.day_end_time).days;
           // REQ §13.206: nothing tracks where a private car is - its rides never break a location chain.
@@ -676,7 +679,7 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
         })()
       : null;
 
-  const tightRideIds = tightScheduleRideIds(ridesAsDrafted.filter((ride) => !(ride.id && mergeGuestRideIds.has(ride.id))).map((ride) => (isReservation(ride) ? { ...ride, origin_id: null, destination_id: null } : ride)), weekSettings.turnaroundMinutes, {
+  const tightRideIds = tightScheduleRideIds(ridesAsDrafted.filter((ride) => !(ride.id && (mergeGuestRideIds.has(ride.id) || underlayIds.has(ride.id)))).map((ride) => (isReservation(ride) ? { ...ride, origin_id: null, destination_id: null } : ride)), weekSettings.turnaroundMinutes, {
     homeLocationId: department?.home_destination_id,
     carBaseLocationId: new Map((carsQuery.data ?? []).map((c) => [c.id, c.base_location_id])),
   });
@@ -837,6 +840,7 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
       tightSchedule: tightRideIds.has(r.id as string),
       shadowed: shadowedRideIds.has(r.id as string),
       conflict: conflictRideIds.has(r.id as string),
+      underlay: underlayIds.has(r.id as string),
       highlighted: focusedConflict?.id === r.id || (!!urlRideId && r.id === urlRideId),
       pendingConsent: pendingConsentRideIds.has(r.id as string),
       rideTypeCode: representativeRideTypeCode(servedOf(r)),

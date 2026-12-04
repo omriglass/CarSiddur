@@ -90,7 +90,17 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',resp,'role','authenticated')::text,true);
   blk:=public.create_car_maintenance(car_a,day0+interval '14 hours',day0+interval '16 hours');
   assert (select status='confirmed' from public.rides where id=ride),'(d) a period beside the ride flags nothing';
+  -- DB3-R (owner 2026-12-04): a טיפול over booked rides asks first, naming them; confirmed, it goes ahead
+  v_detail:=null;
+  begin perform public.update_car_maintenance(blk,day0+interval '10 hours',null);
+  exception when others then
+    assert sqlerrm='maintenance_over_rides',format('(d) DB3-R: expected the question, got %s',sqlerrm);
+    get stacked diagnostics v_detail = pg_exception_detail;
+  end;
+  assert v_detail->>'kind'='rides' and v_detail->'rides'->0->>'ride_id'=ride::text,format('(d) DB3-R: the question names the ride, got %s',v_detail);
+  perform set_config('request.headers','{"x-confirm-overlap":"1"}',true);
   res:=public.update_car_maintenance(blk,day0+interval '10 hours',null);
+  perform set_config('request.headers','',true);
   assert (res->>'flagged_rides')::int=1 and (select status='flagged' and flag_reason='maintenance' from public.rides where id=ride),'(d) extending over the ride flags it';
   assert exists(select 1 from public.notifications where event='maintenance_affects' and recipient_id=sadran and data->>'ride_id'=ride::text),'(d) the driver is notified';
   assert (select body_he !~ '\s{2}' from public.notifications where event='maintenance_affects' and recipient_id=sadran and data->>'ride_id'=ride::text order by created_at desc limit 1),'(d) R12B2: the notice names the destination (no empty route)';

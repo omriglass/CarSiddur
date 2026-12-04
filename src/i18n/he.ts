@@ -258,6 +258,34 @@ export const he = {
     bodyNoted: "הרכב רשום לטיפול {{hours}} ({{note}}). לשבץ בכל זאת?",
     bodyTimed: "הרכב רשום לטיפול {{hours}}. לשבץ בכל זאת?",
     confirm: "לשבץ בכל זאת",
+    /** DB3-R part 3 (owner-approved 2026-12-04): a טיפול over booked rides. */
+    ridesTitle: "יש ברכב נסיעות בזמן הזה",
+    ridesBody: "ברכב יש נסיעות בזמן הזה: {{rides}}. להוסיף טיפול בכל זאת? הם יקבלו הודעה.",
+    ridesConfirm: "להוסיף טיפול בכל זאת",
+  },
+  // DB3-R (REQ item 285, wordings owner-approved 2026-12-04): a שמירת זמן in the way of a ride.
+  reservationQuestion: {
+    title: "הרכב שמור בזמן הזה",
+    titleNamed: "הרכב שמור בזמן הזה ל-{{names}}",
+    bodyNoted: "שמירת זמן {{hours}} ({{note}}). לשבץ בכל זאת?",
+    bodyTimed: "שמירת זמן {{hours}}. לשבץ בכל זאת?",
+    bodyNamedNoted: "שמירת זמן {{hours}} ({{note}}).",
+    bodyNamedTimed: "שמירת זמן {{hours}}.",
+    told: "{{names}} יקבלו הודעה.",
+    keep: "לשבץ בכל זאת — שמירת הזמן נשארת",
+    shorten: "לקצר את שמירת הזמן — תישאר {{hours}}",
+    remove: "להסיר את שמירת הזמן",
+    cancelNamed: "לבטל את שמירת הזמן",
+    join: "לצרף את {{names}} לנסיעה",
+    back: "חזרה",
+    /** A new empty שמירת זמן over rides. */
+    overRidesTitle: "יש ברכב נסיעות בזמן הזה",
+    overRidesBody: "בזמן הזה יש ברכב נסיעות: {{rides}}. לשמור את הזמן בכל זאת?",
+    overRidesConfirm: "לשמור בכל זאת",
+    /** The toast when the question could not be shown (no dialog host). */
+    refused: "הרכב שמור בזמן הזה",
+    /** "דנה ו-יוסי", "09:00–10:00 ו-12:30–13:00" (the approved wording's joiner). */
+    andList: "{{init}} ו-{{last}}",
   },
   personBusy: {
     title: "כבר בנסיעה אחרת בשעות האלה",

@@ -758,6 +758,110 @@ end $$;
 ALTER FUNCTION "public"."_apply_proposal_group"("p_proposal_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_apply_reservation_answer"("p_res" "uuid", "p_action" "text", "p_ride" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  r public.rides%rowtype; v_ride public.rides%rowtype;
+  v_actor uuid := (select auth.uid()); v_by text; v_car text; v_people uuid[]; v_who uuid;
+  v_before_end timestamptz; v_has_before boolean; v_has_after boolean; v_copy uuid; v_list jsonb;
+  v_old_range text; v_new_range text; v_prev_reason text := current_setting('app.audit_reason', true);
+  v_prev_applying text := current_setting('app.reservation_applying', true);
+begin
+  select * into r from public.rides where id = p_res for update;
+  if not found or r.status = 'cancelled' or not public.ride_is_reservation(r.id)
+     or not (tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(p_from, p_until, '[)')) then
+    return;
+  end if;
+  perform set_config('app.reservation_applying', 'on', true);
+  perform set_config('app.audit_reason', 'reservation_' || p_action, true);
+  select full_name into v_by from public.profiles where id = v_actor;
+  select name into v_car from public.cars where id = r.car_id;
+  select coalesce(array_agg(distinct x.pid), '{}') into v_people
+  from (select r.driver_id as pid union all select rp.person_id from public.ride_passengers rp where rp.ride_id = r.id) x
+  where x.pid is not null and x.pid is distinct from v_actor;
+  v_old_range := public._hhmm(r.starts_at) || '–' || public._hhmm(r.ends_at);
+
+  if p_action = 'join' then
+    -- the driver first, then the named people (as reservation_into_ride); they move, nothing is cancelled for them
+    select coalesce(jsonb_agg(x.item order by x.ord, x.id), '[]'::jsonb) into v_list
+    from (
+      select 0 as ord, p.id, jsonb_build_object('person_id', p.id, 'display_name', p.full_name, 'seat_kind', 'adult') as item
+      from public.profiles p where p.id = r.driver_id
+      union all
+      select 1, rp.id, jsonb_build_object('person_id', rp.person_id, 'child_id', rp.child_id,
+        'display_name', rp.display_name, 'seat_kind', rp.seat_kind)
+      from public.ride_passengers rp
+      where rp.ride_id = r.id and (rp.person_id is null or rp.person_id is distinct from r.driver_id)
+    ) x;
+    if jsonb_array_length(v_list) = 0 then raise exception 'invalid_ride_passenger' using errcode = 'P0001'; end if;
+    delete from public.ride_passengers where ride_id = r.id;
+    update public.rides set status = 'cancelled', cancelled_at = now(), cancelled_by = v_actor, cancel_reason = 'RESERVATION_REMOVED'
+    where id = r.id;
+    select * into v_ride from public.rides where id = p_ride;
+    perform set_config('app.reservation_applying', coalesce(v_prev_applying, ''), true);
+    perform public.add_ride_passengers(p_ride, v_ride.version, v_list, true);
+
+  elsif p_action = 'shorten' then
+    v_before_end := p_from - r.turnaround;
+    v_has_before := v_before_end - r.starts_at >= interval '15 minutes';
+    v_has_after := r.ends_at - p_until >= interval '15 minutes';
+    if not v_has_before and not v_has_after then raise exception 'reservation_cannot_shorten' using errcode = 'P0001'; end if;
+    if v_has_before and v_has_after then
+      insert into public.rides(department_id, week_start, car_id, starts_at, ends_at, origin_id, destination_id, driver_id,
+        status, is_pinned, pin_reason, created_by, notes, needs_driver, turnaround_override_minutes, holds_time_only)
+      values (r.department_id, r.week_start, r.car_id, p_until, r.ends_at, r.origin_id, r.destination_id, r.driver_id,
+        r.status, r.is_pinned, r.pin_reason, coalesce(v_actor, r.created_by), r.notes, r.needs_driver, r.turnaround_override_minutes,
+        r.holds_time_only)
+      returning id into v_copy;
+      insert into public.ride_passengers(ride_id, department_id, week_start, person_id, child_id, display_name, seat_kind,
+        added_by, leg, board_place_id, board_place_text, alight_place_id, alight_place_text,
+        return_board_place_id, return_board_place_text, return_alight_place_id, return_alight_place_text)
+      select v_copy, rp.department_id, rp.week_start, rp.person_id, rp.child_id, rp.display_name, rp.seat_kind,
+        rp.added_by, rp.leg, rp.board_place_id, rp.board_place_text, rp.alight_place_id, rp.alight_place_text,
+        rp.return_board_place_id, rp.return_board_place_text, rp.return_alight_place_id, rp.return_alight_place_text
+      from public.ride_passengers rp where rp.ride_id = r.id;
+      update public.rides set ends_at = v_before_end where id = r.id;
+      v_new_range := public._and_list(array[public._hhmm(r.starts_at) || '–' || public._hhmm(v_before_end),
+        public._hhmm(p_until) || '–' || public._hhmm(r.ends_at)]);
+    elsif v_has_before then
+      update public.rides set ends_at = v_before_end where id = r.id;
+      v_new_range := public._hhmm(r.starts_at) || '–' || public._hhmm(v_before_end);
+    else
+      update public.rides set starts_at = p_until where id = r.id;
+      v_new_range := public._hhmm(p_until) || '–' || public._hhmm(r.ends_at);
+    end if;
+    foreach v_who in array v_people loop
+      perform public.enqueue_notification(v_who, 'outcome_changed', r.department_id, r.week_start,
+        jsonb_build_object('byName', coalesce(v_by, ''), 'day', public.day_date_label(r.starts_at), 'car', coalesce(v_car, ''),
+          'timeRange', v_new_range, 'oldRange', v_old_range),
+        jsonb_build_object('variant', 'reservation_shortened', 'ride_id', r.id),
+        format('reservation_shortened:%s:%s:%s', r.id, v_who, txid_current()));
+    end loop;
+
+  elsif p_action = 'remove' then
+    foreach v_who in array v_people loop
+      perform public.enqueue_notification(v_who, 'outcome_changed', r.department_id, r.week_start,
+        jsonb_build_object('byName', coalesce(v_by, ''), 'day', public.day_date_label(r.starts_at), 'car', coalesce(v_car, ''),
+          'timeRange', v_old_range),
+        jsonb_build_object('variant', 'reservation_removed', 'ride_id', r.id),
+        format('reservation_removed:%s:%s:%s', r.id, v_who, txid_current()));
+    end loop;
+    update public.rides set status = 'cancelled', cancelled_at = now(), cancelled_by = v_actor, cancel_reason = 'RESERVATION_REMOVED'
+    where id = r.id;
+  else
+    raise exception 'not_authorized' using errcode = 'P0001';
+  end if;
+
+  perform set_config('app.reservation_applying', coalesce(v_prev_applying, ''), true);
+  perform set_config('app.audit_reason', coalesce(v_prev_reason, ''), true);
+end $$;
+
+
+ALTER FUNCTION "public"."_apply_reservation_answer"("p_res" "uuid", "p_action" "text", "p_ride" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -1584,6 +1688,19 @@ $$;
 
 
 ALTER FUNCTION "public"."_chain_variant"("p_route" "jsonb", "p_side" "text", "p_chained" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_clear_holds_time_only"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  update public.rides set holds_time_only = false where id = new.ride_id and holds_time_only;
+  return null;
+end $$;
+
+
+ALTER FUNCTION "public"."_clear_holds_time_only"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_clear_riders_off_route"("p_request_id" "uuid", "p_list" "jsonb") RETURNS "void"
@@ -3874,6 +3991,28 @@ $$;
 
 
 ALTER FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_maintenance_over_rides"("p_car" "uuid", "p_start" timestamp with time zone, "p_end" timestamp with time zone, "p_old_start" timestamp with time zone DEFAULT NULL::timestamp with time zone, "p_old_end" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS "void"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v jsonb;
+begin
+  if public.overlap_confirmed() then return; end if;
+  select jsonb_agg(jsonb_build_object('ride_id', r.id, 'name', coalesce(p.full_name, ''), 'starts_at', r.starts_at, 'ends_at', r.ends_at)
+           order by r.starts_at, r.id) into v
+  from public.rides r left join public.profiles p on p.id = public._ride_owner_id(r.id)
+  where r.car_id = p_car and r.status <> 'cancelled' and not r.draft_hold and not r.holds_time_only
+    and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(p_start, p_end, '[)')
+    and not (p_old_start is not null and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(p_old_start, p_old_end, '[)'));
+  if v is not null then
+    raise exception 'maintenance_over_rides' using errcode = 'P0001', detail = jsonb_build_object('kind', 'rides', 'rides', v)::text;
+  end if;
+end $$;
+
+
+ALTER FUNCTION "public"."_maintenance_over_rides"("p_car" "uuid", "p_start" timestamp with time zone, "p_end" timestamp with time zone, "p_old_start" timestamp with time zone, "p_old_end" timestamp with time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_maintenance_quarter_ceil"("p_t" timestamp with time zone) RETURNS timestamp with time zone
@@ -6556,6 +6695,46 @@ end $$;
 
 
 ALTER FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_reservation_answers"() RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v jsonb;
+begin
+  v := nullif(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-reservation-answers', '')::jsonb;
+  return case when jsonb_typeof(v) = 'object' then v else '{}'::jsonb end;
+exception when others then
+  return '{}'::jsonb;
+end $$;
+
+
+ALTER FUNCTION "public"."_reservation_answers"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_reservation_question"("p_res" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select jsonb_build_object(
+    'reservation_id', r.id, 'version', r.version, 'car', coalesce(c.name, ''), 'notes', r.notes,
+    'starts_at', r.starts_at, 'ends_at', r.ends_at, 'can_keep', r.holds_time_only,
+    'names', coalesce((
+      select jsonb_agg(x.name order by x.ord, x.name) from (
+        select 0 as ord, p.full_name as name from public.profiles p where p.id = r.driver_id
+        union all
+        select 1, rp.display_name from public.ride_passengers rp
+        where rp.ride_id = r.id and (rp.person_id is null or rp.person_id is distinct from r.driver_id)) x), '[]'::jsonb),
+    'before', case when p_from - r.turnaround - r.starts_at >= interval '15 minutes'
+                   then jsonb_build_array(r.starts_at, p_from - r.turnaround) end,
+    'after', case when r.ends_at - p_until >= interval '15 minutes' then jsonb_build_array(p_until, r.ends_at) end)
+  from public.rides r left join public.cars c on c.id = r.car_id
+  where r.id = p_res
+$$;
+
+
+ALTER FUNCTION "public"."_reservation_question"("p_res" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_restore_original_main"("p_request_id" "uuid") RETURNS "void"
@@ -14279,6 +14458,12 @@ begin
   if v_end <= v_start then raise exception 'invalid_maintenance_period' using errcode = 'P0001'; end if;
   if v_end <= now() then raise exception 'maintenance_in_past' using errcode = 'P0001'; end if;
   v_reason := left(coalesce(nullif(btrim(p_reason), ''), 'SCHEDULED'), 200);
+  -- DB3-R: booked rides in the period are asked about first (not for an unsafe car: it is taken out regardless)
+  if v_reason <> 'UNSAFE_ISSUE' then
+    perform public._maintenance_over_rides(p_car_id, v_start, v_end,
+      (select min(b.starts_at) from public.car_maintenance_blocks b where b.car_id = p_car_id and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_start, v_end, '[)')),
+      (select max(b.ends_at) from public.car_maintenance_blocks b where b.car_id = p_car_id and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_start, v_end, '[)')));
+  end if;
   perform set_config('app.audit_reason', 'create_car_maintenance', true);
 
   -- A period overlapping an existing one of the same car joins it (one band per car, never stacked).
@@ -15805,7 +15990,11 @@ begin
   end if;
   perform set_config('app.audit_reason','edit_ride',true);
   if v_manage then
+    -- DB3-R: a new שמירת זמן with nobody on it is asked about the rides it overlaps (reservation_over_rides), not refused
+    perform set_config('app.placing_hold', case when v_id is null and jsonb_array_length(coalesce(p_ride->'served','[]'::jsonb))=0
+      and nullif(p_ride->>'driver_id','') is null then 'on' else '' end, true);
     v_override:=public.prepare_manual_ride_window((p_ride->>'car_id')::uuid,v_week,(p_ride->>'starts_at')::timestamptz,(p_ride->>'ends_at')::timestamptz,v_id);
+    perform set_config('app.placing_hold', '', true);
   elsif v_id is not null and coalesce(current_setting('app.short_turnaround',true),'')='allow' then
     -- REQ §13.190, two-sided since 2026-11-15 (owner, PR3): after "תיאמתם עם X…?" / "סיכמת עם X שנוסע/ת לפניך?" a
     -- member may end less than the turnaround before the car's next ride and start less than it after the ride
@@ -15815,11 +16004,13 @@ begin
     perform public._notify_short_turnaround((p_ride->>'car_id')::uuid,(p_ride->>'ends_at')::timestamptz,v_id,(select auth.uid()));
   end if;
   if v_id is null then
-    insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,notes,needs_driver,turnaround_override_minutes)
+    insert into public.rides(department_id,week_start,car_id,starts_at,ends_at,origin_id,destination_id,driver_id,status,is_pinned,pin_reason,created_by,notes,needs_driver,turnaround_override_minutes,holds_time_only)
     values(v_dept,v_week,(p_ride->>'car_id')::uuid,(p_ride->>'starts_at')::timestamptz,(p_ride->>'ends_at')::timestamptz,
       (p_ride->>'origin_id')::uuid,(p_ride->>'destination_id')::uuid,nullif(p_ride->>'driver_id','')::uuid,
       case when public.is_week_public(v_dept,v_week) then 'confirmed'::public.ride_status else 'draft'::public.ride_status end,
-      true,coalesce(p_ride->>'pin_reason','SADRAN_MANUAL'),(select auth.uid()),nullif(trim(p_ride->>'notes'),''),v_needs_driver,v_override) returning id into v_id;
+      true,coalesce(p_ride->>'pin_reason','SADRAN_MANUAL'),(select auth.uid()),nullif(trim(p_ride->>'notes'),''),v_needs_driver,v_override,
+      -- DB3-R: a שמירת זמן made with nobody on it only holds time (a ride may be placed over it after a question)
+      jsonb_array_length(coalesce(p_ride->'served','[]'::jsonb))=0 and nullif(p_ride->>'driver_id','') is null) returning id into v_id;
   else
     update public.rides set needs_driver=v_needs_driver,turnaround_override_minutes=v_override,car_id=(p_ride->>'car_id')::uuid,starts_at=(p_ride->>'starts_at')::timestamptz,ends_at=(p_ride->>'ends_at')::timestamptz,
       origin_id=coalesce((p_ride->>'origin_id')::uuid,origin_id),destination_id=coalesce((p_ride->>'destination_id')::uuid,destination_id),
@@ -19024,6 +19215,7 @@ CREATE OR REPLACE FUNCTION "public"."move_series"("p_series_id" "uuid", "p_new_c
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
 declare
+  v_result jsonb;
   v_dept uuid; v_home uuid; v_first timestamptz; v_last timestamptz; v_turnaround interval;
   v_weeks date[]; w date; v_first_ride public.rides%rowtype; v_old_car uuid;
 begin
@@ -19039,7 +19231,11 @@ begin
   select * into v_first_ride from public.rides
   where series_id = p_series_id and status <> 'cancelled' order by starts_at, id limit 1 for update;
   if v_first_ride.id is null then
-    return public.place_series(p_series_id, p_new_car_id, true, 'SERIES_PLACED');
+    -- DB3-R: a move by hand - a שמירת זמן in the way is a question
+    perform set_config('app.manual_series', 'on', true);
+    v_result := public.place_series(p_series_id, p_new_car_id, true, 'SERIES_PLACED');
+    perform set_config('app.manual_series', '', true);
+    return v_result;
   end if;
   if p_expected_version is not null and v_first_ride.version <> p_expected_version then
     perform public.raise_stale_version();
@@ -19067,6 +19263,8 @@ begin
     if exists (select 1 from public.rides r
       where r.car_id = p_new_car_id and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
         and r.series_id is distinct from p_series_id
+        -- DB3-R: a שמירת זמן over the days themselves is asked about when the days are written (rides_before_write)
+        and not (public.ride_is_reservation(r.id) and tstzrange(r.starts_at, r.ends_at, '[)') && tstzrange(v_first, v_last, '[)'))
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_turnaround, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_new_car_id, v_first, v_last + v_turnaround, v_home);
     end if;
@@ -19093,6 +19291,8 @@ begin
     end loop;
   exception when others then
     if sqlstate = 'MDR03' then raise; end if;
+    -- DB3-R: the שמירת זמן question (and its detail) reaches the app as it is
+    if sqlerrm in ('ride_over_reservation', 'reservation_over_rides') then raise; end if;
     raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = sqlerrm;
   end;
 
@@ -20860,6 +21060,9 @@ begin
     if exists (select 1 from public.rides r
       where r.car_id = p_car_id and r.status <> 'cancelled' and not r.draft_hold and not r.planning_conflict
         and r.series_id is distinct from p_series_id
+        -- DB3-R: placed by hand, a שמירת זמן over the days themselves is asked about when the days are written
+        and not ((p_pin_reason is not distinct from 'SADRAN_MANUAL' or coalesce(current_setting('app.manual_series', true), '') = 'on')
+                 and public.ride_is_reservation(r.id) and tstzrange(r.starts_at, r.ends_at, '[)') && tstzrange(v_first, v_last, '[)'))
         and tstzrange(r.starts_at, r.blocked_until, '[)') && tstzrange(v_first, v_last + v_after, '[)')) then
       raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = public._series_blocked_detail('car_busy', p_series_id, p_car_id, v_first, v_last + v_after, v_origin);
     end if;
@@ -20919,6 +21122,8 @@ begin
     end if;
   exception when others then
     if sqlstate = 'MDR03' then raise; end if;
+    -- DB3-R: the שמירת זמן question (and its detail) reaches the app as it is
+    if sqlerrm in ('ride_over_reservation', 'reservation_over_rides') then raise; end if;
     raise exception 'series_car_unavailable' using errcode = 'MDR03', detail = sqlerrm;
   end;
 
@@ -21473,7 +21678,7 @@ begin
   if coalesce(current_setting('app.day_car_swap',true),'')='on' then return null; end if;
   if coalesce(current_setting('app.coordinator_planning',true),'')='on'
     and exists(select 1 from public.cars c where c.id=p_car_id and public.can_manage_week(c.department_id,p_week_start))
-    and exists(select 1 from public.rides r where r.car_id=p_car_id and r.id is distinct from p_ride_id and r.status<>'cancelled' and not r.draft_hold
+    and exists(select 1 from public.rides r where r.car_id=p_car_id and r.id is distinct from p_ride_id and r.status<>'cancelled' and not r.draft_hold and not public.ride_is_reservation(r.id)
       and tstzrange(r.starts_at,r.ends_at,'[)') && tstzrange(p_starts_at,p_ends_at,'[)')) then return 0; end if;
   return public.prepare_manual_ride_window_before_planning(p_car_id,p_week_start,p_starts_at,p_ends_at,p_ride_id);
 end $$;
@@ -21490,8 +21695,13 @@ declare required int; next_start timestamptz; result smallint; previous record;
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_car_id::text,0));
   if p_ends_at<=p_starts_at then raise exception 'invalid_ride_window'; end if;
-  if exists(select 1 from public.rides where car_id=p_car_id and id is distinct from p_ride_id and status<>'cancelled' and not draft_hold
+  if exists(select 1 from public.rides where car_id=p_car_id and id is distinct from p_ride_id and status<>'cancelled' and not draft_hold and not public.ride_is_reservation(id)
     and tstzrange(starts_at,ends_at,'[)') && tstzrange(p_starts_at,p_ends_at,'[)')) then
+    -- DB3-R: a שמירת זמן with nobody on it over rides is asked about by rides_before_write; it squeezes nobody
+    if coalesce(current_setting('app.placing_hold',true),'')='on'
+       or coalesce((select holds_time_only from public.rides where id=p_ride_id), false) then
+      return null;
+    end if;
     raise exception 'ride_time_overlap' using errcode='23P01';
   end if;
   select public.required_turnaround_minutes(c.department_id,p_week_start) into required from public.cars c where c.id=p_car_id;
@@ -22452,7 +22662,10 @@ begin
       reason:='bad_window'; other_ride_id:=null; return next;
     end if;
     select other.id into o from public.rides other where other.id<>r.id and other.status<>'cancelled' and not other.draft_hold and not r.draft_hold and other.car_id=r.car_id
-      and tstzrange(other.starts_at,other.ends_at,'[)') && tstzrange(r.starts_at,r.ends_at,'[)') order by other.starts_at limit 1;
+      and tstzrange(other.starts_at,other.ends_at,'[)') && tstzrange(r.starts_at,r.ends_at,'[)')
+      -- DB3-R: an empty שמירת זמן kept under a ride is no overlap
+      and not other.holds_time_only and not r.holds_time_only
+      order by other.starts_at limit 1;
     if o is not null then reason:='car_overlap'; other_ride_id:=o; return next; end if;
     other_ride_id:=null;
     -- R20B1: the next ride on the car starts inside this ride's turnaround (the ride trigger refuses it on publish);
@@ -27111,6 +27324,42 @@ $$;
 ALTER FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."rides_a_holds_time_only"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  if new.driver_id is not null or new.auto_relocation then new.holds_time_only := false; end if;
+  return new;
+end $$;
+
+
+ALTER FUNCTION "public"."rides_a_holds_time_only"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."rides_apply_reservation_answers"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_pending jsonb := nullif(current_setting('app.reservation_pending', true), '')::jsonb; v_item jsonb;
+begin
+  if v_pending is null or jsonb_array_length(v_pending) = 0
+     or not exists (select 1 from jsonb_array_elements(v_pending) e where (e.value ->> 'ride')::uuid = new.id) then
+    return null;
+  end if;
+  perform set_config('app.reservation_pending',
+    coalesce((select jsonb_agg(e.value) from jsonb_array_elements(v_pending) e where (e.value ->> 'ride')::uuid <> new.id), '[]')::text, true);
+  for v_item in select e.value from jsonb_array_elements(v_pending) e where (e.value ->> 'ride')::uuid = new.id loop
+    perform public._apply_reservation_answer((v_item ->> 'res')::uuid, v_item ->> 'action', new.id,
+      (v_item ->> 'from')::timestamptz, (v_item ->> 'until')::timestamptz);
+  end loop;
+  return null;
+end $$;
+
+
+ALTER FUNCTION "public"."rides_apply_reservation_answers"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."rides_awaiting_answer"("p_department_id" "uuid", "p_week_start" "date") RETURNS TABLE("ride_id" "uuid")
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -27140,6 +27389,7 @@ CREATE OR REPLACE FUNCTION "public"."rides_before_write"() RETURNS "trigger"
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
 declare required int; collision boolean; planning boolean; same_window boolean:=false; v_mine uuid[];
+  v_moved boolean; v_answers jsonb := public._reservation_answers(); v_res record; v_ans text; v_over jsonb;
 begin
   perform pg_advisory_xact_lock(hashtextextended(new.car_id::text,0));
   required:=coalesce(public.required_turnaround_minutes(new.department_id,new.week_start),30);
@@ -27148,6 +27398,7 @@ begin
   if tg_op='UPDATE' then same_window:=new.car_id=old.car_id and new.starts_at=old.starts_at and new.ends_at=old.ends_at and new.status=old.status; end if;
   -- REQ §13.161 (b): the requests on this ride; their own open proposals never block it.
   if tg_op='UPDATE' then select coalesce(array_agg(request_id),'{}') into v_mine from public.ride_requests where ride_id=new.id; end if;
+  -- DB3-R: the Sadran's planning mode keeps its private planning drafts, a שמירת זמן included (no question there).
   select coalesce(current_setting('app.day_car_swap',true),'')<>'on' and (exists(select 1 from public.rides r where r.car_id=new.car_id and r.id<>new.id and r.status<>'cancelled'
     and not r.draft_hold
     and tstzrange(r.starts_at,r.ends_at,'[)') && tstzrange(new.starts_at,new.ends_at,'[)'))
@@ -27174,11 +27425,67 @@ begin
        and exists(select 1 from public.car_maintenance_blocks b where b.car_id=new.car_id
       and tstzrange(b.starts_at,b.ends_at,'[)') && tstzrange(new.starts_at,new.blocked_until,'[)')) then
       raise exception 'ride_conflicts_with_maintenance' using detail = public._maintenance_conflict_detail(new.car_id, new.starts_at, new.blocked_until); end if;
+
+    -- DB3-R (REQ item 285, owner 2026-12-04): a שמירת זמן is a question, not a refusal, wherever a ride is placed or
+    -- moved. Only a ride that is new, moved, or grown is asked (shrinking never takes more time); while an answer is
+    -- being applied, nothing is asked again. The answer travels on the retried call (`x-reservation-answers`,
+    -- {"<reservation id>": keep|shorten|remove|join, "rides": keep}) and is applied together with this write.
+    v_moved := tg_op='INSERT' or old.status='cancelled' or old.draft_hold or new.car_id is distinct from old.car_id
+      or new.starts_at < old.starts_at or new.blocked_until > old.blocked_until;
+    if v_moved and not new.planning_conflict and coalesce(current_setting('app.day_car_swap',true),'')<>'on'
+       and coalesce(current_setting('app.reservation_applying',true),'')<>'on' then
+      if new.holds_time_only then
+        -- an empty שמירת זמן over rides: asked once, nobody is told; other reservations under it do not matter
+        select coalesce(jsonb_agg(jsonb_build_object('ride_id', r.id, 'name', coalesce(p.full_name, ''),
+                 'starts_at', r.starts_at, 'ends_at', r.ends_at) order by r.starts_at, r.id), '[]'::jsonb) into v_over
+        from public.rides r left join public.profiles p on p.id = public._ride_owner_id(r.id)
+        where r.car_id=new.car_id and r.id<>new.id and r.status<>'cancelled' and not r.draft_hold
+          and tstzrange(r.starts_at,r.ends_at,'[)') && tstzrange(new.starts_at,new.ends_at,'[)')
+          and not public.ride_is_reservation(r.id);
+        if jsonb_array_length(v_over) > 0 and coalesce(v_answers ->> 'rides', '') <> 'keep' then
+          raise exception 'reservation_over_rides' using errcode = 'P0001', detail = jsonb_build_object('rides', v_over)::text;
+        end if;
+      else
+        for v_res in
+          select r.id, r.holds_time_only from public.rides r
+          where r.car_id=new.car_id and r.id<>new.id and r.status<>'cancelled' and not r.draft_hold
+            and not (new.series_id is not null and r.series_id is not distinct from new.series_id)
+            -- the time itself; the turnaround next to a שמירת זמן is not asked about
+            and tstzrange(r.starts_at,r.ends_at,'[)') && tstzrange(new.starts_at,new.ends_at,'[)')
+            and public.ride_is_reservation(r.id)
+          order by r.starts_at, r.id
+        loop
+          v_ans := v_answers ->> v_res.id::text;
+          if v_ans is null then
+            raise exception 'ride_over_reservation' using errcode = 'P0001',
+              detail = public._reservation_question(v_res.id, new.starts_at, new.blocked_until)::text;
+          elsif v_ans = 'keep' then
+            -- only a שמירת זמן with nobody on it stays under a ride
+            if not v_res.holds_time_only then raise exception 'not_authorized' using errcode = 'P0001'; end if;
+          elsif v_ans in ('shorten', 'remove', 'join') then
+            perform set_config('app.reservation_pending',
+              (coalesce(nullif(current_setting('app.reservation_pending', true), ''), '[]')::jsonb
+               || jsonb_build_array(jsonb_build_object('res', v_res.id, 'action', v_ans, 'ride', new.id,
+                    'from', new.starts_at, 'until', new.blocked_until)))::text, true);
+            -- applied right after this row is written (rides_apply_reservation_answers); checked at commit
+            set constraints public.rides_no_overlap_per_car deferred;
+          else
+            raise exception 'not_authorized' using errcode = 'P0001';
+          end if;
+        end loop;
+      end if;
+    end if;
+
     if not new.planning_conflict and coalesce(current_setting('app.day_car_swap',true),'')<>'on' and exists(select 1 from public.rides r where r.car_id=new.car_id and r.id<>new.id and r.status<>'cancelled'
       and not r.draft_hold
       and (not same_window or not r.planning_conflict)
       -- REQ §13.77: consecutive legs of one multi-day series need no turnaround buffer.
       and not (new.series_id is not null and r.series_id = new.series_id)
+      -- DB3-R: a שמירת זמן over the ride's own time was asked about above (and answered); next to one the turnaround
+      -- stays as it was. A שמירת זמן with nobody on it that shares the ride's time was kept there ("לשבץ בכל זאת").
+      and not (public.ride_is_reservation(r.id) and v_answers ? r.id::text)
+      and not ((new.holds_time_only or r.holds_time_only)
+               and tstzrange(r.starts_at,r.ends_at,'[)') && tstzrange(new.starts_at,new.ends_at,'[)'))
       and tstzrange(r.starts_at,r.blocked_until,'[)') && tstzrange(new.starts_at,new.blocked_until,'[)')) then
       raise exception 'ride_turnaround_conflict' using errcode='23P01';
     end if;
@@ -33503,6 +33810,8 @@ begin
                and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(v_start, v_end, '[)')) then
     raise exception 'maintenance_overlap' using errcode = 'P0001';
   end if;
+  -- DB3-R: rides the new hours newly cover are asked about first
+  perform public._maintenance_over_rides(v_old.car_id, v_start, v_end, v_old.starts_at, v_old.ends_at);
   perform set_config('app.audit_reason', 'update_car_maintenance', true);
   update public.car_maintenance_blocks set starts_at = v_start, ends_at = v_end where id = p_block_id;
   select count(*) into v_flagged from public.rides r
@@ -36330,6 +36639,7 @@ CREATE TABLE IF NOT EXISTS "public"."rides" (
     "series_id" "uuid",
     "auto_relocation" boolean DEFAULT false NOT NULL,
     "draft_hold" boolean DEFAULT false NOT NULL,
+    "holds_time_only" boolean DEFAULT false NOT NULL,
     CONSTRAINT "rides_cancel_consistency_ck" CHECK (((("cancelled_at" IS NULL) AND ("cancelled_by" IS NULL) AND ("cancel_reason" IS NULL) AND ("status" <> 'cancelled'::"public"."ride_status")) OR (("cancelled_at" IS NOT NULL) AND ("cancelled_by" IS NOT NULL) AND ("cancel_reason" IS NOT NULL) AND ("status" = 'cancelled'::"public"."ride_status")))),
     CONSTRAINT "rides_ends_qh_ck" CHECK (("public"."is_quarter_hour"("ends_at") OR "public"."is_same_day_end"("ends_at"))),
     CONSTRAINT "rides_needs_driver_ck" CHECK (((NOT "needs_driver") OR ("driver_id" IS NULL))),
@@ -36349,6 +36659,10 @@ ALTER TABLE "public"."rides" OWNER TO "postgres";
 
 
 COMMENT ON COLUMN "public"."rides"."draft_hold" IS 'REQ §13.161 (b): an open shift/origin proposal of a request on this ride holds the car instead; this ride''s own time does not (synced by _sync_draft_hold).';
+
+
+
+COMMENT ON COLUMN "public"."rides"."holds_time_only" IS 'DB3-R: a time reservation with nobody on it - holds time only; may stand under a ride after the question. Cleared once anyone is on it.';
 
 
 
@@ -37842,7 +38156,7 @@ ALTER TABLE ONLY "public"."ride_types"
 
 
 ALTER TABLE ONLY "public"."rides"
-    ADD CONSTRAINT "rides_no_overlap_per_car" EXCLUDE USING "gist" ("car_id" WITH =, "tstzrange"("starts_at", "ends_at", '[)'::"text") WITH &&) WHERE ((("status" <> 'cancelled'::"public"."ride_status") AND (NOT "planning_conflict") AND (NOT "draft_hold"))) DEFERRABLE;
+    ADD CONSTRAINT "rides_no_overlap_per_car" EXCLUDE USING "gist" ("car_id" WITH =, "tstzrange"("starts_at", "ends_at", '[)'::"text") WITH &&) WHERE ((("status" <> 'cancelled'::"public"."ride_status") AND (NOT "planning_conflict") AND (NOT "draft_hold") AND (NOT "holds_time_only"))) DEFERRABLE;
 
 
 
@@ -39374,11 +39688,19 @@ CREATE OR REPLACE TRIGGER "ride_editors_set_updated_at" BEFORE UPDATE ON "public
 
 
 
+CREATE OR REPLACE TRIGGER "ride_passengers_clear_holds_time_only" AFTER INSERT ON "public"."ride_passengers" FOR EACH ROW EXECUTE FUNCTION "public"."_clear_holds_time_only"();
+
+
+
 CREATE OR REPLACE TRIGGER "ride_passengers_notify_private_car_owners" AFTER INSERT OR DELETE ON "public"."ride_passengers" FOR EACH ROW EXECUTE FUNCTION "public"."ride_people_notify_private_car_owners"();
 
 
 
 CREATE OR REPLACE TRIGGER "ride_requests_chain_cleanup" AFTER DELETE ON "public"."ride_requests" FOR EACH ROW EXECUTE FUNCTION "public"."ride_requests_chain_cleanup"();
+
+
+
+CREATE OR REPLACE TRIGGER "ride_requests_clear_holds_time_only" AFTER INSERT ON "public"."ride_requests" FOR EACH ROW EXECUTE FUNCTION "public"."_clear_holds_time_only"();
 
 
 
@@ -39515,6 +39837,14 @@ CREATE CONSTRAINT TRIGGER "rider_off_route_rides" AFTER UPDATE OF "origin_id", "
 
 
 CREATE CONSTRAINT TRIGGER "rider_off_route_stops" AFTER INSERT OR DELETE OR UPDATE ON "public"."request_stops" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "public"."_tg_rider_off_route"();
+
+
+
+CREATE OR REPLACE TRIGGER "rides_a_holds_time_only" BEFORE INSERT OR UPDATE OF "driver_id", "auto_relocation", "holds_time_only" ON "public"."rides" FOR EACH ROW EXECUTE FUNCTION "public"."rides_a_holds_time_only"();
+
+
+
+CREATE OR REPLACE TRIGGER "rides_apply_reservation_answers" AFTER INSERT OR UPDATE ON "public"."rides" FOR EACH ROW EXECUTE FUNCTION "public"."rides_apply_reservation_answers"();
 
 
 
@@ -42431,6 +42761,11 @@ GRANT ALL ON FUNCTION "public"."_apply_proposal_group"("p_proposal_id" "uuid") T
 
 
 
+REVOKE ALL ON FUNCTION "public"."_apply_reservation_answer"("p_res" "uuid", "p_action" "text", "p_ride" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_apply_reservation_answer"("p_res" "uuid", "p_action" "text", "p_ride" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") TO "service_role";
 
@@ -42533,6 +42868,11 @@ GRANT ALL ON FUNCTION "public"."_car_tasks_for_profile"("p_profile_id" "uuid", "
 
 REVOKE ALL ON FUNCTION "public"."_chain_variant"("p_route" "jsonb", "p_side" "text", "p_chained" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_chain_variant"("p_route" "jsonb", "p_side" "text", "p_chained" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_clear_holds_time_only"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_clear_holds_time_only"() TO "service_role";
 
 
 
@@ -42868,6 +43208,11 @@ GRANT ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) TO "servic
 
 REVOKE ALL ON FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_maintenance_conflict_detail"("p_car_id" "uuid", "p_from" timestamp with time zone, "p_to" timestamp with time zone) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_maintenance_over_rides"("p_car" "uuid", "p_start" timestamp with time zone, "p_end" timestamp with time zone, "p_old_start" timestamp with time zone, "p_old_end" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_maintenance_over_rides"("p_car" "uuid", "p_start" timestamp with time zone, "p_end" timestamp with time zone, "p_old_start" timestamp with time zone, "p_old_end" timestamp with time zone) TO "service_role";
 
 
 
@@ -43442,6 +43787,16 @@ GRANT ALL ON FUNCTION "public"."_request_riders_json"("p_request_id" "uuid") TO 
 
 REVOKE ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_request_save_unchanged"("p_request_id" "uuid", "payload" "jsonb", "p_trip_type" "public"."trip_type", "p_trip_shape" "public"."trip_shape", "p_needs_car" boolean, "p_one_way_mode" "public"."leg_car_mode", "p_origin_id" "uuid", "p_origin_text" "text", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_placement_only" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_reservation_answers"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_reservation_answers"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_reservation_question"("p_res" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_reservation_question"("p_res" "uuid", "p_from" timestamp with time zone, "p_until" timestamp with time zone) TO "service_role";
 
 
 
@@ -46175,6 +46530,16 @@ GRANT ALL ON FUNCTION "public"."ride_stretches"("p_ride_id" "uuid") TO "authenti
 REVOKE ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") TO "service_role";
 GRANT ALL ON FUNCTION "public"."riders_losing_places"("p_ride_id" "uuid", "p_removed" "jsonb") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."rides_a_holds_time_only"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."rides_a_holds_time_only"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."rides_apply_reservation_answers"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."rides_apply_reservation_answers"() TO "service_role";
 
 
 

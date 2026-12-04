@@ -138,10 +138,14 @@ declare
   s1 uuid := (select id from series_ids where k = 's1');
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', sadran, 'role', 'authenticated')::text, true);
+  -- DB3-R (owner 2026-12-04): the car is held only by an empty שמירת זמן, so a move by hand asks about it
+  -- ("לשבץ בכל זאת?") instead of refusing; unanswered, nothing moves.
   begin
     perform public.move_series(s1, busy, null);
-    raise exception 'move_series accepted a busy car';
-  exception when sqlstate 'MDR03' then null; end;
+    raise exception 'move_series accepted a car held by a שמירת זמן without asking';
+  exception when others then
+    if sqlerrm <> 'ride_over_reservation' then raise; end if;
+  end;
   assert (select count(*) = 3 from public.rides where series_id = s1 and status <> 'cancelled'
           and car_id = '00000000-0000-0000-0000-000000000040'), 'failed move did not leave the series in place';
 
@@ -169,10 +173,13 @@ begin
     'starts_at', leg.starts_at, 'ends_at', leg.ends_at,
     'origin_id', leg.origin_id, 'destination_id', leg.destination_id);
 
+  -- DB3-R: the busy car is held only by an empty שמירת זמן - asked about, not refused
   begin
     perform public.edit_ride(payload || jsonb_build_object('car_id', busy), leg.version);
-    raise exception 'edit_ride moved a series onto a busy car';
-  exception when sqlstate 'MDR03' then null; end;
+    raise exception 'edit_ride moved a series onto a car held by a שמירת זמן without asking';
+  exception when others then
+    if sqlerrm <> 'ride_over_reservation' then raise; end if;
+  end;
 
   perform public.edit_ride(payload || jsonb_build_object('car_id', target_car), leg.version);
   assert (select count(*) = 3 from public.rides where series_id = s1 and status <> 'cancelled'
