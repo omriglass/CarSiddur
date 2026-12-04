@@ -75,7 +75,8 @@ import { useRecentlyWashedCarIds } from "@/features/carCare/hooks";
 import { useDepartmentSettings, useWeekRequestsWithNames } from "@/features/sadran/hooks";
 import { groupByDay } from "@/features/siddur/dayGrouping";
 import { carAwayPlaceAtDayStart, hideIdleTemporaryCars } from "@/components/weekGridCars";
-import { type CarFreeWindow } from "@/features/siddur/freeWindows";
+import { roundUpToQuarterHour, type CarFreeWindow } from "@/features/siddur/freeWindows";
+import { toInstant } from "@/features/requests/mapper";
 import {
   useBoardRides,
   useCarLocations,
@@ -375,7 +376,10 @@ export function SiddurPage() {
       label: targets.length === 1 ? he.rideDetail.edit : tv("rideDetail.editRequestOf", { name: target.requester }),
     }));
   })();
-  const dayFreeWindows = useDayFreeWindows(departmentId, isLiveDay ? weekStart : undefined, isLiveDay ? (activeDay ?? undefined) : undefined, now);
+  // Owner 2026-12-04: a tapped slot may be earlier today, so the car's free hours count from the start of today;
+  // the phone list's free gaps below still start now.
+  const dayFreeWindows = useDayFreeWindows(departmentId, isLiveDay ? weekStart : undefined, isLiveDay ? (activeDay ?? undefined) : undefined,
+    new Date(toInstant(today, "00:00", false)));
 
   const myPrivateCarIds = new Set((carsQuery.data ?? [])
     .filter((car) => car.type === "temporary" && mayUseCar(car, profileId, privateCarUsers) && car.status === "active").map((car) => car.id));
@@ -414,6 +418,7 @@ export function SiddurPage() {
   /** Free gaps ≥ 1h per car, tappable rows in the phone day list (UX_FLOWS.md §18). */
   const freeGapRows = isLiveDay
     ? dayFreeWindows.freeWindows
+        .map((w) => ({ ...w, start: Math.max(w.start, roundUpToQuarterHour(now.getTime())) }))
         .filter((w) => w.end - w.start >= 60 * 60_000)
         .map((w) => ({
           ...w,

@@ -46,9 +46,9 @@ vi.mock("@/components/DestinationCombobox", () => ({ DestinationCombobox: ({ onC
 // picker (`label={t('field.children')}`) so both can render at once without an ambiguous query.
 vi.mock("@/components/CompanionPicker", () => ({ CompanionPicker: ({ onChange, label }: { onChange: (value: string[]) => void; label?: string }) => <button type="button" onClick={() => onChange(["member"])}>{label ?? "Member"}</button> }));
 
-function show(initialStartTime = "12:00") {
+function show(initialStartTime = "12:00", now = new Date("2044-01-03T00:00:00Z"), day = "2044-01-03") {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-    <QuickRequestSheet open onOpenChange={vi.fn()} departmentId="department" weekStart="2044-01-03" day="2044-01-03" initialStartTime={initialStartTime} initialCarId="car" cars={[{ id: "car", name: "Car", type: "shared" }]} freeWindows={[{ carId: "car", start: 0, end: Infinity }]} now={new Date("2044-01-03T00:00:00Z")} />
+    <QuickRequestSheet open onOpenChange={vi.fn()} departmentId="department" weekStart="2044-01-03" day={day} initialStartTime={initialStartTime} initialCarId="car" cars={[{ id: "car", name: "Car", type: "shared" }]} freeWindows={[{ carId: "car", start: 0, end: Infinity }]} now={now} />
   </MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => { mocks.submit.mockReset(); mocks.setCompanions.mockReset(); mocks.setChildren.mockReset(); mocks.success.mockReset(); });
@@ -120,5 +120,22 @@ describe("quick request sheet (RequestForm's variant=\"quick\")", () => {
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
     expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ trip_shape: "round_trip", needs_car_at_destination: true, depart_at: "2044-01-03T10:00:00.000Z", return_at: "2044-01-03T12:00:00.000Z", adults: 1 });
     expect(mocks.submit.mock.calls[0]![0].reserve_missing_driver).toBeUndefined();
+  });
+
+  // Owner 2026-12-04: taking a car for hours already passed today is allowed; only an earlier day is refused.
+  it("takes a car for an hour that already passed today", async () => {
+    mocks.submit.mockResolvedValue({ status: "assigned", car_id: "car" });
+    show("09:00", new Date("2044-01-03T12:00:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "Destination" }));
+    expect(screen.queryByText(he.quickRequest.pastSlotTooltip)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: he.quickRequest.submit }));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ depart_at: "2044-01-03T07:00:00.000Z" });
+  });
+
+  it("refuses an earlier day", () => {
+    show("09:00", new Date("2044-01-04T08:00:00Z"));
+    expect(screen.getByText(he.quickRequest.pastSlotTooltip)).toBeVisible();
+    expect(screen.getByRole("button", { name: he.quickRequest.submit })).toBeDisabled();
   });
 });

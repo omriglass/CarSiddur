@@ -38,7 +38,7 @@ import { he, t, tv } from "@/i18n/he";
 import { asRequestFormSave, withFreedCarChoice } from "@/lib/appSurface";
 import { errorToReport, reportClientError } from "@/features/diagnostics/reportClientError";
 import { showErrorToast } from "@/lib/rpc";
-import { formatTime, weekdayIndex } from "@/lib/time";
+import { dateKey, formatTime, weekdayIndex } from "@/lib/time";
 import { DEFAULT_HOP_MINUTES } from "@/lib/rideRoute";
 import { cn } from "@/lib/utils";
 import { effectiveWeekSettings } from "@/lib/weekSettings";
@@ -920,7 +920,8 @@ export function RequestForm({
     );
   const otherFreeCar =
     quickContext && !carIsFree ? quickContext.cars.find((c) => c.id !== quickCarId && isSlotFree(quickContext.freeWindows, c.id, startMs, endMs)) : undefined;
-  const isPast = !!quickContext && selectedMs < quickContext.now.getTime();
+  // Owner 2026-12-04: earlier hours of today are fine (the server refuses only an earlier day, ED1).
+  const isPast = !!quickContext && day < dateKey(quickContext.now);
   const outsideDay = !!quickContext && (startMs < toInstantMs(day, "00:00") || endMs > toInstantMs(isMultiDay ? returnDayValue : day, "23:59"));
   const invalidTime = !!quickContext && (endMs <= startMs || outsideDay);
 
