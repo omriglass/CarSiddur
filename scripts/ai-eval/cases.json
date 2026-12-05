@@ -1638,6 +1638,153 @@
         "target_ride": "RIDE_2",
         "car": "ואן 7 מקומות"
       }
+    },
+    {
+      "id": "gap-leave-there",
+      "text": "חיפה מחר ב־9, יוצאים מחיפה ב־13",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "09:00",
+        "return_time": "13:00",
+        "return_time_mode": "leave"
+      }
+    },
+    {
+      "id": "gap-back-home",
+      "text": "חיפה מחר ב־9, חוזרים הביתה ב־13",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "return_time": "13:00",
+        "return_time_mode": null
+      }
+    },
+    {
+      "id": "gap-edit-leave",
+      "text": "בנסיעה לחיפה ביום ראשון אני יוצא מחיפה ב־14",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_1",
+        "return_time": "14:00",
+        "return_time_mode": "leave"
+      }
+    },
+    {
+      "id": "gap-edit-driver",
+      "text": "דנה תנהג בנסיעה לחיפה ביום ראשון",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_1",
+        "driver": "דנה כהן"
+      }
+    },
+    {
+      "id": "gap-edit-driver-me",
+      "text": "אני אנהג בנסיעה לעפולה ביום ראשון",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_2",
+        "driver": "me"
+      }
+    },
+    {
+      "id": "gap-new-no-driver",
+      "text": "חיפה מחר ב־9 עם דנה כהן",
+      "expect": {
+        "intent": "new_request",
+        "driver": null
+      }
+    },
+    {
+      "id": "gap-description",
+      "text": "בנימינה מחר עד 10, תכתוב לכולם שנפגשים בשער",
+      "expect": {
+        "intent": "new_request",
+        "time": "10:00",
+        "ride_description": {
+          "contains": "שער"
+        }
+      }
+    },
+    {
+      "id": "gap-note-not-description",
+      "text": "בנימינה מחר עד 10, תגיד לסדרן שזה דחוף",
+      "expect": {
+        "intent": "new_request",
+        "ride_description": null
+      }
+    },
+    {
+      "id": "ultimate-every-detail",
+      "_comment": "Owner 2026-12-05: one sentence fills a very complex form. Every detail a single ride can hold (mirrors the e2e 'one complex sentence' in ask-in-words.spec.ts).",
+      "text": "ביום ראשון מפרדס חנה לחיפה לעבודה, צריכה להיות שם עד 10. בדרך עוצרים בזכרון יעקב, צריך להיות שם עד 9, ובחזור עוצרים בבנימינה. יוצאים מחיפה ב־14. דנה כהן באה רק הלוך ויורדת בזכרון, אחותי רות רק חוזרת איתנו ויורדת בבנימינה, ועוד חבר. ילד בכיסא בטיחות וילד בבוסטר, הרבה ציוד וצריך וו גרירה. אני גמישה בחצי שעה. עם הסקודה אם אפשר, כל שבוע. אם אין רכב, הקפצה לבנימינה עד 9:30 ואיסוף משם ב־13. תכתוב לכולם שנפגשים בשער.",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "origin": "פרדס חנה",
+        "destination": "חיפה",
+        "ride_type": "עבודה",
+        "time_mode": "arrive_by",
+        "time": "10:00",
+        "return_time": "14:00",
+        "return_time_mode": "leave",
+        "stops": [
+          {
+            "leg": "out",
+            "place": "זכרון יעקב",
+            "time": "09:00"
+          },
+          {
+            "leg": "return",
+            "place": "בנימינה"
+          }
+        ],
+        "people": [
+          "דנה כהן"
+        ],
+        "guests": [
+          "רות"
+        ],
+        "extra_adults": 1,
+        "child_seats": 1,
+        "boosters": 1,
+        "riders": [
+          {
+            "name": "דנה כהן",
+            "leg": "out",
+            "alight_at": "זכרון יעקב"
+          },
+          {
+            "name": "רות",
+            "leg": "return",
+            "alight_at": "בנימינה"
+          }
+        ],
+        "needs": [
+          "large_trunk",
+          "tow_hitch"
+        ],
+        "flex": {
+          "leg": "both",
+          "early_minutes": 30,
+          "late_minutes": 30,
+          "all_day": false
+        },
+        "car": "סקודה",
+        "repeat_weeks": 1,
+        "fallback": {
+          "kind": "alternative",
+          "place": {
+            "list_name": "בנימינה"
+          },
+          "arrive_by": "09:30",
+          "pickup_at": "13:00"
+        },
+        "ride_description": {
+          "contains": "שער"
+        }
+      }
     }
   ]
 }

@@ -23,7 +23,8 @@ const fits = (asked: string, directory: readonly AskDirectoryPerson[]) => direct
 
 /** The names of a draft that mean people on the request (not guests, not people being removed from a ride). */
 function draftNames(draft: AskDraft): string[] {
-  return [...new Set([...(draft.people ?? []), ...(draft.riders ?? []).map((r) => r.name), ...(draft.for_person ? [draft.for_person] : [])])];
+  const driver = draft.driver && draft.driver.toLowerCase() !== "me" ? [draft.driver] : [];
+  return [...new Set([...(draft.people ?? []), ...(draft.riders ?? []).map((r) => r.name), ...(draft.for_person ? [draft.for_person] : []), ...driver])];
 }
 
 /** Every mention of `from` in the draft's people fields becomes `to`. */
@@ -34,6 +35,7 @@ export function renamePerson(draft: AskDraft, from: string, to: string): AskDraf
     people: [...new Set((draft.people ?? []).map(swap))],
     riders: (draft.riders ?? []).map((r) => ({ ...r, name: swap(r.name) })),
     for_person: draft.for_person ? swap(draft.for_person) : draft.for_person,
+    driver: draft.driver ? swap(draft.driver) : draft.driver,
   };
 }
 

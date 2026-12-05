@@ -42,6 +42,8 @@ export interface AskModelAnswer {
   time_mode?: "depart" | "arrive_by" | null;
   time?: string | null;
   return_time?: string | null;
+  /** REQ item 258 (owner 2026-12-05): "leave" = return_time is when they leave the place (the form's "יציאה משם"). */
+  return_time_mode?: "back" | "leave" | null;
   trip_type?: "round_trip" | "one_way" | "drop_off" | null;
   destination?: AskPlaceRef | null;
   origin?: AskPlaceRef | null;
@@ -69,6 +71,10 @@ export interface AskModelAnswer {
   for_person?: string | null;
   guests?: string[];
   keep_car?: boolean | null;
+  /** edit_request: who drives from now on — a name, or "me" (the form's "מי נוהג/ת?"). */
+  driver?: string | null;
+  /** The words everyone on the ride sees (the form's "תיאור הנסיעה"); never the note to the Sadran. */
+  ride_description?: string | null;
   ask?: AskQuestion | null;
 }
 
@@ -81,7 +87,7 @@ export interface AskDraft extends Omit<AskModelAnswer, "matching_rides"> {
 }
 
 const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand", "flex", "window",
-  "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "for_person", "keep_car"] as const;
+  "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "for_person", "keep_car", "driver", "ride_description"] as const;
 const LISTS = ["people", "remove_people", "stops", "needs", "riders", "guests"] as const;
 
 /** A follow-up answer completed from the previous draft (same intent; an "unclear" answer keeps the draft's intent). */
@@ -98,6 +104,9 @@ function withPrevious(answer: AskModelAnswer, previous: AskDraft | null | undefi
       kept = true;
     }
   }
+  // how the return hour reads goes with the hour: a new hour without "leave" is a back-home hour
+  if ((answer.return_time ?? null) !== null) merged.return_time_mode = answer.return_time_mode ?? null;
+  else if ((merged.return_time_mode ?? null) === null && previous.return_time_mode) merged.return_time_mode = previous.return_time_mode;
   for (const key of LISTS) {
     if (!(merged[key]?.length) && previous[key]?.length) { (merged as unknown as Record<string, unknown>)[key] = previous[key]; kept = true; }
   }
@@ -193,6 +202,7 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     date_to: answer.date_to && dates.has(answer.date_to) ? answer.date_to : null,
     time: validTime(answer.time),
     return_time: validTime(answer.return_time),
+    return_time_mode: validTime(answer.return_time) && answer.return_time_mode === "leave" ? "leave" : null,
     destination: checkPlace(answer.destination, names),
     origin: checkPlace(answer.origin, names),
     stops: (answer.stops ?? []).filter((s) => (s.text ?? "").trim()).map((s) => ({
@@ -217,6 +227,8 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     for_person: words(answer.for_person),
     guests: (answer.guests ?? []).map((g) => g.trim()).filter(Boolean),
     keep_car: answer.keep_car === true ? true : null,
+    driver: words(answer.driver),
+    ride_description: words(answer.ride_description)?.slice(0, 1000) ?? null,
     ask: answer.ask === "what_flex" ? null : answer.ask ?? null,
     target_ride: null,
     ride_choices: [],
@@ -267,9 +279,10 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
   // a repeat and filing for someone else for a new request only.
   if (answer.intent !== "new_request" && answer.intent !== "edit_request") {
     Object.assign(draft, { flex: null, window: null, return_date: null, ride_type: null, child_seats: null, boosters: null, car: null,
-      repeat_weeks: null, fallback: null, riders: [], for_person: null, guests: [], keep_car: null });
+      repeat_weeks: null, fallback: null, riders: [], for_person: null, guests: [], keep_car: null, ride_description: null });
   }
   if (answer.intent !== "new_request") { draft.repeat_weeks = null; draft.for_person = null; }
+  if (answer.intent !== "edit_request") draft.driver = null;
   const roundTrip = !draft.trip_type || draft.trip_type === "round_trip";
   if (draft.return_date && (!roundTrip || !draft.date || draft.return_date <= draft.date)) { draft.return_date = null; flags.push("return_date_dropped"); }
   if (draft.return_date) { draft.keep_car = null; if (draft.window) { draft.window = null; flags.push("window_dropped"); } }
@@ -288,6 +301,7 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     }
     draft.time = null;
     draft.return_time = null;
+    draft.return_time_mode = null;
     draft.time_mode = null;
     draft.flex = null;
   }

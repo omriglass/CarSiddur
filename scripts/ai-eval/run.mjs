@@ -110,6 +110,8 @@ function scoreField(field, expected, actual) {
     case "fallback": return subset(expected, actual.fallback);
     case "guests": return sameSet(expected, actual.guests ?? []);
     case "riders": return expected.length === (actual.riders ?? []).length && expected.every((e) => (actual.riders ?? []).some((a) => subset(e, a)));
+    // free words (the details for everyone): the expected part must be in them
+    case "ride_description": return expected && typeof expected === "object" ? (actual[field] ?? "").includes(expected.contains) : (actual[field] ?? null) === expected;
     default: return (actual[field] ?? null) === expected;
   }
 }

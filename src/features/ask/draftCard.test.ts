@@ -54,6 +54,19 @@ describe("buildDraftCard", () => {
   });
 });
 
+describe("buildDraftCard: the leave hour, the driver, the details for everyone", () => {
+  it("shows each in the approved words (owner 2026-12-05)", () => {
+    const fresh = buildDraftCard(draft({ date: "2026-11-23", destination: { text: "חיפה", list_name: "חיפה" }, time: "09:00",
+      return_time: "13:00", return_time_mode: "leave", ride_description: "נפגשים בשער" }), null, rides)!;
+    expect(fresh.rows.find((r) => r.key === "back")?.value).toBe(tv("requestSentence.recapLeaveThere", { time: "13:00" }));
+    expect(fresh.rows.find((r) => r.key === "description")).toMatchObject({ label: he.quickRequest.rideDescription, value: "“נפגשים בשער”" });
+    const edit = buildDraftCard(draft({ intent: "edit_request", target_ride: "RIDE_1", driver: "דנה כהן" }), null, rides)!;
+    expect(edit.rows.find((r) => r.key === "driver")).toMatchObject({ label: he.ask.row.driver, value: "דנה כהן" });
+    const me = buildDraftCard(draft({ intent: "edit_request", target_ride: "RIDE_1", driver: "me" }), null, rides)!;
+    expect(me.rows.find((r) => r.key === "driver")?.value).toBe(he.requestSentence.me);
+  });
+});
+
 describe("buildDraftCard: flexibility", () => {
   const ready = draft({ date: "2026-11-23", destination: { text: "x", list_name: "x" }, time: "10:00", return_time: "12:00" });
   it("asks once it may, when nothing else is open, without blocking the form", () => {

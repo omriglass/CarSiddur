@@ -776,7 +776,9 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
   without the note; the card's rows, "? חסר", the last turn's changes, "מתי חוזרים?", the ride chips)
 - Playwright: `npx playwright test --grep @ask-in-words` (the function mocked in the browser: "+" → disclaimer →
   card → "רק הלוך" → the form filled in → sent; the conversation goes `to_form` then `done` with the request; no
-  working key → the option greyed out)
+  working key → the option greyed out; "one complex sentence": every detail one ride can hold — stops with hours,
+  people getting on / off one leg, leave-there hour, seats, needs, flexibility, ride type, car, repeat, plan B, the
+  details for everyone — reaches the stored request)
 - Prompt quality (not CI, calls Google): `node scripts/ai-eval/run.mjs --model <id>`
 
 **QA script**:

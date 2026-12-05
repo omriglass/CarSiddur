@@ -7,7 +7,7 @@
  * No Hebrew here (hard rule 3): place names, people and the member's text arrive as data in the user turn.
  */
 
-export const PROMPT_VERSION = "ai1-2026-12-05.10";
+export const PROMPT_VERSION = "ai1-2026-12-05.11";
 
 export interface AskPlace { name: string; aliases?: string[] }
 export interface AskPerson { name: string; kind: "child" | "member"; drives?: boolean }
@@ -144,6 +144,11 @@ export const RESPONSE_SCHEMA = {
     time_mode: { type: "STRING", nullable: true, enum: ["depart", "arrive_by"] },
     time: { type: "STRING", nullable: true, description: "HH:MM" },
     return_time: { type: "STRING", nullable: true, description: "HH:MM" },
+    return_time_mode: {
+      type: "STRING", nullable: true, enum: ["back", "leave"],
+      description: "How return_time reads: leave = the hour they LEAVE the place to come back ('yotzim mi-<place> be-13', "
+        + "'leaving there at 13', 'ba-13 ani yotse/t mi-sham'); back = back home by then; null when return_time is null",
+    },
     trip_type: { type: "STRING", nullable: true, enum: ["round_trip", "one_way", "drop_off"] },
     destination: placeRef,
     origin: placeRef,
@@ -218,14 +223,16 @@ export const RESPONSE_SCHEMA = {
     for_person: { type: "STRING", nullable: true, description: "new_request filed for someone else who goes without the member ('book Dana a car'); their name, else null" },
     guests: { type: "ARRAY", items: { type: "STRING" }, description: "Named people who are not members ('my sister Ruth' = Ruth); members and children go in people" },
     keep_car: { type: "BOOLEAN", nullable: true, description: "true when the member leaves the car at the destination for others and comes back with it later; else null" },
+    driver: { type: "STRING", nullable: true, description: "edit_request: who drives the ride from now on ('<name> tinhag / yinhag' = that name as in people; 'ani anhag' / 'I will drive' = me); else null" },
+    ride_description: { type: "STRING", nullable: true, description: "new_request / edit_request: words the member asks to show everyone on the ride ('write for everyone that we meet at the gate' = 'we meet at the gate', in the member's language); never a note or request to the coordinator; else null" },
     ask: { type: "STRING", nullable: true, enum: ["which_ride", "what_day", "what_place", "what_time"] },
   },
-  required: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
+  required: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "return_time_mode", "trip_type", "destination", "origin", "stops",
     "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "flex", "window",
-    "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "riders", "for_person", "guests", "keep_car", "ask"],
-  propertyOrdering: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
+    "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "riders", "for_person", "guests", "keep_car", "driver", "ride_description", "ask"],
+  propertyOrdering: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "return_time_mode", "trip_type", "destination", "origin", "stops",
     "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "flex", "window",
-    "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "riders", "for_person", "guests", "keep_car", "ask"],
+    "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "riders", "for_person", "guests", "keep_car", "driver", "ride_description", "ask"],
 } as const;
 
 /** The user turn: the context as JSON, then the member's message. */

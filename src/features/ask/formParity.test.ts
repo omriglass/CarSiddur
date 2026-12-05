@@ -40,18 +40,25 @@ const NEW_SAMPLES: AskDraft[] = [
   draft({ date: "2026-11-24", trip_type: "drop_off", time: "08:00", time_mode: "depart", return_time: "12:00", destination: place("Haifa") }),
   draft({ date: "2026-11-24", trip_type: "one_way", time: "08:00", destination: place("Haifa"), fallback: { kind: "manage", place: null, arrive_by: null, pickup_at: null, pickup_place: null } }),
   draft({ date: "2026-11-24", destination: place("Haifa"), window: { hours: 3, start: "09:00", end: "13:00" } }),
+  draft({ date: "2026-11-24", time: "09:00", return_time: "13:00", return_time_mode: "leave", destination: place("Haifa"), ride_description: "We meet at the gate" }),
 ];
 const base: RequestFormValues = {
   ...REQUEST_FORM_DEFAULTS, departmentId: "dep", weekStart: "2026-11-22", day: "2026-11-23", dayIndex: 1, rideTypeId: "rt",
   destination: { presetId: "d-haifa", name: "Haifa" }, origin: { freeText: "" }, companions: ["p-dana"], children: ["c-noa"], childSeats: 1,
 };
-const EDIT_SAMPLES: AskDraft[] = [draft({ intent: "edit_request", remove_people: ["Dana Cohen", "Noa Glass"] })];
+const EDIT_SAMPLES: AskDraft[] = [
+  draft({ intent: "edit_request", remove_people: ["Dana Cohen", "Noa Glass"] }),
+  draft({ intent: "edit_request", driver: "Omer Bar" }),
+  draft({ intent: "edit_request", driver: "me" }),
+];
+/** The edit is the member's own request ("I'll drive" makes sure they ride and drive). */
+const who = { selfId: "p-me", requesterId: "p-me" };
 
 function filledFields(): Set<string> {
   const filled = new Set<string>();
   for (const sample of NEW_SAMPLES) for (const key of Object.keys(draftToNewRequest(sample, catalog).patch)) filled.add(key);
   for (const sample of [...NEW_SAMPLES, ...EDIT_SAMPLES]) {
-    const { values } = applyDraftEdit(base, { ...sample, intent: "edit_request" }, catalog);
+    const { values } = applyDraftEdit(base, { ...sample, intent: "edit_request" }, catalog, who);
     for (const key of Object.keys(values) as (keyof RequestFormValues)[]) {
       if (JSON.stringify(values[key] ?? null) !== JSON.stringify(base[key] ?? null)) filled.add(key);
     }
@@ -78,8 +85,8 @@ describe("chat ⇄ form parity (formParity.ts)", () => {
     expect(answerFields.filter((key) => !used.has(key as keyof AskDraft) && !DRAFT_FIELDS_NOT_IN_FORM.includes(key as keyof AskDraft))).toEqual([]);
   });
 
-  it("names what the chat does not take yet, and the note to the Sadran is one of them", () => {
+  it("the note to the Sadran is the one field the chat never takes (it is never sent to Google)", () => {
     const missing = listed.filter(([, how]) => "notInChat" in how).map(([field]) => field).sort();
-    expect(missing).toEqual(["driverId", "leaveDestTime", "notes", "rideDescription"]);
+    expect(missing).toEqual(["notes"]);
   });
 });

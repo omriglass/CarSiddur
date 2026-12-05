@@ -352,5 +352,20 @@ describe('normalizeAnswer: the rest of the form (chat = form)', () => {
   it('none of it on a question', () => {
     expect(normalizeAnswer({ intent: 'find_ride', date: '2026-11-19', car: 'Skoda', guests: ['Ruth'] }, context)).toMatchObject({ car: null, guests: [] });
   });
+  it("leaving the place at an hour: 'leave' goes with the return hour, a new hour without it is a back-home hour", () => {
+    const leave = normalizeAnswer({ ...base, return_time: '13:00', return_time_mode: 'leave' }, context);
+    expect(leave).toMatchObject({ return_time: '13:00', return_time_mode: 'leave' });
+    expect(normalizeAnswer({ ...base, return_time_mode: 'leave' }, context).return_time_mode).toBeNull();
+    expect(normalizeAnswer({ intent: 'new_request', return_time: '14:00' }, context, leave)).toMatchObject({ return_time: '14:00', return_time_mode: null });
+    expect(normalizeAnswer({ intent: 'new_request', people: ['Dana'] }, context, leave)).toMatchObject({ return_time: '13:00', return_time_mode: 'leave' });
+    expect(normalizeAnswer({ intent: 'edit_request', matching_rides: ['RIDE_1'], end_shift_minutes: 60, return_time_mode: 'leave' }, context))
+      .toMatchObject({ return_time: '13:00', return_time_mode: null });
+  });
+  it("who drives is an edit's; the details for everyone go with a new request or an edit, never a question", () => {
+    expect(normalizeAnswer({ intent: 'edit_request', matching_rides: ['RIDE_1'], driver: ' Dana ' }, context).driver).toBe('Dana');
+    expect(normalizeAnswer({ ...base, driver: 'Dana', ride_description: ' we meet at the gate ' }, context))
+      .toMatchObject({ driver: null, ride_description: 'we meet at the gate' });
+    expect(normalizeAnswer({ intent: 'ride_info', ride_description: 'x' }, context).ride_description).toBeNull();
+  });
 });
 

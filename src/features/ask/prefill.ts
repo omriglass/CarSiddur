@@ -2,13 +2,14 @@
 // the edited request's loaded values. `understood` = the fields the chat set (the "what was finally sent" diff).
 import type { RequestFormValues } from "@/features/requests/schema";
 
-import { applyDraftEdit, draftToNewRequest, type AskCatalog } from "./draftToForm";
+import { applyDraftEdit, draftToNewRequest, type AskCatalog, type AskEditWho } from "./draftToForm";
 import type { AskFormHandoff } from "./types";
 
 export interface AskPrefill {
   conversationId: string;
   summary: string;
-  apply: (values: RequestFormValues) => { values: RequestFormValues; understood: Partial<RequestFormValues> };
+  /** `who`: an edit's member and the request's requester ("I'll drive"). */
+  apply: (values: RequestFormValues, who?: AskEditWho) => { values: RequestFormValues; understood: Partial<RequestFormValues> };
 }
 
 export type AskFormLists = Omit<AskCatalog, "people">;
@@ -26,8 +27,8 @@ export function editPrefill(handoff: AskFormHandoff, lists: AskFormLists): AskPr
   return {
     conversationId: handoff.conversationId,
     summary: handoff.summary,
-    apply: (values) => {
-      const next = applyDraftEdit(values, handoff.draft, { ...lists, people: handoff.people }).values;
+    apply: (values, who) => {
+      const next = applyDraftEdit(values, handoff.draft, { ...lists, people: handoff.people }, who).values;
       const understood = Object.fromEntries(
         (Object.keys(next) as (keyof RequestFormValues)[])
           .filter((key) => JSON.stringify(next[key] ?? null) !== JSON.stringify(values[key] ?? null))

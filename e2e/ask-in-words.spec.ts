@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { he, tv } from "../src/i18n/he";
+import { formatTime } from "../src/lib/time";
 import { NEVO_DEPARTMENT_ID, SEEDED_USERS, serviceRoleClient, signIn, submitRequestForm } from "./helpers";
 import { PLACES, PROFILE_IDS, dayOfWeek, deleteRequests, dismissGuide, memberOpenWeek, type MemberWeek } from "./request-form";
 
@@ -15,14 +16,14 @@ const memberId = PROFILE_IDS.member2;
 const HOUR_FLEX = { leg: "both", early_minutes: 60, late_minutes: 60, all_day: false };
 
 /** Each turn's request body is kept in `turns`; the typed "שעה" comes back as ±1 hour (what the model would say). */
-async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string; extra?: Record<string, unknown> }, turns: { message?: string; draft?: { ask?: string } }[] = []) {
+async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string; extra?: Record<string, unknown>; people?: Record<string, unknown> }, turns: { message?: string; draft?: { ask?: string } }[] = []) {
   await page.route("**/functions/v1/ask", async (route) => {
     const body = route.request().postDataJSON() as { probe?: boolean; message?: string; draft?: { ask?: string } };
     if (body?.probe) return route.fulfill({ json: options.available ? { available: true } : { available: false, code: "ask_not_configured" } });
     turns.push(body);
     return route.fulfill({
       json: {
-        conversation_id: options.conversationId, turn_id: null, refs: {}, rides: [], people: {},
+        conversation_id: options.conversationId, turn_id: null, refs: {}, rides: [], people: options.people ?? {},
         draft: {
           intent: "new_request", date: options.day, time_mode: "arrive_by", time: "10:00", return_time: null, trip_type: null,
           destination: { text: "בנימינה", list_name: PLACES.binyamina.name }, origin: null, stops: [], people: [], remove_people: [],
@@ -38,6 +39,7 @@ async function mockAsk(page: Page, options: { available: boolean; conversationId
 test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () => {
   let week: MemberWeek;
   const requestIds: string[] = [];
+  const templateIds: string[] = [];
 
   test.beforeAll(async () => {
     const service = serviceRoleClient();
@@ -53,6 +55,7 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     await service.from("ask_access").delete().eq("profile_id", memberId);
     await service.from("profiles").update({ classic_request_form: true }).eq("email", member.email);
     await deleteRequests(service, requestIds);
+    if (templateIds.length) await service.from("request_templates").delete().in("id", templateIds);
     await week.cleanup();
   });
 
@@ -154,6 +157,143 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     const { data: request } = await service.from("requests").select("ride_type_id, child_seats, guest_passenger_names, fallback").eq("id", done!.result_request_id!).single();
     expect(request).toMatchObject({ ride_type_id: rideType!.id, child_seats: 1, fallback: "manage" });
     expect(JSON.stringify(request?.guest_passenger_names)).toContain("Ruth");
+  });
+
+  test("'leaving at 13' and the details for everyone reach the form's leave-there hour and the ride's description", async ({ page }) => {
+    const service = serviceRoleClient();
+    await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    const day = dayOfWeek(week.weekStart, 2);
+    await mockAsk(page, { available: true, conversationId: conversation.id, day, extra: {
+      trip_type: "round_trip", return_time: "13:00", return_time_mode: "leave", ride_description: "Meet at the gate",
+    } });
+
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("new-request-button").click();
+    await page.getByTestId("ask-choice-ask").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill("בנימינה ביום שלישי עד 10, יוצאים משם ב־13, תכתוב לכולם שנפגשים בשער");
+    await chat.getByTestId("ask-send").click();
+    const card = chat.getByTestId("ask-draft-card");
+    await expect(card.getByTestId("ask-row-back")).toContainText(tv("requestSentence.recapLeaveThere", { time: "13:00" }));
+    await expect(card.getByTestId("ask-row-description")).toContainText("Meet at the gate");
+    await chat.getByTestId("ask-to-form").click();
+
+    await expect(page.getByTestId("request-overlay")).toBeVisible();
+    await dismissGuide(page);
+    await submitRequestForm(page);
+    await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome).toBe("done");
+    const { data: done } = await service.from("ask_conversations").select("result_request_id").eq("id", conversation.id).single();
+    requestIds.push(done!.result_request_id!);
+    const { data: request } = await service.from("requests").select("return_anchor, leave_dest_at, return_at, ride_description").eq("id", done!.result_request_id!).single();
+    expect(request).toMatchObject({ return_anchor: "leave", ride_description: "Meet at the gate" });
+    expect(formatTime(new Date(request!.leave_dest_at!))).toBe("13:00");
+    // the car is back after the drive home, worked out by the form
+    expect(new Date(request!.return_at!).getTime()).toBeGreaterThan(new Date(request!.leave_dest_at!).getTime());
+  });
+
+  // The point of the chat (owner 2026-12-05): one sentence fills a very complex form. Every detail a single ride can
+  // hold, at once — from another place, arrive-by, stops on both legs with a fixed hour, a leave-there hour, a member
+  // riding out only and getting off on the way, a guest coming back only and getting off on the way back, an extra
+  // adult, a child seat and a booster, luggage and a tow hitch, flexibility, ride type, a preferred car, every week,
+  // plan B, the details for everyone — through the card and the form to the stored request. What cannot share a ride
+  // with these has its own test: a time window (replaces the hours), several days (no stop hours), keeping the car
+  // (a הקפצה), filing for someone else (no "me").
+  test("one complex sentence: every detail of a ride reaches the request", async ({ page }) => {
+    const service = serviceRoleClient();
+    await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    const { data: rideType } = await service.from("ride_types").select("id, name_he").eq("department_id", NEVO_DEPARTMENT_ID).eq("is_active", true).order("sort_order").limit(1).single();
+    const { data: car } = await service.from("cars").select("id, name").eq("department_id", NEVO_DEPARTMENT_ID).eq("name", "יונדאי 1").single();
+    const day = dayOfWeek(week.weekStart, 2);
+    const friend = SEEDED_USERS.member1.fullName;
+    const place = (p: { name: string }) => ({ text: p.name, list_name: p.name });
+    await mockAsk(page, { available: true, conversationId: conversation.id, day,
+      people: { [friend]: { id: PROFILE_IDS.member1, kind: "member" } },
+      extra: {
+        trip_type: "round_trip", origin: place(PLACES.pardesHanna), destination: place(PLACES.haifa), time: "10:00", time_mode: "arrive_by",
+        return_time: "14:00", return_time_mode: "leave",
+        stops: [
+          { leg: "out", ...place(PLACES.zichron), time: "09:00", time_mode: "arrive_by" },
+          { leg: "return", ...place(PLACES.binyamina), time: null, time_mode: null },
+        ],
+        people: [friend], guests: ["Ruth"], extra_adults: 1, child_seats: 1, boosters: 1,
+        riders: [
+          { name: friend, leg: "out", board_at: null, alight_at: PLACES.zichron.name },
+          { name: "Ruth", leg: "return", board_at: null, alight_at: PLACES.binyamina.name },
+        ],
+        needs: ["large_trunk", "tow_hitch"], flex: { leg: "both", early_minutes: 30, late_minutes: 30, all_day: false },
+        ride_type: rideType!.name_he, car: car!.name, repeat_weeks: 1,
+        fallback: { kind: "alternative", place: place(PLACES.binyamina), arrive_by: "09:30", pickup_at: "13:00", pickup_place: null },
+        ride_description: "Meet at the gate",
+      } });
+
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("new-request-button").click();
+    await page.getByTestId("ask-choice-ask").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill("complex sentence (the model is mocked)");
+    await chat.getByTestId("ask-send").click();
+    const card = chat.getByTestId("ask-draft-card");
+    await expect(card.getByTestId("ask-row-stops")).toContainText(PLACES.zichron.name);
+    await expect(card.getByTestId("ask-row-stops")).toContainText(PLACES.binyamina.name);
+    await expect(card.getByTestId("ask-row-who")).toContainText(friend);
+    await expect(card.getByTestId("ask-row-who")).toContainText("Ruth");
+    await expect(card.getByTestId("ask-row-back")).toContainText(tv("requestSentence.recapLeaveThere", { time: "14:00" }));
+    for (const row of ["where", "time", "needs", "flex", "rideType", "car", "repeat", "fallback", "description"]) {
+      await expect(card.getByTestId(`ask-row-${row}`)).toBeVisible();
+    }
+    await chat.getByTestId("ask-to-form").click();
+
+    await expect(page.getByTestId("request-overlay")).toBeVisible();
+    await dismissGuide(page);
+    await submitRequestForm(page);
+    await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome).toBe("done");
+    const { data: done } = await service.from("ask_conversations").select("result_request_id").eq("id", conversation.id).single();
+    const requestId = done!.result_request_id!;
+    requestIds.push(requestId);
+
+    const { data: request } = await service.from("requests").select("origin_id, destination_id, trip_type, depart_anchor, arrive_by, return_anchor, leave_dest_at, depart_at, return_at, adults, child_seats, boosters, has_luggage, needs_tow_hitch, flex_depart_early, flex_return_late, ride_type_id, preferred_car_id, template_id, fallback, guest_passenger_names, ride_description").eq("id", requestId).single();
+    expect(request).toMatchObject({ origin_id: PLACES.pardesHanna.id, destination_id: PLACES.haifa.id, trip_type: "round_trip",
+      depart_anchor: "arrive", return_anchor: "leave", child_seats: 1, boosters: 1, has_luggage: true, needs_tow_hitch: true,
+      flex_depart_early: "00:30:00", flex_return_late: "00:30:00", ride_type_id: rideType!.id, preferred_car_id: car!.id,
+      fallback: "alternative", ride_description: "Meet at the gate" });
+    // me + the friend + Ruth + one unnamed adult
+    expect(request!.adults).toBe(4);
+    expect(request!.template_id).not.toBeNull();
+    templateIds.push(request!.template_id!);
+    expect(formatTime(new Date(request!.arrive_by!))).toBe("10:00");
+    expect(formatTime(new Date(request!.leave_dest_at!))).toBe("14:00");
+    // the car leaves before the hour to be there and is back after the drive home
+    expect(new Date(request!.depart_at!).getTime()).toBeLessThan(new Date(request!.arrive_by!).getTime());
+    expect(new Date(request!.return_at!).getTime()).toBeGreaterThan(new Date(request!.leave_dest_at!).getTime());
+    expect(JSON.stringify(request!.guest_passenger_names)).toContain("Ruth");
+
+    const { data: companions } = await service.from("request_companions").select("profile_id").eq("request_id", requestId);
+    expect(companions?.map((c) => c.profile_id)).toEqual([PROFILE_IDS.member1]);
+    const { data: stops } = await service.from("request_stops").select("leg, place_id, fixed_anchor, fixed_at").eq("request_id", requestId).order("leg").order("position");
+    expect(stops?.map((st) => ({ ...st, fixed_at: st.fixed_at ? formatTime(new Date(st.fixed_at)) : null }))).toEqual([
+      { leg: "out", place_id: PLACES.zichron.id, fixed_anchor: "arrive", fixed_at: "09:00" },
+      { leg: "return", place_id: PLACES.binyamina.id, fixed_anchor: null, fixed_at: null },
+    ]);
+    const { data: riders } = await service.from("request_rider_stops").select("rider_key, leg, rides, alight_place_id").eq("request_id", requestId);
+    expect(riders).toEqual(expect.arrayContaining([
+      { rider_key: `companion:${PROFILE_IDS.member1}`, leg: "out", rides: true, alight_place_id: PLACES.zichron.id },
+      { rider_key: `companion:${PROFILE_IDS.member1}`, leg: "return", rides: false, alight_place_id: null },
+      { rider_key: "guest:1", leg: "return", rides: true, alight_place_id: PLACES.binyamina.id },
+      { rider_key: "guest:1", leg: "out", rides: false, alight_place_id: null },
+    ]));
+    expect(riders).toHaveLength(4);
+    const { data: planB } = await service.from("request_alternatives").select("drop_place_id, arrive_by, pickup, pickup_at").eq("request_id", requestId).single();
+    expect(planB).toMatchObject({ drop_place_id: PLACES.binyamina.id, pickup: true });
+    expect(formatTime(new Date(planB!.arrive_by))).toBe("09:30");
+    expect(formatTime(new Date(planB!.pickup_at!))).toBe("13:00");
   });
 
   test("a name that fits two members asks which one; a name that fits one is completed — both reach the request", async ({ page }) => {

@@ -58,6 +58,34 @@ describe("applyDraftEdit", () => {
   });
 });
 
+describe("the return hour, the driver and the details for everyone (owner 2026-12-05)", () => {
+  it("'leaving Haifa at 13' fills the form's leave-there hour; a back-home hour clears it", () => {
+    const { patch } = draftToNewRequest(draft({ time: "09:00", return_time: "13:05", return_time_mode: "leave" }), catalog);
+    expect(patch).toMatchObject({ returnAnchor: "leave", leaveDestTime: "13:00" });
+    expect(patch.returnTime).toBeUndefined();
+    const leaving = { ...base, returnAnchor: "leave" as const, leaveDestTime: "13:00", returnTime: "14:00" };
+    expect(applyDraftEdit(leaving, draft({ intent: "edit_request", return_time: "15:00" }), catalog).values)
+      .toMatchObject({ returnAnchor: "arrive", returnTime: "15:00", leaveDestTime: undefined });
+  });
+
+  it("'Dana will drive' picks her, adding her to the ride; 'I'll drive' is the member; a child or unknown name is left out", () => {
+    const dana = applyDraftEdit(base, draft({ intent: "edit_request", driver: "Dana" }), catalog, { selfId: "p-me", requesterId: "p-me" });
+    expect(dana.values).toMatchObject({ driverId: "p-dana", companions: ["p-x", "p-dana"] });
+    const me = applyDraftEdit({ ...base, includeMe: false }, draft({ intent: "edit_request", driver: "me" }), catalog, { selfId: "p-me", requesterId: "p-me" });
+    expect(me.values).toMatchObject({ driverId: "p-me", includeMe: true, companions: ["p-x"] });
+    const companion = applyDraftEdit(base, draft({ intent: "edit_request", driver: "me" }), catalog, { selfId: "p-x", requesterId: "p-owner" });
+    expect(companion.values).toMatchObject({ driverId: "p-x", companions: ["p-x"] });
+    const child = applyDraftEdit(base, draft({ intent: "edit_request", driver: "Noa" }), catalog);
+    expect(child.values.driverId).toBeUndefined();
+    expect(child.unresolved).toEqual(["Noa"]);
+  });
+
+  it("the details for everyone fill the ride's description, new or edited", () => {
+    expect(draftToNewRequest(draft({ ride_description: "We meet at the gate" }), catalog).patch.rideDescription).toBe("We meet at the gate");
+    expect(applyDraftEdit(base, draft({ intent: "edit_request", ride_description: "Bring a coat" }), catalog).values.rideDescription).toBe("Bring a coat");
+  });
+});
+
 describe("formDiff", () => {
   it("lists the fields the member changed in the form, and the snapshot never carries the note", () => {
     const understood = { day: "2026-11-23", departTime: "10:00" };

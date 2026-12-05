@@ -13,7 +13,7 @@ import type { AskDraft, AskQuestion, AskRide } from "./types";
 export type CardQuestion = AskQuestion;
 
 export interface CardRow {
-  key: "ride" | "when" | "until" | "where" | "time" | "back" | "who" | "stops" | "needs" | "flex" | "rideType" | "car" | "repeat" | "fallback";
+  key: "ride" | "when" | "until" | "where" | "time" | "back" | "who" | "stops" | "needs" | "flex" | "rideType" | "car" | "repeat" | "fallback" | "driver" | "description";
   label: string;
   /** null = a required detail still missing ("? חסר"). */
   value: string | null;
@@ -84,6 +84,8 @@ function moreRows(draft: AskDraft): Omit<CardRow, "changed">[] {
   push("car", he.ask.row.car, draft.car ? tv("excelExport.sentence.preferredCar", { name: draft.car }) : null);
   push("repeat", he.ask.row.repeat, repeatValue(draft.repeat_weeks));
   push("fallback", he.ask.row.fallback, fallbackValue(draft.fallback));
+  push("driver", he.ask.row.driver, draft.driver ? (draft.driver.toLowerCase() === "me" ? he.requestSentence.me : draft.driver) : null);
+  push("description", he.quickRequest.rideDescription, draft.ride_description ? `“${draft.ride_description}”` : null);
   return rows;
 }
 function needsValue(needs: AskDraft["needs"]): string | null {
@@ -108,6 +110,11 @@ export function flexValue(flex: AskDraft["flex"]): string | null {
   if (flex.leg === "return") return tv("ask.flexReturn", { flex: text });
   return text;
 }
+/** The return hour as said: back home by it, or "יציאה משם 13:00" (owner 2026-12-05). */
+function backValue(draft: AskDraft): string | null {
+  if (!draft.return_time) return null;
+  return draft.return_time_mode === "leave" ? tv("requestSentence.recapLeaveThere", { time: draft.return_time }) : draft.return_time;
+}
 function hasReturnLeg(draft: AskDraft): boolean {
   return !draft.trip_type || draft.trip_type === "round_trip";
 }
@@ -126,7 +133,7 @@ function newRows(draft: AskDraft, assumedBack: boolean): Omit<CardRow, "changed"
     { key: "time", label: he.ask.row.time, value: draft.window ? windowValue(draft.window) : timeValue(draft) },
   ];
   if (!draft.window && (hasReturnLeg(draft) || draft.return_time)) {
-    const back = draft.return_time && assumedBack ? tv("ask.backAssumed", { time: draft.return_time }) : draft.return_time ?? null;
+    const back = draft.return_time && assumedBack ? tv("ask.backAssumed", { time: draft.return_time }) : backValue(draft);
     rows.push({ key: "back", label: he.ask.row.back, value: back });
   }
   const who = whoValue(draft);
@@ -149,7 +156,7 @@ function editRows(draft: AskDraft, ride: AskRide | undefined): Omit<CardRow, "ch
   const rows: Omit<CardRow, "changed">[] = [{ key: "ride", label: he.ask.row.ride, value: ride ? rideLabel(ride) : null }];
   if (draft.window) rows.push({ key: "time", label: he.ask.row.time, value: windowValue(draft.window), old: ride?.start });
   if (draft.time) rows.push({ key: "time", label: he.ask.row.time, value: timeValue(draft), old: ride?.start });
-  if (draft.return_time) rows.push({ key: "back", label: he.ask.row.back, value: draft.return_time, old: ride?.end ?? undefined });
+  if (draft.return_time) rows.push({ key: "back", label: he.ask.row.back, value: backValue(draft), old: ride?.end ?? undefined });
   if (draft.trip_type && draft.trip_type !== ride?.trip_type) {
     rows.push({ key: "where", label: he.ask.row.where, value: TRIP_TYPE_LABEL[draft.trip_type], old: ride ? TRIP_TYPE_LABEL[ride.trip_type as keyof typeof TRIP_TYPE_LABEL] : undefined });
   }

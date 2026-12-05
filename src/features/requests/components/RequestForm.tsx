@@ -546,7 +546,7 @@ export function RequestForm({
       const mapped = editRowToFormValues(initial, weekStart, companionsQuery.data, requestChildrenQuery.data, extraAdults, unnamedChildSeats);
       // REQ item 258 (d): the chat's change goes on the first load only; the baseline stays the stored request.
       if (askPrefill && resetKey === null) {
-        const applied = askPrefill.apply(mapped);
+        const applied = askPrefill.apply(mapped, { selfId: session?.user.id ?? null, requesterId: initial.requesterId ?? null });
         askUnderstoodRef.current = applied.understood;
         form.reset(applied.values);
       } else {

@@ -173,7 +173,7 @@ e2e/
   admin-errors.spec.ts           /admin/errors lists client_errors for an admin; a member is redirected (REQ §13.108, E1)
   auth.spec.ts                   sign-in / onboarding
   auto-approve.spec.ts           auto-approve on a free car (live week)
-  ask-in-words.spec.ts           "+" → "לכתוב במילים" → disclaimer → draft card → the regular form filled in → sent, conversation to_form/done; no working key → greyed out (the `ask` function mocked in the browser)
+  ask-in-words.spec.ts           "+" → "לכתוב במילים" → disclaimer → draft card → the regular form filled in → sent, conversation to_form/done; one complex sentence with every detail of a ride reaches the stored request; no working key → greyed out (the `ask` function mocked in the browser)
   car-now.spec.ts                "רוצה רכב עכשיו!" in the sentence layout files today's ride on the free car (clock pinned, nearby rides parked)
   board.spec.ts                  board regression pass (fake-week data)
   board-coordination.spec.ts     one-way drop, tight edits, merge consent coordination

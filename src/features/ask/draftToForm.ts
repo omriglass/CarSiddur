@@ -74,7 +74,9 @@ function timeFields(draft: AskDraft): Partial<RequestFormValues> {
     if (draft.time_mode === "arrive_by") Object.assign(out, { departAnchor: "arrive", arriveByTime: toQuarter(draft.time, "down") });
     else Object.assign(out, { departAnchor: "leave", departTime: toQuarter(draft.time) });
   }
-  if (draft.return_time) Object.assign(out, { returnAnchor: "arrive", returnTime: toQuarter(draft.return_time) });
+  // "יוצאים מחיפה ב־13": the hour they leave the place; the form works out when the car is back (REQ §13.110 b)
+  if (draft.return_time && draft.return_time_mode === "leave") Object.assign(out, { returnAnchor: "leave", leaveDestTime: toQuarter(draft.return_time) });
+  else if (draft.return_time) Object.assign(out, { returnAnchor: "arrive", returnTime: toQuarter(draft.return_time), leaveDestTime: undefined });
   return out;
 }
 
@@ -140,6 +142,7 @@ function moreFields(draft: AskDraft, catalog: AskCatalog): Partial<RequestFormVa
   if (car) Object.assign(out, { preferredCarId: car.id, preferSpecificCar: true });
   if (draft.return_date) out.returnDay = draft.return_date;
   if (draft.keep_car) out.keepCarAtDestination = true;
+  if (draft.ride_description) out.rideDescription = draft.ride_description;
   if (draft.fallback?.kind === "manage") out.fallback = "manage";
   if (draft.fallback?.kind === "alternative") {
     const place = placeValue(draft.fallback.place, catalog.destinations);
@@ -192,8 +195,11 @@ export function draftToNewRequest(draft: AskDraft, catalog: AskCatalog): { patch
   return { patch, weekStart: draft.date ? weekStartOfDay(draft.date) : null, unresolved };
 }
 
+/** Who is editing whose request: "me" in the chat's "who drives" is the member (`selfId`). */
+export interface AskEditWho { selfId?: string | null; requesterId?: string | null }
+
 /** An edit: the change applied to the request's own form values (only what the draft changes). */
-export function applyDraftEdit(values: RequestFormValues, draft: AskDraft, catalog: AskCatalog): { values: RequestFormValues; unresolved: string[] } {
+export function applyDraftEdit(values: RequestFormValues, draft: AskDraft, catalog: AskCatalog, who: AskEditWho = {}): { values: RequestFormValues; unresolved: string[] } {
   const next: RequestFormValues = { ...values, ...timeFields(draft), ...flexFields(draft.flex), ...windowFields(draft.window) };
   if (draft.trip_type && draft.trip_type !== values.tripType) {
     Object.assign(next, tripFields(draft.trip_type, draft.trip_type === "drop_off" ? !!(draft.return_time ?? values.returnTime) : true));
@@ -223,7 +229,18 @@ export function applyDraftEdit(values: RequestFormValues, draft: AskDraft, catal
   const riders = riderRows(draft, catalog, guests, next.tripType === "round_trip" || !!next.returnTime);
   if (riders) next.riders = [...(values.riders ?? []).filter((r) => !riders.some((n) => n.rider_key === r.rider_key)), ...riders];
   Object.assign(next, moreFields(draft, catalog), stopHoursFields(draft, catalog.destinations, values.stopHours));
-  return { values: next, unresolved: [...add.unresolved, ...remove.unresolved] };
+  const unresolved = [...add.unresolved, ...remove.unresolved];
+  // "דנה תנהג": the form's "מי נוהג/ת?" (REQ §13.169 b); a driver not on the ride yet comes along
+  if (draft.driver) {
+    const ref = draft.driver.toLowerCase() === "me" ? (who.selfId ? { id: who.selfId, kind: "member" as const } : null) : catalog.people[draft.driver];
+    if (!ref || ref.kind === "child") unresolved.push(draft.driver);
+    else {
+      if (ref.id === who.requesterId) next.includeMe = true;
+      else if (!next.companions.includes(ref.id)) next.companions = [...next.companions, ref.id];
+      next.driverId = ref.id;
+    }
+  }
+  return { values: next, unresolved };
 }
 
 /** REQ item 258 (f): what the member finally sent vs what the chat understood — the measured model error. */
@@ -233,6 +250,7 @@ const DIFF_FIELDS = [
   "flexDepartEarly", "flexDepartLate", "flexReturnEarly", "flexReturnLate", "timeMode", "windowHours", "windowStart", "windowEnd",
   "returnDay", "rideTypeId", "childSeats", "legacyChildSeats", "boosters", "preferredCarId", "repeatWeekly", "repeatEveryWeeks", "fallback", "altPlace",
   "altArriveBy", "altPickup", "altPickupAt", "altPickupPlace", "keepCarAtDestination", "guestNames", "includeMe", "riders", "stopHours",
+  "returnAnchor", "leaveDestTime", "driverId", "rideDescription",
 ] as const;
 
 export function formDiff(understood: Partial<RequestFormValues>, sent: RequestFormValues): Record<string, { from: unknown; to: unknown }> {

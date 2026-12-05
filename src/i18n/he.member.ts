@@ -1971,7 +1971,9 @@ export const heMember = {
     tagUpdated: "טיוטה · עודכנה",
     row: { when: "מתי", where: "לאן", time: "שעה", back: "חזרה", who: "מי", stops: "עצירות", needs: "צרכים", ride: "נסיעה", flex: "גמישות",
       // owner 2026-12-05 (chat = form; the values are the form's own words)
-      until: "עד", rideType: "סוג", car: "רכב", repeat: "חוזר", fallback: "אם אין רכב" },
+      until: "עד", rideType: "סוג", car: "רכב", repeat: "חוזר", fallback: "אם אין רכב",
+      // owner 2026-12-05: an edit's "דנה תנהג"
+      driver: "נוהג/ת" },
     arriveBy: "להגיע עד {{time}}",
     depart: "יציאה ב־{{time}}",
     missing: "? חסר",
