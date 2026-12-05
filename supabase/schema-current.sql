@@ -32668,6 +32668,7 @@ declare
   v_hard jsonb; v_soft jsonb; v_short jsonb;
   v_all_ids uuid[]; v_skip uuid[] := '{}';
   v_from_car text; v_new_car text; v_old_ids uuid[]; v_old record; v_notif uuid;
+  v_actor_name text;
 begin
   perform public._small_trunk_mode(p_allow_small_trunk);
   if p_series_mode not in ('whole', 'day') then
@@ -32807,6 +32808,9 @@ begin
     perform public.assert_car_chain(p_car_b, w);
   end loop;
 
+  -- Owner 2026-12-05: the notice names who swapped ("{{name}} החליף/ה רכבים: …"); no known actor = the old text.
+  select nullif(full_name, '') into v_actor_name from public.profiles where id = v_actor;
+
   -- REQ §13.186: one notice per person (notification noise), for the moved rides of public days — the swapped day's
   -- ride first, else their earliest; 'day' mode moves only the day's rides, so this is the old behaviour there.
   for v_person in
@@ -32840,8 +32844,9 @@ begin
       select c.name into v_new_car from public.rides r join public.cars c on c.id = r.car_id where r.id = v_person.ride_id;
       continue when v_new_car is not distinct from v_from_car;   -- back on the car they last saw
       v_notif := public.enqueue_notification(v_person.person_id, 'car_swapped', p_department_id, p_week_start,
-        jsonb_build_object('fromCar', v_from_car),
-        jsonb_build_object('ride_id', v_person.ride_id, 'from_car', v_from_car),
+        jsonb_build_object('fromCar', v_from_car, 'name', coalesce(v_actor_name, '')),
+        jsonb_build_object('ride_id', v_person.ride_id, 'from_car', v_from_car)
+          || case when v_actor_name is null then jsonb_build_object('variant', 'no_actor') else '{}'::jsonb end,
         format('car_swapped:%s:%s:%s', v_person.ride_id, v_person.person_id, clock_timestamp()));
       if v_notif is not null then
         update public.push_outbox set payload = payload || jsonb_build_object('tag', format('replace:car_swapped:%s', v_person.ride_id))

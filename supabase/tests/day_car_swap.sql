@@ -101,6 +101,11 @@ begin
     '(a) the swapper must not be notified of their own swap';
   assert (select body_he from public.notifications where recipient_id = member2 and event = 'car_swapped') not like '%{{%',
     '(a) notification body must be fully rendered (no raw placeholders)';
+  -- owner 2026-12-05: the notice names who swapped (member1, signed in here)
+  assert (select body_he from public.notifications where recipient_id = member2 and event = 'car_swapped')
+         like (select full_name from public.profiles where id = member1) || ' %',
+    format('(a) the notice must start with the swapper''s name, got %s',
+      (select body_he from public.notifications where recipient_id = member2 and event = 'car_swapped'));
 
   raise notice '(a) passed';
 end $$;

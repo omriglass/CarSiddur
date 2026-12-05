@@ -666,12 +666,15 @@ on conflict(event,channel,coalesce(variant,'')) do nothing;
 
 -- REQ §13.92 (owner 2026-09-24, A5): car swapped on a day — dedicated event, every driver
 -- and passenger on a moved ride except the swapper. Mirrors the production migration
--- 20260924100200_notification_templates_car_swapped.sql.
+-- 20260924100200_notification_templates_car_swapped.sql; the swapper named since 20261205120000 (owner 2026-12-05),
+-- the old text kept as variant 'no_actor' (no signed-in actor).
 insert into public.notification_templates(event,channel,variant,title,body,default_title,default_body)
-select 'car_swapped'::public.notification_event, ch, null,
-  'הרכב שלך הוחלף', 'הנסיעה שלך ביום {{day}} {{depart}}–{{return}} עברה מ{{fromCar}} ל{{car}}.',
-  'הרכב שלך הוחלף', 'הנסיעה שלך ביום {{day}} {{depart}}–{{return}} עברה מ{{fromCar}} ל{{car}}.'
+select 'car_swapped'::public.notification_event, ch, v.variant, v.title, v.body, v.title, v.body
 from unnest(array['inbox','push']::public.notification_channel[]) ch
+cross join (values
+  (null::text, 'הרכב שלך הוחלף', '{{name}} החליף/ה רכבים: הנסיעה שלך ביום {{day}} {{depart}}–{{return}} עברה מ{{fromCar}} ל{{car}}.'),
+  ('no_actor', 'הרכב שלך הוחלף', 'הנסיעה שלך ביום {{day}} {{depart}}–{{return}} עברה מ{{fromCar}} ל{{car}}.')
+) v(variant, title, body)
 on conflict(event,channel,coalesce(variant,'')) do nothing;
 
 -- Owner 2026-10-11 (REQ §13.125 f): the profile's test notification. Mirrors 20261024100600_send_test_notification.sql.
