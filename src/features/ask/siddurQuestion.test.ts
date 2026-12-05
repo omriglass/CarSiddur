@@ -42,18 +42,25 @@ describe("matchSiddurRides", () => {
     ride("via", "2026-12-09T07:00:00+02:00", { route: [{ leg: "out", position: 1, place_id: METZER, name: "Metzer", kind: "stop" }] }),
     ride("hidden", "2026-12-11T08:00:00+02:00", { served: [{ request_id: "req-h", destination: "Metzer" }] }),
     ride("cancelled", "2026-12-10T10:00:00+02:00", { served: [{ request_id: "req-c", destination: "Metzer" }], status: "cancelled" }),
-    ride("reservation", "2026-12-10T11:00:00+02:00", { served: [], route: [{ leg: "out", position: 1, place_id: METZER, name: "Metzer", kind: "stop" }] }),
+    ride("reservation", "2026-12-10T11:00:00+02:00", { served: [], driver_id: null, people: [], route: [{ leg: "out", position: 1, place_id: METZER, name: "Metzer", kind: "stop" }] }),
+    // owner 2026-12-05 (production, עומר): a ride set up by hand, a driver and people on it but no request, still counts
+    ride("byHand", "2026-12-10T13:00:00+02:00", { served: [], driver_id: "p-omer", driver_name: "Omer", destination_name: "Metzer",
+      people: [person("driver:o", "Omer", "driver", "p-omer"), person("added:x", "Gal", "driver", "p-gal")] }),
     ride("yael", "2026-12-10T12:00:00+02:00", { driver_name: "Yael Levi",
       people: [person("driver:y", "Yael Levi", "driver", "p-y"), person("child:n", "Noa", "child", null)] }),
   ];
 
-  it("a place anywhere on the route, published days only, no cancelled rides or reservations, oldest first", () => {
+  it("a place anywhere on the route, published days only, no cancelled rides or empty time holds, oldest first", () => {
     const ids = matchSiddurRides({ rides, visibleDays: visible, place: { id: METZER, name: "Metzer" }, placeText: null, people: [] }).map((r) => r.id);
-    expect(ids).toEqual(["via", "b"]);
+    expect(ids).toEqual(["via", "b", "byHand"]);
+  });
+
+  it("a person on a ride set up by hand (no request) is found", () => {
+    expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: null, people: ["Omer"] }).map((r) => r.id)).toEqual(["byHand"]);
   });
 
   it("a typed place matches by name; a person by every word typed", () => {
-    expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: "metz", people: [] }).map((r) => r.id)).toEqual(["via", "b"]);
+    expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: "metz", people: [] }).map((r) => r.id)).toEqual(["via", "b", "byHand"]);
     expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: null, people: ["Yael"] }).map((r) => r.id)).toEqual(["yael"]);
     expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: null, people: ["Noa"] }).map((r) => r.id)).toEqual(["yael"]);
     expect(matchSiddurRides({ rides, visibleDays: visible, place: null, placeText: null, people: ["Yael Cohen"] })).toEqual([]);

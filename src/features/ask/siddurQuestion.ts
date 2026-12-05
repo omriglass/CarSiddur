@@ -3,7 +3,7 @@
 // model's prose. The model returns filters (a day or a range, a place, a person); this matches them. Pure.
 import type { BoardRide } from "@/features/siddur/api";
 import { peopleOf } from "@/features/rides/ridePeople";
-import { isReservation, servedOf } from "@/features/rides/servedOf";
+import { holdsTimeOnly, servedOf } from "@/features/rides/servedOf";
 import { dateKey } from "@/lib/time";
 import { parseRideRoute } from "@/lib/rideRoute";
 
@@ -59,13 +59,15 @@ export function matchSiddurRides(input: {
 }): BoardRide[] {
   const text = input.placeText?.trim().toLowerCase() ?? "";
   return input.rides
-    .filter((ride) => ride.status !== "cancelled" && !ride.auto_relocation && !isReservation(ride) && !!ride.starts_at)
+    // a ride set up by hand with people on it (no request) is a ride like any other; only an empty time hold is left out
+    .filter((ride) => ride.status !== "cancelled" && !ride.auto_relocation && !holdsTimeOnly(ride) && !!ride.starts_at)
     .filter((ride) => input.visibleDays.has(dateKey(new Date(ride.starts_at as string))))
     .filter((ride) => {
       if (!input.place && !text) return true;
       // where the people go (a ride's own destination is where the car ends — home on a round trip)
       const route = parseRideRoute(ride.route);
-      const names = [...servedOf(ride).map((s) => s.destination ?? ""), ...route.map((p) => p.name)];
+      const served = servedOf(ride);
+      const names = [...served.map((s) => s.destination ?? ""), ...route.map((p) => p.name), ...(served.length ? [] : [ride.destination_name ?? ""])];
       if (input.place) return route.some((p) => p.placeId === input.place?.id) || names.includes(input.place.name);
       return names.some((name) => name.toLowerCase().includes(text));
     })
