@@ -5,6 +5,7 @@ import { type ComponentType, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { DepartmentContextSelector } from "@/components/DepartmentContextSelector";
+import { AskChatProvider } from "@/features/ask/components/AskChatHost";
 import { useActiveDepartment } from "@/features/auth/useActiveDepartment";
 import { CalendarProvider } from "@/features/calendar/CalendarContext";
 import { OfflineNotice } from "@/components/OfflineNotice";
@@ -200,7 +201,7 @@ export function AppShell() {
         <OfflineNotice />
         <main id="main-content" className="min-w-0 flex-1 overflow-x-clip pb-16 md:pb-0 lg:relative lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden">
           <DepartmentContextSelector />
-          <div key={context.departmentId}><RideTypeColorsProvider><CalendarProvider><Outlet /></CalendarProvider></RideTypeColorsProvider></div>
+          <div key={context.departmentId}><RideTypeColorsProvider><CalendarProvider><AskChatProvider><Outlet /></AskChatProvider></CalendarProvider></RideTypeColorsProvider></div>
         </main>
 
         <nav

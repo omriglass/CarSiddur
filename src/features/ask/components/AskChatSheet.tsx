@@ -1,10 +1,11 @@
 // REQ item 258 (c, d), UX_FLOWS §3.4b: the chat. The member's messages are bubbles; every answer is built by the app
 // from the checked draft (a card, a question with chips, ride chips, "לא הבנתי") — never the model's own prose. Nothing
 // changes in the siddur here: a new request / an edit opens the regular form filled in, a cancel opens the existing
-// cancel confirmation. Closing ends the conversation.
+// cancel confirmation. Opening a ride from an answer moves the page to it and shrinks the chat to a pill showing the
+// last message (`minimized`, owner 2026-12-05); tapping it brings the chat back. Closing ends the conversation.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { SendHorizontal } from "lucide-react";
+import { MessageCircle, SendHorizontal, X } from "lucide-react";
 
 import { useRequestLinkProps } from "@/app/overlayState";
 import { paths } from "@/app/routes";
@@ -33,8 +34,12 @@ type Entry =
   | { kind: "answer"; result: AskTurnResult; previous: AskDraft | null }
   | { kind: "failed" };
 
-export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekStart, onForm }: {
+export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, onOpenChange, departmentId, fallbackWeekStart, onForm }: {
   open: boolean;
+  /** Shrunk to the pill after a ride was opened from an answer; the conversation is kept. */
+  minimized?: boolean;
+  onMinimize: () => void;
+  onRestore: () => void;
   onOpenChange: (open: boolean) => void;
   departmentId: string;
   /** The week "+" would open the form on, for a draft with no day yet. */
@@ -57,7 +62,7 @@ export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekSta
   const endedRef = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [entries]);
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [entries, minimized]);
 
   const needsDisclaimer = open && !!access.data && !access.data.disclaimerAckAt;
 
@@ -119,20 +124,17 @@ export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekSta
     onOpenChange(false);
   }
 
-  /** Find a ride → "+ נוסע/ת": that ride on the siddur, where the member adds themselves. */
-  function openRide(result: AskTurnResult, rideId: string, week: string, day: string) {
-    endedRef.current = true;
-    void finishAskConversation(result.conversation_id, "to_form").catch(() => {});
+  /** Find a ride → "+ נוסע/ת", a siddur question → "פתיחה": that ride on the siddur (its week, day, sheet open); the
+   *  chat shrinks to the pill. */
+  function openRide(rideId: string, week: string, day: string) {
     navigate(paths.siddur({ dept: departmentId, week, rideId, day }));
-    onOpenChange(false);
+    onMinimize();
   }
 
-  /** A question about my ride → "פתיחה": that ride's row on /my. */
-  function openMyRide(result: AskTurnResult, requestId: string) {
-    endedRef.current = true;
-    void finishAskConversation(result.conversation_id, "to_form").catch(() => {});
+  /** A question about my ride → "פתיחה": that ride's row on /my; the chat shrinks to the pill. */
+  function openMyRide(requestId: string) {
     navigate(paths.my(requestId));
-    onOpenChange(false);
+    onMinimize();
   }
 
   const lastAnswerIndex = entries.map((e) => e.kind).lastIndexOf("answer");
@@ -140,9 +142,26 @@ export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekSta
   const placeholder = entries.length === 0 || latest?.kind !== "answer" ? he.ask.placeholderEmpty
     : latest.result.draft.intent === "find_ride" || latest.result.draft.intent === "ride_info" || latest.result.draft.intent === "siddur_question" ? he.ask.placeholderFind : he.ask.placeholderCard;
 
+  const lastMessage = [...entries].reverse().find((e): e is Extract<Entry, { kind: "user" }> => e.kind === "user")?.text ?? he.ask.chatTitle;
+
   return (
     <>
-      <Sheet open={open && !needsDisclaimer} onOpenChange={(next) => { if (!next) close("closed"); }}>
+      {open && minimized ? (
+        // Above the content and the "+" button (on a phone, stacked over it), below any sheet (a ride opened from the chat stays on top until closed).
+        <div className="fixed bottom-[calc(8.5rem+env(safe-area-inset-bottom))] start-4 z-40 flex max-w-[55vw] items-center rounded-full border bg-background shadow-lg md:bottom-6 md:start-1/2 md:max-w-sm md:-translate-x-1/2 md:rtl:translate-x-1/2"
+          data-testid="ask-chat-pill">
+          <button type="button" onClick={onRestore} title={he.ask.chatTitle} aria-label={`${he.ask.chatTitle}: ${lastMessage}`}
+            className="flex min-w-0 items-center gap-2 py-2 pe-1 ps-3 text-sm" data-testid="ask-chat-restore">
+            <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate" dir="auto">{lastMessage}</span>
+          </button>
+          <button type="button" onClick={() => close("closed")} aria-label={he.ask.close} title={he.ask.close}
+            className="shrink-0 rounded-full p-2 text-muted-foreground hover:text-foreground" data-testid="ask-chat-pill-close">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+      <Sheet open={open && !minimized && !needsDisclaimer} onOpenChange={(next) => { if (!next) close("closed"); }}>
         <PortalSheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 p-0" data-testid="ask-chat-sheet">
           <SheetHeader className="border-b px-4 py-3">
             <SheetTitle>{he.ask.chatTitle}</SheetTitle>
@@ -171,8 +190,8 @@ export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekSta
               }
               return (
                 <AnswerView key={index} entry={entry} active={index === lastAnswerIndex && !sending} travel={travel} departmentId={departmentId}
-                  onOpenRide={(rideId, week, day) => openRide(entry.result, rideId, week, day)}
-                  onOpenMyRide={(requestId) => openMyRide(entry.result, requestId)}
+                  onOpenRide={openRide}
+                  onOpenMyRide={openMyRide}
                   thumbsDown={!!entry.result.turn_id && thumbs.has(entry.result.turn_id)}
                   onThumbsDown={() => {
                     const turnId = entry.result.turn_id;
@@ -249,11 +268,11 @@ function AnswerView({ entry, active, travel, departmentId, thumbsDown, onThumbsD
   ) : null;
 
   if (draft.intent === "ride_info") {
-    return <AskRideInfoView draft={draft} rides={rides} refs={entry.result.refs} active={active} footer={thumbs} onOpen={onOpenMyRide} />;
+    return <AskRideInfoView draft={draft} rides={rides} refs={entry.result.refs} footer={thumbs} onOpen={onOpenMyRide} />;
   }
 
   if (draft.intent === "siddur_question") {
-    return <AskSiddurView draft={draft} departmentId={departmentId} active={active} footer={thumbs} onOpenRide={onOpenRide} />;
+    return <AskSiddurView draft={draft} departmentId={departmentId} footer={thumbs} onOpenRide={onOpenRide} />;
   }
 
   if (draft.intent === "find_ride" && draft.date) {

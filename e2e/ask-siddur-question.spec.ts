@@ -104,5 +104,24 @@ test.describe("ask in words: a question about the siddur", { tag: ["@ask-in-word
 
     await answer.getByRole("button", { name: he.ask.infoOpen }).click();
     await expect(page).toHaveURL(new RegExp(`ride=${haifaMonday}`));
+    // The ride opens in place; the chat shrinks to a pill with the last message, the conversation kept (owner 2026-12-05).
+    await expect(page.getByTestId("ride-detail-hours")).toBeVisible();
+    await expect(chat).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ride-detail-hours")).toBeHidden();
+    const pill = page.getByTestId("ask-chat-pill");
+    await expect(pill).toContainText("who goes to Haifa Monday to Wednesday?");
+    await page.getByTestId("ask-chat-restore").click();
+    await expect(chat.getByTestId("ask-siddur-heading")).toBeVisible();
+    await expect(pill).toBeHidden();
+
+    // Opened again and shrunk; its ✕ ends the conversation.
+    await chat.getByRole("button", { name: he.ask.infoOpen }).click();
+    await expect(chat).toBeHidden();
+    await page.keyboard.press("Escape");
+    await pill.getByTestId("ask-chat-pill-close").click();
+    await expect(pill).toBeHidden();
+    await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome)
+      .toBe("closed");
   });
 });

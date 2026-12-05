@@ -11,11 +11,10 @@ import { he } from "@/i18n/he";
 import { rideLabel } from "../draftCard";
 import type { AskDraft, AskRide } from "../types";
 
-export function AskRideInfoView({ draft, rides, refs, active, footer, onOpen }: {
+export function AskRideInfoView({ draft, rides, refs, footer, onOpen }: {
   draft: AskDraft;
   rides: readonly AskRide[];
   refs: Record<string, string>;
-  active: boolean;
   footer: React.ReactNode;
   onOpen: (requestId: string) => void;
 }) {
@@ -52,7 +51,7 @@ export function AskRideInfoView({ draft, rides, refs, active, footer, onOpen }: 
                 </div>
               ))}
             </dl>
-            {active && requestId ? (
+            {requestId ? (
               <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => onOpen(requestId)}>{he.ask.infoOpen}</Button>
             ) : null}
           </div>

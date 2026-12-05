@@ -89,11 +89,9 @@ export function AskFindView({ draft, departmentId, travel, active, footer, onOpe
                   <p><span dir="ltr">{hours(ride.starts_at, ride.ends_at)}</span> · {ride.destination_name}</p>
                   <p className="text-xs text-muted-foreground">{[ride.driver_name, tv("siddur.freeSeats", { count: String(freeSeats) })].filter(Boolean).join(" · ")}</p>
                 </div>
-                {active ? (
-                  <Button type="button" size="sm" variant="outline" onClick={() => onOpenRide(ride.id as string, weekStart, day)}>
-                    {he.addPassengers.button}
-                  </Button>
-                ) : null}
+                <Button type="button" size="sm" variant="outline" onClick={() => onOpenRide(ride.id as string, weekStart, day)}>
+                  {he.addPassengers.button}
+                </Button>
               </li>
             ))}
           </ul>

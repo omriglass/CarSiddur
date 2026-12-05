@@ -34,10 +34,9 @@ function daysWords(days: readonly string[]): string {
   return dayRuns(days).map(([a, b]) => (a === b ? label(a) : `${label(a)}–${label(b)}`)).join(", ");
 }
 
-export function AskSiddurView({ draft, departmentId, active, footer, onOpenRide }: {
+export function AskSiddurView({ draft, departmentId, footer, onOpenRide }: {
   draft: AskDraft;
   departmentId: string;
-  active: boolean;
   footer: React.ReactNode;
   onOpenRide: (rideId: string, weekStart: string, day: string) => void;
 }) {
@@ -96,7 +95,7 @@ export function AskSiddurView({ draft, departmentId, active, footer, onOpenRide 
                     <p>{formatDayDate(ride.starts_at as string)} · <span dir="ltr">{hours}</span> · {[...new Set(servedOf(ride).map((s) => s.destination).filter(Boolean))].join(", ") || ride.destination_name}</p>
                     <p className="text-xs text-muted-foreground">{[names.join(", "), cars.data?.find((c) => c.id === ride.car_id)?.name].filter(Boolean).join(" · ")}</p>
                   </div>
-                  {active && ride.id ? (
+                  {ride.id ? (
                     <Button type="button" size="sm" variant="outline" onClick={() => onOpenRide(ride.id as string, weekStartOfDay(day), day)}>
                       {he.ask.infoOpen}
                     </Button>

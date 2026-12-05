@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useRequestLinkProps } from "@/app/overlayState";
 import { paths } from "@/app/routes";
 import { Button } from "@/components/ui/button";
-import { AskChatSheet } from "@/features/ask/components/AskChatSheet";
+import { useAskChat } from "@/features/ask/askChatContext";
 import { AskOrFormSheet } from "@/features/ask/components/AskOrFormSheet";
 import { useAskOffered } from "@/features/ask/hooks";
 import { useActiveDepartment } from "@/features/auth/useActiveDepartment";
@@ -45,7 +45,7 @@ export function NewRequestButton({ variant, className }: NewRequestButtonProps) 
   // REQ item 258 (a): an opted-in member who has not hidden it gets the choice form / "לכתוב במילים".
   const askOffered = useAskOffered();
   const [choiceOpen, setChoiceOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
+  const chat = useAskChat();
   const navigate = useNavigate();
   const linkProps = useRequestLinkProps();
 
@@ -87,12 +87,7 @@ export function NewRequestButton({ variant, className }: NewRequestButtonProps) 
         </Button>
         <AskOrFormSheet open={choiceOpen} onOpenChange={setChoiceOpen}
           onForm={() => { setChoiceOpen(false); openForm(); }}
-          onAsk={() => { setChoiceOpen(false); setChatOpen(true); }} />
-        {/* Mounted per opening: a closed chat is over (REQ item 258 c — no resume). */}
-        {chatOpen ? (
-          <AskChatSheet open onOpenChange={setChatOpen} departmentId={active.departmentId}
-            fallbackWeekStart={state.weekStart} onForm={openForm} />
-        ) : null}
+          onAsk={() => { setChoiceOpen(false); chat.open({ fallbackWeekStart: state.weekStart, formTo: to }); }} />
       </>
     );
   }
