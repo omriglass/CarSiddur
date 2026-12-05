@@ -26,6 +26,7 @@ import type { AskDraft, AskFormHandoff, AskTurnResult } from "../types";
 import { AskDraftCardView } from "./AskDraftCardView";
 import { AskFindView } from "./AskFindView";
 import { AskRideInfoView } from "./AskRideInfoView";
+import { AskSiddurView } from "./AskSiddurView";
 
 type Entry =
   | { kind: "user"; text: string }
@@ -137,7 +138,7 @@ export function AskChatSheet({ open, onOpenChange, departmentId, fallbackWeekSta
   const lastAnswerIndex = entries.map((e) => e.kind).lastIndexOf("answer");
   const latest = entries[lastAnswerIndex];
   const placeholder = entries.length === 0 || latest?.kind !== "answer" ? he.ask.placeholderEmpty
-    : latest.result.draft.intent === "find_ride" || latest.result.draft.intent === "ride_info" ? he.ask.placeholderFind : he.ask.placeholderCard;
+    : latest.result.draft.intent === "find_ride" || latest.result.draft.intent === "ride_info" || latest.result.draft.intent === "siddur_question" ? he.ask.placeholderFind : he.ask.placeholderCard;
 
   return (
     <>
@@ -249,6 +250,10 @@ function AnswerView({ entry, active, travel, departmentId, thumbsDown, onThumbsD
 
   if (draft.intent === "ride_info") {
     return <AskRideInfoView draft={draft} rides={rides} refs={entry.result.refs} active={active} footer={thumbs} onOpen={onOpenMyRide} />;
+  }
+
+  if (draft.intent === "siddur_question") {
+    return <AskSiddurView draft={draft} departmentId={departmentId} active={active} footer={thumbs} onOpenRide={onOpenRide} />;
   }
 
   if (draft.intent === "find_ride" && draft.date) {

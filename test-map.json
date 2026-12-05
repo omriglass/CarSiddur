@@ -1890,7 +1890,8 @@
         "supabase/tests/ask_semantics.sql",
         "supabase/functions/_shared/askContext.ts",
         "src/lib/ask.test.ts",
-        "e2e/ask-in-words.spec.ts"
+        "e2e/ask-in-words.spec.ts",
+        "e2e/ask-siddur-question.spec.ts"
       ],
       "vitest": [
         "src/lib/ask.test.ts",

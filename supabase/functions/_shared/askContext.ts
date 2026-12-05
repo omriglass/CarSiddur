@@ -48,6 +48,9 @@ export function buildAskContext(row: AskContextRow, now: Date): {
     const date = addDays(wall.date, i);
     return { date, weekday: weekdayOf(date) };
   });
+  // this week = today to Saturday, next week = the following Sunday to Saturday — looked up by the model, never computed
+  const saturday = calendar.find((d) => d.weekday === "Saturday")?.date ?? wall.date;
+  const weeks = { this_week: { from: wall.date, to: saturday }, next_week: { from: addDays(saturday, 1), to: addDays(saturday, 7) } };
   const places: AskPlace[] = row.places.map((p) => (p.aliases?.length ? { name: p.name, aliases: p.aliases } : { name: p.name }));
   const refs: Record<string, string> = {};
   const myRides: AskRide[] = row.rides.map(({ request_id, ...ride }, i) => {
@@ -65,6 +68,7 @@ export function buildAskContext(row: AskContextRow, now: Date): {
       now: `${wall.date}T${wall.time}`,
       weekday: weekdayOf(wall.date),
       calendar,
+      weeks,
       home: row.home,
       places,
       people: persons,

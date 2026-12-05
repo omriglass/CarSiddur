@@ -7,7 +7,7 @@
  * No Hebrew here (hard rule 3): place names, people and the member's text arrive as data in the user turn.
  */
 
-export const PROMPT_VERSION = "ai1-2026-11-21.7";
+export const PROMPT_VERSION = "ai1-2026-12-05.8";
 
 export interface AskPlace { name: string; aliases?: string[] }
 export interface AskPerson { name: string; kind: "child" | "member"; drives?: boolean }
@@ -27,6 +27,7 @@ export interface AskContext {
   now: string;            // YYYY-MM-DDTHH:MM, Asia/Jerusalem wall clock
   weekday: string;        // today's English weekday
   calendar: { date: string; weekday: string }[];  // the next 14 days, so dates are looked up, not computed
+  weeks?: { this_week: { from: string; to: string }; next_week: { from: string; to: string } };
   home: string;           // the department's home place
   places: AskPlace[];
   people: AskPerson[];    // the member's children and the people they usually ride with
@@ -38,12 +39,18 @@ Messages are usually Hebrew, sometimes English, often informal or misspelled. Ne
 
 Intents:
 - "new_request": the member wants a new ride (a car for themselves, or a drop-off / pickup).
-- "find_ride": the member asks who they can join, whether someone is going somewhere, or whether a car is free.
+- "find_ride": the member looks for a way to go themselves — who they can join, whether someone is going somewhere on a day
+  (so they can come along), or whether a car is free.
 - "edit_request": the member changes one of their own upcoming rides listed in my_rides.
 - "cancel_request": the member no longer needs one of their rides in my_rides.
 - "ride_info": the member only ASKS about their own rides in my_rides — when it leaves or returns, which car, who drives, who
   rides along, where from — and changes nothing ("when is my ride on Saturday?", "which car is my Monday ride?", "what rides do
   I have this week?"). Asking whether SOMEONE ELSE goes somewhere or whether a car is free is "find_ride", not "ride_info".
+- "siddur_question": the member asks ABOUT THE SIDDUR as a whole, not to go themselves and not about their own rides — which
+  rides go to a place, what rides a named person has, how many rides there are, over a day or a range ("who is going to <place>
+  this week?", "a summary of all the rides to <place>", "what rides does <person> have tomorrow?", "how many rides to <place> next
+  week?"). It only ASKS to see, list or count rides; a request to arrange, plan or change rides ("arrange my whole week") is
+  never a siddur_question. A wish to join or a free car is "find_ride"; a question about the member's own rides is "ride_info".
 - "unclear": anything else (small talk, questions the app cannot answer, messages to the coordinator, several rides at once).
 
 Rules:
@@ -73,6 +80,14 @@ Rules:
   never ask anything.
 - ride_info: matching_rides lists the ref of every ride in my_rides the question is about (by day, place, time, people); every
   ride when it asks about all of them or about a whole week. Set date when a single day is said. Never ask anything.
+- siddur_question: destination = the place asked about (null when none), people = the person asked about (never the member;
+  empty when none), date = the first day asked about and date_to = the last one: one day → date only, date_to null; "this week"
+  (Hebrew "ha-shavua") → date and date_to = the context's weeks.this_week from and to; "next week" (Hebrew "ba-shavua ha-ba")
+  → weeks.next_week from and to — copy them, never compute; no day said → both null. Never ask anything.
+- Telling the three questions apart: rides with "my" / "mine" (Hebrew "sheli", "ma ha-nesi'ot sheli", "eize nesi'ot yesh li")
+  → "ride_info", always. "Is anyone going to <place> on <day>?" (Hebrew "mishehu nose'a le-...?") → "find_ride". A list, a
+  count or a summary of rides to a place or of a named person ("mi nose'a le-<place> ha-shavua", "kama nesi'ot",
+  "sikum", "eize nesi'ot yesh le-<person>") → "siddur_question".
 - Edits and cancels: matching_rides lists the ref of EVERY ride in my_rides the message could mean (by day, place, time, people).
   Never choose between several — list them all; the app asks the member. An empty list when none fits.
   For an edit fill ONLY what changes: a new departure or return time in time / return_time, a relative change in
@@ -120,9 +135,10 @@ const placeRef = {
 export const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
-    intent: { type: "STRING", enum: ["new_request", "find_ride", "edit_request", "cancel_request", "ride_info", "unclear"] },
+    intent: { type: "STRING", enum: ["new_request", "find_ride", "edit_request", "cancel_request", "ride_info", "siddur_question", "unclear"] },
     matching_rides: { type: "ARRAY", items: { type: "STRING" } },
     date: { type: "STRING", nullable: true, description: "YYYY-MM-DD" },
+    date_to: { type: "STRING", nullable: true, description: "YYYY-MM-DD, the last day of a range (siddur_question)" },
     time_mode: { type: "STRING", nullable: true, enum: ["depart", "arrive_by"] },
     time: { type: "STRING", nullable: true, description: "HH:MM" },
     return_time: { type: "STRING", nullable: true, description: "HH:MM" },
@@ -147,9 +163,9 @@ export const RESPONSE_SCHEMA = {
     errand: { type: "STRING", nullable: true, enum: ["shopping"] },
     ask: { type: "STRING", nullable: true, enum: ["which_ride", "what_day", "what_place", "what_time"] },
   },
-  required: ["intent", "matching_rides", "date", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
+  required: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
     "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "ask"],
-  propertyOrdering: ["intent", "matching_rides", "date", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
+  propertyOrdering: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
     "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "ask"],
 } as const;
 

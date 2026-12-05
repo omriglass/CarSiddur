@@ -759,7 +759,7 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
 ### ask-in-words — Ask in words (AI1): opt-in, the chat, the ask edge function, the conversation record
 
 **Paths**: `supabase/functions/_shared/askPrompt.ts`, `askNormalize.ts`, `supabase/functions/ask/**`,
-`scripts/ai-eval/**`, `src/features/ask/**`; migrations `*_ask_*`; `supabase/tests/ask_semantics.sql`; `e2e/ask-in-words.spec.ts` (REQ item 258).
+`scripts/ai-eval/**`, `src/features/ask/**`; migrations `*_ask_*`; `supabase/tests/ask_semantics.sql`; `e2e/ask-in-words.spec.ts`, `e2e/ask-siddur-question.spec.ts` (REQ item 258).
 
 **Automated**:
 - SQL: `ask_semantics.sql` (only an admin opts in; hide switch and disclaimer need access; 👎 and closing only on

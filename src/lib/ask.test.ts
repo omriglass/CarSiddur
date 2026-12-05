@@ -85,6 +85,19 @@ describe('ask context', () => {
   });
 });
 
+describe('normalizeAnswer: a question about the siddur', () => {
+  const { context } = buildAskContext(row, NOW);
+  it('keeps the range, place and person, asks nothing; a reversed or out-of-calendar range is dropped', () => {
+    const draft = normalizeAnswer({ intent: 'siddur_question', date: '2026-11-18', date_to: '2026-11-21', destination: { text: 'metzer', list_name: null }, people: ['Dana'], ask: 'what_day' }, context);
+    expect(draft).toMatchObject({ intent: 'siddur_question', date: '2026-11-18', date_to: '2026-11-21', destination: { text: 'metzer', list_name: null }, people: ['Dana'], ask: null });
+    expect(normalizeAnswer({ intent: 'siddur_question', date: '2026-11-21', date_to: '2026-11-19' }, context)).toMatchObject({ date: '2026-11-21', date_to: null });
+    expect(normalizeAnswer({ intent: 'siddur_question', date: null, date_to: '2026-11-21' }, context)).toMatchObject({ date: '2026-11-18', date_to: '2026-11-21' });
+    expect(normalizeAnswer({ intent: 'siddur_question', date: '2026-11-19', date_to: '2027-01-01' }, context).flags).toContain('date_dropped');
+    // other intents never carry a range
+    expect(normalizeAnswer({ intent: 'find_ride', date: '2026-11-19', date_to: '2026-11-21' }, context).date_to).toBeNull();
+  });
+});
+
 describe('normalizeAnswer follow-ups and flags', () => {
   const { context } = buildAskContext(row, NOW);
   it('keeps the previous draft where the new answer is empty', () => {

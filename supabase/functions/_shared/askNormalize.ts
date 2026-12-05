@@ -11,7 +11,7 @@
  */
 import type { AskContext } from "./askPrompt.ts";
 
-export type AskIntent = "new_request" | "find_ride" | "edit_request" | "cancel_request" | "ride_info" | "unclear";
+export type AskIntent = "new_request" | "find_ride" | "edit_request" | "cancel_request" | "ride_info" | "siddur_question" | "unclear";
 export type AskQuestion = "which_ride" | "what_day" | "what_place" | "what_time";
 export interface AskPlaceRef { text: string; list_name: string | null }
 
@@ -19,6 +19,8 @@ export interface AskModelAnswer {
   intent: AskIntent;
   matching_rides?: string[];
   date?: string | null;
+  /** siddur_question: the last day of the range (null: one day, or none said). */
+  date_to?: string | null;
   time_mode?: "depart" | "arrive_by" | null;
   time?: string | null;
   return_time?: string | null;
@@ -46,7 +48,7 @@ export interface AskDraft extends Omit<AskModelAnswer, "matching_rides"> {
   flags: string[];
 }
 
-const SCALARS = ["date", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand"] as const;
+const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand"] as const;
 const LISTS = ["people", "remove_people", "stops", "needs"] as const;
 
 /** A follow-up answer completed from the previous draft (same intent; an "unclear" answer keeps the draft's intent). */
@@ -100,13 +102,14 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
   delete (rest as Partial<AskDraft>).target_ride;
   delete (rest as Partial<AskDraft>).ride_choices;
   delete (rest as Partial<AskDraft>).flags;
-  if (answer.date && !dates.has(answer.date)) flags.push("date_dropped");
+  if ((answer.date && !dates.has(answer.date)) || (answer.date_to && !dates.has(answer.date_to))) flags.push("date_dropped");
   if ((answer.time && !validTime(answer.time)) || (answer.return_time && !validTime(answer.return_time))) flags.push("time_dropped");
   const listed = [answer.destination, answer.origin, ...(answer.stops ?? [])];
   if (listed.some((p) => p?.list_name && !names.has(p.list_name))) flags.push("place_unlisted");
   const draft: AskDraft = {
     ...rest,
     date: answer.date && dates.has(answer.date) ? answer.date : null,
+    date_to: answer.date_to && dates.has(answer.date_to) ? answer.date_to : null,
     time: validTime(answer.time),
     return_time: validTime(answer.return_time),
     destination: checkPlace(answer.destination, names),
@@ -149,6 +152,16 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     if (known.length < new Set(matching).size) flags.push("ride_unknown");
     draft.ride_choices = known;
     draft.ask = null;
+  }
+
+  // A question about the siddur changes nothing and asks nothing: the app searches the published days with these filters.
+  if (answer.intent === "siddur_question") {
+    if (draft.date_to && !draft.date) draft.date = today;
+    if (draft.date && draft.date_to && draft.date_to < draft.date) { draft.date_to = null; flags.push("date_dropped"); }
+    if (draft.date_to === draft.date) draft.date_to = null;
+    draft.ask = null;
+  } else {
+    draft.date_to = null;
   }
 
   if (answer.intent === "new_request") {

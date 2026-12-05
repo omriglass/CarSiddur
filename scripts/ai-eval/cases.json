@@ -191,7 +191,17 @@
           "איתי"
         ]
       }
-    ]
+    ],
+    "weeks": {
+      "this_week": {
+        "from": "2026-11-18",
+        "to": "2026-11-21"
+      },
+      "next_week": {
+        "from": "2026-11-22",
+        "to": "2026-11-28"
+      }
+    }
   },
   "cases": [
     {
@@ -964,6 +974,130 @@
       "text": "מישהו נוסע לזכרון ברביעי?",
       "expect": {
         "intent": "find_ride"
+      }
+    },
+    {
+      "id": "siddur-who-metzer-week",
+      "text": "מי נוסע למצר השבוע?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-18",
+        "date_to": "2026-11-21",
+        "destination": {
+          "list_name": null,
+          "text_contains": "מצר"
+        }
+      }
+    },
+    {
+      "id": "siddur-summary-haifa",
+      "text": "סיכום של כל הנסיעות לחיפה",
+      "expect": {
+        "intent": "siddur_question",
+        "date": null,
+        "date_to": null,
+        "destination": "חיפה"
+      }
+    },
+    {
+      "id": "siddur-person-tomorrow",
+      "text": "אילו נסיעות יש לדנה כהן מחר?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-19",
+        "date_to": null,
+        "people": [
+          "דנה כהן"
+        ]
+      }
+    },
+    {
+      "id": "siddur-count-next-week",
+      "text": "כמה נסיעות יש לבנימינה בשבוע הבא?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-22",
+        "date_to": "2026-11-28",
+        "destination": "בנימינה"
+      }
+    },
+    {
+      "id": "siddur-where-person-week",
+      "text": "לאן יעל לוי נוסעת השבוע?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-18",
+        "date_to": "2026-11-21",
+        "people": [
+          "יעל לוי"
+        ]
+      }
+    },
+    {
+      "id": "siddur-list-afula-tuesday",
+      "text": "תן לי רשימה של כל הנסיעות לעפולה ביום שלישי",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-24",
+        "date_to": null,
+        "destination": "עפולה"
+      }
+    },
+    {
+      "id": "siddur-count-tomorrow",
+      "text": "כמה נסיעות יש מחר?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-19",
+        "date_to": null,
+        "people": []
+      }
+    },
+    {
+      "id": "siddur-person-next-week",
+      "text": "הנסיעות של יאן גל בשבוע הבא",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-22",
+        "date_to": "2026-11-28",
+        "people": [
+          "יאן גל"
+        ]
+      }
+    },
+    {
+      "id": "siddur-not-join",
+      "text": "יש מישהו שנוסע לבנימינה מחר בבוקר? אשמח להצטרף",
+      "expect": {
+        "intent": "find_ride",
+        "date": "2026-11-19",
+        "destination": "בנימינה"
+      }
+    },
+    {
+      "id": "siddur-not-mine",
+      "text": "מה הנסיעות שלי בשבוע הבא?",
+      "expect": {
+        "intent": "ride_info"
+      }
+    },
+    {
+      "id": "siddur-english",
+      "text": "which rides go to Caesarea next week?",
+      "expect": {
+        "intent": "siddur_question",
+        "date": "2026-11-22",
+        "date_to": "2026-11-28",
+        "destination": "קיסריה"
+      }
+    },
+    {
+      "id": "siddur-all-rides-to-zichron",
+      "text": "איזה נסיעות יש לזכרון",
+      "expect": {
+        "intent": "siddur_question",
+        "date": null,
+        "destination": "זכרון יעקב"
       }
     }
   ]
