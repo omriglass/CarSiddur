@@ -78,6 +78,18 @@ export function matchSiddurRides(input: {
     .sort((a, b) => Date.parse(a.starts_at as string) - Date.parse(b.starts_at as string) || String(a.id).localeCompare(String(b.id)));
 }
 
+/** A member sees a day once it is published: its week in a public phase, and the day among the week's published days
+ *  when it has a list. */
+export function dayPublished(
+  weeks: readonly { week_start: string; phase: string; published_days?: string[] | null }[] | undefined,
+  weekStart: string,
+  day: string,
+): boolean {
+  const week = weeks?.find((w) => w.week_start === weekStart);
+  if (!week || !["published", "live", "archived"].includes(week.phase)) return false;
+  return week.published_days?.length ? week.published_days.includes(day) : true;
+}
+
 /** "ה׳–ש׳" style runs: consecutive days joined, the rest listed — the caller words each day. */
 export function dayRuns(days: readonly string[]): [string, string][] {
   const runs: [string, string][] = [];

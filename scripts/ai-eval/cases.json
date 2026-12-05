@@ -1099,6 +1099,305 @@
         "date": null,
         "destination": "זכרון יעקב"
       }
+    },
+    {
+      "id": "flex-hour",
+      "text": "חיפה מחר ב-9, אני גמישה בשעה",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "09:00",
+        "destination": "חיפה",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 60,
+          "late_minutes": 60,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-earlier-half",
+      "text": "צריך להגיע לעפולה ביום שישי עד 11, אפשר גם חצי שעה מוקדם יותר",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-20",
+        "time_mode": "arrive_by",
+        "time": "11:00",
+        "destination": "עפולה",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 30,
+          "late_minutes": 0,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-only-later",
+      "text": "בנימינה מחר בשמונה, רק מאוחר יותר, עד שעה",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "08:00",
+        "destination": "בנימינה",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 0,
+          "late_minutes": 60,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-not",
+      "text": "חיפה ביום ראשון ב-10, לא גמיש",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "time": "10:00",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 0,
+          "late_minutes": 0,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-all-day",
+      "text": "צריכה רכב לנתניה ביום שני, נגיד בעשר, אבל לא משנה לי מתי ביום",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-23",
+        "destination": "נתניה",
+        "flex": {
+          "leg": "both",
+          "early_minutes": null,
+          "late_minutes": null,
+          "all_day": true
+        }
+      }
+    },
+    {
+      "id": "flex-return-only",
+      "text": "זכרון מחר ב-8 וחזרה ב-12, בחזרה אני גמיש בחצי שעה",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "08:00",
+        "return_time": "12:00",
+        "destination": "זכרון יעקב",
+        "flex": {
+          "leg": "return",
+          "early_minutes": 30,
+          "late_minutes": 30,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-none-said",
+      "text": "קיסריה מחר ב-9",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "09:00",
+        "flex": null,
+        "window": null
+      }
+    },
+    {
+      "id": "flex-follow-bare",
+      "previous": {
+        "answer": {
+          "intent": "new_request",
+          "date": "2026-11-19",
+          "time": "09:00",
+          "time_mode": "depart",
+          "destination": {
+            "text": "חיפה",
+            "list_name": "חיפה"
+          }
+        },
+        "messages": [
+          "חיפה מחר ב-9"
+        ],
+        "app_ask": "what_flex"
+      },
+      "text": "שעה",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "time": "09:00",
+        "destination": "חיפה",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 60,
+          "late_minutes": 60,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-follow-words",
+      "previous": {
+        "answer": {
+          "intent": "new_request",
+          "date": "2026-11-19",
+          "time": "09:00",
+          "time_mode": "depart",
+          "destination": {
+            "text": "חיפה",
+            "list_name": "חיפה"
+          }
+        },
+        "messages": [
+          "חיפה מחר ב-9"
+        ],
+        "app_ask": "what_flex"
+      },
+      "text": "אפשר חצי שעה מוקדם או מאוחר",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 30,
+          "late_minutes": 30,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-follow-not",
+      "previous": {
+        "answer": {
+          "intent": "new_request",
+          "date": "2026-11-19",
+          "time": "09:00",
+          "time_mode": "depart",
+          "destination": {
+            "text": "חיפה",
+            "list_name": "חיפה"
+          }
+        },
+        "messages": [
+          "חיפה מחר ב-9"
+        ],
+        "app_ask": "what_flex"
+      },
+      "text": "לא גמישה",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 0,
+          "late_minutes": 0,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "flex-follow-later-only",
+      "previous": {
+        "answer": {
+          "intent": "new_request",
+          "date": "2026-11-19",
+          "time": "09:00",
+          "time_mode": "depart",
+          "destination": {
+            "text": "חיפה",
+            "list_name": "חיפה"
+          }
+        },
+        "messages": [
+          "חיפה מחר ב-9"
+        ],
+        "app_ask": "what_flex"
+      },
+      "text": "רק יותר מאוחר, עד שעתיים",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 0,
+          "late_minutes": 120,
+          "all_day": false
+        }
+      }
+    },
+    {
+      "id": "window-basic",
+      "text": "צריך רכב ל-3 שעות מחר בין 9 ל-13 לחיפה",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "destination": "חיפה",
+        "time": null,
+        "window": {
+          "hours": 3,
+          "start": "09:00",
+          "end": "13:00"
+        }
+      }
+    },
+    {
+      "id": "window-follow",
+      "previous": {
+        "answer": {
+          "intent": "new_request",
+          "date": "2026-11-19",
+          "time": "09:00",
+          "time_mode": "depart",
+          "destination": {
+            "text": "חיפה",
+            "list_name": "חיפה"
+          }
+        },
+        "messages": [
+          "חיפה מחר ב-9"
+        ],
+        "app_ask": "what_flex"
+      },
+      "text": "בעצם אני צריכה את הרכב לשעתיים, מתי שהוא בין 10 ל-2",
+      "expect": {
+        "intent": "new_request",
+        "destination": "חיפה",
+        "time": null,
+        "window": {
+          "hours": 2,
+          "start": "10:00",
+          "end": "14:00"
+        }
+      }
+    },
+    {
+      "id": "window-not-fixed-times",
+      "text": "חיפה מחר, יוצא ב-9 וחוזר ב-13",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "return_time": "13:00",
+        "window": null,
+        "flex": null
+      }
+    },
+    {
+      "id": "edit-flex",
+      "text": "בנסיעה לחיפה ביום ראשון אני גמישה בשעה",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_1",
+        "flex": {
+          "leg": "both",
+          "early_minutes": 60,
+          "late_minutes": 60,
+          "all_day": false
+        }
+      }
     }
   ]
 }

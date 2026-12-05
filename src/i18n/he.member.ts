@@ -1969,7 +1969,7 @@ export const heMember = {
     editTitle: "שינוי בנסיעה",
     tagDraft: "טיוטה",
     tagUpdated: "טיוטה · עודכנה",
-    row: { when: "מתי", where: "לאן", time: "שעה", back: "חזרה", who: "מי", stops: "עצירות", needs: "צרכים", ride: "נסיעה" },
+    row: { when: "מתי", where: "לאן", time: "שעה", back: "חזרה", who: "מי", stops: "עצירות", needs: "צרכים", ride: "נסיעה", flex: "גמישות" },
     arriveBy: "להגיע עד {{time}}",
     depart: "יציאה ב־{{time}}",
     missing: "? חסר",
@@ -1979,7 +1979,16 @@ export const heMember = {
       what_place: "לאן?",
       what_time: "באיזו שעה?",
       which_ride: "לאיזו נסיעה?",
+      /** Owner 2026-12-05: asked once, a new request for a day not published yet; chips or typed words. */
+      what_flex: "כמה גמיש/ה בשעות?",
     },
+    /** The flexibility question's chips (owner-approved 2026-12-05). */
+    flexChips: { none: "לא גמיש/ה", half: "±½ שעה", hour: "±שעה", twoHours: "±שעתיים", allDay: "כל היום" },
+    placeholderFlex: "אפשר לבחור או לכתוב, למשל: \"שעה מוקדם יותר\", \"בין 9 ל־13\"",
+    /** The card's "גמישות" row: no flexibility, one leg only ("ביציאה ±½ ש׳"). */
+    flexNone: "בלי גמישות",
+    flexOut: "ביציאה {{flex}}",
+    flexReturn: "בחזרה {{flex}}",
     backAssumed: "{{time}} (הערכה — אפשר לשנות)",
     oneWayOnly: "רק הלוך",
     dropOffOnly: "הקפצה בלבד",

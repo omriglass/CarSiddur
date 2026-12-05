@@ -97,6 +97,8 @@ function scoreField(field, expected, actual) {
     case "needs":
     case "ride_choices": return sameSet(expected, actual[field] ?? []);
     case "stops": return stopsMatch(expected, actual.stops);
+    case "flex":
+    case "window": return JSON.stringify(actual[field] ?? null) === JSON.stringify(expected);
     default: return (actual[field] ?? null) === expected;
   }
 }
@@ -123,6 +125,8 @@ async function main() {
     try {
       // a follow-up case: the previous turn's draft, made by our checks exactly as the edge function stores it
       const previousDraft = c.previous ? normalizeAnswer(c.previous.answer, context) : null;
+      // the app's own question on the previous card ("what_flex"), as the chat sends it
+      if (previousDraft && c.previous.app_ask) previousDraft.ask = c.previous.app_ask;
       const previous = c.previous ? { draft: previousDraft, messages: c.previous.messages ?? [] } : null;
       const body = await call(`models/${model}:generateContent`, { method: "POST", body: JSON.stringify(buildGenerateRequest(context, c.text, previous)) }, key);
       const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tv } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
 
 import { buildDraftCard, rideChoices, rideLabel } from "./draftCard";
 import type { AskDraft, AskRide } from "./types";
@@ -53,3 +53,27 @@ describe("buildDraftCard", () => {
     expect(rideChoices(asking, rides).map((r) => r.ref)).toEqual(["RIDE_2", "RIDE_1"]);
   });
 });
+
+describe("buildDraftCard: flexibility", () => {
+  const ready = draft({ date: "2026-11-23", destination: { text: "x", list_name: "x" }, time: "10:00", return_time: "12:00" });
+  it("asks once it may, when nothing else is open, without blocking the form", () => {
+    expect(buildDraftCard(ready, null, rides)!.question).toBeNull();
+    const card = buildDraftCard(ready, null, rides, {}, { askFlex: true })!;
+    expect(card.question).toBe("what_flex");
+    expect(card.complete).toBe(true);
+    expect(buildDraftCard({ ...ready, time: null, ask: "what_time" }, null, rides, {}, { askFlex: true })!.question).toBe("what_time");
+    expect(buildDraftCard({ ...ready, flex: { leg: "both", early_minutes: 0, late_minutes: 0, all_day: false } }, null, rides, {}, { askFlex: true })!.question).toBeNull();
+  });
+
+  it("shows the flexibility row and a window in place of the times", () => {
+    const flexRow = (flex: AskDraft["flex"]) => buildDraftCard({ ...ready, flex }, null, rides)!.rows.find((r) => r.key === "flex")?.value;
+    expect(flexRow({ leg: "both", early_minutes: 60, late_minutes: 60, all_day: false })).toBe(tv("requestSentence.flexBrief", { amount: he.requestSentence.flexChip["60"] }));
+    expect(flexRow({ leg: "both", early_minutes: 0, late_minutes: 0, all_day: false })).toBe(he.ask.flexNone);
+    expect(flexRow({ leg: "out", early_minutes: null, late_minutes: null, all_day: true })).toBe(tv("ask.flexOut", { flex: he.requestSentence.flexChip.any }));
+    const windowCard = buildDraftCard({ ...ready, time: null, return_time: null, window: { hours: 3, start: "09:00", end: "13:00" } }, null, rides)!;
+    expect(windowCard.rows.find((r) => r.key === "time")?.value).toBe(`${tv("requestSentence.window.hours", { n: "3" })} ${he.requestSentence.window.between} 09:00 ${he.requestSentence.window.forPrefix}13:00`);
+    expect(windowCard.rows.some((r) => r.key === "back")).toBe(false);
+    expect(windowCard.complete).toBe(true);
+  });
+});
+

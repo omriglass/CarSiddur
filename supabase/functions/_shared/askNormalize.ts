@@ -6,14 +6,21 @@
  * - Anything outside the context is dropped: a date not in the calendar, a place name not on the list, an unknown ride.
  * - A follow-up keeps the previous draft: what the new answer leaves empty is taken from it (the model is asked to
  *   return the whole draft, this makes sure).
+ * - Flexibility is snapped to the form's grid (15 / 30 / 60 / 120 minutes, or all day); a time window is kept only for a
+ *   round trip. The app, not the model, decides when to ask about flexibility ("what_flex", asked once).
  * - `flags` records what was dropped or decided here, for the conversation record (REQ item 258 f).
  * Pure (no Deno/Node APIs) so the evaluation runner scores exactly what the edge function will return.
  */
 import type { AskContext } from "./askPrompt.ts";
 
 export type AskIntent = "new_request" | "find_ride" | "edit_request" | "cancel_request" | "ride_info" | "siddur_question" | "unclear";
-export type AskQuestion = "which_ride" | "what_day" | "what_place" | "what_time";
+/** "what_flex" is asked by the app only (once, a new request for a day not published yet) — never by the model. */
+export type AskQuestion = "which_ride" | "what_day" | "what_place" | "what_time" | "what_flex";
 export interface AskPlaceRef { text: string; list_name: string | null }
+/** How flexible the member is about the hours, per leg; in the draft the minutes are on the form's grid. */
+export interface AskFlex { leg: "both" | "out" | "return"; early_minutes: number | null; late_minutes: number | null; all_day: boolean }
+/** "I need the car for N hours between A and B" (the form's time window; a round trip only). */
+export interface AskWindow { hours: number | null; start: string; end: string }
 
 export interface AskModelAnswer {
   intent: AskIntent;
@@ -37,6 +44,8 @@ export interface AskModelAnswer {
   duration_minutes?: number | null;
   /** The member goes shopping: the app's estimated return allows a shopping stop (owner 2026-11-20). */
   errand?: "shopping" | null;
+  flex?: AskFlex | null;
+  window?: AskWindow | null;
   ask?: AskQuestion | null;
 }
 
@@ -48,7 +57,7 @@ export interface AskDraft extends Omit<AskModelAnswer, "matching_rides"> {
   flags: string[];
 }
 
-const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand"] as const;
+const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand", "flex", "window"] as const;
 const LISTS = ["people", "remove_people", "stops", "needs"] as const;
 
 /** A follow-up answer completed from the previous draft (same intent; an "unclear" answer keeps the draft's intent). */
@@ -85,6 +94,32 @@ function fromMinutes(total: number): string | null {
 }
 const validTime = (t: string | null | undefined) => (t && TIME_RE.test(t) ? t : null);
 
+/** The form's flexibility grid (minutes); more than two hours is capped there (the form has nothing in between). */
+const FLEX_GRID = [0, 15, 30, 60, 120] as const;
+function snapFlex(minutes: number | null | undefined, flags: string[]): number {
+  const m = Math.abs(Math.round(minutes ?? 0));
+  if (m > 120) { flags.push("flex_capped"); return 120; }
+  return FLEX_GRID.find((g) => g >= m) ?? 120;
+}
+function checkFlex(flex: AskFlex | null | undefined, flags: string[]): AskFlex | null {
+  if (!flex) return null;
+  const leg = flex.leg === "out" || flex.leg === "return" ? flex.leg : "both";
+  if (flex.all_day) return { leg, early_minutes: null, late_minutes: null, all_day: true };
+  return { leg, early_minutes: snapFlex(flex.early_minutes, flags), late_minutes: snapFlex(flex.late_minutes, flags), all_day: false };
+}
+const quarter = (t: string, mode: "up" | "down") => {
+  const m = toMinutes(t);
+  return fromMinutes(mode === "up" ? Math.ceil(m / 15) * 15 : Math.floor(m / 15) * 15);
+};
+function checkWindow(window: AskWindow | null | undefined, flags: string[]): AskWindow | null {
+  if (!window) return null;
+  const start = validTime(window.start) && quarter(window.start, "down");
+  const end = validTime(window.end) && quarter(window.end, "up");
+  if (!start || !end || end <= start) { flags.push("window_dropped"); return null; }
+  // hours longer than the window are kept as said: the form shows "too short" to the member
+  return { hours: window.hours && window.hours > 0 ? Math.min(12, Math.ceil(window.hours)) : null, start, end };
+}
+
 function checkPlace(ref: AskPlaceRef | null | undefined, names: Set<string>): AskPlaceRef | null {
   if (!ref || !(ref.text ?? "").trim()) return ref?.list_name && names.has(ref.list_name) ? { text: ref.list_name, list_name: ref.list_name } : null;
   return { text: ref.text.trim(), list_name: ref.list_name && names.has(ref.list_name) ? ref.list_name : null };
@@ -119,7 +154,9 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     remove_people: answer.remove_people ?? [],
     needs: answer.needs ?? [],
     errand: answer.errand === "shopping" ? "shopping" : null,
-    ask: answer.ask ?? null,
+    flex: checkFlex(answer.flex, flags),
+    window: checkWindow(answer.window, flags),
+    ask: answer.ask === "what_flex" ? null : answer.ask ?? null,
     target_ride: null,
     ride_choices: [],
     flags,
@@ -164,6 +201,19 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     draft.date_to = null;
   }
 
+  // Flexibility and a window belong to a request (new or edited); a window only to a round trip (the form's rule).
+  if (answer.intent !== "new_request" && answer.intent !== "edit_request") { draft.flex = null; draft.window = null; }
+  if (draft.window && draft.trip_type && draft.trip_type !== "round_trip") { draft.window = null; flags.push("window_dropped"); }
+  if (draft.window) {
+    if (!draft.window.hours && answer.duration_minutes && answer.duration_minutes > 0) {
+      draft.window.hours = Math.min(12, Math.ceil(answer.duration_minutes / 60));
+    }
+    draft.time = null;
+    draft.return_time = null;
+    draft.time_mode = null;
+    draft.flex = null;
+  }
+
   if (answer.intent === "new_request") {
     if (draft.time && !draft.return_time && answer.duration_minutes && answer.duration_minutes > 0 && draft.time_mode !== "arrive_by") {
       draft.return_time = fromMinutes(toMinutes(draft.time) + answer.duration_minutes);
@@ -171,7 +221,8 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     // the model must not invent a day: an unchecked or missing date is asked for
     if (!draft.date) draft.ask = draft.ask ?? "what_day";
     else if (!draft.destination) draft.ask = draft.ask === "what_day" ? "what_place" : draft.ask ?? "what_place";
-    else if (!draft.time) draft.ask = draft.ask ?? "what_time";
+    else if (!draft.time && !draft.window) draft.ask = draft.ask ?? "what_time";
+    else if (draft.window && draft.ask === "what_time") draft.ask = null;
   }
 
   return draft;

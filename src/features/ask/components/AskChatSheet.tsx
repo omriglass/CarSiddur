@@ -16,6 +16,7 @@ import { Sheet, SheetDescription, SheetHeader, SheetTitle } from "@/components/u
 import { Textarea } from "@/components/ui/textarea";
 import { he } from "@/i18n/he";
 import { useDestinations } from "@/features/fleet/hooks";
+import { useWeeks } from "@/features/siddur/hooks";
 import { cn } from "@/lib/utils";
 
 import { withAssumedReturn, type TravelLookup } from "../assumedReturn";
@@ -23,7 +24,26 @@ import { AskTurnError, finishAskConversation, markAskTurn, sendAskTurn, type Ask
 import { buildDraftCard, rideChoices, rideLabel, type CardQuestion } from "../draftCard";
 import { weekStartOfDay } from "../draftToForm";
 import { useAckAskDisclaimerMutation, useAskAccess } from "../hooks";
+import { dayPublished } from "../siddurQuestion";
 import type { AskDraft, AskFormHandoff, AskTurnResult } from "../types";
+
+/** The flexibility question's chips → the draft's flexibility (both legs). */
+const FLEX_CHIPS: { key: keyof typeof he.ask.flexChips; flex: NonNullable<AskDraft["flex"]> }[] = [
+  { key: "none", flex: { leg: "both", early_minutes: 0, late_minutes: 0, all_day: false } },
+  { key: "half", flex: { leg: "both", early_minutes: 30, late_minutes: 30, all_day: false } },
+  { key: "hour", flex: { leg: "both", early_minutes: 60, late_minutes: 60, all_day: false } },
+  { key: "twoHours", flex: { leg: "both", early_minutes: 120, late_minutes: 120, all_day: false } },
+  { key: "allDay", flex: { leg: "both", early_minutes: null, late_minutes: null, all_day: true } },
+];
+
+/** The card an answer shows (the estimated return applied), with or without the flexibility question. */
+function answerCard(entry: Extract<Entry, { kind: "answer" }>, travel: TravelLookup, askFlex: boolean) {
+  const shown = withAssumedReturn(entry.result.draft, travel);
+  const shownPrevious = entry.previous ? withAssumedReturn(entry.previous, travel) : null;
+  const card = buildDraftCard(shown.draft, shownPrevious?.draft ?? null, entry.result.rides,
+    { draft: shown.assumed, previous: shownPrevious?.assumed }, { askFlex });
+  return { shown, card };
+}
 import { AskDraftCardView } from "./AskDraftCardView";
 import { AskFindView } from "./AskFindView";
 import { AskRideInfoView } from "./AskRideInfoView";
@@ -52,6 +72,7 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   const access = useAskAccess();
   const ack = useAckAskDisclaimerMutation();
   const destinations = useDestinations(departmentId);
+  const weeks = useWeeks(departmentId);
   const travel: TravelLookup = (name) => destinations.data?.find((d) => d.name === name)?.travel_minutes ?? null;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -83,7 +104,8 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
     setEntries((list) => [...list, { kind: "user", text: trimmed }]);
     setText("");
     setSending(true);
-    const previous = override ?? draft;
+    // a typed answer to the flexibility question: the model is told what was asked
+    const previous = override ?? (flexAskedAt >= 0 && flexAskedAt === lastAnswerIndex && draft ? { ...draft, ask: "what_flex" as const } : draft);
     try {
       const result = await sendAskTurn({ departmentId, message: trimmed, conversationId, draft: previous });
       setConversationId(result.conversation_id);
@@ -137,9 +159,21 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
     onMinimize();
   }
 
+  // "כמה גמיש/ה בשעות?" (owner 2026-11-20 / 2026-12-05): once per conversation, on the first card of a new request for
+  // a day not published yet (it waits for the Sadran / the solver) that has nothing else to ask and no flexibility yet.
+  const flexAskedAt = (() => {
+    if (!weeks.data) return -1;
+    return entries.findIndex((entry) => {
+      if (entry.kind !== "answer") return false;
+      const { date, intent } = entry.result.draft;
+      if (intent !== "new_request" || !date || dayPublished(weeks.data, weekStartOfDay(date), date)) return false;
+      return answerCard(entry, travel, true).card?.question === "what_flex";
+    });
+  })();
   const lastAnswerIndex = entries.map((e) => e.kind).lastIndexOf("answer");
   const latest = entries[lastAnswerIndex];
   const placeholder = entries.length === 0 || latest?.kind !== "answer" ? he.ask.placeholderEmpty
+    : flexAskedAt === lastAnswerIndex ? he.ask.placeholderFlex
     : latest.result.draft.intent === "find_ride" || latest.result.draft.intent === "ride_info" || latest.result.draft.intent === "siddur_question" ? he.ask.placeholderFind : he.ask.placeholderCard;
 
   const lastMessage = [...entries].reverse().find((e): e is Extract<Entry, { kind: "user" }> => e.kind === "user")?.text ?? he.ask.chatTitle;
@@ -190,6 +224,7 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
               }
               return (
                 <AnswerView key={index} entry={entry} active={index === lastAnswerIndex && !sending} travel={travel} departmentId={departmentId}
+                  askFlex={index === flexAskedAt}
                   onOpenRide={openRide}
                   onOpenMyRide={openMyRide}
                   thumbsDown={!!entry.result.turn_id && thumbs.has(entry.result.turn_id)}
@@ -239,9 +274,11 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   );
 }
 
-function AnswerView({ entry, active, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
+function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
   entry: Extract<Entry, { kind: "answer" }>;
   active: boolean;
+  /** Ask "כמה גמיש/ה בשעות?" on this card (the sheet's once-per-conversation rule). */
+  askFlex: boolean;
   travel: TravelLookup;
   departmentId: string;
   onOpenRide: (rideId: string, weekStart: string, day: string) => void;
@@ -256,9 +293,7 @@ function AnswerView({ entry, active, travel, departmentId, thumbsDown, onThumbsD
   onDiscard: () => void;
 }) {
   const { draft, rides } = entry.result;
-  const shown = withAssumedReturn(draft, travel);
-  const shownPrevious = entry.previous ? withAssumedReturn(entry.previous, travel) : null;
-  const card = buildDraftCard(shown.draft, shownPrevious?.draft ?? null, rides, { draft: shown.assumed, previous: shownPrevious?.assumed });
+  const { shown, card } = answerCard(entry, travel, askFlex);
   const choices = rideChoices(draft, rides);
   const question: CardQuestion | null = card?.question ?? (choices.length ? "which_ride" : null);
   const thumbs = entry.result.turn_id ? (
@@ -317,7 +352,14 @@ function AnswerView({ entry, active, travel, departmentId, thumbsDown, onThumbsD
           ))}
         </div>
       ) : null}
-      {active && shown.assumed && !question ? (
+      {active && question === "what_flex" ? (
+        <div className="flex flex-wrap gap-2" data-testid="ask-flex-chips">
+          {FLEX_CHIPS.map(({ key, flex }) => (
+            <Button key={key} type="button" size="sm" variant="outline" onClick={() => onLocalChange({ ...draft, flex })}>{he.ask.flexChips[key]}</Button>
+          ))}
+        </div>
+      ) : null}
+      {active && shown.assumed && (!question || question === "what_flex") ? (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => onLocalChange({ ...draft, trip_type: "one_way", return_time: null })}>{he.ask.oneWayOnly}</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => onLocalChange({ ...draft, trip_type: "drop_off", return_time: null })}>{he.ask.dropOffOnly}</Button>

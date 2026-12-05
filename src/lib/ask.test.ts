@@ -279,3 +279,33 @@ describe('ask probe (the app greys the option out before anyone types)', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('normalizeAnswer: flexibility and a time window', () => {
+  const { context } = buildAskContext(row, NOW);
+  const base = { intent: 'new_request' as const, date: '2026-11-19', destination: { text: 'haifa', list_name: 'Haifa' }, time: '09:00' };
+  it("snaps the minutes to the form's grid, caps above two hours, keeps all day and the leg", () => {
+    expect(normalizeAnswer({ ...base, flex: { leg: 'both', early_minutes: 45, late_minutes: null, all_day: false } }, context).flex)
+      .toEqual({ leg: 'both', early_minutes: 60, late_minutes: 0, all_day: false });
+    const capped = normalizeAnswer({ ...base, flex: { leg: 'return', early_minutes: 180, late_minutes: 180, all_day: false } }, context);
+    expect(capped.flex).toEqual({ leg: 'return', early_minutes: 120, late_minutes: 120, all_day: false });
+    expect(capped.flags).toContain('flex_capped');
+    expect(normalizeAnswer({ ...base, flex: { leg: 'both', early_minutes: 30, late_minutes: 30, all_day: true } }, context).flex)
+      .toEqual({ leg: 'both', early_minutes: null, late_minutes: null, all_day: true });
+    // not a request: no flexibility; the model never asks about it itself
+    expect(normalizeAnswer({ intent: 'find_ride', date: '2026-11-19', flex: { leg: 'both', early_minutes: 60, late_minutes: 60, all_day: false } }, context).flex).toBeNull();
+    expect(normalizeAnswer({ ...base, ask: 'what_flex' }, context).ask).toBeNull();
+  });
+
+  it('a window replaces the times, takes its hours from a duration, needs a round trip and a real span', () => {
+    const draft = normalizeAnswer({ ...base, time: null, window: { hours: null, start: '09:10', end: '12:50' }, duration_minutes: 150 }, context);
+    expect(draft.window).toEqual({ hours: 3, start: '09:00', end: '13:00' });
+    expect(draft).toMatchObject({ time: null, return_time: null, ask: null });
+    expect(normalizeAnswer({ ...base, trip_type: 'drop_off', window: { hours: 2, start: '09:00', end: '13:00' } }, context).flags).toContain('window_dropped');
+    expect(normalizeAnswer({ ...base, window: { hours: 2, start: '13:00', end: '09:00' } }, context).window).toBeNull();
+  });
+
+  it('a follow-up keeps the flexibility said before', () => {
+    const first = normalizeAnswer({ ...base, flex: { leg: 'both', early_minutes: 30, late_minutes: 30, all_day: false } }, context);
+    expect(normalizeAnswer({ intent: 'new_request', time: '10:00' }, context, first).flex).toEqual(first.flex);
+  });
+});

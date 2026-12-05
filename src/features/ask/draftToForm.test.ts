@@ -66,3 +66,21 @@ describe("formDiff", () => {
     expect(sentSnapshot(sent)).not.toHaveProperty("notes");
   });
 });
+
+describe("flexibility and a window into the form", () => {
+  it("fills both legs, or the one leg said; all day is 'any'", () => {
+    expect(draftToNewRequest(draft({ flex: { leg: "both", early_minutes: 30, late_minutes: 60, all_day: false } }), catalog).patch)
+      .toMatchObject({ flexDepartEarly: 30, flexDepartLate: 60, flexReturnEarly: 30, flexReturnLate: 60 });
+    const back = draftToNewRequest(draft({ flex: { leg: "return", early_minutes: null, late_minutes: null, all_day: true } }), catalog).patch;
+    expect(back).toMatchObject({ flexReturnEarly: "any", flexReturnLate: "any" });
+    expect(back).not.toHaveProperty("flexDepartEarly");
+  });
+
+  it("a window opens the form in window mode; an edit takes the flexibility too", () => {
+    expect(draftToNewRequest(draft({ window: { hours: 3, start: "09:00", end: "13:00" } }), catalog).patch)
+      .toMatchObject({ timeMode: "window", windowHours: 3, windowStart: "09:00", windowEnd: "13:00" });
+    const { values } = applyDraftEdit(base, draft({ intent: "edit_request", flex: { leg: "out", early_minutes: 15, late_minutes: 15, all_day: false } }), catalog);
+    expect(values).toMatchObject({ flexDepartEarly: 15, flexDepartLate: 15, flexReturnEarly: base.flexReturnEarly });
+  });
+});
+

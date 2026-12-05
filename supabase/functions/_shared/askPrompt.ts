@@ -7,7 +7,7 @@
  * No Hebrew here (hard rule 3): place names, people and the member's text arrive as data in the user turn.
  */
 
-export const PROMPT_VERSION = "ai1-2026-12-05.8";
+export const PROMPT_VERSION = "ai1-2026-12-05.9";
 
 export interface AskPlace { name: string; aliases?: string[] }
 export interface AskPerson { name: string; kind: "child" | "member"; drives?: boolean }
@@ -161,12 +161,35 @@ export const RESPONSE_SCHEMA = {
     end_shift_minutes: { type: "INTEGER", nullable: true },
     duration_minutes: { type: "INTEGER", nullable: true },
     errand: { type: "STRING", nullable: true, enum: ["shopping"] },
+    flex: {
+      type: "OBJECT",
+      nullable: true,
+      description: "new_request / edit_request: how flexible the member says they are about the hours; null when not said. "
+        + "leg both unless one leg is named. Minutes earlier / later that are fine: 'gamish/a be-sha'a' 60/60, 'chatsi sha'a mukdam "
+        + "yoter' 30/0, 'rak me'uchar yoter, ad sha'a' 0/60, 'lo gamish/a' 0/0; 'kol ha-yom' / 'lo meshane li matai' all_day. "
+        + "When the draft's ask is what_flex, a bare amount is that much both ways.",
+      properties: {
+        leg: { type: "STRING", enum: ["both", "out", "return"] },
+        early_minutes: { type: "INTEGER", nullable: true },
+        late_minutes: { type: "INTEGER", nullable: true },
+        all_day: { type: "BOOLEAN" },
+      },
+      required: ["leg", "early_minutes", "late_minutes", "all_day"],
+    },
+    window: {
+      type: "OBJECT",
+      nullable: true,
+      description: "A car for some hours anywhere inside a span ('le-3 sha'ot bein 9 le-13' = hours 3, 09:00, 13:00); then time, "
+        + "return_time and flex are null. Never for fixed leave / return times.",
+      properties: { hours: { type: "INTEGER", nullable: true }, start: { type: "STRING", description: "HH:MM" }, end: { type: "STRING", description: "HH:MM" } },
+      required: ["hours", "start", "end"],
+    },
     ask: { type: "STRING", nullable: true, enum: ["which_ride", "what_day", "what_place", "what_time"] },
   },
   required: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
-    "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "ask"],
+    "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "flex", "window", "ask"],
   propertyOrdering: ["intent", "matching_rides", "date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "stops",
-    "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "ask"],
+    "people", "remove_people", "extra_adults", "needs", "start_shift_minutes", "end_shift_minutes", "duration_minutes", "errand", "flex", "window", "ask"],
 } as const;
 
 /** The user turn: the context as JSON, then the member's message. */

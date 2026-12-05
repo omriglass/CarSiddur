@@ -11,7 +11,7 @@ import { formatDayDate, weekdayLabel } from "@/lib/dayLabels";
 import { dateKey, formatTime } from "@/lib/time";
 
 import { weekStartOfDay } from "../draftToForm";
-import { dayRuns, matchSiddurRides, rangeDays, siddurRange, type SiddurRange } from "../siddurQuestion";
+import { dayPublished, dayRuns, matchSiddurRides, rangeDays, siddurRange, type SiddurRange } from "../siddurQuestion";
 import type { AskDraft } from "../types";
 
 const noon = (day: string) => `${day}T12:00:00+02:00`;
@@ -54,12 +54,7 @@ export function AskSiddurView({ draft, departmentId, footer, onOpenRide }: {
     return <p className="w-fit animate-pulse rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">…</p>;
   }
 
-  // A member sees a day once it is published (the week public, and the day among its published days when it has a list).
-  const published = (day: string) => {
-    const week = weeks.data?.find((w) => w.week_start === weekStartOfDay(day));
-    if (!week || !["published", "live", "archived"].includes(week.phase)) return false;
-    return week.published_days?.length ? week.published_days.includes(day) : true;
-  };
+  const published = (day: string) => dayPublished(weeks.data, weekStartOfDay(day), day);
   const visible = new Set(days.filter(published));
   const unpublished = days.filter((day) => !visible.has(day));
   const place = draft.destination?.list_name ? (destinations.data ?? []).find((d) => d.name === draft.destination?.list_name) ?? null : null;

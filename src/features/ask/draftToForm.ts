@@ -4,6 +4,7 @@
 // and listed in `unresolved`); places by the department list's exact name, else as typed text.
 import type { DestinationValue } from "@/components/DestinationCombobox";
 import type { RequestFormValues } from "@/features/requests/schema";
+import type { FlexValue } from "@/components/flexibilityValues";
 import { tripTypeToLegacyFields } from "@/features/requests/tripType";
 import { dateKey, weekStartFor } from "@/lib/time";
 
@@ -71,9 +72,27 @@ function timeFields(draft: AskDraft): Partial<RequestFormValues> {
   return out;
 }
 
+/** The flexibility said in words → the form's four fields (both legs, or the one leg said). */
+export function flexFields(flex: AskDraft["flex"]): Partial<RequestFormValues> {
+  if (!flex) return {};
+  const value = (m: number | null): FlexValue => (flex.all_day ? "any" : ([0, 15, 30, 60, 120].includes(m ?? 0) ? (m ?? 0) : 120) as FlexValue);
+  const early = value(flex.early_minutes);
+  const late = value(flex.late_minutes);
+  return {
+    ...(flex.leg !== "return" ? { flexDepartEarly: early, flexDepartLate: late } : {}),
+    ...(flex.leg !== "out" ? { flexReturnEarly: early, flexReturnLate: late } : {}),
+  };
+}
+
+/** "N hours between A and B" → the form's time window (a round trip; the hours stay empty when not said). */
+function windowFields(window: AskDraft["window"]): Partial<RequestFormValues> {
+  if (!window) return {};
+  return { timeMode: "window", windowStart: toQuarter(window.start, "down"), windowEnd: toQuarter(window.end), ...(window.hours ? { windowHours: window.hours } : {}) };
+}
+
 /** A new request: the form's values from the draft (on top of the form's empty values). */
 export function draftToNewRequest(draft: AskDraft, catalog: AskCatalog): { patch: Partial<RequestFormValues>; weekStart: string | null; unresolved: string[] } {
-  const patch: Partial<RequestFormValues> = { ...timeFields(draft) };
+  const patch: Partial<RequestFormValues> = { ...timeFields(draft), ...flexFields(draft.flex), ...windowFields(draft.window) };
   if (draft.date) Object.assign(patch, { day: draft.date, returnDay: draft.date });
   const destination = placeValue(draft.destination, catalog.destinations);
   if (destination) patch.destination = destination;
@@ -93,7 +112,7 @@ export function draftToNewRequest(draft: AskDraft, catalog: AskCatalog): { patch
 
 /** An edit: the change applied to the request's own form values (only what the draft changes). */
 export function applyDraftEdit(values: RequestFormValues, draft: AskDraft, catalog: AskCatalog): { values: RequestFormValues; unresolved: string[] } {
-  const next: RequestFormValues = { ...values, ...timeFields(draft) };
+  const next: RequestFormValues = { ...values, ...timeFields(draft), ...flexFields(draft.flex), ...windowFields(draft.window) };
   if (draft.trip_type && draft.trip_type !== values.tripType) {
     Object.assign(next, tripFields(draft.trip_type, draft.trip_type === "drop_off" ? !!(draft.return_time ?? values.returnTime) : true));
   }
@@ -119,6 +138,7 @@ export function applyDraftEdit(values: RequestFormValues, draft: AskDraft, catal
 const DIFF_FIELDS = [
   "day", "departAnchor", "departTime", "arriveByTime", "returnTime", "tripType", "destination", "origin",
   "outStops", "returnStops", "companions", "children", "extraAdults", "luggage", "towHitch",
+  "flexDepartEarly", "flexDepartLate", "flexReturnEarly", "flexReturnLate", "timeMode", "windowHours", "windowStart", "windowEnd",
 ] as const;
 
 export function formDiff(understood: Partial<RequestFormValues>, sent: RequestFormValues): Record<string, { from: unknown; to: unknown }> {

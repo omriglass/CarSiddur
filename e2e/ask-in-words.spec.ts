@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { he } from "../src/i18n/he";
+import { he, tv } from "../src/i18n/he";
 import { NEVO_DEPARTMENT_ID, SEEDED_USERS, serviceRoleClient, signIn, submitRequestForm } from "./helpers";
 import { PLACES, PROFILE_IDS, dayOfWeek, deleteRequests, dismissGuide, memberOpenWeek, type MemberWeek } from "./request-form";
 
@@ -12,10 +12,14 @@ test.use({ viewport: { width: 390, height: 844 } });
 const member = SEEDED_USERS.member2;
 const memberId = PROFILE_IDS.member2;
 
-async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string }) {
+const HOUR_FLEX = { leg: "both", early_minutes: 60, late_minutes: 60, all_day: false };
+
+/** Each turn's request body is kept in `turns`; the typed "שעה" comes back as ±1 hour (what the model would say). */
+async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string }, turns: { message?: string; draft?: { ask?: string } }[] = []) {
   await page.route("**/functions/v1/ask", async (route) => {
-    const body = route.request().postDataJSON() as { probe?: boolean };
+    const body = route.request().postDataJSON() as { probe?: boolean; message?: string; draft?: { ask?: string } };
     if (body?.probe) return route.fulfill({ json: options.available ? { available: true } : { available: false, code: "ask_not_configured" } });
+    turns.push(body);
     return route.fulfill({
       json: {
         conversation_id: options.conversationId, turn_id: null, refs: {}, rides: [], people: {},
@@ -23,6 +27,7 @@ async function mockAsk(page: Page, options: { available: boolean; conversationId
           intent: "new_request", date: options.day, time_mode: "arrive_by", time: "10:00", return_time: null, trip_type: null,
           destination: { text: "בנימינה", list_name: PLACES.binyamina.name }, origin: null, stops: [], people: [], remove_people: [],
           extra_adults: null, needs: [], ask: null, target_ride: null, ride_choices: [], flags: [],
+          flex: body.message === "שעה" ? HOUR_FLEX : null, window: null,
         },
       },
     });
@@ -56,7 +61,8 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
       .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
     if (error) throw error;
     const day = dayOfWeek(week.weekStart, 1);
-    await mockAsk(page, { available: true, conversationId: conversation.id, day });
+    const turns: { message?: string; draft?: { ask?: string } }[] = [];
+    await mockAsk(page, { available: true, conversationId: conversation.id, day }, turns);
 
     await signIn(page, member);
     await page.goto("/my");
@@ -76,11 +82,23 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     await expect(card.getByTestId("ask-row-time")).toContainText("להגיע עד 10:00");
     // No "when are you back?" (owner 2026-11-20): an estimated return, marked as such.
     await expect(card.getByTestId("ask-row-back")).toContainText(he.ask.backAssumed.replace("{{time}}", "").trim());
-    await expect(chat.getByTestId("ask-question")).toHaveCount(0);
+    // The week is still open (the request waits for the Sadran): asked once how flexible, chips or words.
+    await expect(chat.getByTestId("ask-question")).toHaveText(he.ask.question.what_flex);
+    await expect(chat.getByTestId("ask-input")).toHaveAttribute("placeholder", he.ask.placeholderFlex);
+    await expect(chat.getByTestId("ask-flex-chips")).toBeVisible();
+    // Answered in words: the model is told the question was about flexibility; asked once only.
+    await chat.getByTestId("ask-input").fill("שעה");
+    await chat.getByTestId("ask-send").click();
+    await expect.poll(() => turns.length).toBe(2);
+    expect(turns[1]).toMatchObject({ message: "שעה", draft: { ask: "what_flex" } });
+    const latest = chat.getByTestId("ask-draft-card").last();
+    await expect(latest.getByTestId("ask-row-flex")).toContainText(tv("requestSentence.flexBrief", { amount: he.requestSentence.flexChip["60"] }));
+    await expect(chat.getByTestId("ask-question")).toHaveCount(1); // the first card's, not asked again
+    await expect(chat.getByTestId("ask-flex-chips")).toHaveCount(0);
 
     // "רק הלוך" is the app's own chip: the draft changes here, no new turn.
     await chat.getByRole("button", { name: he.ask.oneWayOnly }).click();
-    await expect(card.getByTestId("ask-row-back")).toHaveCount(0);
+    await expect(latest.getByTestId("ask-row-back")).toHaveCount(0);
     await chat.getByTestId("ask-to-form").click();
 
     await expect(page.getByTestId("request-overlay")).toBeVisible();
@@ -96,8 +114,28 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(done?.result_request_id).toBeTruthy();
     requestIds.push(done!.result_request_id!);
     expect(JSON.stringify(done?.sent)).not.toContain("notes");
-    const { data: request } = await service.from("requests").select("destination_id, trip_type").eq("id", done!.result_request_id!).single();
-    expect(request).toMatchObject({ destination_id: PLACES.binyamina.id, trip_type: "one_way" });
+    const { data: request } = await service.from("requests").select("destination_id, trip_type, flex_depart_early, flex_depart_late").eq("id", done!.result_request_id!).single();
+    expect(request).toMatchObject({ destination_id: PLACES.binyamina.id, trip_type: "one_way", flex_depart_early: "01:00:00", flex_depart_late: "01:00:00" });
+  });
+
+  test("a flexibility chip sets the card's flexibility without a new turn", async ({ page }) => {
+    const service = serviceRoleClient();
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+    const turns: { message?: string }[] = [];
+    await mockAsk(page, { available: true, conversationId: conversation.id, day: dayOfWeek(week.weekStart, 2) }, turns);
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("ask-chat-button").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill("to Binyamina on Tuesday by 10");
+    await chat.getByTestId("ask-send").click();
+    await chat.getByTestId("ask-flex-chips").getByRole("button", { name: he.ask.flexChips.half }).click();
+    await expect(chat.getByTestId("ask-row-flex")).toContainText(tv("requestSentence.flexBrief", { amount: he.requestSentence.flexChip["30"] }));
+    await expect(chat.getByTestId("ask-question")).toHaveCount(0);
+    expect(turns).toHaveLength(1);
   });
 
   test("without a working key the option is greyed out before anything is typed", async ({ page }) => {
