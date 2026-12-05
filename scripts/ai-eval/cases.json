@@ -201,7 +201,21 @@
         "from": "2026-11-22",
         "to": "2026-11-28"
       }
-    }
+    },
+    "ride_types": [
+      "עבודה",
+      "ילדים",
+      "בריאות",
+      "סידורים",
+      "אחר"
+    ],
+    "cars": [
+      "ואן 7 מקומות",
+      "יונדאי 1",
+      "יונדאי 2",
+      "סקודה",
+      "טויוטה"
+    ]
   },
   "cases": [
     {
@@ -1397,6 +1411,232 @@
           "late_minutes": 60,
           "all_day": false
         }
+      }
+    },
+    {
+      "id": "form-multi-day",
+      "text": "צריך רכב לירושלים מיום ראשון עד שלישי",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "return_date": "2026-11-24",
+        "destination": "ירושלים"
+      }
+    },
+    {
+      "id": "form-multi-day-count",
+      "text": "נסיעה לתל אביב ביום ראשון בשמונה, לשלושה ימים",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "return_date": "2026-11-24",
+        "time": "08:00"
+      }
+    },
+    {
+      "id": "form-ride-type-health",
+      "text": "יש לי תור לרופא בחיפה מחר בעשר",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "destination": "חיפה",
+        "ride_type": "בריאות"
+      }
+    },
+    {
+      "id": "form-ride-type-work",
+      "text": "לעבודה בנתניה מחר ב-7",
+      "expect": {
+        "intent": "new_request",
+        "destination": "נתניה",
+        "time": "07:00",
+        "ride_type": "עבודה"
+      }
+    },
+    {
+      "id": "form-child-seats",
+      "text": "לעפולה מחר ב-8 עם שני ילדים במושבי בטיחות",
+      "expect": {
+        "intent": "new_request",
+        "destination": "עפולה",
+        "child_seats": 2,
+        "people": []
+      }
+    },
+    {
+      "id": "form-booster",
+      "text": "חיפה ביום ראשון ב-10, עם ילד אחד בבוסטר",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "boosters": 1
+      }
+    },
+    {
+      "id": "form-car",
+      "text": "אני רוצה את הסקודה מחר לחיפה ב-9",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-19",
+        "car": "סקודה",
+        "destination": "חיפה"
+      }
+    },
+    {
+      "id": "form-repeat-weekly",
+      "text": "בנימינה ביום שלישי בשמונה, וככה כל שבוע",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-24",
+        "time": "08:00",
+        "repeat_weeks": 1
+      }
+    },
+    {
+      "id": "form-repeat-two-weeks",
+      "text": "חיפה ביום ראשון ב-9, כל שבועיים",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "repeat_weeks": 2
+      }
+    },
+    {
+      "id": "form-manage",
+      "text": "חיפה מחר ב-9, אם אין רכב אסתדר",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "fallback": {
+          "kind": "manage"
+        }
+      }
+    },
+    {
+      "id": "form-plan-b",
+      "text": "חיפה מחר ב-9, ואם אין רכב תקפיצו אותי לבנימינה עד 8:30 ותאספו משם ב-14",
+      "expect": {
+        "intent": "new_request",
+        "destination": "חיפה",
+        "time": "09:00",
+        "fallback": {
+          "kind": "alternative",
+          "place": {
+            "list_name": "בנימינה"
+          },
+          "arrive_by": "08:30",
+          "pickup_at": "14:00"
+        }
+      }
+    },
+    {
+      "id": "form-rider-return",
+      "text": "חיפה מחר ב-9 עם דנה כהן, היא רק חוזרת איתי",
+      "expect": {
+        "intent": "new_request",
+        "people": [
+          "דנה כהן"
+        ],
+        "riders": [
+          {
+            "name": "דנה כהן",
+            "leg": "return"
+          }
+        ]
+      }
+    },
+    {
+      "id": "form-stop-hour",
+      "text": "חיפה מחר ב-8, עם עצירה בזכרון יעקב, צריך להיות שם עד 8:30",
+      "expect": {
+        "intent": "new_request",
+        "destination": "חיפה",
+        "stops": [
+          {
+            "leg": "out",
+            "place": "זכרון יעקב",
+            "time": "08:30"
+          }
+        ]
+      }
+    },
+    {
+      "id": "form-for-person",
+      "text": "תזמיני לדנה כהן רכב לחיפה מחר ב-9, היא נוסעת לבד",
+      "expect": {
+        "intent": "new_request",
+        "for_person": "דנה כהן",
+        "destination": "חיפה"
+      }
+    },
+    {
+      "id": "form-guest",
+      "text": "חיפה מחר ב-9 עם אחותי רות",
+      "expect": {
+        "intent": "new_request",
+        "guests": [
+          "רות"
+        ],
+        "people": []
+      }
+    },
+    {
+      "id": "form-keep-car",
+      "text": "חיפה מחר מ-9 עד 14, הרכב יכול להישאר שם בשביל אחרים ואני חוזר איתו",
+      "expect": {
+        "intent": "new_request",
+        "time": "09:00",
+        "return_time": "14:00",
+        "keep_car": true
+      }
+    },
+    {
+      "id": "form-nothing-extra",
+      "text": "בנימינה מחר בשמונה",
+      "expect": {
+        "intent": "new_request",
+        "car": null,
+        "fallback": null,
+        "return_date": null,
+        "repeat_weeks": null,
+        "ride_type": null,
+        "guests": [],
+        "riders": [],
+        "keep_car": null,
+        "for_person": null
+      }
+    },
+    {
+      "id": "form-edit-guest",
+      "text": "תוסיף את אחותי רות לנסיעה לחיפה ביום ראשון",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_1",
+        "guests": [
+          "רות"
+        ]
+      }
+    },
+    {
+      "id": "form-combined",
+      "text": "יום ראשון לתל אביב ב-7 לעבודה, כל שבוע, אם אין רכב אסתדר",
+      "expect": {
+        "intent": "new_request",
+        "date": "2026-11-22",
+        "ride_type": "עבודה",
+        "repeat_weeks": 1,
+        "fallback": {
+          "kind": "manage"
+        }
+      }
+    },
+    {
+      "id": "form-edit-car",
+      "text": "בנסיעה לעפולה ביום ראשון אני מעדיפה את הוואן",
+      "expect": {
+        "intent": "edit_request",
+        "target_ride": "RIDE_2",
+        "car": "ואן 7 מקומות"
       }
     }
   ]

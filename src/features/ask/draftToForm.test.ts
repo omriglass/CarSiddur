@@ -84,3 +84,41 @@ describe("flexibility and a window into the form", () => {
   });
 });
 
+describe("the rest of the form (chat = form)", () => {
+  const lists = { ...catalog, rideTypes: [{ id: "rt-health", name: "Health" }], cars: [{ id: "car-skoda", name: "Skoda" }] };
+  it("ride type, car, several days, seats, repeat, guests, keep car", () => {
+    const { patch } = draftToNewRequest(draft({ date: "2026-11-23", ride_type: "Health", car: "Skoda", return_date: "2026-11-25",
+      people: ["Noa"], child_seats: 1, boosters: 2, repeat_weeks: 2, guests: ["Ruth", "Avi"], keep_car: true }), lists);
+    expect(patch).toMatchObject({ rideTypeId: "rt-health", preferredCarId: "car-skoda", preferSpecificCar: true, returnDay: "2026-11-25",
+      children: ["c-noa"], childSeats: 2, legacyChildSeats: 1, boosters: 2, repeatWeekly: true, repeatEveryWeeks: 2, guestNames: "Ruth\nAvi", keepCarAtDestination: true });
+    expect(draftToNewRequest(draft({ repeat_weeks: 1 }), lists).patch).not.toHaveProperty("repeatEveryWeeks");
+  });
+
+  it("plan B, 'I'll manage', filing for someone else", () => {
+    expect(draftToNewRequest(draft({ fallback: { kind: "manage", place: null, arrive_by: null, pickup_at: null, pickup_place: null } }), lists).patch.fallback).toBe("manage");
+    const { patch } = draftToNewRequest(draft({ fallback: { kind: "alternative", place: { text: "x", list_name: "בנימינה" }, arrive_by: "08:50", pickup_at: "13:05", pickup_place: null } }), lists);
+    expect(patch).toMatchObject({ fallback: "alternative", altPlace: { presetId: "d-bin", name: "בנימינה" }, altArriveBy: "08:45", altPickup: true, altPickupAt: "13:00" });
+    const behalf = draftToNewRequest(draft({ for_person: "Dana", people: ["Noa"] }), lists);
+    expect(behalf.patch).toMatchObject({ includeMe: false, companions: ["p-dana"] });
+    expect(draftToNewRequest(draft({ for_person: "Yael" }), lists).unresolved).toContain("Yael");
+  });
+
+  it("one-leg riders become rider rows; stop hours are keyed by leg and place", () => {
+    const { patch } = draftToNewRequest(draft({ people: ["Dana"], guests: ["Ruth"],
+      riders: [{ name: "Dana", leg: "return", board_at: "חיפה", alight_at: null }, { name: "Ruth", leg: "out", board_at: null, alight_at: "the mall" }],
+      stops: [{ leg: "out", text: "post", list_name: null, time: "10:05", time_mode: "arrive_by" }] }), lists);
+    expect(patch.riders).toEqual([
+      { rider_key: "companion:p-dana", leg: "return", rides: true, board_place_id: "d-haifa", board_place_text: null, alight_place_id: null, alight_place_text: null },
+      { rider_key: "companion:p-dana", leg: "out", rides: false },
+      { rider_key: "guest:1", leg: "out", rides: true, board_place_id: null, board_place_text: null, alight_place_id: null, alight_place_text: "the mall" },
+      { rider_key: "guest:1", leg: "return", rides: false },
+    ]);
+    expect(patch.stopHours).toEqual({ "out|t:post": { anchor: "arrive", time: "10:00", flex: 0, stay: null } });
+  });
+
+  it("an edit adds guests and seats on top of the request's own", () => {
+    const { values } = applyDraftEdit({ ...base, guestNames: "Ruth", children: ["c-noa"], childSeats: 1 }, draft({ intent: "edit_request", guests: ["Avi"], child_seats: 1, ride_type: "Health" }), lists);
+    expect(values).toMatchObject({ guestNames: "Ruth\nAvi", childSeats: 2, legacyChildSeats: 1, rideTypeId: "rt-health" });
+  });
+});
+

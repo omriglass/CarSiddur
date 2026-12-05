@@ -77,3 +77,23 @@ describe("buildDraftCard: flexibility", () => {
   });
 });
 
+describe("buildDraftCard: the rest of the form", () => {
+  const ready = draft({ date: "2026-11-22", destination: { text: "x", list_name: "x" }, time: "10:00", return_time: "12:00" });
+  const value = (over: Partial<AskDraft>, key: string) => buildDraftCard({ ...ready, ...over }, null, rides)!.rows.find((r) => r.key === key)?.value;
+  it("shows each field in the form's words", () => {
+    expect(value({ return_date: "2026-11-24" }, "until")).toContain(tv("request.multiDayBadge", { count: "3" }));
+    expect(value({ ride_type: "Health" }, "rideType")).toBe("Health");
+    expect(value({ car: "Skoda" }, "car")).toBe(tv("excelExport.sentence.preferredCar", { name: "Skoda" }));
+    expect(value({ repeat_weeks: 2 }, "repeat")).toBe(tv("request.repeatEvery", { weeks: he.request.repeatWeeksTwo }));
+    expect(value({ fallback: { kind: "manage", place: null, arrive_by: null, pickup_at: null, pickup_place: null } }, "fallback")).toBe(he.planB.kind.manage);
+    expect(value({ fallback: { kind: "alternative", place: { text: "B", list_name: "B" }, arrive_by: "09:00", pickup_at: "13:00", pickup_place: null } }, "fallback"))
+      .toBe(`${he.planB.kind.alternative} ${he.planB.toPrefix}B ${he.planB.untilPrefix} 09:00 ${he.planB.pickupWords} ${he.planB.samePlaceChip} ${he.planB.atPrefix}13:00`);
+    expect(value({ keep_car: true }, "where")).toContain(tv("keepCar.note", { place: "x" }));
+  });
+  it("the who row: filed for someone, guests, one-leg riders and seats", () => {
+    const who = value({ for_person: "Dana", people: ["Dana"], guests: ["Ruth"], riders: [{ name: "Ruth", leg: "return", board_at: null, alight_at: null }], child_seats: 1 }, "who");
+    expect(who).toBe(`${tv("request.filedFor", { name: "Dana" })}, Ruth (${he.addPassengers.part.return}) · ${tv("rideDetail.person.childSeats", { count: "1" })}`);
+    expect(value({ stops: [{ leg: "out", text: "post", list_name: "post", time: "10:00", time_mode: "arrive_by" }] }, "stops")).toBe(`post (${tv("ask.arriveBy", { time: "10:00" })})`);
+  });
+});
+

@@ -14,8 +14,8 @@ import { RequestForm } from "@/features/requests/components/RequestForm";
 import { TemplateSuggestions } from "@/features/requests/components/TemplateSuggestions";
 import { useTemplateSuggestionsQuery } from "@/features/requests/hooks";
 import { useWeeks } from "@/features/siddur/hooks";
+import { useAskFormCatalog } from "@/features/ask/hooks";
 import { newRequestPrefill, readAskHandoff } from "@/features/ask/prefill";
-import { useDestinations } from "@/features/fleet/hooks";
 import { he } from "@/i18n/he";
 
 const isDayKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -61,7 +61,7 @@ export function NewRequestPage() {
     ? (templateSuggestionsQuery.data ?? []).find((row) => row.templateId === templateId)
     : undefined;
 
-  const destinationsQuery = useDestinations(askHandoff ? departmentId ?? undefined : undefined);
+  const destinationsQuery = useAskFormCatalog(askHandoff ? departmentId ?? undefined : undefined);
   const askPrefill = useMemo(
     () => (askHandoff && destinationsQuery.data ? newRequestPrefill(askHandoff, destinationsQuery.data) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps

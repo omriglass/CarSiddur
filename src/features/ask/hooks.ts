@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useSession } from "@/features/auth/useSession";
+import { useCars, useDestinations, useRideTypes } from "@/features/fleet/hooks";
 
 import { ackAskDisclaimer, adminSetAskAccess, fetchAskAccess, probeAsk, setMyAskHidden } from "./api";
 import { askKeys } from "./keys";
@@ -39,4 +40,19 @@ export function useAdminSetAskAccessMutation() {
     mutationFn: ({ profileId, enabled }: { profileId: string; enabled: boolean }) => adminSetAskAccess(profileId, enabled),
     onSettled: () => queryClient.invalidateQueries({ queryKey: askKeys.all }),
   });
+}
+
+/** The lists the chat's names are matched against when its draft fills the form: places, ride types, cars. */
+export function useAskFormCatalog(departmentId: string | undefined) {
+  const destinations = useDestinations(departmentId);
+  const rideTypes = useRideTypes(departmentId);
+  const cars = useCars(departmentId);
+  const data = destinations.data && rideTypes.data && cars.data
+    ? {
+      destinations: destinations.data,
+      rideTypes: rideTypes.data.map((t) => ({ id: t.id, name: t.name_he })),
+      cars: cars.data.map((c) => ({ id: c.id, name: c.name })),
+    }
+    : undefined;
+  return { data, isError: destinations.isError || rideTypes.isError || cars.isError };
 }

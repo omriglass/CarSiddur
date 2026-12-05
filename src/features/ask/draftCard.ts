@@ -13,7 +13,7 @@ import type { AskDraft, AskQuestion, AskRide } from "./types";
 export type CardQuestion = AskQuestion;
 
 export interface CardRow {
-  key: "ride" | "when" | "where" | "time" | "back" | "who" | "stops" | "needs" | "flex";
+  key: "ride" | "when" | "until" | "where" | "time" | "back" | "who" | "stops" | "needs" | "flex" | "rideType" | "car" | "repeat" | "fallback";
   label: string;
   /** null = a required detail still missing ("? חסר"). */
   value: string | null;
@@ -27,14 +27,64 @@ const dayLabel = (date: string) => formatDayDate(`${date}T12:00:00+02:00`);
 const placeName = (p: { text: string; list_name: string | null } | null | undefined) => (p ? p.list_name ?? p.text : null);
 const join = (names: readonly string[]) => names.join(", ");
 
+/** "דנה (רק חזור ↓חיפה)": a person riding one leg, with where they get on (↑) / off (↓). */
+function withPart(name: string, draft: AskDraft): string {
+  const part = (draft.riders ?? []).find((r) => r.name === name);
+  if (!part) return name;
+  const where = [part.board_at ? `↑${part.board_at}` : "", part.alight_at ? `↓${part.alight_at}` : ""].filter(Boolean).join(" ");
+  return `${name} (${[he.addPassengers.part[part.leg], where].filter(Boolean).join(" ")})`;
+}
 function whoValue(draft: AskDraft): string | null {
-  const names = [...(draft.people ?? [])];
-  if (draft.extra_adults && draft.extra_adults > 0) names.push(`+${draft.extra_adults}`);
-  return names.length ? join([he.requestSentence.me, ...names]) : null;
+  const others = [...(draft.people ?? []), ...(draft.guests ?? [])].filter((name) => name !== draft.for_person).map((name) => withPart(name, draft));
+  if (draft.extra_adults && draft.extra_adults > 0) others.push(`+${draft.extra_adults}`);
+  const seats = [
+    draft.child_seats ? tv("rideDetail.person.childSeats", { count: String(draft.child_seats) }) : null,
+    draft.boosters ? tv("rideDetail.person.boosters", { count: String(draft.boosters) }) : null,
+  ].filter((v): v is string => !!v);
+  const first = draft.for_person ? tv("request.filedFor", { name: withPart(draft.for_person, draft) }) : he.requestSentence.me;
+  if (!others.length && !seats.length && !draft.for_person) return null;
+  return [join([first, ...others]), ...seats].join(" · ");
 }
 function stopsValue(stops: AskDraft["stops"]): string | null {
   if (!stops?.length) return null;
-  return join(stops.map((s) => (s.list_name ? s.list_name : `${s.text} ${he.ask.unlistedStop}`)));
+  return join(stops.map((s) => {
+    const name = s.list_name ? s.list_name : `${s.text} ${he.ask.unlistedStop}`;
+    if (!s.time) return name;
+    return `${name} (${s.time_mode === "depart" ? tv("ask.depart", { time: s.time }) : tv("ask.arriveBy", { time: s.time })})`;
+  }));
+}
+function untilValue(draft: AskDraft): string | null {
+  if (!draft.return_date || !draft.date) return null;
+  const days = Math.round((Date.parse(`${draft.return_date}T12:00:00Z`) - Date.parse(`${draft.date}T12:00:00Z`)) / 86_400_000) + 1;
+  return `${dayLabel(draft.return_date)} · ${tv("request.multiDayBadge", { count: String(days) })}`;
+}
+function repeatValue(weeks: number | null | undefined): string | null {
+  if (!weeks) return null;
+  const label = weeks === 1 ? he.request.repeatWeeksOne : weeks === 2 ? he.request.repeatWeeksTwo : tv("request.repeatWeeksMany", { n: String(weeks) });
+  return tv("request.repeatEvery", { weeks: label });
+}
+/** "אסתדר", or "הקפצה ל־בנימינה עד 09:00 ואיסוף משם ב־13:00" (the form's plan B words). */
+function fallbackValue(fallback: AskDraft["fallback"]): string | null {
+  if (!fallback) return null;
+  if (fallback.kind === "manage") return he.planB.kind.manage;
+  const p = he.planB;
+  const place = placeName(fallback.place);
+  return [
+    p.kind.alternative,
+    place ? `${p.toPrefix}${place}` : null,
+    fallback.arrive_by ? `${p.untilPrefix} ${fallback.arrive_by}` : null,
+    fallback.pickup_at ? `${p.pickupWords} ${fallback.pickup_place ? `${p.pickupFromPrefix}${placeName(fallback.pickup_place)}` : p.samePlaceChip} ${p.atPrefix}${fallback.pickup_at}` : null,
+  ].filter(Boolean).join(" ");
+}
+/** The rows of the form's other fields, for a new request and an edit alike (only what the draft says). */
+function moreRows(draft: AskDraft): Omit<CardRow, "changed">[] {
+  const rows: Omit<CardRow, "changed">[] = [];
+  const push = (key: CardRow["key"], label: string, value: string | null) => { if (value) rows.push({ key, label, value }); };
+  push("rideType", he.ask.row.rideType, draft.ride_type ?? null);
+  push("car", he.ask.row.car, draft.car ? tv("excelExport.sentence.preferredCar", { name: draft.car }) : null);
+  push("repeat", he.ask.row.repeat, repeatValue(draft.repeat_weeks));
+  push("fallback", he.ask.row.fallback, fallbackValue(draft.fallback));
+  return rows;
 }
 function needsValue(needs: AskDraft["needs"]): string | null {
   if (!needs?.length) return null;
@@ -67,9 +117,11 @@ function newRows(draft: AskDraft, assumedBack: boolean): Omit<CardRow, "changed"
   const origin = placeName(draft.origin);
   const rows: Omit<CardRow, "changed">[] = [
     { key: "when", label: he.ask.row.when, value: draft.date ? dayLabel(draft.date) : null },
+    ...(untilValue(draft) ? [{ key: "until" as const, label: he.ask.row.until, value: untilValue(draft) }] : []),
     {
       key: "where", label: he.ask.row.where,
-      value: where ? [origin ? `${origin} → ${where}` : where, draft.trip_type ? TRIP_TYPE_LABEL[draft.trip_type] : null].filter(Boolean).join(" · ") : null,
+      value: where ? [origin ? `${origin} → ${where}` : where, draft.trip_type ? TRIP_TYPE_LABEL[draft.trip_type] : null,
+        draft.keep_car ? tv("keepCar.note", { place: where }) : null].filter(Boolean).join(" · ") : null,
     },
     { key: "time", label: he.ask.row.time, value: draft.window ? windowValue(draft.window) : timeValue(draft) },
   ];
@@ -85,7 +137,7 @@ function newRows(draft: AskDraft, assumedBack: boolean): Omit<CardRow, "changed"
   if (needs) rows.push({ key: "needs", label: he.ask.row.needs, value: needs });
   const flex = flexValue(draft.flex);
   if (flex) rows.push({ key: "flex", label: he.ask.row.flex, value: flex });
-  return rows;
+  return [...rows, ...moreRows(draft)];
 }
 
 /** One "which ride?" chip / the edit card's ride line: "א׳ 22.11 · 08:00–12:00 · חיפה". */
@@ -103,16 +155,30 @@ function editRows(draft: AskDraft, ride: AskRide | undefined): Omit<CardRow, "ch
   }
   const stops = stopsValue(draft.stops);
   if (stops) rows.push({ key: "stops", label: he.ask.row.stops, value: `+ ${stops}` });
-  const added = draft.people ?? [];
+  const until = untilValue({ ...draft, date: draft.date ?? ride?.date ?? null });
+  if (until) rows.push({ key: "until", label: he.ask.row.until, value: until });
+  const added = [...(draft.people ?? []), ...(draft.guests ?? [])].map((name) => withPart(name, draft));
+  const parts = (draft.riders ?? []).filter((r) => !added.some((a) => a.startsWith(r.name))).map((r) => withPart(r.name, draft));
   const removed = draft.remove_people ?? [];
-  if (added.length || removed.length) {
-    rows.push({ key: "who", label: he.ask.row.who, value: [added.length ? `+ ${join(added)}` : "", removed.length ? `− ${join(removed)}` : ""].filter(Boolean).join(" ") });
+  const seats = [
+    draft.child_seats ? tv("rideDetail.person.childSeats", { count: String(draft.child_seats) }) : null,
+    draft.boosters ? tv("rideDetail.person.boosters", { count: String(draft.boosters) }) : null,
+  ].filter(Boolean);
+  if (added.length || removed.length || parts.length || seats.length) {
+    rows.push({ key: "who", label: he.ask.row.who, value: [added.length ? `+ ${join(added)}` : "", parts.length ? join(parts) : "",
+      removed.length ? `− ${join(removed)}` : "", ...seats].filter(Boolean).join(" ") });
+  }
+  if (draft.keep_car) {
+    const note = tv("keepCar.note", { place: ride?.destination ?? he.keepCar.placeEmpty });
+    const where = rows.find((r) => r.key === "where");
+    if (where) where.value = `${where.value} · ${note}`;
+    else rows.push({ key: "where", label: he.ask.row.where, value: note });
   }
   const needs = needsValue(draft.needs);
   if (needs) rows.push({ key: "needs", label: he.ask.row.needs, value: `+ ${needs}` });
   const flex = flexValue(draft.flex);
   if (flex) rows.push({ key: "flex", label: he.ask.row.flex, value: flex });
-  return rows;
+  return [...rows, ...moreRows(draft)];
 }
 
 export interface DraftCard {

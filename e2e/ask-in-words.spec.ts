@@ -15,7 +15,7 @@ const memberId = PROFILE_IDS.member2;
 const HOUR_FLEX = { leg: "both", early_minutes: 60, late_minutes: 60, all_day: false };
 
 /** Each turn's request body is kept in `turns`; the typed "שעה" comes back as ±1 hour (what the model would say). */
-async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string }, turns: { message?: string; draft?: { ask?: string } }[] = []) {
+async function mockAsk(page: Page, options: { available: boolean; conversationId?: string; day?: string; extra?: Record<string, unknown> }, turns: { message?: string; draft?: { ask?: string } }[] = []) {
   await page.route("**/functions/v1/ask", async (route) => {
     const body = route.request().postDataJSON() as { probe?: boolean; message?: string; draft?: { ask?: string } };
     if (body?.probe) return route.fulfill({ json: options.available ? { available: true } : { available: false, code: "ask_not_configured" } });
@@ -28,6 +28,7 @@ async function mockAsk(page: Page, options: { available: boolean; conversationId
           destination: { text: "בנימינה", list_name: PLACES.binyamina.name }, origin: null, stops: [], people: [], remove_people: [],
           extra_adults: null, needs: [], ask: null, target_ride: null, ride_choices: [], flags: [],
           flex: body.message === "שעה" ? HOUR_FLEX : null, window: null,
+          ...options.extra,
         },
       },
     });
@@ -116,6 +117,43 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(JSON.stringify(done?.sent)).not.toContain("notes");
     const { data: request } = await service.from("requests").select("destination_id, trip_type, flex_depart_early, flex_depart_late").eq("id", done!.result_request_id!).single();
     expect(request).toMatchObject({ destination_id: PLACES.binyamina.id, trip_type: "one_way", flex_depart_early: "01:00:00", flex_depart_late: "01:00:00" });
+  });
+
+  test("the rest of the form: ride type, unnamed child seat, a guest and 'אסתדר' reach the form and the request", async ({ page }) => {
+    const service = serviceRoleClient();
+    await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    const { data: rideType } = await service.from("ride_types").select("id, name_he").eq("department_id", NEVO_DEPARTMENT_ID).eq("is_active", true).order("sort_order").limit(1).single();
+    const day = dayOfWeek(week.weekStart, 2);
+    await mockAsk(page, { available: true, conversationId: conversation.id, day, extra: {
+      trip_type: "round_trip", return_time: "13:00", ride_type: rideType!.name_he, child_seats: 1, guests: ["Ruth"],
+      fallback: { kind: "manage", place: null, arrive_by: null, pickup_at: null, pickup_place: null },
+    } });
+
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("new-request-button").click();
+    await page.getByTestId("ask-choice-ask").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill("בנימינה ביום שלישי עד 10 עם רות ותינוק");
+    await chat.getByTestId("ask-send").click();
+    const card = chat.getByTestId("ask-draft-card");
+    await expect(card.getByTestId("ask-row-rideType")).toContainText(rideType!.name_he);
+    await expect(card.getByTestId("ask-row-fallback")).toContainText(he.ask.row.fallback);
+    await expect(card.getByTestId("ask-row-who")).toContainText("Ruth");
+    await chat.getByTestId("ask-to-form").click();
+
+    await expect(page.getByTestId("request-overlay")).toBeVisible();
+    await dismissGuide(page);
+    await submitRequestForm(page);
+    await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome).toBe("done");
+    const { data: done } = await service.from("ask_conversations").select("result_request_id").eq("id", conversation.id).single();
+    requestIds.push(done!.result_request_id!);
+    const { data: request } = await service.from("requests").select("ride_type_id, child_seats, guest_passenger_names, fallback").eq("id", done!.result_request_id!).single();
+    expect(request).toMatchObject({ ride_type_id: rideType!.id, child_seats: 1, fallback: "manage" });
+    expect(JSON.stringify(request?.guest_passenger_names)).toContain("Ruth");
   });
 
   test("a flexibility chip sets the card's flexibility without a new turn", async ({ page }) => {

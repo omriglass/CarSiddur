@@ -16,6 +16,8 @@ const row: AskContextRow = {
   home: 'Home',
   places: [{ name: 'Home', aliases: ['house'] }, { name: 'Haifa', aliases: [] }, { name: 'Binyamina' }],
   people: [{ id: 'child-noa', name: 'Noa', kind: 'child' }, { id: 'p-dana', name: 'Dana', kind: 'member', drives: true }],
+  ride_types: ['Work', 'Health'],
+  cars: ['Skoda', 'Van'],
   rides: [
     { request_id: ride1, date: '2026-11-22', start: '08:00', end: '12:00', trip_type: 'round_trip', origin: 'Home', destination: 'Haifa', stops: [], people: ['Dana'] },
     { request_id: ride2, date: '2026-11-22', start: '16:00', end: '18:00', trip_type: 'round_trip', origin: 'Home', destination: 'Binyamina', stops: [], people: [] },
@@ -309,3 +311,46 @@ describe('normalizeAnswer: flexibility and a time window', () => {
     expect(normalizeAnswer({ intent: 'new_request', time: '10:00' }, context, first).flex).toEqual(first.flex);
   });
 });
+
+describe('normalizeAnswer: the rest of the form (chat = form)', () => {
+  const { context } = buildAskContext(row, NOW);
+  const base = { intent: 'new_request' as const, date: '2026-11-19', destination: { text: 'haifa', list_name: 'Haifa' }, time: '09:00' };
+  it('the context names the ride types and cars', () => {
+    expect(context).toMatchObject({ ride_types: ['Work', 'Health'], cars: ['Skoda', 'Van'] });
+  });
+  it('keeps listed ride types and cars, drops others with a flag', () => {
+    expect(normalizeAnswer({ ...base, ride_type: 'Health', car: 'Skoda' }, context)).toMatchObject({ ride_type: 'Health', car: 'Skoda' });
+    const unlisted = normalizeAnswer({ ...base, ride_type: 'Fun', car: 'Tesla' }, context);
+    expect(unlisted).toMatchObject({ ride_type: null, car: null });
+    expect(unlisted.flags).toEqual(expect.arrayContaining(['ride_type_unlisted', 'car_unlisted']));
+  });
+  it('several days: a later calendar day on a round trip; it drops a window and keeping the car', () => {
+    expect(normalizeAnswer({ ...base, return_date: '2026-11-21', keep_car: true }, context)).toMatchObject({ return_date: '2026-11-21', keep_car: null });
+    expect(normalizeAnswer({ ...base, return_date: '2026-11-19' }, context).return_date).toBeNull();
+    expect(normalizeAnswer({ ...base, trip_type: 'one_way', return_date: '2026-11-21' }, context).flags).toContain('return_date_dropped');
+  });
+  it('seats, repeat, guests, filing for someone else; a repeat only on a new request', () => {
+    const draft = normalizeAnswer({ ...base, child_seats: 2, boosters: 0, repeat_weeks: 12, guests: [' Ruth '], for_person: 'Dana' }, context);
+    expect(draft).toMatchObject({ child_seats: 2, boosters: null, repeat_weeks: 8, guests: ['Ruth'], for_person: 'Dana' });
+    expect(normalizeAnswer({ intent: 'edit_request', matching_rides: ['RIDE_1'], repeat_weeks: 1, for_person: 'Dana' }, context)).toMatchObject({ repeat_weeks: null, for_person: null });
+  });
+  it("plan B and 'I'll manage'; never on a drop-off", () => {
+    expect(normalizeAnswer({ ...base, fallback: { kind: 'manage', place: { text: 'x', list_name: null }, arrive_by: '09:00', pickup_at: null, pickup_place: null } }, context).fallback)
+      .toEqual({ kind: 'manage', place: null, arrive_by: null, pickup_at: null, pickup_place: null });
+    const planB = normalizeAnswer({ ...base, fallback: { kind: 'alternative', place: { text: 'binyamina', list_name: 'Binyamina' }, arrive_by: '08:45', pickup_at: '13:00', pickup_place: null } }, context);
+    expect(planB.fallback).toEqual({ kind: 'alternative', place: { text: 'binyamina', list_name: 'Binyamina' }, arrive_by: '08:45', pickup_at: '13:00', pickup_place: null });
+    expect(normalizeAnswer({ ...base, trip_type: 'drop_off', fallback: { kind: 'manage', place: null, arrive_by: null, pickup_at: null, pickup_place: null } }, context).fallback).toBeNull();
+  });
+  it('one-leg riders and stop hours are checked; a one-way keeps only the way out', () => {
+    const draft = normalizeAnswer({ ...base, riders: [{ name: 'Dana', leg: 'return', board_at: ' Haifa ', alight_at: '' }],
+      stops: [{ leg: 'out', text: 'post office', list_name: null, time: '10:00', time_mode: null }] }, context);
+    expect(draft.riders).toEqual([{ name: 'Dana', leg: 'return', board_at: 'Haifa', alight_at: null }]);
+    expect(draft.people).toEqual(['Dana']);
+    expect(draft.stops?.[0]).toMatchObject({ time: '10:00', time_mode: 'arrive_by' });
+    expect(normalizeAnswer({ ...base, trip_type: 'one_way', riders: [{ name: 'Dana', leg: 'return', board_at: null, alight_at: null }] }, context).riders).toEqual([]);
+  });
+  it('none of it on a question', () => {
+    expect(normalizeAnswer({ intent: 'find_ride', date: '2026-11-19', car: 'Skoda', guests: ['Ruth'] }, context)).toMatchObject({ car: null, guests: [] });
+  });
+});
+

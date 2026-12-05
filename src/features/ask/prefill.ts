@@ -11,8 +11,10 @@ export interface AskPrefill {
   apply: (values: RequestFormValues) => { values: RequestFormValues; understood: Partial<RequestFormValues> };
 }
 
-export function newRequestPrefill(handoff: AskFormHandoff, destinations: AskCatalog["destinations"]): AskPrefill {
-  const { patch } = draftToNewRequest(handoff.draft, { destinations, people: handoff.people });
+export type AskFormLists = Omit<AskCatalog, "people">;
+
+export function newRequestPrefill(handoff: AskFormHandoff, lists: AskFormLists): AskPrefill {
+  const { patch } = draftToNewRequest(handoff.draft, { ...lists, people: handoff.people });
   return {
     conversationId: handoff.conversationId,
     summary: handoff.summary,
@@ -20,12 +22,12 @@ export function newRequestPrefill(handoff: AskFormHandoff, destinations: AskCata
   };
 }
 
-export function editPrefill(handoff: AskFormHandoff, destinations: AskCatalog["destinations"]): AskPrefill {
+export function editPrefill(handoff: AskFormHandoff, lists: AskFormLists): AskPrefill {
   return {
     conversationId: handoff.conversationId,
     summary: handoff.summary,
     apply: (values) => {
-      const next = applyDraftEdit(values, handoff.draft, { destinations, people: handoff.people }).values;
+      const next = applyDraftEdit(values, handoff.draft, { ...lists, people: handoff.people }).values;
       const understood = Object.fromEntries(
         (Object.keys(next) as (keyof RequestFormValues)[])
           .filter((key) => JSON.stringify(next[key] ?? null) !== JSON.stringify(values[key] ?? null))

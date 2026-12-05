@@ -21,6 +21,17 @@ export interface AskPlaceRef { text: string; list_name: string | null }
 export interface AskFlex { leg: "both" | "out" | "return"; early_minutes: number | null; late_minutes: number | null; all_day: boolean }
 /** "I need the car for N hours between A and B" (the form's time window; a round trip only). */
 export interface AskWindow { hours: number | null; start: string; end: string }
+/** "If there is no car": "אסתדר", or plan B — a drop-off to `place` by `arrive_by`, optionally picked up at `pickup_at`. */
+export interface AskFallback {
+  kind: "manage" | "alternative";
+  place: AskPlaceRef | null;
+  arrive_by: string | null;
+  pickup_at: string | null;
+  pickup_place: AskPlaceRef | null;
+}
+/** A person who rides one leg only, optionally getting on / off at a place on it (words; matched in the app). */
+export interface AskRiderPart { name: string; leg: "out" | "return"; board_at: string | null; alight_at: string | null }
+export interface AskStop { leg: "out" | "return"; text: string; list_name: string | null; time?: string | null; time_mode?: "arrive_by" | "depart" | null }
 
 export interface AskModelAnswer {
   intent: AskIntent;
@@ -34,7 +45,7 @@ export interface AskModelAnswer {
   trip_type?: "round_trip" | "one_way" | "drop_off" | null;
   destination?: AskPlaceRef | null;
   origin?: AskPlaceRef | null;
-  stops?: { leg: "out" | "return"; text: string; list_name: string | null }[];
+  stops?: AskStop[];
   people?: string[];
   remove_people?: string[];
   extra_adults?: number | null;
@@ -46,6 +57,18 @@ export interface AskModelAnswer {
   errand?: "shopping" | null;
   flex?: AskFlex | null;
   window?: AskWindow | null;
+  /** REQ item 258 (owner 2026-12-05, chat = form): the rest of the form's fields. */
+  return_date?: string | null;
+  ride_type?: string | null;
+  child_seats?: number | null;
+  boosters?: number | null;
+  car?: string | null;
+  repeat_weeks?: number | null;
+  fallback?: AskFallback | null;
+  riders?: AskRiderPart[];
+  for_person?: string | null;
+  guests?: string[];
+  keep_car?: boolean | null;
   ask?: AskQuestion | null;
 }
 
@@ -57,8 +80,9 @@ export interface AskDraft extends Omit<AskModelAnswer, "matching_rides"> {
   flags: string[];
 }
 
-const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand", "flex", "window"] as const;
-const LISTS = ["people", "remove_people", "stops", "needs"] as const;
+const SCALARS = ["date", "date_to", "time_mode", "time", "return_time", "trip_type", "destination", "origin", "extra_adults", "errand", "flex", "window",
+  "return_date", "ride_type", "child_seats", "boosters", "car", "repeat_weeks", "fallback", "for_person", "keep_car"] as const;
+const LISTS = ["people", "remove_people", "stops", "needs", "riders", "guests"] as const;
 
 /** A follow-up answer completed from the previous draft (same intent; an "unclear" answer keeps the draft's intent). */
 function withPrevious(answer: AskModelAnswer, previous: AskDraft | null | undefined, flags: string[]): AskModelAnswer {
@@ -120,6 +144,23 @@ function checkWindow(window: AskWindow | null | undefined, flags: string[]): Ask
   return { hours: window.hours && window.hours > 0 ? Math.min(12, Math.ceil(window.hours)) : null, start, end };
 }
 
+const count = (n: number | null | undefined) => (n && n > 0 ? Math.min(8, Math.round(n)) : null);
+const words = (s: string | null | undefined) => (s ?? "").trim() || null;
+
+function checkFallback(fallback: AskFallback | null | undefined, names: Set<string>, flags: string[]): AskFallback | null {
+  if (!fallback || (fallback.kind !== "manage" && fallback.kind !== "alternative")) return null;
+  if (fallback.kind === "manage") return { kind: "manage", place: null, arrive_by: null, pickup_at: null, pickup_place: null };
+  const times = [fallback.arrive_by, fallback.pickup_at].filter(Boolean);
+  if (times.some((t) => !validTime(t))) flags.push("time_dropped");
+  return {
+    kind: "alternative",
+    place: checkPlace(fallback.place, names),
+    arrive_by: validTime(fallback.arrive_by),
+    pickup_at: validTime(fallback.pickup_at),
+    pickup_place: fallback.pickup_at ? checkPlace(fallback.pickup_place, names) : null,
+  };
+}
+
 function checkPlace(ref: AskPlaceRef | null | undefined, names: Set<string>): AskPlaceRef | null {
   if (!ref || !(ref.text ?? "").trim()) return ref?.list_name && names.has(ref.list_name) ? { text: ref.list_name, list_name: ref.list_name } : null;
   return { text: ref.text.trim(), list_name: ref.list_name && names.has(ref.list_name) ? ref.list_name : null };
@@ -132,6 +173,8 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
   const dates = new Set(context.calendar.map((d) => d.date));
   const today = context.now.split("T")[0];
   const rides = new Map(context.my_rides.map((r) => [r.ref, r]));
+  const rideTypes = new Set(context.ride_types ?? []);
+  const cars = new Set(context.cars ?? []);
 
   const { matching_rides: matching = [], ...rest } = answer;
   delete (rest as Partial<AskDraft>).target_ride;
@@ -141,6 +184,9 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
   if ((answer.time && !validTime(answer.time)) || (answer.return_time && !validTime(answer.return_time))) flags.push("time_dropped");
   const listed = [answer.destination, answer.origin, ...(answer.stops ?? [])];
   if (listed.some((p) => p?.list_name && !names.has(p.list_name))) flags.push("place_unlisted");
+  if (answer.ride_type && !(context.ride_types ?? []).includes(answer.ride_type)) flags.push("ride_type_unlisted");
+  if (answer.car && !(context.cars ?? []).includes(answer.car)) flags.push("car_unlisted");
+  if (answer.return_date && !dates.has(answer.return_date)) flags.push("date_dropped");
   const draft: AskDraft = {
     ...rest,
     date: answer.date && dates.has(answer.date) ? answer.date : null,
@@ -149,13 +195,28 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     return_time: validTime(answer.return_time),
     destination: checkPlace(answer.destination, names),
     origin: checkPlace(answer.origin, names),
-    stops: (answer.stops ?? []).filter((s) => (s.text ?? "").trim()).map((s) => ({ ...s, list_name: s.list_name && names.has(s.list_name) ? s.list_name : null })),
+    stops: (answer.stops ?? []).filter((s) => (s.text ?? "").trim()).map((s) => ({
+      leg: s.leg, text: s.text, list_name: s.list_name && names.has(s.list_name) ? s.list_name : null,
+      time: validTime(s.time), time_mode: validTime(s.time) ? (s.time_mode === "depart" ? "depart" : "arrive_by") : null,
+    })),
     people: answer.people ?? [],
     remove_people: answer.remove_people ?? [],
     needs: answer.needs ?? [],
     errand: answer.errand === "shopping" ? "shopping" : null,
     flex: checkFlex(answer.flex, flags),
     window: checkWindow(answer.window, flags),
+    return_date: answer.return_date && dates.has(answer.return_date) ? answer.return_date : null,
+    ride_type: answer.ride_type && rideTypes.has(answer.ride_type) ? answer.ride_type : null,
+    child_seats: count(answer.child_seats),
+    boosters: count(answer.boosters),
+    car: answer.car && cars.has(answer.car) ? answer.car : null,
+    repeat_weeks: answer.repeat_weeks && answer.repeat_weeks >= 1 ? Math.min(8, Math.round(answer.repeat_weeks)) : null,
+    fallback: checkFallback(answer.fallback, names, flags),
+    riders: (answer.riders ?? []).filter((r) => words(r.name) && (r.leg === "out" || r.leg === "return"))
+      .map((r) => ({ name: r.name.trim(), leg: r.leg, board_at: words(r.board_at), alight_at: words(r.alight_at) })),
+    for_person: words(answer.for_person),
+    guests: (answer.guests ?? []).map((g) => g.trim()).filter(Boolean),
+    keep_car: answer.keep_car === true ? true : null,
     ask: answer.ask === "what_flex" ? null : answer.ask ?? null,
     target_ride: null,
     ride_choices: [],
@@ -201,8 +262,25 @@ export function normalizeAnswer(modelAnswer: AskModelAnswer, context: AskContext
     draft.date_to = null;
   }
 
-  // Flexibility and a window belong to a request (new or edited); a window only to a round trip (the form's rule).
-  if (answer.intent !== "new_request" && answer.intent !== "edit_request") { draft.flex = null; draft.window = null; }
+  // Flexibility, a window and the rest of the form's fields belong to a request (new or edited); the form's own rules:
+  // a window and keeping the car are for a one-day round trip, several days for a round trip, plan B never for a הקפצה,
+  // a repeat and filing for someone else for a new request only.
+  if (answer.intent !== "new_request" && answer.intent !== "edit_request") {
+    Object.assign(draft, { flex: null, window: null, return_date: null, ride_type: null, child_seats: null, boosters: null, car: null,
+      repeat_weeks: null, fallback: null, riders: [], for_person: null, guests: [], keep_car: null });
+  }
+  if (answer.intent !== "new_request") { draft.repeat_weeks = null; draft.for_person = null; }
+  const roundTrip = !draft.trip_type || draft.trip_type === "round_trip";
+  if (draft.return_date && (!roundTrip || !draft.date || draft.return_date <= draft.date)) { draft.return_date = null; flags.push("return_date_dropped"); }
+  if (draft.return_date) { draft.keep_car = null; if (draft.window) { draft.window = null; flags.push("window_dropped"); } }
+  if (draft.keep_car && !roundTrip) draft.keep_car = null;
+  if (draft.fallback && draft.trip_type === "drop_off") { draft.fallback = null; flags.push("fallback_dropped"); }
+  // A one-leg rider of a new request is on the request too (the model sometimes names them only in riders).
+  if (answer.intent === "new_request") {
+    const known = new Set([...(draft.people ?? []), ...(draft.guests ?? [])]);
+    draft.people = [...(draft.people ?? []), ...[...new Set((draft.riders ?? []).map((r) => r.name))].filter((n) => !known.has(n))];
+  }
+  if (draft.trip_type === "one_way" || (draft.trip_type === "drop_off" && !draft.return_time)) draft.riders = (draft.riders ?? []).filter((r) => r.leg === "out");
   if (draft.window && draft.trip_type && draft.trip_type !== "round_trip") { draft.window = null; flags.push("window_dropped"); }
   if (draft.window) {
     if (!draft.window.hours && answer.duration_minutes && answer.duration_minutes > 0) {

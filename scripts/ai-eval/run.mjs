@@ -85,7 +85,15 @@ function placeMatches(expected, actual) {
 function stopsMatch(expected, actual = []) {
   if (expected.length !== actual.length) return false;
   return expected.every((e) => actual.some((a) => a.leg === e.leg
-    && (e.place ? a.list_name === e.place || (a.text ?? "").includes(e.place) : (a.text ?? "").includes(e.place_text_contains))));
+    && (e.place ? a.list_name === e.place || (a.text ?? "").includes(e.place) : (a.text ?? "").includes(e.place_text_contains))
+    && (!e.time || a.time === e.time)));
+}
+
+/** Every key the case names matches (objects recursively); keys it leaves out are not scored. */
+function subset(expected, actual) {
+  if (expected === null || typeof expected !== "object") return (actual ?? null) === expected;
+  if (!actual || typeof actual !== "object") return false;
+  return Object.entries(expected).every(([k, v]) => subset(v, actual[k]));
 }
 
 function scoreField(field, expected, actual) {
@@ -99,6 +107,9 @@ function scoreField(field, expected, actual) {
     case "stops": return stopsMatch(expected, actual.stops);
     case "flex":
     case "window": return JSON.stringify(actual[field] ?? null) === JSON.stringify(expected);
+    case "fallback": return subset(expected, actual.fallback);
+    case "guests": return sameSet(expected, actual.guests ?? []);
+    case "riders": return expected.length === (actual.riders ?? []).length && expected.every((e) => (actual.riders ?? []).some((a) => subset(e, a)));
     default: return (actual[field] ?? null) === expected;
   }
 }

@@ -11830,6 +11830,18 @@ begin
 
   return jsonb_build_object(
     'home', coalesce(v_home, ''),
+    -- REQ item 258 (owner 2026-12-05, chat = form): the ride types and the cars a member may name ("לרופא", "בסקודה");
+    -- names only, matched back to ids in the browser like places
+    'ride_types', coalesce((
+      select jsonb_agg(t.name_he order by t.sort_order, t.name_he, t.id)
+      from public.ride_types t where t.department_id = p_department_id and t.is_active
+    ), '[]'::jsonb),
+    'cars', coalesce((
+      select jsonb_agg(c.name order by c.name, c.id)
+      from public.cars c
+      where c.department_id = p_department_id and c.retired_at is null and c.status <> 'retired'
+        and (c.type <> 'temporary' or c.owner_id = v_me)
+    ), '[]'::jsonb),
     'places', coalesce((
       select jsonb_agg(jsonb_build_object('name', d.name, 'aliases', d.aliases) order by d.name, d.id)
       from public.destinations d where d.department_id = p_department_id and d.is_approved

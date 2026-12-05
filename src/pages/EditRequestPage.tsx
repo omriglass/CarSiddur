@@ -13,8 +13,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { RequestForm } from "@/features/requests/components/RequestForm";
 import { useCanEditRequestQuery, useRequestQuery } from "@/features/requests/hooks";
 import { useWeeks } from "@/features/siddur/hooks";
+import { useAskFormCatalog } from "@/features/ask/hooks";
 import { editPrefill, readAskHandoff } from "@/features/ask/prefill";
-import { useDestinations } from "@/features/fleet/hooks";
 import { he } from "@/i18n/he";
 
 /** `/requests/:id/edit` (UX_FLOWS.md §3.4 "Edit mode"). */
@@ -32,7 +32,7 @@ export function EditRequestPage() {
   const cameFromPage = !!readOverlayFrom(location.state);
   // REQ item 258 (d): "אישור ← לטופס העריכה" from the chat — the change goes on the loaded request once.
   const askHandoff = readAskHandoff(location.state);
-  const destinationsQuery = useDestinations(askHandoff ? requestQuery.data?.departmentId : undefined);
+  const destinationsQuery = useAskFormCatalog(askHandoff ? requestQuery.data?.departmentId : undefined);
   const askPrefill = useMemo(
     () => (askHandoff && destinationsQuery.data ? editPrefill(askHandoff, destinationsQuery.data) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps

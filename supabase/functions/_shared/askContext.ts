@@ -11,6 +11,8 @@ import type { AskContext, AskPerson, AskPlace, AskRide } from "./askPrompt.ts";
 export interface AskContextRow {
   home: string;
   places: { name: string; aliases?: string[] | null }[];
+  ride_types?: string[];
+  cars?: string[];
   people: (AskPerson & { id: string })[];
   rides: (Omit<AskRide, "ref" | "weekday"> & { request_id: string })[];
 }
@@ -71,6 +73,8 @@ export function buildAskContext(row: AskContextRow, now: Date): {
       weeks,
       home: row.home,
       places,
+      ride_types: row.ride_types ?? [],
+      cars: row.cars ?? [],
       people: persons,
       my_rides: myRides,
     },
