@@ -1717,8 +1717,8 @@
     },
     {
       "id": "ultimate-every-detail",
-      "_comment": "Owner 2026-12-05: one sentence fills a very complex form. Every detail a single ride can hold (mirrors the e2e 'one complex sentence' in ask-in-words.spec.ts).",
-      "text": "ביום ראשון מפרדס חנה לחיפה לעבודה, צריכה להיות שם עד 10. בדרך עוצרים בזכרון יעקב, צריך להיות שם עד 9, ובחזור עוצרים בבנימינה. יוצאים מחיפה ב־14. דנה כהן באה רק הלוך ויורדת בזכרון, אחותי רות רק חוזרת איתנו ויורדת בבנימינה, ועוד חבר. ילד בכיסא בטיחות וילד בבוסטר, הרבה ציוד וצריך וו גרירה. אני גמישה בחצי שעה. עם הסקודה אם אפשר, כל שבוע. אם אין רכב, הקפצה לבנימינה עד 9:30 ואיסוף משם ב־13. תכתוב לכולם שנפגשים בשער.",
+      "_comment": "Owner 2026-12-05: one sentence fills a very complex form, every detail one ride can hold. The e2e 'one complex sentence' (ask-in-words.spec.ts) types this text and fakes the model's answer as this expect.",
+      "text": "ביום ראשון מפרדס חנה לחיפה לעבודה, צריכה להיות שם עד 10. בדרך עוצרים בזכרון יעקב, צריך להיות שם עד 9, ובחזור עוצרים בבנימינה. יוצאים מחיפה ב־14. דנה כהן באה רק הלוך ויורדת בזכרון, אחותי רות רק חוזרת איתנו ויורדת בבנימינה, ועוד חבר. ילד בכיסא בטיחות וילד בבוסטר, הרבה ציוד וצריך וו גרירה. אני גמישה בחצי שעה. עם יונדאי 1 אם אפשר, כל שבוע. אם אין רכב, הקפצה לבנימינה עד 9:30 ואיסוף משם ב־13. תכתוב לכולם שנפגשים בשער.",
       "expect": {
         "intent": "new_request",
         "date": "2026-11-22",
@@ -1771,7 +1771,7 @@
           "late_minutes": 30,
           "all_day": false
         },
-        "car": "סקודה",
+        "car": "יונדאי 1",
         "repeat_weeks": 1,
         "fallback": {
           "kind": "alternative",

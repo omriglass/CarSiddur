@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { he, tv } from "../src/i18n/he";
@@ -12,6 +14,10 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 const member = SEEDED_USERS.member2;
 const memberId = PROFILE_IDS.member2;
+
+/** The eval's "every detail" sentence and its expected answer (one source for both sides). */
+const ULTIMATE_CASE = (JSON.parse(readFileSync(new URL("../scripts/ai-eval/cases.json", import.meta.url), "utf8")) as { cases: { id: string; text: string }[] })
+  .cases.find((c) => c.id === "ultimate-every-detail")!;
 
 const HOUR_FLEX = { leg: "both", early_minutes: 60, late_minutes: 60, all_day: false };
 
@@ -195,11 +201,9 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(new Date(request!.return_at!).getTime()).toBeGreaterThan(new Date(request!.leave_dest_at!).getTime());
   });
 
-  // The point of the chat (owner 2026-12-05): one sentence fills a very complex form. Every detail a single ride can
-  // hold, at once — from another place, arrive-by, stops on both legs with a fixed hour, a leave-there hour, a member
-  // riding out only and getting off on the way, a guest coming back only and getting off on the way back, an extra
-  // adult, a child seat and a booster, luggage and a tow hitch, flexibility, ride type, a preferred car, every week,
-  // plan B, the details for everyone — through the card and the form to the stored request. What cannot share a ride
+  // The point of the chat (owner 2026-12-05): one sentence fills a very complex form. The sentence is the eval case
+  // `ultimate-every-detail` (scripts/ai-eval/cases.json — the model's side); the model's answer is faked here as that
+  // case's expected result, and every detail must reach the stored request (the app's side). What cannot share a ride
   // with these has its own test: a time window (replaces the hours), several days (no stop hours), keeping the car
   // (a הקפצה), filing for someone else (no "me").
   test("one complex sentence: every detail of a ride reaches the request", async ({ page }) => {
@@ -208,29 +212,31 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     const { data: conversation, error } = await service.from("ask_conversations")
       .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
     if (error) throw error;
-    const { data: rideType } = await service.from("ride_types").select("id, name_he").eq("department_id", NEVO_DEPARTMENT_ID).eq("is_active", true).order("sort_order").limit(1).single();
+    const sentence = ULTIMATE_CASE.text;
     const { data: car } = await service.from("cars").select("id, name").eq("department_id", NEVO_DEPARTMENT_ID).eq("name", "יונדאי 1").single();
-    const day = dayOfWeek(week.weekStart, 2);
-    const friend = SEEDED_USERS.member1.fullName;
+    const { data: rideType } = await service.from("ride_types").select("id, name_he").eq("department_id", NEVO_DEPARTMENT_ID).eq("name_he", "עבודה").single();
+    const day = dayOfWeek(week.weekStart, 0);
+    // the eval's "דנה כהן" is a seeded member here (the function would hand the app her id the same way)
+    const dana = "דנה כהן";
     const place = (p: { name: string }) => ({ text: p.name, list_name: p.name });
     await mockAsk(page, { available: true, conversationId: conversation.id, day,
-      people: { [friend]: { id: PROFILE_IDS.member1, kind: "member" } },
+      people: { [dana]: { id: PROFILE_IDS.member1, kind: "member" } },
       extra: {
         trip_type: "round_trip", origin: place(PLACES.pardesHanna), destination: place(PLACES.haifa), time: "10:00", time_mode: "arrive_by",
-        return_time: "14:00", return_time_mode: "leave",
+        return_time: "14:00", return_time_mode: "leave", ride_type: rideType!.name_he,
         stops: [
           { leg: "out", ...place(PLACES.zichron), time: "09:00", time_mode: "arrive_by" },
           { leg: "return", ...place(PLACES.binyamina), time: null, time_mode: null },
         ],
-        people: [friend], guests: ["Ruth"], extra_adults: 1, child_seats: 1, boosters: 1,
+        people: [dana], guests: ["רות"], extra_adults: 1, child_seats: 1, boosters: 1,
         riders: [
-          { name: friend, leg: "out", board_at: null, alight_at: PLACES.zichron.name },
-          { name: "Ruth", leg: "return", board_at: null, alight_at: PLACES.binyamina.name },
+          { name: dana, leg: "out", board_at: null, alight_at: PLACES.zichron.name },
+          { name: "רות", leg: "return", board_at: null, alight_at: PLACES.binyamina.name },
         ],
         needs: ["large_trunk", "tow_hitch"], flex: { leg: "both", early_minutes: 30, late_minutes: 30, all_day: false },
-        ride_type: rideType!.name_he, car: car!.name, repeat_weeks: 1,
+        car: car!.name, repeat_weeks: 1,
         fallback: { kind: "alternative", place: place(PLACES.binyamina), arrive_by: "09:30", pickup_at: "13:00", pickup_place: null },
-        ride_description: "Meet at the gate",
+        ride_description: "נפגשים בשער",
       } });
 
     await signIn(page, member);
@@ -238,13 +244,13 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     await page.getByTestId("new-request-button").click();
     await page.getByTestId("ask-choice-ask").click();
     const chat = page.getByTestId("ask-chat-sheet");
-    await chat.getByTestId("ask-input").fill("complex sentence (the model is mocked)");
+    await chat.getByTestId("ask-input").fill(sentence);
     await chat.getByTestId("ask-send").click();
     const card = chat.getByTestId("ask-draft-card");
     await expect(card.getByTestId("ask-row-stops")).toContainText(PLACES.zichron.name);
     await expect(card.getByTestId("ask-row-stops")).toContainText(PLACES.binyamina.name);
-    await expect(card.getByTestId("ask-row-who")).toContainText(friend);
-    await expect(card.getByTestId("ask-row-who")).toContainText("Ruth");
+    await expect(card.getByTestId("ask-row-who")).toContainText(dana);
+    await expect(card.getByTestId("ask-row-who")).toContainText("רות");
     await expect(card.getByTestId("ask-row-back")).toContainText(tv("requestSentence.recapLeaveThere", { time: "14:00" }));
     for (const row of ["where", "time", "needs", "flex", "rideType", "car", "repeat", "fallback", "description"]) {
       await expect(card.getByTestId(`ask-row-${row}`)).toBeVisible();
@@ -263,8 +269,8 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(request).toMatchObject({ origin_id: PLACES.pardesHanna.id, destination_id: PLACES.haifa.id, trip_type: "round_trip",
       depart_anchor: "arrive", return_anchor: "leave", child_seats: 1, boosters: 1, has_luggage: true, needs_tow_hitch: true,
       flex_depart_early: "00:30:00", flex_return_late: "00:30:00", ride_type_id: rideType!.id, preferred_car_id: car!.id,
-      fallback: "alternative", ride_description: "Meet at the gate" });
-    // me + the friend + Ruth + one unnamed adult
+      fallback: "alternative", ride_description: "נפגשים בשער" });
+    // me + Dana + Ruth + one unnamed adult
     expect(request!.adults).toBe(4);
     expect(request!.template_id).not.toBeNull();
     templateIds.push(request!.template_id!);
@@ -273,7 +279,7 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     // the car leaves before the hour to be there and is back after the drive home
     expect(new Date(request!.depart_at!).getTime()).toBeLessThan(new Date(request!.arrive_by!).getTime());
     expect(new Date(request!.return_at!).getTime()).toBeGreaterThan(new Date(request!.leave_dest_at!).getTime());
-    expect(JSON.stringify(request!.guest_passenger_names)).toContain("Ruth");
+    expect(JSON.stringify(request!.guest_passenger_names)).toContain("רות");
 
     const { data: companions } = await service.from("request_companions").select("profile_id").eq("request_id", requestId);
     expect(companions?.map((c) => c.profile_id)).toEqual([PROFILE_IDS.member1]);
