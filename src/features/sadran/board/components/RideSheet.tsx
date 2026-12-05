@@ -1,4 +1,5 @@
 import { isRideDayEditable } from "@/features/rides/rideDayEditable";
+import { useSession } from "@/features/auth/useSession";
 import { fromZonedTime } from "date-fns-tz";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -124,6 +125,8 @@ interface RideSheetProps {
  * dragging.
  */
 export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenChange, onSave, onTogglePin, onCancel, onUnassign, onJoinLegs, saving, tightSchedule, onClaimDriver, coordinatorNotes, isPlanning, requests = [], departmentId, weekStart, destinations, onRemoveAddedPerson, onSplitGuest, driverCandidates, otherRides = [], pendingMerge, pendingDraft }: RideSheetProps) {
+  // WH1: the Sadran is not told about their own change — "נודיע ל…" leaves them out, as on the siddur
+  const viewerId = useSession().session?.user.id;
   // Bug-fix pass (owner bug #2): the previous re-sync condition compared
   // `ride.car_id !== carId` to detect "a different ride opened" — but that's
   // exactly as true the moment the Sadran picks a *different* car for the
@@ -527,6 +530,7 @@ export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenCha
                     weekStart={weekStart}
                     requestRowsLocked={merged}
                     route={ride.route}
+                    viewerId={viewerId}
                   />
                 </TabsContent>
 

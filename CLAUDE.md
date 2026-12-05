@@ -211,6 +211,7 @@ e2e/
   request-sentence-overlay.spec.ts  the sentence form as a card over the siddur (phone + desktop), who/seat counts, arrive-by derived departure, `?day=`
   request-window.spec.ts         "יש לי חלון זמן?" 3 h between 07:00 and 12:00: stored lock, `/my` summary, edit reopens in window mode
   ride-editing.spec.ts           member resizes owned rides; shadow-collision driver consent
+  set-driver-from-people.spec.ts REQ item 282 (WH1): the אנשים tab's "הגדרה כנהג/ת" — a one-way rider greyed, a member takes the wheel on the siddur (old driver told), the Sadran on the board (not named in "נודיע ל…")
   act-on-others.spec.ts          REQ item 278 (DP1-8): a ride filed in someone else's name tells them; the filer cancels it once placed, the person is told (`actAs()` in helpers.ts)
   edit-mode.spec.ts              siddur edit mode (REQ §13.165): off, a drag moves nothing + hint toast; a long press drags; the pencil drags at once
   sadran.spec.ts                 sadran flows

@@ -565,6 +565,7 @@
         "src/features/rides/driverChoice*",
         "supabase/migrations/**/*set_driver_from_people*",
         "supabase/tests/set_driver_from_people.sql",
+        "e2e/set-driver-from-people.spec.ts",
         "src/features/rides/components/RemoveRequesterDialog.tsx",
         "supabase/migrations/**/*remove_rider_choices*",
         "supabase/tests/remove_rider_choices.sql",
