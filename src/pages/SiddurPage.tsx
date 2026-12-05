@@ -277,18 +277,32 @@ export function SiddurPage() {
   // the guard avoids both).
   const focusRideId = searchParams.get("ride");
   const [handledRideFocus, setHandledRideFocus] = useState<string | null>(null);
+  const [highlightedRideId, setHighlightedRideId] = useState<string | null>(null);
   if (focusRideId && handledRideFocus !== focusRideId) {
     const focusedRide = rides.find((r) => r.id === focusRideId);
     if (focusedRide?.starts_at) {
       setHandledRideFocus(focusRideId);
+      setHighlightedRideId(focusRideId);
       setSelectedDay(dateKey(new Date(focusedRide.starts_at)));
       setSelectedRideId(focusRideId);
     }
   }
+  // Closing the sheet drops `?ride=` from the address, so the same ride linked again (the chat's "פתיחה", a notice)
+  // opens again; the ring stays on it until another ride is linked.
+  function closeRide() {
+    setSelectedRideId(null);
+    if (!searchParams.has("ride")) return;
+    setHandledRideFocus(null);
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.delete("ride");
+      return params;
+    }, { replace: true });
+  }
   const highlightedRideRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (focusRideId) highlightedRideRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [focusRideId]);
+    if (highlightedRideId) highlightedRideRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightedRideId]);
 
   // `?group=<id>` (notification deep link, `notification_default_url`'s
   // `/siddur/<dept>/<week>?day=<day>&group=<id>` case, REQ §13.75): open that
@@ -446,7 +460,7 @@ export function SiddurPage() {
   // Moving / resizing my own ride — shared with the "my rides" week view (owner 2026-10-11).
   const rideMoves = useMemberRideMoves({
     departmentId, weekStart, week: resolvedWeek, profileId, myRequestIds, isMember: isMyDepartment, now,
-    onDone: () => setSelectedRideId(null),
+    onDone: () => closeRide(),
   });
   const { ownsEditableRide, canDragRide, saveMove, moveRide } = rideMoves;
   // REQ §13.183: a waiting round trip I may edit (mine, the Sadran, the "anyone edits rides" switch) drags onto a car.
@@ -775,10 +789,10 @@ export function SiddurPage() {
                   return (
                     <div
                       key={r.id}
-                      ref={r.id === focusRideId ? highlightedRideRef : undefined}
+                      ref={r.id === highlightedRideId ? highlightedRideRef : undefined}
                       className={cn(
                         shadowedRideIds.has(r.id as string) && "opacity-50",
-                        r.id === focusRideId && "ring-2 ring-primary rounded-md",
+                        r.id === highlightedRideId && "ring-2 ring-primary rounded-md",
                       )}
                     >
                       <RideCard ride={data} onClick={() => setSelectedRideId(r.id as string)} />
@@ -886,7 +900,7 @@ export function SiddurPage() {
       {maintenanceEditing.dialog}
       {cancelSeriesDay.dialog}
       <RideDetailSheet
-        {...sheetCarActions.sheetProps(selectedRide, () => setSelectedRideId(null))}
+        {...sheetCarActions.sheetProps(selectedRide, () => closeRide())}
         {...(selectedRide?.id && ownsEditableRide(selectedRide.id) ? { moveToCarOptions: [] } : {})}
         ride={selectedRide}
         weekRides={rides}
@@ -896,20 +910,20 @@ export function SiddurPage() {
         car={selectedCar}
         locationBadge={selectedLocation}
         homeDestinationId={homeDestinationId}
-        onOpenChange={(open) => !open && setSelectedRideId(null)}
+        onOpenChange={(open) => !open && closeRide()}
         onRemoveOwnRide={selectedRide?.id && (selectedRide.driver_id === profileId || (!!selectedRide.driver_id && editorOwnerIds.has(selectedRide.driver_id))) && !volunteerDriverOf(selectedRide) && selectedRide.version != null
           ? (keepOut: boolean) => void withFreedCarChoice(keepOut, () => cancelRideMutation.mutateAsync({ rideId: selectedRide.id!, expectedVersion: selectedRide.version!, reason: "CANCELLED_BY_MEMBER", asEditor: selectedRide.driver_id !== profileId }))
-            .then(() => setSelectedRideId(null), () => undefined)
+            .then(() => closeRide(), () => undefined)
           : undefined}
         removingOwnRide={cancelRideMutation.isPending || cancelSeriesDay.busy}
         onCancelSeriesDay={selectedRide && selectedRide.driver_id === profileId && !volunteerDriverOf(selectedRide) && isSeriesDay(selectedRide)
-          ? () => cancelSeriesDay.start(selectedRide, () => setSelectedRideId(null)) : undefined}
+          ? () => cancelSeriesDay.start(selectedRide, () => closeRide()) : undefined}
         onRemoveMe={(() => {
           const myKey = selectedRide ? myRidePersonKey(selectedRide, profileId) : null;
           if (!selectedRide?.id || !myKey || selectedRide.version == null || !selectedRide.department_id || !selectedRide.week_start) return undefined;
           const { id, version, department_id, week_start } = selectedRide;
           return (keepOut: boolean) => void withFreedCarChoice(keepOut, () => removeMeMutation.mutateAsync({ rideId: id, expectedVersion: version, key: myKey, departmentId: department_id, weekStart: week_start }))
-            .then(() => setSelectedRideId(null), () => undefined);
+            .then(() => closeRide(), () => undefined);
         })()}
         removingMe={removeMeMutation.isPending}
         freedPreview={{
@@ -918,12 +932,12 @@ export function SiddurPage() {
         }}
         editRequestLinks={editLinksForRide}
         editor={selectedRide?.needs_driver && canEditWeek && isRideDayEditable(selectedRide.starts_at, now) ? (
-          <VolunteerDriverPanel ride={selectedRide} onDone={() => setSelectedRideId(null)}
+          <VolunteerDriverPanel ride={selectedRide} onDone={() => closeRide()}
             canDrive={!profileQuery.data?.does_not_drive && !isDrivenOnRide(selectedRide, profileId)} />
         ) : selectedRide && canEditWeek && volunteerDriverOf(selectedRide) ? (
           // REQ §13.174: the volunteer steps down, or someone else takes the wheel from them.
           <>
-            <VolunteerDriverChange ride={selectedRide} viewerId={profileId} now={now.getTime()} onDone={() => setSelectedRideId(null)}
+            <VolunteerDriverChange ride={selectedRide} viewerId={profileId} now={now.getTime()} onDone={() => closeRide()}
               canDrive={!profileQuery.data?.does_not_drive && !isDrivenOnRide(selectedRide, profileId)} />
             {memberRideEditor}
           </>

@@ -115,10 +115,12 @@ test.describe("ask in words: a question about the siddur", { tag: ["@ask-in-word
     await expect(chat.getByTestId("ask-siddur-heading")).toBeVisible();
     await expect(pill).toBeHidden();
 
-    // Opened again and shrunk; its ✕ ends the conversation.
+    // The same ride opened again opens its sheet again (closing it dropped `?ride=`); the pill's ✕ ends the conversation.
     await chat.getByRole("button", { name: he.ask.infoOpen }).click();
     await expect(chat).toBeHidden();
+    await expect(page.getByTestId("ride-detail-hours")).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/ride=/);
     await pill.getByTestId("ask-chat-pill-close").click();
     await expect(pill).toBeHidden();
     await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome)
