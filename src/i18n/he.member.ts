@@ -1984,6 +1984,8 @@ export const heMember = {
       /** Owner 2026-12-05: asked once, a new request for a day not published yet; chips or typed words. */
       what_flex: "כמה גמיש/ה בשעות?",
     },
+    /** A typed name fits several people (owner 2026-12-05; the slash form per REQ §11); chips with the full names. */
+    whichPerson: "איזה/איזו {{name}}?",
     /** The flexibility question's chips (owner-approved 2026-12-05). */
     flexChips: { none: "לא גמיש/ה", half: "±½ שעה", hour: "±שעה", twoHours: "±שעתיים", allDay: "כל היום" },
     placeholderFlex: "אפשר לבחור או לכתוב, למשל: \"שעה מוקדם יותר\", \"בין 9 ל־13\"",

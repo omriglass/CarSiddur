@@ -14,8 +14,10 @@ import { PortalSheetContent } from "@/components/PortalSheetContent";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { he } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
+import { useDepartmentMembers } from "@/features/auth/useDepartmentMembers";
 import { useDestinations } from "@/features/fleet/hooks";
+import { useGuardedChildrenQuery } from "@/features/member/hooks";
 import { useWeeks } from "@/features/siddur/hooks";
 import { cn } from "@/lib/utils";
 
@@ -24,8 +26,9 @@ import { AskTurnError, finishAskConversation, markAskTurn, sendAskTurn, type Ask
 import { buildDraftCard, rideChoices, rideLabel, type CardQuestion } from "../draftCard";
 import { weekStartOfDay } from "../draftToForm";
 import { useAckAskDisclaimerMutation, useAskAccess } from "../hooks";
+import { matchDraftPeople, personQuestion, renamePerson, type AskDirectoryPerson } from "../personMatch";
 import { dayPublished } from "../siddurQuestion";
-import type { AskDraft, AskFormHandoff, AskTurnResult } from "../types";
+import type { AskDraft, AskFormHandoff, AskPersonRef, AskTurnResult } from "../types";
 
 /** The flexibility question's chips → the draft's flexibility (both legs). */
 const FLEX_CHIPS: { key: keyof typeof he.ask.flexChips; flex: NonNullable<AskDraft["flex"]> }[] = [
@@ -73,6 +76,13 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   const ack = useAckAskDisclaimerMutation();
   const destinations = useDestinations(departmentId);
   const weeks = useWeeks(departmentId);
+  const members = useDepartmentMembers(departmentId);
+  const children = useGuardedChildrenQuery();
+  // "איזה/איזו דנה?" (owner 2026-12-05): names are matched here against the whole department, never sent to the model
+  const directory: AskDirectoryPerson[] = [
+    ...(children.data ?? []).map((c) => ({ id: c.id, name: c.name, kind: "child" as const })),
+    ...(members.data ?? []).map((m) => ({ id: m.id, name: m.name, kind: "member" as const })),
+  ];
   const travel: TravelLookup = (name) => destinations.data?.find((d) => d.name === name)?.travel_minutes ?? null;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -80,6 +90,9 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [thumbs, setThumbs] = useState<Set<string>>(new Set());
+  /** People matched or picked in this conversation (full name → person), and the names the member picked. */
+  const [known, setKnown] = useState<Record<string, AskPersonRef>>({});
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
   const endedRef = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -107,7 +120,11 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
     // a typed answer to the flexibility question: the model is told what was asked
     const previous = override ?? (flexAskedAt >= 0 && flexAskedAt === lastAnswerIndex && draft ? { ...draft, ask: "what_flex" as const } : draft);
     try {
-      const result = await sendAskTurn({ departmentId, message: trimmed, conversationId, draft: previous });
+      const answer = await sendAskTurn({ departmentId, message: trimmed, conversationId, draft: previous });
+      const typed = [...entries.flatMap((e) => (e.kind === "user" ? [e.text] : [])), trimmed];
+      const matched = matchDraftPeople({ draft: answer.draft, people: { ...answer.people, ...known }, directory, typed, chosen });
+      const result: AskTurnResult = { ...answer, draft: matched.draft, people: matched.people };
+      setKnown((map) => ({ ...map, ...Object.fromEntries(Object.entries(matched.people).filter((e): e is [string, AskPersonRef] => !!e[1])) }));
       setConversationId(result.conversation_id);
       setDraft(result.draft);
       setEntries((list) => [...list, { kind: "answer", result, previous }]);
@@ -225,6 +242,16 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
               return (
                 <AnswerView key={index} entry={entry} active={index === lastAnswerIndex && !sending} travel={travel} departmentId={departmentId}
                   askFlex={index === flexAskedAt}
+                  directory={directory}
+                  onChoosePerson={(asked, person) => {
+                    const ref: AskPersonRef = { id: person.id, kind: person.kind };
+                    setKnown((map) => ({ ...map, [person.name]: ref }));
+                    setChosen((set) => new Set(set).add(person.name));
+                    const next = renamePerson(entry.result.draft, asked, person.name);
+                    setDraft(next);
+                    setEntries((list) => list.map((e, i) => (i === index && e.kind === "answer"
+                      ? { ...e, result: { ...e.result, draft: next, people: { ...e.result.people, [person.name]: ref } } } : e)));
+                  }}
                   onOpenRide={openRide}
                   onOpenMyRide={openMyRide}
                   thumbsDown={!!entry.result.turn_id && thumbs.has(entry.result.turn_id)}
@@ -274,11 +301,14 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   );
 }
 
-function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
+function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
   entry: Extract<Entry, { kind: "answer" }>;
   active: boolean;
   /** Ask "כמה גמיש/ה בשעות?" on this card (the sheet's once-per-conversation rule). */
   askFlex: boolean;
+  /** The department's members and the member's children, for "איזה/איזו דנה?". */
+  directory: readonly AskDirectoryPerson[];
+  onChoosePerson: (asked: string, person: AskDirectoryPerson) => void;
   travel: TravelLookup;
   departmentId: string;
   onOpenRide: (rideId: string, weekStart: string, day: string) => void;
@@ -295,6 +325,7 @@ function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, 
   const { draft, rides } = entry.result;
   const { shown, card } = answerCard(entry, travel, askFlex);
   const choices = rideChoices(draft, rides);
+  const who = personQuestion(draft, entry.result.people, directory);
   const question: CardQuestion | null = card?.question ?? (choices.length ? "which_ride" : null);
   const thumbs = entry.result.turn_id ? (
     <button type="button" onClick={onThumbsDown} disabled={thumbsDown || !active}
@@ -338,8 +369,21 @@ function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, 
   return (
     <div className="space-y-2" data-testid="ask-answer">
       {card ? <AskDraftCardView card={card} updated={card.rows.some((r) => r.changed)} /> : null}
-      {question ? <p className="text-sm font-medium" data-testid="ask-question">{he.ask.question[question]}</p> : null}
-      {active && question === "which_ride" ? (
+      {who ? (
+        <>
+          <p className="text-sm font-medium" data-testid="ask-question">{tv("ask.whichPerson", { name: who.asked })}</p>
+          {active ? (
+            <div className="flex flex-wrap gap-2" data-testid="ask-person-chips">
+              {who.candidates.map((person) => (
+                <Button key={person.id} type="button" size="sm" variant="outline" onClick={() => onChoosePerson(who.asked, person)}>
+                  <span dir="auto">{person.name}</span>
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : question ? <p className="text-sm font-medium" data-testid="ask-question">{he.ask.question[question]}</p> : null}
+      {active && !who && question === "which_ride" ? (
         <div className="flex flex-wrap gap-2">
           {choices.map((ride) => (
             <Button key={ride.ref} type="button" size="sm" variant="outline" data-testid="ask-ride-chip"
@@ -352,7 +396,7 @@ function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, 
           ))}
         </div>
       ) : null}
-      {active && question === "what_flex" ? (
+      {active && !who && question === "what_flex" ? (
         <div className="flex flex-wrap gap-2" data-testid="ask-flex-chips">
           {FLEX_CHIPS.map(({ key, flex }) => (
             <Button key={key} type="button" size="sm" variant="outline" onClick={() => onLocalChange({ ...draft, flex })}>{he.ask.flexChips[key]}</Button>
@@ -367,7 +411,7 @@ function AnswerView({ entry, active, askFlex, travel, departmentId, thumbsDown, 
       ) : null}
       {active && card ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant={card.complete ? "default" : "outline"} onClick={() => onToForm(card.summary, shown.draft)} data-testid="ask-to-form">
+          <Button type="button" size="sm" variant={card.complete && !who ? "default" : "outline"} onClick={() => onToForm(card.summary, shown.draft)} data-testid="ask-to-form">
             {card.kind === "edit" ? he.ask.toEditForm : he.ask.toForm}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={onDiscard} data-testid="ask-discard">{he.ask.cancel}</Button>

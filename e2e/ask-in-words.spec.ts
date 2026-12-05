@@ -156,6 +156,49 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(JSON.stringify(request?.guest_passenger_names)).toContain("Ruth");
   });
 
+  test("a name that fits two members asks which one; a name that fits one is completed — both reach the request", async ({ page }) => {
+    const service = serviceRoleClient();
+    await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    const { data: profiles } = await service.from("profiles").select("id, full_name").in("id", [PROFILE_IDS.admin, PROFILE_IDS.sadran, PROFILE_IDS.member1]);
+    const nameOf = (id: string) => profiles!.find((p) => p.id === id)!.full_name;
+    // the seeded admin and Sadran share their last word ("… נבו"); member1's first word is theirs alone
+    const shared = nameOf(PROFILE_IDS.admin).split(" ").at(-1)!;
+    expect(nameOf(PROFILE_IDS.sadran).split(" ")).toContain(shared);
+    const single = nameOf(PROFILE_IDS.member1).split(" ")[0]!;
+    // the model knew neither (people: {}) and wrote the names as typed
+    await mockAsk(page, { available: true, conversationId: conversation.id, day: dayOfWeek(week.weekStart, 3),
+      extra: { trip_type: "round_trip", return_time: "13:00", people: [shared, single] } });
+
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("new-request-button").click();
+    await page.getByTestId("ask-choice-ask").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill(`בנימינה עם ${shared} ו${single}`);
+    await chat.getByTestId("ask-send").click();
+    await expect(chat.getByTestId("ask-question")).toHaveText(tv("ask.whichPerson", { name: shared }));
+    const chips = chat.getByTestId("ask-person-chips").getByRole("button");
+    await expect(chips).toHaveCount(2);
+    await chips.filter({ hasText: nameOf(PROFILE_IDS.admin) }).click();
+    const who = chat.getByTestId("ask-draft-card").getByTestId("ask-row-who");
+    await expect(who).toContainText(nameOf(PROFILE_IDS.admin));
+    await expect(who).toContainText(nameOf(PROFILE_IDS.member1));
+    await expect(chat.getByTestId("ask-person-chips")).toHaveCount(0);
+    await chat.getByTestId("ask-to-form").click();
+
+    await expect(page.getByTestId("request-overlay")).toBeVisible();
+    await dismissGuide(page);
+    await submitRequestForm(page);
+    await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome).toBe("done");
+    const { data: done } = await service.from("ask_conversations").select("result_request_id").eq("id", conversation.id).single();
+    requestIds.push(done!.result_request_id!);
+    const { data: companions } = await service.from("request_companions").select("profile_id").eq("request_id", done!.result_request_id!);
+    expect((companions ?? []).map((c) => c.profile_id).sort()).toEqual([PROFILE_IDS.admin, PROFILE_IDS.member1].sort());
+  });
+
   test("a flexibility chip sets the card's flexibility without a new turn", async ({ page }) => {
     const service = serviceRoleClient();
     const { data: conversation, error } = await service.from("ask_conversations")
