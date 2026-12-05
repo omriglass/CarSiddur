@@ -65,8 +65,9 @@ export const paths = {
    * `focusId` maps to `?focus=<request_id>` (notification deep link, `notification_default_url`),
    * scrolled to and ring-highlighted by `HomePage`; `cancel` (REQ item 258 d, the chat) also opens its cancel confirmation.
    */
-  my: (focusId?: string, options: { cancel?: boolean } = {}): string =>
-    withQuery("/my", { focus: focusId, cancel: options.cancel ? "1" : undefined }),
+  /** `open`: open the focused request's ride (or the request) as on a tap; `week`: the week view opens on that week. */
+  my: (focusId?: string, options: { cancel?: boolean; open?: boolean; week?: string } = {}): string =>
+    withQuery("/my", { focus: focusId, cancel: options.cancel ? "1" : undefined, open: options.open ? "1" : undefined, week: options.week }),
 
   /** `/my/history` — read-only list of past requests/rides (REQ §13 item 91). */
   myHistory: (): string => "/my/history",

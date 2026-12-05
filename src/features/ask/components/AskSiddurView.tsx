@@ -4,13 +4,13 @@
 import { Button } from "@/components/ui/button";
 import { useCars, useDestinations } from "@/features/fleet/hooks";
 import { peopleOf } from "@/features/rides/ridePeople";
-import { servedOf } from "@/features/rides/servedOf";
 import { useBoardRides, useWeeks } from "@/features/siddur/hooks";
 import { he, tv } from "@/i18n/he";
 import { formatDayDate, weekdayLabel } from "@/lib/dayLabels";
 import { dateKey, formatTime } from "@/lib/time";
 
 import { weekStartOfDay } from "../draftToForm";
+import { ridePlaceNames } from "../findRide";
 import { dayPublished, dayRuns, matchSiddurRides, rangeDays, siddurRange, type SiddurRange } from "../siddurQuestion";
 import type { AskDraft } from "../types";
 
@@ -87,7 +87,7 @@ export function AskSiddurView({ draft, departmentId, footer, onOpenRide }: {
               return (
                 <li key={ride.id} className="flex items-center gap-2" data-testid="ask-siddur-ride">
                   <div className="min-w-0 flex-1">
-                    <p>{formatDayDate(ride.starts_at as string)} · <span dir="ltr">{hours}</span> · {[...new Set(servedOf(ride).map((s) => s.destination).filter(Boolean))].join(", ") || ride.destination_name}</p>
+                    <p>{formatDayDate(ride.starts_at as string)} · <span dir="ltr">{hours}</span> · {ridePlaceNames(ride)}</p>
                     <p className="text-xs text-muted-foreground">{[names.join(", "), cars.data?.find((c) => c.id === ride.car_id)?.name].filter(Boolean).join(" · ")}</p>
                   </div>
                   {ride.id ? (

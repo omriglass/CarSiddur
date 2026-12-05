@@ -33,7 +33,12 @@ async function cleanup() {
 }
 
 /** The driver's confirmed ride on `date` 08:00–10:00 to `destination`, serving their own request. */
-async function rideTo(date: string, destination: string, car: string) {
+async function rideTo(date: string, destination: string, car: string, driver: string = DRIVER) {
+  return (await rideWithRequest(date, destination, car, driver)).rideId;
+}
+
+async function rideWithRequest(date: string, destination: string, car: string, driver: string) {
+  const DRIVER = driver;
   const service = serviceRoleClient();
   const at = (time: string) => `${date}T${time}:00+02:00`;
   const { data: request, error } = await service.from("requests").insert({
@@ -48,7 +53,7 @@ async function rideTo(date: string, destination: string, car: string) {
   if (rideError) throw rideError;
   const { error: linkError } = await service.from("ride_requests").insert({ ride_id: ride.id, request_id: request.id, role: "driver", leg: "both", car_mode: "keep" });
   if (linkError) throw linkError;
-  return ride.id as string;
+  return { rideId: ride.id as string, requestId: request.id as string };
 }
 
 test.describe("ask in words: a question about the siddur", { tag: ["@ask-in-words"] }, () => {
@@ -125,5 +130,44 @@ test.describe("ask in words: a question about the siddur", { tag: ["@ask-in-word
     await expect(pill).toBeHidden();
     await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversation.id).single()).data?.outcome)
       .toBe("closed");
+  });
+
+  test("a question about my own ride: 'פתיחה' opens /my on that ride's week with its details open", async ({ page }) => {
+    const { rideId, requestId } = await rideWithRequest(TUE, PLACES.haifa.id, CARS[1]!, memberId);
+    const service = serviceRoleClient();
+    const { data: conversation, error } = await service.from("ask_conversations")
+      .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+    if (error) throw error;
+    await page.route("**/functions/v1/ask", async (route) => {
+      const body = route.request().postDataJSON() as { probe?: boolean };
+      if (body?.probe) return route.fulfill({ json: { available: true } });
+      return route.fulfill({
+        json: {
+          conversation_id: conversation.id, turn_id: null, refs: { RIDE_1: requestId }, people: {},
+          rides: [{ ref: "RIDE_1", date: TUE, weekday: "Tuesday", start: "08:00", end: "10:00", trip_type: "round_trip",
+            origin: PLACES.home.name, destination: PLACES.haifa.name, stops: [], people: [] }],
+          draft: {
+            intent: "ride_info", date: TUE, time_mode: null, time: null, return_time: null, trip_type: null, destination: null, origin: null,
+            stops: [], people: [], remove_people: [], extra_adults: null, needs: [], ask: null, target_ride: null, ride_choices: ["RIDE_1"], flags: [],
+          },
+        },
+      });
+    });
+
+    await signIn(page, member);
+    await page.goto("/my");
+    await page.getByTestId("new-request-button").click();
+    await page.getByTestId("ask-choice-ask").click();
+    const chat = page.getByTestId("ask-chat-sheet");
+    await chat.getByTestId("ask-input").fill("when is my ride on Tuesday?");
+    await chat.getByTestId("ask-send").click();
+    await chat.getByTestId("ask-info-ride").getByRole("button", { name: he.ask.infoOpen }).click();
+
+    await expect(page).toHaveURL(new RegExp(`focus=${requestId}.*week=${WEEK}|week=${WEEK}.*focus=${requestId}`));
+    await expect(chat).toBeHidden();
+    const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("ride-detail-hours") });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId("ride-detail-hours")).toContainText("08:00");
+    expect(rideId).toBeTruthy();
   });
 });

@@ -170,9 +170,9 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
     onMinimize();
   }
 
-  /** A question about my ride → "פתיחה": that ride's row on /my; the chat shrinks to the pill. */
-  function openMyRide(requestId: string) {
-    navigate(paths.my(requestId));
+  /** A question about my ride → "פתיחה": /my on that ride's week with its details open; the chat shrinks to the pill. */
+  function openMyRide(requestId: string, day: string) {
+    navigate(paths.my(requestId, { open: true, week: weekStartOfDay(day) }));
     onMinimize();
   }
 
@@ -312,7 +312,7 @@ function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel,
   travel: TravelLookup;
   departmentId: string;
   onOpenRide: (rideId: string, weekStart: string, day: string) => void;
-  onOpenMyRide: (requestId: string) => void;
+  onOpenMyRide: (requestId: string, day: string) => void;
   thumbsDown: boolean;
   onThumbsDown: () => void;
   onSend: (message: string, override?: AskDraft) => void;

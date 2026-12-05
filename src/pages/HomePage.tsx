@@ -288,6 +288,7 @@ export function HomePage() {
   // case, formerly `/requests?focus=`): scroll the matching card into view and ring-highlight it.
   const focusedId = searchParams.get("focus");
   const [cancelHandledFor, setCancelHandledFor] = useState<string | null>(null);
+  const [openHandledFor, setOpenHandledFor] = useState<string | null>(null);
   const highlightedRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (focusedId) highlightedRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -433,6 +434,14 @@ export function HomePage() {
   // REQ item 258 (d): "cancel one of my rides" from the chat opens that request's own confirmation here
   // (`/my?focus=<id>&cancel=1`) — the same rules as the row's red "ביטול". Once per focused request (render-time
   // "remembered value" idiom: no effect, no hook after the loading return).
+  // REQ item 258 (d): "פתיחה" on a chat answer about my ride (`/my?focus=<id>&open=1&week=<its week>`) opens what a tap
+  // on it opens — its ride's details, or the request itself before it has a ride. Once per focused request.
+  if (searchParams.get("open") === "1" && focusedId && requestsQuery.isSuccess && upcomingRidesQuery.isSuccess && openHandledFor !== focusedId) {
+    setOpenHandledFor(focusedId);
+    const ride = listedRides.find((r) => r.status !== "cancelled" && rideRequestIds(r).includes(focusedId));
+    if (ride) setSelectedMyRide(ride);
+    else setSelectedRequestId(focusedId);
+  }
   if (searchParams.get("cancel") === "1" && focusedId && requestsQuery.isSuccess && cancelHandledFor !== focusedId) {
     setCancelHandledFor(focusedId);
     const row = toDisplayRows(requests).find((r) => r.id === focusedId || r.seriesLegs?.some((leg) => leg.id === focusedId));

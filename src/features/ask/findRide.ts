@@ -5,6 +5,7 @@
 import type { BoardRide } from "@/features/siddur/api";
 import type { CarFreeWindow } from "@/features/siddur/freeWindows";
 import { freeSeats, peopleOf } from "@/features/rides/ridePeople";
+import { servedOf } from "@/features/rides/servedOf";
 import { dateKey, formatTime } from "@/lib/time";
 import { parseRideRoute } from "@/lib/rideRoute";
 
@@ -36,6 +37,12 @@ const toMinutes = (time: string) => {
   const [h = 0, m = 0] = time.split(":").map(Number);
   return h * 60 + m;
 };
+
+/** Where the people on a ride go (each request's own place) — not where the car ends: a round trip ends at home. */
+export function ridePlaceNames(ride: BoardRide): string {
+  const names = [...new Set(servedOf(ride).map((s) => s.destination).filter((name): name is string => !!name))];
+  return names.join(", ") || (ride.destination_name ?? "");
+}
 
 /** The places on a ride's way out (route points of the out leg, else its destination). */
 function outPlaceIds(ride: BoardRide): string[] {
@@ -84,7 +91,7 @@ export function findJoinableRides(input: {
       if (distanceKm > input.radiusKm) continue;
     } else if (input.placeText) {
       const text = input.placeText.trim();
-      if (!(ride.destination_name ?? "").includes(text)) continue;
+      if (!ridePlaceNames(ride).includes(text) && !(ride.destination_name ?? "").includes(text)) continue;
     }
     const seats = freeSeats(people, { adults: input.adultSeats(ride.car_id), child_seats: 0, boosters: 0 });
     if (seats < 1) continue;

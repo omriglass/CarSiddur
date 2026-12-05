@@ -16,7 +16,7 @@ export function AskRideInfoView({ draft, rides, refs, footer, onOpen }: {
   rides: readonly AskRide[];
   refs: Record<string, string>;
   footer: React.ReactNode;
-  onOpen: (requestId: string) => void;
+  onOpen: (requestId: string, day: string) => void;
 }) {
   const { session } = useSession();
   const upcoming = useMyUpcomingRides();
@@ -52,7 +52,7 @@ export function AskRideInfoView({ draft, rides, refs, footer, onOpen }: {
               ))}
             </dl>
             {requestId ? (
-              <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => onOpen(requestId)}>{he.ask.infoOpen}</Button>
+              <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => onOpen(requestId, ride.date)}>{he.ask.infoOpen}</Button>
             ) : null}
           </div>
         );

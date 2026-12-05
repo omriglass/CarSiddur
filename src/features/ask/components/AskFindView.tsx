@@ -15,7 +15,7 @@ import { formatTime } from "@/lib/time";
 
 import type { TravelLookup } from "../assumedReturn";
 import { weekStartOfDay } from "../draftToForm";
-import { findFreeCar, findJoinableRides, type FindPlace } from "../findRide";
+import { findFreeCar, findJoinableRides, type FindPlace, ridePlaceNames } from "../findRide";
 import type { AskDraft } from "../types";
 
 const hours = (start: string | number | null, end: string | number | null) =>
@@ -86,7 +86,7 @@ export function AskFindView({ draft, departmentId, travel, active, footer, onOpe
             {joinable.slice(0, 5).map(({ ride, freeSeats }) => (
               <li key={ride.id} className="flex items-center gap-2" data-testid="ask-find-ride">
                 <div className="min-w-0 flex-1">
-                  <p><span dir="ltr">{hours(ride.starts_at, ride.ends_at)}</span> · {ride.destination_name}</p>
+                  <p><span dir="ltr">{hours(ride.starts_at, ride.ends_at)}</span> · {ridePlaceNames(ride)}</p>
                   <p className="text-xs text-muted-foreground">{[ride.driver_name, tv("siddur.freeSeats", { count: String(freeSeats) })].filter(Boolean).join(" · ")}</p>
                 </div>
                 <Button type="button" size="sm" variant="outline" onClick={() => onOpenRide(ride.id as string, weekStart, day)}>
