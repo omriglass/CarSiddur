@@ -9,6 +9,7 @@ import type { BoardRide } from "../../api";
 
 import { RideSheet } from "./RideSheet";
 
+vi.mock("@/features/auth/useSession", () => ({ useSession: () => ({ session: null }) }));
 vi.mock("@/features/rides/components/RidePublicNotesEditor", () => ({ RidePublicNotesEditor: () => <div data-testid="stub-notes" /> }));
 vi.mock("@/features/rides/components/RidePassengersList", () => ({ RidePassengersList: () => <div data-testid="stub-passengers-list" /> }));
 vi.mock("@/features/rides/components/AddPassengersDialog", () => ({ AddPassengersDialog: () => <div data-testid="stub-add-passengers" /> }));
