@@ -7,7 +7,7 @@
  * No Hebrew here (hard rule 3): place names, people and the member's text arrive as data in the user turn.
  */
 
-export const PROMPT_VERSION = "ai1-2026-12-05.11";
+export const PROMPT_VERSION = "ai1-2026-12-07.12";
 
 export interface AskPlace { name: string; aliases?: string[] }
 export interface AskPerson { name: string; kind: "child" | "member"; drives?: boolean }
@@ -213,7 +213,7 @@ export const RESPONSE_SCHEMA = {
     },
     riders: {
       type: "ARRAY",
-      description: "A person on the request who rides only one leg ('Dana only on the way back'), optionally getting on or off at a place on it",
+      description: "A person on the request who rides only one leg ('Dana only on the way back'), optionally getting on or off at a place on it. board_at = where they GET ON, alight_at = where they GET OFF ('yored/et be-X' = alight_at X), on either leg: 'only comes back with us and gets off at X' = leg return, alight_at X, board_at null",
       items: {
         type: "OBJECT",
         properties: { name: { type: "STRING" }, leg: { type: "STRING", enum: ["out", "return"] }, board_at: { type: "STRING", nullable: true }, alight_at: { type: "STRING", nullable: true } },
@@ -223,7 +223,7 @@ export const RESPONSE_SCHEMA = {
     for_person: { type: "STRING", nullable: true, description: "new_request filed for someone else who goes without the member ('book Dana a car'); their name, else null" },
     guests: { type: "ARRAY", items: { type: "STRING" }, description: "Named people who are not members ('my sister Ruth' = Ruth); members and children go in people" },
     keep_car: { type: "BOOLEAN", nullable: true, description: "true when the member leaves the car at the destination for others and comes back with it later; else null" },
-    driver: { type: "STRING", nullable: true, description: "edit_request: who drives the ride from now on ('<name> tinhag / yinhag' = that name as in people; 'ani anhag' / 'I will drive' = me); else null" },
+    driver: { type: "STRING", nullable: true, description: "edit_request: who drives the ride from now on ('<name> tinhag / yinhag' = that name as in people; 'ani anhag' / 'ani noheg/et' / 'I will drive' = the literal string me, never a name from people, even when the ride has other people on it); else null" },
     ride_description: { type: "STRING", nullable: true, description: "new_request / edit_request: words the member asks to show everyone on the ride ('write for everyone that we meet at the gate' = 'we meet at the gate', in the member's language); never a note or request to the coordinator; else null" },
     ask: { type: "STRING", nullable: true, enum: ["which_ride", "what_day", "what_place", "what_time"] },
   },
