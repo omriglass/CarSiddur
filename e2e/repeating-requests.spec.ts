@@ -103,9 +103,12 @@ test.describe("repeating requests", { tag: ["@request-form"] }, () => {
         // Un-snooze (service role) then use the suggestion: it prefills the destination/times
         // and submitting removes it.
         await service.from("request_templates").update({ snoozed_until_week: null }).eq("id", template!.id);
-        await page.reload();
-        await expect(page.getByTestId("template-suggestions")).toBeVisible();
-        await page.getByTestId("template-suggestions").getByRole("link", { name: he.request.useSuggestion, exact: true }).first().click();
+        // From inside the open "+" form (production 2026-12-08): the suggestions list above it fills the form, not an
+        // empty 08:00–12:00 one.
+        await page.goto("/requests/new");
+        await page.keyboard.press("Escape"); // the first-time "באיזה יום?" question of an empty form
+        await expect(page.getByTestId("template-suggestions").last()).toBeVisible();
+        await page.getByTestId("template-suggestions").last().getByRole("link", { name: he.request.useSuggestion, exact: true }).first().click();
         await expect(page).toHaveURL(/\/requests\/new\?.*template=/);
         await expect(page.getByText(DESTINATION)).toBeVisible();
         await submitRequestForm(page);

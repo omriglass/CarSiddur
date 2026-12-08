@@ -91,6 +91,9 @@ export function NewRequestPage() {
           </div>
         ) : null}
         <RequestForm
+          // a suggestion picked from the list above the open form (same page, new `?template=`) starts the form again
+          // from it — the form reads its prefill only when it mounts (production 2026-12-08: an empty 08:00–12:00 form)
+          key={templateSuggestion?.templateId ?? "new"}
           mode="new"
           departmentId={departmentId}
           weekStart={weekStart}
