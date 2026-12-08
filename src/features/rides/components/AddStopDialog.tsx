@@ -163,13 +163,16 @@ function AddStopSheet({ rideId, expectedVersion, departmentId, weekStart, route,
                         ) : null}
                       </span>
                     </span>
+                    {option.ok && option.detour_problem ? (
+                      <span className="text-xs font-normal text-amber-700 dark:text-amber-400" data-testid={`ride-stop-gap-${i}-long`}>{he.rideStop.longDetour}</span>
+                    ) : null}
                     {refusal ? <span className="text-xs font-normal text-destructive">{refusal}</span> : null}
                   </button>
                 );
               })}
               {chosen?.ok ? (
                 <div className="space-y-0.5 rounded-md bg-muted px-3 py-2 text-sm" data-testid="ride-stop-summary">
-                  {stopSummaryLines(chosen).map((line) => <p key={line}>{line}</p>)}
+                  {stopSummaryLines(chosen, names.length ? (options.data?.everyone ?? []) : []).map((line) => <p key={line}>{line}</p>)}
                   {names.length ? <p>{tv(leg === "out" ? "rideStop.peopleOff" : "rideStop.peopleOn", { names: names.join(", ") })}</p> : null}
                 </div>
               ) : null}

@@ -29,7 +29,7 @@ export function gapLabel(option: RideStopOption): string {
 }
 
 /** The lines under the picked gap: the stop's time, the ride's moved start / end, and who is told. */
-export function stopSummaryLines(option: RideStopOption): string[] {
+export function stopSummaryLines(option: RideStopOption, alsoTold: readonly string[] = []): string[] {
   const lines: string[] = [];
   const time = (iso: string | null | undefined) => (iso ? formatTime(new Date(iso)) : "");
   const parts = [option.eta ? tv("rideStop.stopAt", { time: time(option.eta) }) : null];
@@ -41,7 +41,9 @@ export function stopSummaryLines(option: RideStopOption): string[] {
   }
   const first = parts.filter((p): p is string => !!p).join(" · ");
   if (first) lines.push(first);
-  lines.push(option.notify?.length ? tv("rideStop.told", { names: option.notify.join(", ") }) : he.rideStop.nobody);
+  // people added with the stop: everyone already on the ride hears who joined
+  const told = [...new Set([...(option.notify ?? []), ...alsoTold])];
+  lines.push(told.length ? tv("rideStop.told", { names: told.join(", ") }) : he.rideStop.nobody);
   return lines;
 }
 

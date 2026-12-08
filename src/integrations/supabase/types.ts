@@ -7719,6 +7719,11 @@ export type Database = {
           pid: string
         }[]
       }
+      _ride_person_time_lines: {
+        Args: { p_after: Json; p_before: Json }
+        Returns: string[]
+      }
+      _ride_person_times: { Args: { p_ride_id: string }; Returns: Json }
       _ride_route: {
         Args: { p_ride_id: string }
         Returns: {

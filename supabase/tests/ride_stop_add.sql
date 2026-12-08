@@ -46,7 +46,8 @@ begin
   assert (o->>'ok')::boolean and o->>'from_name' is not null and o->>'to_name' is not null, format('gap: %s',o);
   assert (o->>'added_minutes')::int>0, format('no added driving: %s',o);
   assert (o->>'new_starts_at')::timestamptz=dt and (o->>'new_ends_at')::timestamptz=dt+interval '2 hours', format('window moved: %s',o);
-  assert jsonb_array_length(o->'notify')=1, format('the driver alone is told: %s',o);
+  -- QA26 S1: the rider going the whole way arrives later, so the driver and the rider are told
+  assert jsonb_array_length(o->'notify')=2, format('driver and whole-way rider are told: %s',o);
   -- nothing kept
   assert not exists(select 1 from public.request_stops where request_id=q), 'options left a stop behind';
   assert (select starts_at from public.rides where id=rd)=dt, 'options moved the ride';
@@ -82,11 +83,16 @@ begin
   assert exists(select 1 from public.ride_passengers where ride_id=rd and display_name='guest off' and alight_place_id=binyamina and leg='out'),
     'the person getting off there was not added';
 
-  -- (5) nobody's own hours moved: only the driver is told (of the stop); never the one adding
+  -- (5) QA26 B5: one notice each - the driver and the whole-way rider (someone joined, they arrive later); no
+  -- separate "joined" notice; never the one adding
   select count(*) into n from public.notifications where created_at=now() and event='ride_edited' and recipient_id=rider_m;
-  assert n=0, format('rider got %s notices',n);
+  assert n=1, format('rider got %s notices',n);
   select count(*) into n from public.notifications where created_at=now() and event='ride_edited' and recipient_id=driver_m;
   assert n=1, format('driver got %s notices',n);
+  assert not exists(select 1 from public.notifications where created_at=now() and event='outcome_changed' and recipient_id in (driver_m,rider_m)),
+    'a separate joined notice was sent';
+  assert (select body_he from public.notifications where created_at=now() and event='ride_edited' and recipient_id=rider_m)
+    like '%'||(select name from public.destinations where id=pardes)||'%', 'the rider was not told their new arrival';
   assert not exists(select 1 from public.notifications where created_at=now() and recipient_id=sadran and event='ride_edited'), 'the adder was told';
 
   -- (6) the way back keeps the hours too; a second stop on the way there lists two gaps
@@ -106,5 +112,31 @@ begin
     perform public.add_ride_stop(rd,ver,'return',0,zichron,null,'later');
     raise exception 'stale version accepted';
   exception when others then if sqlerrm not like '%stale%' then raise; end if; end;
+
+  -- (9) QA26 B2: a rider who gets off before the new stop is not told; the driver's unread notice takes the second stop
+  update public.ride_passengers set leg='out', alight_place_id=binyamina where ride_id=rd and person_id=rider_m;
+  set constraints all immediate;
+  select version into ver from public.rides where id=rd;
+  select count(*) into n from public.notifications where created_at=now() and recipient_id=rider_m;
+  res:=public.add_ride_stop(rd,ver,'out',1,zichron,null,'earlier','{long_detour}');
+  set constraints all immediate;
+  assert (select count(*) from public.notifications where created_at=now() and recipient_id=rider_m)=n, 'a rider off before the stop was told';
+  assert (select count(*) from public.notifications where created_at=now() and event='ride_edited' and recipient_id=driver_m and read_at is null)=1,
+    'the driver got a second notice instead of one merged';
+  assert (select body_he from public.notifications where created_at=now() and event='ride_edited' and recipient_id=driver_m)
+    like '%'||(select name from public.destinations where id=zichron)||'%', 'the merged notice lacks the second stop';
+
+  -- (10) QA26 B1 + U5: a ride still looking for a driver takes a person at a new stop; they hear where they get on
+  update public.ride_requests set role='passenger', car_mode='chauffeur' where ride_id=rd;
+  update public.rides set driver_id=null, needs_driver=true where id=rd;
+  set constraints all immediate;
+  select version into ver from public.rides where id=rd;
+  res:=public.add_ride_stop(rd,ver,'return',0,'00000000-0000-0000-0000-000000000014',null,'later','{long_detour}',
+    jsonb_build_array(jsonb_build_object('person_id','00000000-0000-0000-0000-000000000101','display_name','admin','seat_kind','adult','leg','return',
+      'board_place_id','00000000-0000-0000-0000-000000000014')));
+  set constraints all immediate;
+  assert (select body_he from public.notifications where created_at=now() and event='outcome_changed'
+           and recipient_id='00000000-0000-0000-0000-000000000101' and data->>'variant'='passenger_added_you_at')
+    like '%'||(select name from public.destinations where id='00000000-0000-0000-0000-000000000014')||'%', 'the person added was not told where they get on';
 end $$;
 rollback;

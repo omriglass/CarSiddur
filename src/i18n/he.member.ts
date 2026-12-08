@@ -736,6 +736,7 @@ export const heMember = {
     gap: "בין {{from}} ל{{to}}",
     minutesUnit: "דק׳",
     shortest: "הכי קצר",
+    longDetour: "עיקוף ארוך",
     loading: "בודקים את הדרך…",
     stopAt: "עצירה ב־~{{time}}",
     departChange: "יציאה {{new}} במקום {{old}}",

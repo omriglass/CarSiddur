@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { he } from "@/i18n/he";
+import { he, tv } from "@/i18n/he";
 
 import { gapLabel, gapRefusal, stopPassengers, stopPlaceOf, stopSummaryLines } from "./rideStop";
 
@@ -30,6 +30,8 @@ describe("rideStop", () => {
     expect(lines[0]).toContain("במקום");
     expect(lines[1]).toContain("נגה");
     expect(stopSummaryLines({ ...base, new_starts_at: base.starts_at, notify: [] })).toEqual([expect.not.stringContaining("במקום"), he.rideStop.nobody]);
+    // people added with the stop: everyone on the ride is told, each name once
+    expect(stopSummaryLines(base, ["נגה", "דנה"])[1]).toBe(tv("rideStop.told", { names: "נגה, דנה" }));
   });
 
   it("says why a gap cannot be used", () => {

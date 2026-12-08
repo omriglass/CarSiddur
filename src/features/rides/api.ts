@@ -508,6 +508,8 @@ const rideStopOptionsSchema = z.object({
   options: z.array(rideStopOptionSchema),
   shortest: z.number().nullish(),
   version: z.number().nullish(),
+  /** Everyone on the ride but me: told when people are added with the stop (R19B7). */
+  everyone: z.array(z.string()).nullish(),
 });
 export type RideStopOptions = z.infer<typeof rideStopOptionsSchema>;
 export type RideStopTiming = "earlier" | "later";
