@@ -158,6 +158,16 @@ begin
   perform set_config('app.audit_txid', '9100000010', true);
   perform public.ask_plan_undo((res ->> 'plan_id')::uuid);
   assert pg_temp.board_state(dept, w) = before, format('(6) undo of the agreed plan did not restore the week: %s', pg_temp.board_state(dept, w));
+  -- redo of an agreed plan (owner 2026-12-08: it was refused) — restoring the members' "accepted" must not apply the
+  -- proposal again, and the restored proposal's ride must not withdraw it
+  perform set_config('app.audit_txid', '9100000011', true);
+  perform public.ask_plan_undo((res ->> 'plan_id')::uuid, true);
+  assert (select starts_at from public.rides r join public.ride_requests rr on rr.ride_id = r.id
+           where rr.request_id = q1 and r.status <> 'cancelled' limit 1) = t1 + interval '1 hour', '(6) redo did not move the ride again';
+  assert (select count(*) from public.proposals where department_id = dept and week_start = w and status = 'applied') = 1, '(6) redo applied the proposal twice';
+  perform set_config('app.audit_txid', '9100000012', true);
+  perform public.ask_plan_undo((res ->> 'plan_id')::uuid);
+  assert pg_temp.board_state(dept, w) = before, '(6) undo after redo did not restore the week';
 
   raise notice 'ask_plan.sql: all assertions passed';
 end $$;

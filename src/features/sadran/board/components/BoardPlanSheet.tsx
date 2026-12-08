@@ -3,8 +3,9 @@
 // (a plan) or the problem (a fix), copies the request to a model, pastes its JSON back; every plan / alternative is
 // checked by the server's dry run (`ask_plan_run`) before it is shown, and "אישור" runs it as one transaction. The whole
 // plan is one entry of the board's undo.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,25 @@ import { askPlanRun, fetchAskPlanContext, type AskPlanRunResult } from "../../ap
 import { consentPeople, planNames, refsToNames, refusalText, rideViewLine, stepLine, waiverFor, type PlanNames } from "../plan/planView";
 
 type Mode = "plan" | "fix";
+
+// owner 2026-12-08: the app reloads often (a phone, a new version) — what the Sadran typed and pasted, and their answers
+// on the cards, survive it; closed with something in it, the sheet is a chip that reopens it.
+interface Saved { mode: Mode; text: string; answer: string; decisions?: { consent: Record<string, "yes" | "draft">; accept: string[] }[] }
+const storageKey = (departmentId: string, weekStart: string) => `board-plan:${departmentId}:${weekStart}`;
+function loadSaved(key: string): Saved | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Saved) : null;
+  } catch {
+    return null;
+  }
+}
+function storeSaved(key: string, saved: Saved | null) {
+  try {
+    if (!saved || (!saved.text.trim() && !saved.answer.trim())) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(saved));
+  } catch { /* private mode: nothing kept */ }
+}
 interface Prepared { raw: PlanRawWeek; context: PlanContext; refs: PlanRefs; names: PlanNames; prompt: string }
 interface Item { title?: string; idea?: string; steps: PlanStep[]; ids: Record<string, unknown>[]; result: AskPlanRunResult | null; consent: Record<string, "yes" | "draft">; accept: string[] }
 
@@ -59,14 +79,45 @@ async function copyText(text: string): Promise<boolean> {
 
 export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, onApplied }: BoardPlanSheetProps) {
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<Mode>("plan");
-  const [text, setText] = useState("");
-  const [answer, setAnswer] = useState("");
+  const key = storageKey(departmentId, weekStart);
+  const [saved] = useState(() => loadSaved(key));
+  const [mode, setMode] = useState<Mode>(saved?.mode ?? "plan");
+  const [text, setText] = useState(saved?.text ?? "");
+  const [answer, setAnswer] = useState(saved?.answer ?? "");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [items, setItems] = useState<Item[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const restored = useRef(false);
+
+  useEffect(() => {
+    storeSaved(key, { mode, text, answer, decisions: items?.map(({ consent, accept }) => ({ consent, accept })) });
+  }, [key, mode, text, answer, items]);
+
+  // reopened after a reload with an answer pasted: check it again (the cards are not kept, only the answers on them)
+  useEffect(() => {
+    if (!open || restored.current || prepared || !answer.trim() || !text.trim()) return;
+    restored.current = true;
+    void (async () => {
+      setBusy(true);
+      try {
+        const next = await prepare();
+        setPrepared(next);
+        await check(next, saved?.decisions);
+      } catch (error) {
+        showErrorToast(error);
+      } finally {
+        setBusy(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the first open after a reload
+  }, [open]);
+
+  function discard() {
+    setItems(null); setAnswer(""); setText(""); setPrepared(null); setNote(null);
+    storeSaved(key, null);
+  }
 
   async function prepare(): Promise<Prepared> {
     const raw = (await fetchAskPlanContext(departmentId, weekStart)) as PlanRawWeek;
@@ -117,7 +168,8 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
     }
   }
 
-  async function check() {
+  async function check(preparedNow: Prepared | null = prepared, decisions?: Saved["decisions"]) {
+    const prepared = preparedNow;
     if (!prepared) return;
     let parsed: unknown;
     try {
@@ -139,7 +191,9 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
         setNote(plan.intent === "plan" ? null : refsToNames(plan.note ?? "", prepared.names));
         if (plan.intent === "plan") list = [{ steps: plan.steps, ids: resolvePlanSteps(plan.steps, refs, context), accept: [] }];
       }
-      setItems(await dryRun(list));
+      if (decisions) list = list.map((item, i) => ({ ...item, accept: decisions[i]?.accept ?? item.accept }));
+      const checked = await dryRun(list);
+      setItems(decisions ? checked.map((item, i) => ({ ...item, consent: decisions[i]?.consent ?? {} })) : checked);
     } finally {
       setBusy(false);
     }
@@ -171,7 +225,7 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
       await invalidateWeekData(queryClient, departmentId, weekStart);
       const undo = onApplied(planId, he.boardPlan.undoLabel);
       toast.success(tv("boardPlan.done", { n: String(item.steps.length) }), { action: { label: he.boardPlan.cancel, onClick: undo } });
-      setItems(null); setAnswer(""); setText(""); setPrepared(null);
+      discard();
       onOpenChange(false);
     } catch (error) {
       showErrorToast(error);
@@ -183,7 +237,23 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
   const setConsent = (index: number, person: string, value: "yes" | "draft") =>
     setItems((list) => list?.map((it, i) => (i === index ? { ...it, consent: { ...it.consent, [person]: value } } : it)) ?? null);
 
+  const chipText = text.trim() || he.boardPlan.title;
   return (
+    <>
+    {!open && (text.trim() || answer.trim()) ? (
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] start-4 z-50 flex max-w-[70vw] items-center rounded-full border bg-background shadow-lg md:bottom-6 md:start-1/2 md:max-w-sm md:-translate-x-1/2 md:rtl:translate-x-1/2"
+        data-testid="board-plan-chip">
+        <button type="button" onClick={() => onOpenChange(true)} title={he.boardPlan.title} aria-label={`${he.boardPlan.title}: ${chipText}`}
+          className="flex min-w-0 items-center gap-2 py-2 pe-1 ps-3 text-sm" data-testid="board-plan-chip-open">
+          <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate" dir="auto">{chipText}</span>
+        </button>
+        <button type="button" onClick={discard} aria-label={he.boardPlan.cancel} title={he.boardPlan.cancel}
+          className="shrink-0 rounded-full p-2 text-muted-foreground hover:text-foreground" data-testid="board-plan-chip-close">
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+    ) : null}
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto md:max-w-6xl" data-testid="board-plan-sheet">
         <SheetHeader><SheetTitle>{he.boardPlan.title}</SheetTitle></SheetHeader>
@@ -230,6 +300,7 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
         </div>
       </SheetContent>
     </Sheet>
+    </>
   );
 }
 

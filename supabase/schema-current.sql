@@ -10247,6 +10247,20 @@ CREATE OR REPLACE FUNCTION "public"."_undo_row_department"("p_table" "text", "p_
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
+  with parent as (
+    select case p_table
+             when 'ride_requests' then 'rides'
+             when 'proposal_parties' then 'proposals'
+             when 'freed_slot_claims' then 'freed_slot_offers'
+             when 'request_companions' then 'requests'
+           end as tbl,
+           case p_table
+             when 'ride_requests' then p_row ->> 'ride_id'
+             when 'proposal_parties' then p_row ->> 'proposal_id'
+             when 'freed_slot_claims' then p_row ->> 'offer_id'
+             when 'request_companions' then p_row ->> 'request_id'
+           end as id
+  )
   select coalesce(
     nullif(p_row ->> 'department_id', '')::uuid,
     case p_table
@@ -10254,7 +10268,11 @@ CREATE OR REPLACE FUNCTION "public"."_undo_row_department"("p_table" "text", "p_
       when 'proposal_parties' then (select p.department_id from public.proposals p where p.id = (p_row ->> 'proposal_id')::uuid)
       when 'freed_slot_claims' then (select o.department_id from public.freed_slot_offers o where o.id = (p_row ->> 'offer_id')::uuid)
       when 'request_companions' then (select q.department_id from public.requests q where q.id = (p_row ->> 'request_id')::uuid)
-    end);
+    end,
+    (select nullif(coalesce(a.after, a.before) ->> 'department_id', '')::uuid
+       from parent, public.audit_log a
+      where parent.tbl is not null and a.table_name = parent.tbl and a.row_id = parent.id
+      order by a.id desc limit 1));
 $$;
 
 
@@ -22564,6 +22582,8 @@ declare
   v_new_status public.proposal_status;
   v_who jsonb; v_alt jsonb; v_variant text;
 begin
+  -- the board's undo / redo restores the answers and the proposal exactly as they were: no roll-up, no apply, no notice
+  if coalesce(current_setting('app.audit_reason', true), '') = 'undo_board_change' then return new; end if;
   -- the responder's own offer is handled
   update public.notifications set read_at = now()
   where recipient_id = new.profile_id and event = 'proposal_received' and read_at is null
@@ -22932,6 +22952,9 @@ declare v_p public.proposals%rowtype; v_to uuid; v_sadranim uuid[]; v_rv jsonb;
 begin
   select * into v_p from public.proposals where id = p_proposal_id for update;
   if not found or v_p.status not in ('sent','accepted') then return; end if;
+  -- the board's undo / redo replays rows exactly as they were (REQ §13.195): no withdrawal, no notice, and the replay's
+  -- own audit reason is left as it is (the proposal guard steps aside on it)
+  if coalesce(current_setting('app.audit_reason', true), '') = 'undo_board_change' then return; end if;
   perform set_config('app.audit_reason', 'proposal_system_withdraw', true);
   -- R5B3 noise: this function tells the Sadran (and, for these variants, the members who accepted) itself, so the
   -- accepted-withdrawn trigger's "still needs a driver" notices would be a second notice about the same thing.
