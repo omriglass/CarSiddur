@@ -2456,3 +2456,33 @@ Worked: back to waiting with their passengers, only remove, set as driver, the d
 - **Built:** `private_car_users` as one set query (`20261204160000`; 36–40 ms → 3 ms on the copy; `private_car_use_scope.sql` checks it equals `may_use_private_car` on every level); /my "other rides on my car" reads stored rows (`board_rides_by_ids`) instead of the `v_board_rides` view (983 ms average in production; ~10 ms vs 60–77 ms on the copy).
 - **Bug fixed:** a multi-day ride got no turnaround buffer next to an ordinary ride on the car (`rides_before_write`: `r.series_id = new.series_id` was null for a ride outside any series; `20261204170000`, suite `series_turnaround.sql`, fails on the old function).
 - ✅ **Built 2026-12-04 (owner: "same question, but there should be a join option"; applied "when the ride is placed"):** the board's drop outside a request's hours onto a שמירת זמן asks the item-285 question (keep / shorten / remove, "לצרף את X" for a named one); the answer is saved on the shift proposal (`payload.reservation_answers`, `20261204180000`) and applied with it — when the Sadran says "כבר סיכמנו" or the member accepts (also through the link, in the Sadran's name); a declined proposal leaves the reservation as it was; a proposal with no answer is refused at send. The old "לדרוס את שמירת הזמן …?" dialog is gone. Suite `proposal_reservation_answers.sql`, e2e `board-reservation-drop.spec.ts` R24U4.
+
+## QA run 26 findings — "+ עצירה" / "+ מקום חדש" (2026-12-08; seed 146369, department `qa-s146369`, QA week 13.12–19.12; main @ 0c8d2ff; two Sonnet agents on the disposable stack; Monday 14.12 through the siddur UI on a phone; REQ item 289)
+
+Worked as specified: the hours never moved, even at +210 min (007555fa, 14a437fb); no stop was refused for the hours; a long detour asked first and was added with the answer; a place already on the route, a direction the ride does not travel, and a private car of someone else were refused; `--gap 1` landed where its label said; the driver always got "עצירה חדשה: X"; the adder was never told; the phone sheet laid out cleanly (RTL, "בין X לY", "+N דק׳", "הכי קצר", "עצירה ב־~HH:MM", "נודיע ל: …").
+
+**Silent changes**
+- **S1** (Tue 15.12, 14a437fb) A whole-way rider (a "+ נוסע/ת" row riding to the destination) arrives ~7 min later after a stop on the way there — not told: the rule compares each person's whole span, which for a whole-way rider is the ride's unchanged hours. (The QA Sadran's SILENT on fc44801e for a return-only passenger is a tool false positive: her times did not change.)
+
+**Bugs**
+- **B1 (blocks the release)** (Tue 15.12, e0ecc70f, driverless) "+ מקום חדש" for myself (`add_ride_stop` with passengers) fails with 23502 `recipient_id` null — a join notice to the missing driver. Without passengers it works.
+- **B2** Over-telling: a guest who gets off before the new stop is still told — 3a524000 (Tue 16.12), baaa83c8 (Sun 13.12), fb7e4539 (Tue 15.12, "חזרה 10:38 במקום 10:21" on a one-way drop); and the preview lists them.
+- **B3** A far stop with fixed hours gives nonsense times: 14a437fb +203 min → a rider's notice "יציאה 15:44 במקום 13:01 · חזרה 16:00 במקום 15:44".
+- **B4** Gaps next to merged guests' places are not offered — the options loop only over the main trip's own stop positions (38263f0d, 3a524000, ec06e2aa, baaa83c8, 14a437fb, fb7e4539: one gap where the route has several).
+- **B5** Noise: the driver gets two notices when people are added with the stop (`outcome_changed` + `ride_edited`, ecec2526, f08e5611, 52950416), and one notice per stop when several are added in a row (007555fa: three).
+- **B6** A person added at a new stop: `my-rides` / the siddur people list show the ride's whole route and not where they get off / on (ecec2526, f08e5611) — check whether this is the QA tool's display or the app.
+
+**UI changes**
+- **U1** A long detour is only seen after pressing "הוספה" — mark it on the gap row.
+- **U2** Private-car refusal says "רק הבעלים מוסיף/ה אליו בקשות…" — wrong words for a stop.
+- **U3** "+ מקום חדש" for someone already riding at those hours: the gap list says ok, the save fails with `person_busy` — the sheet should ask, like "+ נוסע/ת".
+- **U4** Free-text places price at the unknown-distance default (+72/+78 min) — say the distance is a guess, or ask for a list place.
+- **U5** The join notice for someone added on the way back does not say where they get on (f08e5611).
+
+**Missing obvious features**
+- **M1** Removing or moving a stop added this way (and the board's ↶ for it).
+- **M2** QA CLI: no "add anyway" flag for `person_busy` on `add-stop --with-me`.
+
+**Additional features**
+- **A1** Show the stop's time in `my-rides` / the siddur for the person getting off there.
+- **A2** Mark in the gap list where the riders get on / off, so the adder sees who is affected.
