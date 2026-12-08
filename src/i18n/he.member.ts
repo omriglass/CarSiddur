@@ -723,6 +723,33 @@ export const heMember = {
    * anyone in the department may add named passengers to any published ride.
    * `add_ride_passengers()`/`remove_ride_passenger()`, 20260914170000_add_ride_passengers_rpc.sql.
    */
+  /** REQ item 289 (owner 2026-12-08, mock option 1; wordings are drafts pending the owner's approval): a new stop
+   * along the way - "+ עצירה" on its own, or "+ מקום חדש" from "+ נוסע/ת". */
+  rideStop: {
+    button: "+ עצירה",
+    newPlace: "+ מקום חדש",
+    title: "עצירה חדשה בדרך",
+    titleForPeople: "{{names}} — מקום חדש בדרך",
+    place: "איפה עוצרים?",
+    leg: "באיזה כיוון?",
+    gaps: "איפה בדרך?",
+    gap: "בין {{from}} ל{{to}}",
+    minutesUnit: "דק׳",
+    shortest: "הכי קצר",
+    loading: "בודקים את הדרך…",
+    stopAt: "עצירה ב־~{{time}}",
+    departChange: "יציאה {{new}} במקום {{old}}",
+    returnChange: "חזרה {{new}} במקום {{old}}",
+    told: "נודיע ל: {{names}}",
+    nobody: "אף אחד לא יקבל הודעה.",
+    peopleOff: "יורדים שם: {{names}}",
+    peopleOn: "עולים שם: {{names}}",
+    detourTitle: "העיקוף ארוך",
+    detourBody: "העצירה מוסיפה {{minutes}} דק׳ נסיעה (המותר: {{limit}}). להוסיף בכל זאת?",
+    detourConfirm: "להוסיף בכל זאת",
+    submit: "הוספה",
+    added: "העצירה נוספה",
+  },
   addPassengers: {
     /** REQ item 246 h (mock board 5): one name per "+ נוסע/ת" sits high on the ride, above the stops. */
     button: "+ נוסע/ת",

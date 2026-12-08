@@ -19,6 +19,9 @@ export const ridesKeys = {
   /** Silent drops item 3: riders whose stated place is off the route (`ride_off_route_marks`). */
   offRoute: (rideId: string, version: number | null | undefined) => [siddurKeys.all[0], "rideOffRoute", rideId, version ?? null] as const,
   stretches: (rideId: string, version: number | null | undefined) => [siddurKeys.all[0], "rideStretches", rideId, version ?? null] as const,
+  /** REQ item 289: the gaps for a new stop (`ride_stop_options`), per ride version, direction, place and timing. */
+  stopOptions: (rideId: string, version: number | null | undefined, leg: string, place: string, timing: string) =>
+    [siddurKeys.all[0], "rideStopOptions", rideId, version ?? null, leg, place, timing] as const,
   /** WH1: who on the ride can be set as its driver from the אנשים tab (`ride_driver_choices`), by ride version. */
   driverChoices: (rideId: string, version: number | null | undefined) => [siddurKeys.all[0], "rideDriverChoices", rideId, version ?? null] as const,
   /** RP1: the cards' complex rides in one read (`rides_stretches`), keyed by each ride's id and version. */

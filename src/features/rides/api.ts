@@ -483,3 +483,53 @@ export async function previewFreedCar(request: FreedCarPreviewRequest): Promise<
   const data = (await rpc("freed_car_preview", { p_action: request.action, p_args: request.args as unknown as Json })) as { inputs?: unknown[] } | null;
   return data?.inputs ?? [];
 }
+
+/** REQ item 289: one gap of a direction for a new stop, as the server tried it (`ride_stop_options`). */
+export const rideStopOptionSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().nullish(),
+  side: z.string().nullish(),
+  after: z.number(),
+  index: z.number().nullish(),
+  from_name: z.string().nullish(),
+  to_name: z.string().nullish(),
+  added_minutes: z.number().nullish(),
+  detour_problem: z.boolean().nullish(),
+  detour_limit_minutes: z.number().nullish(),
+  eta: z.string().nullish(),
+  starts_at: z.string().nullish(),
+  ends_at: z.string().nullish(),
+  new_starts_at: z.string().nullish(),
+  new_ends_at: z.string().nullish(),
+  notify: z.array(z.string()).nullish(),
+});
+export type RideStopOption = z.infer<typeof rideStopOptionSchema>;
+const rideStopOptionsSchema = z.object({
+  options: z.array(rideStopOptionSchema),
+  shortest: z.number().nullish(),
+  version: z.number().nullish(),
+});
+export type RideStopOptions = z.infer<typeof rideStopOptionsSchema>;
+export type RideStopTiming = "earlier" | "later";
+export interface RideStopPlace { placeId: string | null; placeText: string | null }
+
+export async function fetchRideStopOptions(rideId: string, leg: "out" | "return", place: RideStopPlace, timing: RideStopTiming): Promise<RideStopOptions> {
+  const data = await rpc("ride_stop_options", {
+    p_ride_id: rideId, p_leg: leg, p_place_id: place.placeId ?? undefined, p_place_text: place.placeText ?? undefined, p_timing: timing,
+  });
+  return rideStopOptionsSchema.parse(data);
+}
+
+export async function addRideStop(vars: {
+  rideId: string; expectedVersion: number; leg: "out" | "return"; after: number; place: RideStopPlace; timing: RideStopTiming;
+  acceptLongDetour: boolean; passengers?: RidePassengerInput[];
+}): Promise<void> {
+  // R22B8: people added with the stop who already ride at these hours are asked about first
+  await withPersonBusyRetry((allowBusy) => rpc("add_ride_stop", {
+    p_ride_id: vars.rideId, p_expected_version: vars.expectedVersion, p_leg: vars.leg, p_after: vars.after,
+    p_place_id: vars.place.placeId ?? undefined, p_place_text: vars.place.placeText ?? undefined, p_timing: vars.timing,
+    p_accept: vars.acceptLongDetour ? ["long_detour"] : [],
+    p_passengers: vars.passengers?.length ? (vars.passengers as unknown as Json) : undefined,
+    p_allow_busy: allowBusy,
+  }));
+}

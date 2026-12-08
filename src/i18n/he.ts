@@ -1027,6 +1027,13 @@ export const he = {
     rideMoveNeedsAgreement: "השינוי מזיז גם נוסעים אחרים בנסיעה — צריך לאשר שדיברת איתם",
     rideSeatsExceeded: "אין מספיק מקום ברכב לכל האנשים שנבחרו",
     invalidRidePassenger: "פרטי הנוסע/ת אינם תקינים",
+    /** REQ item 289 (draft 2026-12-08, owner approval pending): a new stop along the way. */
+    rideStopOnRoute: "המקום הזה כבר בדרך — בוחרים אותו ב\"עולה או יורד/ת באמצע…\"",
+    rideStopLimit: "אפשר עד 10 עצירות בכל כיוון",
+    rideStopNoTrip: "אפשר להוסיף עצירה רק לנסיעה של בקשה",
+    rideStopLegMissing: "הנסיעה לא נוסעת בכיוון הזה",
+    invalidRideStop: "העצירה אינה תקינה",
+    rideStopDetour: "העיקוף ארוך מהמותר",
     ridePersonNotEditable: "את הנהג/ת ואת מי שהגיש/ה את הבקשה לא משנים מכאן",
     rideDriverNotRemovable: "לא ניתן להסיר את הנהג/ת מהנסיעה — יש לבטל את הנסיעה במקום זאת",
     rideWeekNotPublic: "אפשר להוסיף או להסיר נוסעים רק בשבוע שפורסם",

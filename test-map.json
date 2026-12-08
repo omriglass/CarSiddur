@@ -1044,6 +1044,7 @@
         "supabase/migrations/**/*ride_people*",
         "supabase/migrations/**/*unified_ride_people*",
         "supabase/tests/ride_passengers.sql",
+        "supabase/tests/ride_stop_add.sql",
         "supabase/tests/leave_merged_ride.sql",
         "src/features/rides/handOver.ts",
         "src/features/rides/handOver.test.ts",
@@ -1100,6 +1101,7 @@
         "qa20_fixes.sql",
         "qa20_low_bugs.sql",
         "ride_passengers.sql",
+        "ride_stop_add.sql",
         "ride_people_parts.sql",
         "riders_off_route.sql",
         "split_ride_companion.sql"

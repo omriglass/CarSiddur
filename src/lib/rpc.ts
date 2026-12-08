@@ -195,6 +195,12 @@ export type ErrorCode =
   | "passenger_count_mismatch"
   | "quick_ride_unavailable"
   | "ride_seats_exceeded"
+  | "ride_stop_on_route"
+  | "ride_stop_limit"
+  | "ride_stop_no_trip"
+  | "ride_stop_leg_missing"
+  | "invalid_ride_stop"
+  | "ride_stop_detour"
   | "invalid_ride_passenger"
   | "ride_person_not_editable"
   | "ride_driver_not_removable"
@@ -407,6 +413,13 @@ const MESSAGE_TO_CODE: Record<string, ErrorCode> = {
   passenger_names_exceed_seats: "passenger_count_mismatch",
   invalid_quick_reservation: "quick_ride_unavailable",
   ride_seats_exceeded: "ride_seats_exceeded",
+  ride_stop_on_route: "ride_stop_on_route",
+  ride_stop_limit: "ride_stop_limit",
+  ride_stop_no_trip: "ride_stop_no_trip",
+  ride_stop_chain: "ride_stop_no_trip",
+  ride_stop_leg_missing: "ride_stop_leg_missing",
+  invalid_ride_stop: "invalid_ride_stop",
+  ride_stop_detour: "ride_stop_detour",
   invalid_ride_passenger: "invalid_ride_passenger",
   ride_person_not_editable: "ride_person_not_editable",
   ride_driver_not_removable: "ride_driver_not_removable",
@@ -630,6 +643,12 @@ const CODE_TO_MESSAGE: Record<ErrorCode, string> = {
   push_subscription_incomplete: he.errors.pushSubscriptionIncomplete,
   push_subscription_failed: he.errors.pushSubscriptionFailed,
   ride_seats_exceeded: he.errors.rideSeatsExceeded,
+  ride_stop_on_route: he.errors.rideStopOnRoute,
+  ride_stop_limit: he.errors.rideStopLimit,
+  ride_stop_no_trip: he.errors.rideStopNoTrip,
+  ride_stop_leg_missing: he.errors.rideStopLegMissing,
+  invalid_ride_stop: he.errors.invalidRideStop,
+  ride_stop_detour: he.errors.rideStopDetour,
   invalid_ride_passenger: he.errors.invalidRidePassenger,
   ride_person_not_editable: he.errors.ridePersonNotEditable,
   ride_driver_not_removable: he.errors.rideDriverNotRemovable,

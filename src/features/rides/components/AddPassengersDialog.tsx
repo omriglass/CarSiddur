@@ -24,6 +24,7 @@ import { fetchRideAddMatches, type RidePassengerInput } from "../api";
 import { mergeRefusalReason } from "../useMemberMerge";
 import { useAddRidePassengersMutation, useRideStretchesQuery } from "../hooks";
 import { addPayload, partsFor, rideLegs, roomFor, type PersonParts } from "../rideStretches";
+import { AddStopDialog } from "./AddStopDialog";
 import { RidePartsPicker } from "./RidePartsPicker";
 
 import type { RidePerson } from "../ridePeople";
@@ -81,6 +82,8 @@ export function AddPassengersDialog({ rideId, expectedVersion, departmentId, wee
   // PS1: one question at a time over the dialog (its second button, or closing it, is the "no")
   const [question, setQuestion] = useState<{ body: string; yes: string; no: string; resolve: (answer: boolean) => void } | null>(null);
   const [asking, setAsking] = useState(false);
+  // REQ item 289: "+ מקום חדש" - the people picked here get off (on) at a new stop
+  const [newStop, setNewStop] = useState(false);
   const ask = (body: string, yes: string, no: string) =>
     new Promise<boolean>((resolve) => setQuestion({ body, yes, no, resolve }));
   const answer = (value: boolean) => {
@@ -98,11 +101,16 @@ export function AddPassengersDialog({ rideId, expectedVersion, departmentId, wee
     setParts(partsFor("whole", points, legs));
   }
 
-  async function submit() {
-    const picked: RidePassengerInput[] = [
+  function pickedPeople(): RidePassengerInput[] {
+    return [
       ...(includeSelf && profileId ? [{ person_id: profileId, display_name: profileQuery.data?.full_name ?? "", seat_kind: "adult" as const }] : []),
       ...buildAddPassengerInputs(memberIds, childIds, guestNames, membersQuery.data ?? [], childrenQuery.data ?? []),
-    ].map((passenger) => ({ ...passenger, ...(legs.length ? addPayload(parts, points) : { leg: "both" as const }) }));
+    ];
+  }
+
+  async function submit() {
+    const picked: RidePassengerInput[] = pickedPeople()
+      .map((passenger) => ({ ...passenger, ...(legs.length ? addPayload(parts, points) : { leg: "both" as const }) }));
     if (!picked.length) return;
     setAsking(true);
     try {
@@ -189,8 +197,27 @@ export function AddPassengersDialog({ rideId, expectedVersion, departmentId, wee
           {legs.length ? (
             <RidePartsPicker points={points} legs={legs} value={parts} onChange={setParts} middle={hasMiddle} room={room} />
           ) : null}
+          {legs.length ? (
+            <Button type="button" variant="outline" size="sm" className="min-h-10 rounded-full" disabled={!hasPick}
+              onClick={() => setNewStop(true)} data-testid="ride-part-new-place">
+              {he.rideStop.newPlace}
+            </Button>
+          ) : null}
         </div>
       </FormDialog>
+      {newStop ? (
+        <AddStopDialog
+          rideId={rideId}
+          expectedVersion={expectedVersion}
+          departmentId={departmentId}
+          weekStart={weekStart}
+          route={route}
+          passengers={pickedPeople()}
+          open={newStop}
+          onOpenChange={setNewStop}
+          onAdded={() => { reset(); setOpen(false); }}
+        />
+      ) : null}
       <ConfirmDialog
         open={!!question}
         onOpenChange={(next) => { if (!next) answer(false); }}

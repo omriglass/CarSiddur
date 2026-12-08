@@ -12,6 +12,10 @@ import { mergeRefusalOf } from "./addPassengerMatches";
 
 import {
   addRidePassengers,
+  addRideStop,
+  fetchRideStopOptions,
+  type RideStopPlace,
+  type RideStopTiming,
   cancelRideChange,
   claimRideDriver,
   joinOtherRide,
@@ -349,5 +353,25 @@ export function useCarNeighboursQuery(rideIds: readonly string[]) {
       for (const row of rows) if (row.ride_id) byRide.set(row.ride_id, mapCarNeighbours(row));
       return byRide;
     },
+  });
+}
+
+/** REQ item 289: the gaps of one direction for a new stop, as the server tried them (nothing is kept). */
+export function useRideStopOptionsQuery(rideId: string, version: number, leg: "out" | "return" | null, place: RideStopPlace | null, timing: RideStopTiming) {
+  const placeKey = place ? place.placeId ?? `t:${place.placeText ?? ""}` : "";
+  return useQuery({
+    queryKey: ridesKeys.stopOptions(rideId, version, leg ?? "", placeKey, timing),
+    queryFn: () => fetchRideStopOptions(rideId, leg as "out" | "return", place as RideStopPlace, timing),
+    enabled: !!leg && !!place && (!!place.placeId || !!place.placeText?.trim()),
+    retry: false,
+  });
+}
+
+export function useAddRideStopMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: Parameters<typeof addRideStop>[0] & { departmentId: string; weekStart: string }) => addRideStop(vars),
+    onSuccess: (_data, { departmentId, weekStart, rideId }) => { void invalidateWeekData(client, departmentId, weekStart, [rideId]); },
+    onError: (error) => { showErrorToast(error); },
   });
 }

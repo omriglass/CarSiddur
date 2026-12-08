@@ -27,6 +27,7 @@ import { useMyRequests, useSkippedStopsQuery } from "@/features/requests/hooks";
 import { relayPartnerOf, servedOf, type ServedEntry } from "@/features/rides/servedOf";
 
 import type { BoardRide } from "../api";
+import { AddStopDialog } from "@/features/rides/components/AddStopDialog";
 import { AddPassengersDialog } from "@/features/rides/components/AddPassengersDialog";
 import { RidePassengersList } from "@/features/rides/components/RidePassengersList";
 import { RidePersonBlocks } from "@/features/rides/components/RidePersonBlocks";
@@ -329,6 +330,17 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                       departmentId={ride.department_id ?? ""}
                       weekStart={ride.week_start ?? ""}
                       people={peopleOf(ride)}
+                      route={ride.route}
+                    />
+                  ) : null}
+                  {/* REQ item 289: "+ עצירה" - a new stop along the way, beside "+ נוסע/ת". */}
+                  {showAddPassengers && ride.id && ride.version != null ? (
+                    <AddStopDialog
+                      key={`${ride.id}:${ride.version}:add-stop`}
+                      rideId={ride.id}
+                      expectedVersion={ride.version}
+                      departmentId={ride.department_id ?? ""}
+                      weekStart={ride.week_start ?? ""}
                       route={ride.route}
                     />
                   ) : null}

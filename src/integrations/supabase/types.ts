@@ -7731,6 +7731,7 @@ export type Database = {
           request_id: string
         }[]
       }
+      _ride_route_shown: { Args: { p_ride_id: string }; Returns: Json }
       _ride_route_visible: { Args: { p_ride_id: string }; Returns: boolean }
       _ride_route_with:
         | {
@@ -7912,6 +7913,73 @@ export type Database = {
           p_variant: string
         }
         Returns: undefined
+      }
+      _ride_stop_base: { Args: { p_ride_id: string }; Returns: string }
+      _ride_stop_guard: {
+        Args: { p_ride_id: string }
+        Returns: {
+          auto_relocation: boolean
+          blocked_until: string
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          car_id: string
+          created_at: string
+          created_by: string
+          created_by_solver_run_id: string | null
+          department_id: string
+          destination_id: string
+          draft_hold: boolean
+          driver_id: string | null
+          ends_at: string
+          flag_reason: string | null
+          holds_time_only: boolean
+          id: string
+          is_pinned: boolean
+          needs_driver: boolean
+          notes: string | null
+          origin_id: string
+          overflow_allowed: boolean
+          overnight_ack_at: string | null
+          overnight_ack_by: string | null
+          pin_reason: string | null
+          planning_conflict: boolean
+          series_id: string | null
+          starts_at: string
+          status: Database["public"]["Enums"]["ride_status"]
+          turnaround: string
+          turnaround_override_minutes: number | null
+          updated_at: string
+          version: number
+          week_start: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rides"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _ride_stop_precheck: {
+        Args: {
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id: string
+          p_place_text: string
+          p_ride_id: string
+        }
+        Returns: undefined
+      }
+      _ride_stop_probe: {
+        Args: {
+          p_actor: string
+          p_after: number
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id: string
+          p_place_text: string
+          p_ride_id: string
+          p_timing: string
+        }
+        Returns: Json
       }
       _ride_stretches_build: { Args: { p_ride_id: string }; Returns: Json }
       _ride_task_people: { Args: { p_ride_id: string }; Returns: string[] }
@@ -8139,6 +8207,21 @@ export type Database = {
           p_ride_id: string
         }
         Returns: undefined
+      }
+      add_ride_stop: {
+        Args: {
+          p_accept?: string[]
+          p_after: number
+          p_allow_busy?: boolean
+          p_expected_version: number
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_passengers?: Json
+          p_place_id?: string
+          p_place_text?: string
+          p_ride_id: string
+          p_timing?: string
+        }
+        Returns: Json
       }
       admin_approve_member: {
         Args: { p_department_id: string; p_profile_id: string }
@@ -9877,6 +9960,16 @@ export type Database = {
       }
       ride_shorten_options_for_request: {
         Args: { p_request_id: string }
+        Returns: Json
+      }
+      ride_stop_options: {
+        Args: {
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id?: string
+          p_place_text?: string
+          p_ride_id: string
+          p_timing?: string
+        }
         Returns: Json
       }
       ride_stretches: { Args: { p_ride_id: string }; Returns: Json }

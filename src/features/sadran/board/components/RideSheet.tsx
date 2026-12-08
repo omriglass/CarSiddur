@@ -17,6 +17,7 @@ import { RichLines } from "@/components/RichLines";
 import { ridePassengerSummary } from "@/lib/ridePassengerSummary";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { joinableDropOffLegs } from "../joinLegs";
+import { AddStopDialog } from "@/features/rides/components/AddStopDialog";
 import { AddPassengersDialog } from "@/features/rides/components/AddPassengersDialog";
 import { RidePassengersList } from "@/features/rides/components/RidePassengersList";
 import { RidePersonBlocks } from "@/features/rides/components/RidePersonBlocks";
@@ -515,6 +516,17 @@ export function RideSheet({ ride, cars, driverName, homeDestinationId, onOpenCha
                       departmentId={departmentId}
                       weekStart={weekStart}
                       people={peopleOf(ride)}
+                      route={ride.route}
+                    />
+                  ) : null}
+                  {/* REQ item 289: "+ עצירה" - a new stop along the way, beside "+ נוסע/ת". */}
+                  {!isPlanning && ride.id && ride.version != null && !cancelled && departmentId && weekStart ? (
+                    <AddStopDialog
+                      key={`${ride.id}:${ride.version}:add-stop`}
+                      rideId={ride.id}
+                      expectedVersion={ride.version}
+                      departmentId={departmentId}
+                      weekStart={weekStart}
                       route={ride.route}
                     />
                   ) : null}
