@@ -23,6 +23,7 @@ import {
   UsageError, appendMail, flag, flagAll, has, mailFor, memberPassword, need, outDir, parseArgs, printMail, resolveId, resolvePlaceToken, resolveScope, run, scopeHint, short, signIn,
   type Args, type Scope,
 } from "./lib/common";
+import { addStop, legArg, printStopOptions, stopOptions } from "./lib/stops";
 
 const t = (iso: string | null | undefined): string => (iso ? formatTime(new Date(iso)) : "--:--");
 const instantAt = (day: string, hhmm: string): string => {
@@ -417,6 +418,22 @@ async function cmdJoin(args: Args): Promise<void> {
   console.log(`joined ride ${short(ride.id)}`);
 }
 
+/** REQ item 289: `stop-options <ride> <out|return> <place> --day D` / `add-stop … [--gap N] [--accept-detour] [--with-me]` - the ride sheet's "+ עצירה" (with-me: "+ נוסע/ת" -> "+ מקום חדש" for myself). */
+async function cmdStop(args: Args, add: boolean): Promise<void> {
+  if (!SCOPE) throw new UsageError("department not found");
+  const day = need(flag(args, "day"), "--day <yyyy-mm-dd> (the ride's day)");
+  const rides = (await fetchBoardRides(SCOPE.departmentId, weekOf(day))).filter((r) => r.status !== "cancelled");
+  const ride = rides.find((r) => r.id === resolveId(need(args.pos[0], "<rideId>"), rides.flatMap((x) => (x.id ? [x.id] : [])), "ride"))!;
+  const leg = legArg(args.pos[1]);
+  const { data: places } = await supabase.from("destinations").select("id, name").eq("department_id", SCOPE.departmentId);
+  const place = resolvePlaceToken(places ?? [], need(args.pos[2], "<place>"));
+  if (!add) { printStopOptions(await stopOptions(ride.id as string, leg, place)); return; }
+  const { data: me } = await supabase.from("profiles").select("full_name").eq("id", ME).single();
+  const gap = flag(args, "gap");
+  await addStop(ride.id as string, ride.version ?? 0, leg, place, gap ? Number(gap) : undefined, has(args, "accept-detour"),
+    has(args, "with-me") ? [{ person_id: ME, display_name: me?.full_name ?? "", seat_kind: "adult" as const }] : []);
+}
+
 /** `groups [--day D]` - the open contested waiting-list groups of the week ("בדיון"). */
 async function cmdGroups(): Promise<void> {
   if (!SCOPE) throw new UsageError("department not found");
@@ -489,6 +506,7 @@ function usage(): void {
   console.log(`qa:member --as <email> <command> [--out DIR] [--password P] [--dept NAME|ID]
   inbox [--all] [--mark-read] | proposals | answer <proposalId|token> accept|decline [--note T]
   messages [--new] | reply <text> [--re X] | my-rides | siddur <day>
+  stop-options <ride> <out|return> <place|free:text> --day D | add-stop <ride> <out|return> <place> --day D [--gap N] [--accept-detour] [--with-me]   (REQ 289 "+ עצירה")
   request <day> --depart HH:MM [--return HH:MM] --dest <place|free:text> [--trip round_trip|one_way|drop_off] [--from] [--pickup [--pickup-at HH:MM]] [--origin P] [--stop P]... [--return-stop P]...
           [--adults N --child-seats N --boosters N --luggage] [--flex 0|15|30|60|120|any | --flex-depart-early/-late/--flex-return-early/-late] [--return-day D] [--car ID] [--ride-type CODE] [--notes T] [--waitlist] [--for <member>] [--companion <member>]... [--child <name>]...
           [--fallback alternative|manage --alt-place P --alt-arrive HH:MM [--alt-pickup-place P --alt-pickup HH:MM]]   (plan B / "I will manage")
@@ -516,6 +534,8 @@ run(async () => {
     case "siddur": return cmdSiddur(args);
     case "edit": return cmdEdit(args);
     case "join": return cmdJoin(args);
+    case "stop-options": return cmdStop(args, false);
+    case "add-stop": return cmdStop(args, true);
     case "groups": return cmdGroups();
     case "resolve-group": return cmdResolveGroup(args);
     case "withdraw": return cmdWithdraw(args);

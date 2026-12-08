@@ -25,6 +25,7 @@ import { requestStart, requestWithinFlex, tripTypeOf } from "@/features/sadran/b
 import { isDropOffWithPickup, coveredLegs } from "@/features/sadran/board/unmetLegs";
 import { fetchWhatsappTemplates } from "@/features/sadran/api";
 import { addRidePassengers } from "@/features/rides/api";
+import { addStop, legArg, printStopOptions, stopOptions } from "./lib/stops";
 import { activeSeriesLegs, buildSeriesSpan, seriesHead, seriesSpanPrefill } from "@/features/sadran/board/seriesSpan";
 import { slotToIso } from "@/features/sadran/board/geometry";
 import { supabase } from "@/integrations/supabase/client";
@@ -684,6 +685,17 @@ async function cmdAddPassengers(board: Board, args: Args): Promise<void> {
   console.log(`added ${passengers.map((p) => `${p.display_name}(${p.seat_kind})`).join(", ")} to ride ${short(ride.id)}`);
 }
 
+/** REQ item 289: `stop-options <ride> <out|return> <place>` / `add-stop <ride> <out|return> <place> [--gap N] [--accept-detour] [--people a,b]`. */
+async function cmdStop(board: Board, args: Args, add: boolean): Promise<void> {
+  const ride = resolveRide(board, need(args.pos[0], "<rideId>"));
+  const leg = legArg(args.pos[1]);
+  const place = resolvePlace(board, need(args.pos[2], "<place>"));
+  if (!add) { printStopOptions(await stopOptions(ride.id as string, leg, place)); return; }
+  const gap = flag(args, "gap"); const people = flag(args, "people");
+  await addStop(ride.id as string, ride.version ?? 0, leg, place, gap ? Number(gap) : undefined, has(args, "accept-detour"),
+    (people ? String(people).split(",") : []).filter(Boolean).map((n) => ({ display_name: n.trim(), seat_kind: "adult" as const })));
+}
+
 interface MemberContact { id: string; name: string; phone: string | null; role: string; email: string | null }
 async function loadMembers(board: Board): Promise<MemberContact[]> {
   const { data, error } = await supabase.from("department_members").select("profile_id, role").eq("department_id", board.scope.departmentId).is("removed_at", null);
@@ -814,7 +826,7 @@ function usage(): void {
   unassign <ride> | cancel-ride <ride> [reason] [--close <req>,...] [--continue <req>,...] | close <req> [reason] | restore <req> | reserve <car> <day> <HH:MM-HH:MM> <note> | car-move <car> <from> <to> <HH:MM> [--day D] [--minutes N]
   message <memberEmail> <text> | messages [--new]
   fewer-days <req> <first-day> <last-day> [--car C] [--draft] | withdraw-duplicate <req>
-  assign-driver <ride> <member|none> | add-passengers <ride> <name>[:adult|child_seat|booster]... | contacts [<name>]
+  assign-driver <ride> <member|none> | add-passengers <ride> <name>[:adult|child_seat|booster]... | stop-options <ride> <out|return> <place> | add-stop <ride> <out|return> <place> [--gap N] [--accept-detour] [--people a,b] | contacts [<name>]
   send-held [--days d1,d2]   (the board's "שלח את כל ההצעות" notices part; every command holds its member notices unless --surface none)
   publish [--days d1,d2] [--allow-unanswered] [--allow-driverless] | advance live
   any command: --at HH:MM:SS (local) or epoch ms = load the board, then wait until that instant (two Sadrans racing)`);
@@ -850,6 +862,8 @@ run(async () => {
     case "car-move": return cmdCarMove(board, args);
     case "assign-driver": return cmdAssignDriver(board, args);
     case "add-passengers": return cmdAddPassengers(board, args);
+    case "stop-options": return cmdStop(board, args, false);
+    case "add-stop": return cmdStop(board, args, true);
     case "contacts": return cmdContacts(board, args);
     case "fewer-days": return cmdFewerDays(board, args);
     case "withdraw-duplicate": return cmdWithdrawDuplicate(board, args);
