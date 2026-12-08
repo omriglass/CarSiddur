@@ -11931,6 +11931,10 @@ begin
     p_turn ->> 'error', coalesce(p_turn ->> 'prompt_version', ''), coalesce(p_turn ->> 'model', ''),
     nullif(p_turn ->> 'latency_ms', '')::int)
   returning id into v_id;
+  -- the context the conversation runs with: kept from its first turn that carries one
+  if v_conv.context is null and jsonb_typeof(p_turn -> 'context') = 'object' then
+    update public.ask_conversations set context = p_turn -> 'context' where id = v_conv.id;
+  end if;
   return v_id;
 end $$;
 
@@ -17507,6 +17511,11 @@ begin
       delete from public.push_outbox where status in ('sent', 'dead') and created_at < p_now - interval '30 days';
       delete from public.client_errors where created_at < p_now - interval '90 days';
       delete from public.ask_conversations where created_at < p_now - interval '1 month';
+      -- REQ item 258 (f): the context a conversation ran with is kept a week, longer only when a turn of it is an
+      -- evaluation case (it replays that case); the rest of the conversation stays the month.
+      update public.ask_conversations c set context = null
+      where c.context is not null and c.created_at < p_now - interval '7 days'
+        and not exists (select 1 from public.ask_turns t where t.conversation_id = c.id and t.eval_expect is not null);
       delete from public.push_subscriptions where last_used_at < p_now - interval '180 days';
       -- token_hash cannot be null (unique not-null column); scramble it instead so old links die (once per row).
       update public.proposal_parties pp set token_hash = 'scrambled:' || gen_random_uuid()::text
@@ -35301,6 +35310,7 @@ CREATE TABLE IF NOT EXISTS "public"."ask_conversations" (
     "ended_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "context" "jsonb",
     CONSTRAINT "ask_conversations_outcome_ck" CHECK (("outcome" = ANY (ARRAY['open'::"text", 'to_form'::"text", 'done'::"text", 'cancelled'::"text", 'closed'::"text"])))
 );
 
@@ -35308,6 +35318,10 @@ ALTER TABLE ONLY "public"."ask_conversations" FORCE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."ask_conversations" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."ask_conversations"."context" IS 'REQ item 258 (f): the context sent to the model on the first turn (replays an evaluation case); cleared after 7 days unless a turn of the conversation is an evaluation case.';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."ask_turns" (

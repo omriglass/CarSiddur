@@ -142,6 +142,7 @@ export type Database = {
       }
       ask_conversations: {
         Row: {
+          context: Json | null
           created_at: string
           department_id: string
           diff: Json | null
@@ -154,6 +155,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          context?: Json | null
           created_at?: string
           department_id: string
           diff?: Json | null
@@ -166,6 +168,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          context?: Json | null
           created_at?: string
           department_id?: string
           diff?: Json | null

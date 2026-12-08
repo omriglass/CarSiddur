@@ -148,7 +148,8 @@ describe('ask edge function', () => {
     expect(sent.generationConfig).toMatchObject({ temperature: 0, responseMimeType: 'application/json' });
     expect(JSON.stringify(sent)).not.toContain(ride1);
     const [, , turn] = vi.mocked(deps.recordTurn).mock.calls[0]!;
-    expect(turn).toMatchObject({ user_text: 'binyamina tomorrow by 10', error: null, model: 'test-model', draft: { intent: 'new_request' } });
+    expect(turn).toMatchObject({ user_text: 'binyamina tomorrow by 10', error: null, model: 'test-model', draft: { intent: 'new_request' } });    // the first turn keeps the context it ran with (REQ item 258 f: replays an evaluation case)
+    expect(turn.context).toEqual(buildAskContext(row, NOW).context);
   });
 
   it('continues a conversation from the stored draft, or from the draft the app sends', async () => {
@@ -159,6 +160,7 @@ describe('ask edge function', () => {
     });
     const body = await (await handleAsk(request({ department_id: department, conversation_id: conversation, message: 'at nine' }), deps)).json();
     expect(body.draft).toMatchObject({ date: '2026-11-19', time: '09:00', destination: { list_name: 'Haifa' } });
+    expect(vi.mocked(deps.recordTurn).mock.calls[0]![2]).not.toHaveProperty('context');
     expect(JSON.parse(vi.mocked(deps.fetch).mock.calls[0]![1]!.body as string).contents[0].parts[0].text).toContain('haifa tomorrow');
 
     const chosen = { ...previous, intent: 'edit_request' as const, target_ride: 'RIDE_2', ride_choices: [] };

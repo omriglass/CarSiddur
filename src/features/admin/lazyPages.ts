@@ -17,6 +17,7 @@ export const CarDetailPage = lazy(() => import("@/pages/admin/CarDetailPage").th
 export const CarsPage = lazy(() => import("@/pages/admin/CarsPage").then((m) => ({ default: m.CarsPage })));
 export const DepartmentsPage = lazy(() => import("@/pages/admin/DepartmentsPage").then((m) => ({ default: m.DepartmentsPage })));
 export const DestinationsPage = lazy(() => import("@/pages/admin/DestinationsPage").then((m) => ({ default: m.DestinationsPage })));
+export const AskReviewPage = lazy(() => import("@/pages/admin/AskReviewPage").then((m) => ({ default: m.AskReviewPage })));
 export const ErrorsPage = lazy(() => import("@/pages/admin/ErrorsPage").then((m) => ({ default: m.ErrorsPage })));
 export const PreferencesPage = lazy(() => import("@/pages/admin/PreferencesPage").then((m) => ({ default: m.PreferencesPage })));
 export const IssuesPage = lazy(() => import("@/pages/admin/IssuesPage").then((m) => ({ default: m.IssuesPage })));

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/useSession";
 import { useCars, useDestinations, useRideTypes } from "@/features/fleet/hooks";
 
-import { ackAskDisclaimer, adminSetAskAccess, fetchAskAccess, probeAsk, setMyAskHidden } from "./api";
+import { ackAskDisclaimer, adminSetAskAccess, fetchAskAccess, fetchAskReviewTurns, probeAsk, setAskEvalCase, setMyAskHidden } from "./api";
 import { askKeys } from "./keys";
 
 /** The member's opt-in row (null = not opted in). */
@@ -55,4 +55,21 @@ export function useAskFormCatalog(departmentId: string | undefined) {
     }
     : undefined;
   return { data, isError: destinations.isError || rideTypes.isError || cars.isError };
+}
+
+/** REQ item 258 (f): the admin review screen's turns (the last month - what the database keeps). */
+export function useAskReviewQuery() {
+  return useQuery({
+    queryKey: askKeys.review(),
+    queryFn: () => fetchAskReviewTurns(new Date(Date.now() - 31 * 24 * 60 * 60_000)),
+    staleTime: 30_000,
+  });
+}
+
+export function useSetAskEvalCaseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ turnId, expect }: { turnId: string; expect: Record<string, unknown> | null }) => setAskEvalCase(turnId, expect),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: askKeys.review() }),
+  });
 }

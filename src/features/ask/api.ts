@@ -2,6 +2,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { rpc, toAppError } from "@/lib/rpc";
 
+import type { ReviewOutcome, ReviewTurn } from "./askReview";
 import type { AskDraft, AskErrorCode, AskTurnResult } from "./types";
 
 export interface AskAccess { hidden: boolean; disclaimerAckAt: string | null }
@@ -65,3 +66,33 @@ export function finishAskConversation(conversationId: string, outcome: AskOutcom
     ...(extra.diff !== undefined ? { p_diff: extra.diff as never } : {}),
   });
 }
+
+/** REQ item 258 (f): every turn of the last month for the admin review screen (RLS: admins read all). */
+export async function fetchAskReviewTurns(since: Date): Promise<ReviewTurn[]> {
+  const { data, error } = await supabase
+    .from("ask_turns")
+    .select("id, conversation_id, position, created_at, user_text, draft, draft_in, flags, error, prompt_version, model, thumbs_down, eval_expect, "
+      + "profiles!ask_turns_profile_id_fkey(full_name), ask_conversations(outcome, diff, my_rides:context->my_rides)")
+    .gte("created_at", since.toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) throw toAppError(error);
+  type Row = {
+    id: string; conversation_id: string; position: number; created_at: string; user_text: string; draft: unknown; draft_in: unknown;
+    flags: string[]; error: string | null; prompt_version: string; model: string; thumbs_down: boolean; eval_expect: unknown;
+    profiles: { full_name: string | null } | null; ask_conversations: { outcome: string; diff: unknown; my_rides: unknown } | null;
+  };
+  return (data as unknown as Row[]).map((r) => ({
+    id: r.id, conversationId: r.conversation_id, position: r.position, createdAt: r.created_at, userText: r.user_text,
+    memberName: r.profiles?.full_name ?? null, draft: (r.draft as AskDraft | null) ?? null, draftIn: (r.draft_in as AskDraft | null) ?? null,
+    flags: r.flags ?? [], error: r.error, promptVersion: r.prompt_version, model: r.model, thumbsDown: r.thumbs_down,
+    evalExpect: (r.eval_expect as Record<string, unknown> | null) ?? null,
+    outcome: (r.ask_conversations?.outcome ?? "open") as ReviewOutcome,
+    diff: (r.ask_conversations?.diff as ReviewTurn["diff"]) ?? null,
+    rides: Array.isArray(r.ask_conversations?.my_rides) ? r.ask_conversations.my_rides : null,
+  }));
+}
+
+/** Add a turn to the evaluation set with its right answer, or take it off (null). Admin only. */
+export const setAskEvalCase = (turnId: string, expect: Record<string, unknown> | null) =>
+  rpc("set_ask_eval_case", { p_turn_id: turnId, p_expect: expect as never });

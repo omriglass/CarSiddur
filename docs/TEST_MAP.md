@@ -759,7 +759,7 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
 ### ask-in-words — Ask in words (AI1): opt-in, the chat, the ask edge function, the conversation record
 
 **Paths**: `supabase/functions/_shared/askPrompt.ts`, `askNormalize.ts`, `supabase/functions/ask/**`,
-`scripts/ai-eval/**`, `src/features/ask/**`; migrations `*_ask_*`; `supabase/tests/ask_semantics.sql`; `e2e/ask-in-words.spec.ts`, `e2e/ask-siddur-question.spec.ts` (REQ item 258).
+`scripts/ai-eval/**`, `src/features/ask/**`; migrations `*_ask_*`; `supabase/tests/ask_semantics.sql`; `e2e/ask-in-words.spec.ts`, `e2e/ask-siddur-question.spec.ts`, `e2e/admin-ask-review.spec.ts`, `src/pages/admin/AskReviewPage.tsx` (REQ item 258).
 
 **Automated**:
 - SQL: `ask_semantics.sql` (only an admin opts in; hide switch and disclaimer need access; 👎 and closing only on
@@ -778,8 +778,12 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
   card → "רק הלוך" → the form filled in → sent; the conversation goes `to_form` then `done` with the request; no
   working key → the option greyed out; "one complex sentence": every detail one ride can hold — stops with hours,
   people getting on / off one leg, leave-there hour, seats, needs, flexibility, ride type, car, repeat, plan B, the
-  details for everyone — reaches the stored request)
-- Prompt quality (not CI, calls Google): `node scripts/ai-eval/run.mjs --model <id>`
+  details for everyone — reaches the stored request; `admin-ask-review.spec.ts`: the admin's `/admin/ask` — a 👎 turn
+  listed under its filter, its conversation opened, added to the evaluation set with a corrected field)
+- Vitest (review): `npx vitest run src/features/ask/askReview.test.ts` (which turn carries 👎 / flagged / corrected /
+  abandoned, problems first, the draft in the evaluation format, field values as words or JSON)
+- Prompt quality (not CI, calls Google): `node scripts/ai-eval/run.mjs --model <id>`; production cases
+  `node scripts/ai-eval/pull-prod.mjs` (read-only) then `run.mjs --model <id> --prod`
 
 **QA script**:
 1. As admin open a member in `/admin/members` and turn on "גישה ל״לכתוב במילים״". Expected: as that member "+"
@@ -793,6 +797,9 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
    בנסיעה" old → new; "אישור ← לטופס העריכה" opens that request's edit form with the change applied.
 6. "לבטל את הנסיעה שלי מחר". Expected: /my opens with that request's own cancel confirmation.
 7. With no `GEMINI_API_KEY` (or a wrong one) on the function. Expected: "לכתוב במילים" greyed out, "לא זמין כרגע".
+8. As admin open `/admin/ask` (admin home card "שיחות ״לכתוב במילים״"). Expected: last month's turns, problems first;
+   the filters narrow the list; "פתיחת השיחה" shows every message of it; "הוספה לסט הבדיקה" opens the fields prefilled
+   from what was understood — fix one, save, the row shows "בסט הבדיקה". A member opening `/admin/ask` is sent back.
 
 ## Known coverage gaps (do not silently "fix" — flag to QA as manual-only)
 

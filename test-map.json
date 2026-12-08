@@ -1892,12 +1892,15 @@
         "supabase/functions/_shared/askContext.ts",
         "src/lib/ask.test.ts",
         "e2e/ask-in-words.spec.ts",
-        "e2e/ask-siddur-question.spec.ts"
+        "e2e/ask-siddur-question.spec.ts",
+        "e2e/admin-ask-review.spec.ts",
+        "src/pages/admin/AskReviewPage.tsx"
       ],
       "vitest": [
         "src/lib/ask.test.ts",
         "src/features/ask/draftToForm.test.ts",
-        "src/features/ask/draftCard.test.ts"
+        "src/features/ask/draftCard.test.ts",
+        "src/features/ask/askReview.test.ts"
       ],
       "sql": [
         "ask_semantics.sql",
@@ -1917,7 +1920,8 @@
         "As the opted-in member: \"+\" → \"לכתוב במילים\" → the disclaimer once → write \"בנימינה מחר עד 10\" → the card (\"? חסר\" for what is missing, \"מתי חוזרים?\") → \"אישור ← לטופס\" opens the regular form filled in with \"💬 מולא מהשיחה\" on top; send it",
         "Write \"להאריך את הנסיעה שלי ביום X בשעה\" with two rides that day: \"לאיזו נסיעה?\" chips; pick one → \"שינוי בנסיעה\" old → new → \"אישור ← לטופס העריכה\" opens that request's edit form with the change",
         "Write \"לבטל את הנסיעה שלי מחר\": /my opens with that request's own cancel confirmation",
-        "With no GEMINI_API_KEY (or a wrong one) on the function: \"לכתוב במילים\" is greyed out, \"לא זמין כרגע\""
+        "With no GEMINI_API_KEY (or a wrong one) on the function: \"לכתוב במילים\" is greyed out, \"לא זמין כרגע\"",
+        "As admin open /admin/ask (admin home card \"שיחות ״לכתוב במילים״\"): last month's turns, problems first; filter \"👎\" / \"תוקן בטופס\" / \"ננטש\" / \"סומן בבדיקה\"; \"פתיחת השיחה\" shows every message of it; \"הוספה לסט הבדיקה\" opens the fields prefilled from what was understood — fix one and save: the row shows \"בסט הבדיקה\"; a member opening /admin/ask is sent back"
       ]
     }
   ],

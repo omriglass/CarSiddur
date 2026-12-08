@@ -4,6 +4,7 @@ import { paths } from "@/app/routes";
 
 import {
   AdminHomePage,
+  AskReviewPage,
   CarDetailPage,
   CarsPage,
   DepartmentsPage,
@@ -32,6 +33,7 @@ export const adminRoutes: RouteObject[] = [
   { path: "/admin/members", element: <MembersPage /> },
   { path: "/admin/roster", element: <RosterPage /> },
   { path: paths.admin.errors(), element: <ErrorsPage /> },
+  { path: paths.admin.ask(), element: <AskReviewPage /> },
   { path: paths.admin.preferences(), element: <PreferencesPage /> },
 ];
 

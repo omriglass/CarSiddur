@@ -26,6 +26,8 @@ export interface AskBegin { conversation_id: string; position: number; previous_
 export interface AskTurnRecord {
   user_text: string; draft_in: AskDraft | null; raw_answer: unknown; draft: AskDraft | null; flags: string[];
   error: string | null; prompt_version: string; model: string; latency_ms: number;
+  /** The first turn only: the context sent to the model, kept with the conversation to replay it as an evaluation case. */
+  context?: unknown;
 }
 /** A dependency failure carrying one of the machine codes below (the RPCs raise them as their message). */
 export class AskError extends Error {}
@@ -196,6 +198,7 @@ export async function handleAsk(req: Request, deps: AskDependencies): Promise<Re
       user_text: message, draft_in: previous, raw_answer: "raw" in result ? result.raw : null, draft,
       flags: [...(draft?.flags ?? []), ...attemptFlags], error: "error" in result ? result.error : null,
       prompt_version: PROMPT_VERSION, model, latency_ms: latency,
+      ...(begin.position === 1 ? { context } : {}),
     });
   } catch {
     // the member still gets their answer; a lost record is not worth failing the turn

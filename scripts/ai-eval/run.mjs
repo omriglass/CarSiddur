@@ -3,7 +3,11 @@
  * AI1 step 0 (docs/TODO.md "Ask in words"): score the "ask in words" prompt against Gemini on the evaluation set.
  *
  *   node scripts/ai-eval/run.mjs --list-models
- *   node scripts/ai-eval/run.mjs --model <id> [--only <case-id,...>] [--delay <ms>]
+ *   node scripts/ai-eval/run.mjs --model <id> [--only <case-id,...>] [--delay <ms>] [--prod]
+ *
+ * --prod runs the production turns an admin added to the evaluation set (REQ item 258 f, `/admin/ask`), pulled into the
+ * gitignored .ai-eval/prod-cases.json by `node scripts/ai-eval/pull-prod.mjs` (read-only); each carries the context it
+ * ran with and, for a later turn, the stored draft before it. Real members' words: never committed.
  *
  * The key is GEMINI_API_KEY in supabase/functions/.env (gitignored) or the environment; it is never printed.
  * Each answer is scored after `normalizeAnswer` (our checks), as the edge function will return it. A case with
@@ -124,7 +128,10 @@ async function main() {
   if (!model) { console.error("--model <id> is required (see --list-models)."); process.exit(2); }
   const delay = Number(arg("delay", "4500"));
   const only = arg("only")?.split(",") ?? null;
-  const { context, cases } = JSON.parse(readFileSync(join(root, "scripts", "ai-eval", "cases.json"), "utf8"));
+  const prod = flag("prod");
+  const casesFile = prod ? join(root, ".ai-eval", "prod-cases.json") : join(root, "scripts", "ai-eval", "cases.json");
+  if (!existsSync(casesFile)) { console.error(`${casesFile} not found (node scripts/ai-eval/pull-prod.mjs).`); process.exit(2); }
+  const { context: sharedContext = null, cases } = JSON.parse(readFileSync(casesFile, "utf8"));
   const selected = only ? cases.filter((c) => only.includes(c.id)) : cases;
 
   const results = [];
@@ -135,9 +142,11 @@ async function main() {
     let actual = null;
     let raw = null;
     let error = null;
+    // a production case runs with the context it was asked in
+    const context = c.context ?? sharedContext;
     try {
       // a follow-up case: the previous turn's draft, made by our checks exactly as the edge function stores it
-      const previousDraft = c.previous ? normalizeAnswer(c.previous.answer, context) : null;
+      const previousDraft = c.previous ? (c.previous.draft ?? normalizeAnswer(c.previous.answer, context)) : null;
       // the app's own question on the previous card ("what_flex"), as the chat sends it
       if (previousDraft && c.previous.app_ask) previousDraft.ask = c.previous.app_ask;
       const previous = c.previous ? { draft: previousDraft, messages: c.previous.messages ?? [] } : null;
@@ -171,7 +180,7 @@ async function main() {
 
   const outDir = join(root, ".ai-eval");
   mkdirSync(outDir, { recursive: true });
-  const file = join(outDir, `${model.replace(/[^\w.-]/g, "_")}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+  const file = join(outDir, `${model.replace(/[^\w.-]/g, "_")}${prod ? "-prod" : ""}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   writeFileSync(file, JSON.stringify({ model, promptVersion: PROMPT_VERSION, passed, total: results.length, perField, results }, null, 2));
   console.log(`  details: ${file}`);
 }

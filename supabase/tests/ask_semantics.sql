@@ -9,7 +9,7 @@ declare
   member uuid := '00000000-0000-0000-0000-000000000103';
   other uuid := '00000000-0000-0000-0000-000000000104';
   dept uuid;
-  conv uuid; old_conv uuid; turn uuid;
+  conv uuid; old_conv uuid; ctx_conv uuid; turn uuid;
 begin
   select department_id into dept from public.department_members where profile_id = member and removed_at is null limit 1;
   assert dept is not null, 'seed: member 103 has a department';
@@ -109,6 +109,20 @@ begin
   assert not exists (select 1 from public.ask_turns where conversation_id = old_conv), 'its turns deleted';
   assert exists (select 1 from public.ask_conversations where id = conv), 'recent conversation kept';
 
+  -- (7b) the context a conversation ran with: cleared after 7 days, kept while a turn of it is an evaluation case
+  insert into public.ask_conversations (profile_id, department_id, created_at, context)
+    values (member, dept, now() - interval '8 days', '{"now":"x"}'::jsonb) returning id into old_conv;
+  insert into public.ask_conversations (profile_id, department_id, created_at, context)
+    values (member, dept, now() - interval '8 days', '{"now":"y"}'::jsonb) returning id into ctx_conv;
+  insert into public.ask_turns (conversation_id, profile_id, department_id, position, user_text, prompt_version, model, eval_expect)
+    values (ctx_conv, member, dept, 1, 'kept', 'v', 'm', '{"intent":"unclear"}'::jsonb);
+  update public.ask_conversations set context = '{"now":"z"}'::jsonb where id = conv;
+  delete from public.app_settings where key = 'housekeeping_last_run';
+  perform public.housekeeping(date_trunc('day', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem' + interval '4 hours');
+  assert (select context is null from public.ask_conversations where id = old_conv), 'week-old context cleared';
+  assert (select context is not null from public.ask_conversations where id = ctx_conv), 'an evaluation case keeps its context';
+  assert (select context is not null from public.ask_conversations where id = conv), 'recent context kept';
+
   -- (8) opting out removes the row
   perform set_config('request.jwt.claims', jsonb_build_object('sub', admin_id, 'role', 'authenticated')::text, true);
   perform public.admin_set_ask_access(other, true);
@@ -137,12 +151,18 @@ begin
     'draft', '{"intent":"new_request"}'::jsonb, 'flags', '["kept_previous"]'::jsonb, 'prompt_version', 'v', 'model', 'm', 'latency_ms', 900));
   assert (select flags = '{kept_previous}' and latency_ms = 900 and profile_id = member and department_id = dept
     from public.ask_turns where id = t), 'turn recorded with the conversation''s owner and department';
+  assert (select context is null from public.ask_conversations where id = (b ->> 'conversation_id')::uuid), 'no context sent, none kept';
   b2 := public.ask_begin_turn(member, dept, (b ->> 'conversation_id')::uuid);
   assert (b2 ->> 'position')::int = 2 and b2 -> 'previous_draft' ->> 'intent' = 'new_request'
     and b2 -> 'messages' = '["to haifa tomorrow"]'::jsonb, format('second turn: %s', b2);
   -- a failed turn (no draft) does not hide the last good draft
   perform public.ask_record_turn((b ->> 'conversation_id')::uuid, 2, '{"user_text":"x","error":"quota","prompt_version":"v","model":"m"}'::jsonb);
   assert public.ask_begin_turn(member, dept, (b ->> 'conversation_id')::uuid) -> 'previous_draft' ->> 'intent' = 'new_request', 'last good draft';
+  -- the conversation keeps the first context it is sent, never overwritten
+  b2 := public.ask_begin_turn(member, dept, null);
+  perform public.ask_record_turn((b2 ->> 'conversation_id')::uuid, 1, '{"user_text":"x","prompt_version":"v","model":"m","context":{"now":"first"}}'::jsonb);
+  perform public.ask_record_turn((b2 ->> 'conversation_id')::uuid, 2, '{"user_text":"x","prompt_version":"v","model":"m","context":{"now":"second"}}'::jsonb);
+  assert (select context ->> 'now' = 'first' from public.ask_conversations where id = (b2 ->> 'conversation_id')::uuid), 'context kept once';
 
   if other_dept is not null then
     begin

@@ -134,6 +134,8 @@ export const paths = {
     errors: (): string => "/admin/errors",
     /** `/admin/preferences` — admin-only counts of members' preferences (AN1, REQ item 225). */
     preferences: (): string => "/admin/preferences",
+    /** `/admin/ask` — admin-only review of the chat's turns and the evaluation set (REQ item 258 f). */
+    ask: (): string => "/admin/ask",
   },
 
   /** `/profile`; `?tab=details|prefs|look|notifications` opens a tab (REQ §13.198). */
