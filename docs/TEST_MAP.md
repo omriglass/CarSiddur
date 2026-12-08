@@ -779,7 +779,9 @@ migrations matching `*maintenance*`; `supabase/tests/scheduled_maintenance.sql`;
   working key → the option greyed out; "one complex sentence": every detail one ride can hold — stops with hours,
   people getting on / off one leg, leave-there hour, seats, needs, flexibility, ride type, car, repeat, plan B, the
   details for everyone — reaches the stored request; `admin-ask-review.spec.ts`: the admin's `/admin/ask` — a 👎 turn
-  listed under its filter, its conversation opened, added to the evaluation set with a corrected field)
+  listed under its filter, its conversation opened, added to the evaluation set with a corrected field; "sending
+  straight from the card" (`ask_direct_send` on): "שליחה" files the request without showing the form, a missing
+  field opens the form and files nothing)
 - Vitest (review): `npx vitest run src/features/ask/askReview.test.ts` (which turn carries 👎 / flagged / corrected /
   abandoned, problems first, the draft in the evaluation format, field values as words or JSON)
 - Prompt quality (not CI, calls Google): `node scripts/ai-eval/run.mjs --model <id>`; production cases

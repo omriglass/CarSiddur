@@ -24,6 +24,8 @@ export interface AskFormHandoff {
   people: Record<string, AskPersonRef | null>;
   /** The card's one-line summary, shown on top of the form. */
   summary: string;
+  /** REQ item 258 (j): "שליחה" on the card — the form sends at once and shows only when it needs the member. */
+  send?: boolean;
 }
 
 /** The Ask-in-words error codes the function answers with (REQ item 258; no Hebrew on the server). */

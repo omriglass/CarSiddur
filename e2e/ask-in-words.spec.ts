@@ -365,6 +365,66 @@ test.describe("ask in words", { tag: ["@ask-in-words", "@request-form"] }, () =>
     expect(turns).toHaveLength(1);
   });
 
+  // REQ item 258 (j): the department sends straight from the card — through the regular form, shown only when needed.
+  test.describe("sending straight from the card", () => {
+    test.beforeAll(async () => {
+      await serviceRoleClient().from("department_settings").update({ ask_direct_send: true }).eq("department_id", NEVO_DEPARTMENT_ID);
+    });
+    test.afterAll(async () => {
+      await serviceRoleClient().from("department_settings").update({ ask_direct_send: false }).eq("department_id", NEVO_DEPARTMENT_ID);
+    });
+
+    async function openChat(page: Page, conversationId: string, day: string, extra: Record<string, unknown> = {}) {
+      const service = serviceRoleClient();
+      await service.from("ask_access").update({ disclaimer_ack_at: new Date().toISOString() }).eq("profile_id", memberId);
+      await mockAsk(page, { available: true, conversationId, day, extra: { trip_type: "round_trip", return_time: "13:00", flex: HOUR_FLEX, ...extra } });
+      await signIn(page, member);
+      await page.goto("/my");
+      await page.getByTestId("new-request-button").click();
+      await page.getByTestId("ask-choice-ask").click();
+      const chat = page.getByTestId("ask-chat-sheet");
+      await chat.getByTestId("ask-input").fill("בנימינה עד 10, חוזרת ב-13");
+      await chat.getByTestId("ask-send").click();
+      await expect(chat.getByTestId("ask-draft-card")).toBeVisible();
+      return chat;
+    }
+    async function newConversation() {
+      const { data, error } = await serviceRoleClient().from("ask_conversations")
+        .insert({ profile_id: memberId, department_id: NEVO_DEPARTMENT_ID }).select("id").single();
+      if (error) throw error;
+      return data.id;
+    }
+
+    test("'שליחה' files the request without showing the form", async ({ page }) => {
+      const service = serviceRoleClient();
+      const conversationId = await newConversation();
+      const chat = await openChat(page, conversationId, dayOfWeek(week.weekStart, 4));
+      await expect(chat.getByTestId("ask-to-form")).toHaveText(he.ask.openInForm);
+      await chat.getByTestId("ask-send-direct").click();
+
+      await expect.poll(async () => (await service.from("ask_conversations").select("outcome").eq("id", conversationId).single()).data?.outcome).toBe("done");
+      await expect(page.getByTestId("request-sentence")).toHaveCount(0);
+      const { data: done } = await service.from("ask_conversations").select("result_request_id").eq("id", conversationId).single();
+      requestIds.push(done!.result_request_id!);
+      const { data: request } = await service.from("requests").select("destination_id, trip_type").eq("id", done!.result_request_id!).single();
+      expect(request).toMatchObject({ destination_id: PLACES.binyamina.id, trip_type: "round_trip" });
+      await expect(page.getByTestId("request-overlay")).toHaveCount(0);
+    });
+
+    test("a missing field opens the form on it and files nothing", async ({ page }) => {
+      const service = serviceRoleClient();
+      const conversationId = await newConversation();
+      const chat = await openChat(page, conversationId, dayOfWeek(week.weekStart, 5), { destination: null });
+      await chat.getByTestId("ask-send-direct").click();
+
+      await expect(page.getByTestId("request-overlay")).toBeVisible();
+      await expect(page.getByTestId("request-sentence")).toBeVisible();
+      await expect(page.getByTestId("ask-auto-sending")).toHaveCount(0);
+      const { data } = await service.from("ask_conversations").select("outcome, result_request_id").eq("id", conversationId).single();
+      expect(data).toMatchObject({ outcome: "to_form", result_request_id: null });
+    });
+  });
+
   test("without a working key the option is greyed out before anything is typed", async ({ page }) => {
     await mockAsk(page, { available: false });
     await signIn(page, member);

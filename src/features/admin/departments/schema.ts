@@ -30,6 +30,7 @@ export const departmentSettingsSchema = z.object({
   auto_apply_accepted_proposals: z.boolean(),
   // REQ §13.169 (a): every approved member may edit any request of the department.
   anyone_edits_rides: z.boolean(),
+  ask_direct_send: z.boolean(),
   board_start_time: z.string(),
   join_radius_km: z.number().min(0).max(100),
   /** REQUIREMENTS §13.93 "Multi-stop rides": dwell time per declared stop (`request_leg_route_minutes()`/`legRouteMinutes()`), default 5. */

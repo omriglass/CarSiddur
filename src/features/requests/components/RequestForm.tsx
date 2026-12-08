@@ -1563,6 +1563,23 @@ export function RequestForm({
     }
   }
 
+  // REQ item 258 (j): "שליחה" on the chat card — once everything the checks read has loaded, the filled form is
+  // submitted exactly as the member's own tap would; it stays covered until it needs them (a missing field, one of
+  // its own questions) or the send is over.
+  const autoSubmit = !!askPrefill?.autoSubmit;
+  const [autoSent, setAutoSent] = useState(false);
+  const autoSentRef = useRef(false);
+  const autoReady = autoSubmit && hasResetForEdit && !!values.rideTypeId && [
+    destinationsQuery, rideTypesQuery, myRequestsQuery, settingsQuery, weekRowQuery, carsQuery, seatConfigsQuery, profileQuery,
+  ].every((query) => !query.isLoading);
+  useEffect(() => {
+    if (!autoReady || autoSentRef.current) return;
+    autoSentRef.current = true;
+    void form.handleSubmit(onSubmit, onInvalid)().finally(() => setAutoSent(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoReady]);
+  const autoCovered = autoSubmit && (!autoSent || submitMutation.isPending || submitSeriesMutation.isPending);
+
   const isLoading = destinationsQuery.isLoading || rideTypesQuery.isLoading || profileQuery.isLoading || !hasResetForEdit;
 
   if (isLoading) {
@@ -1592,8 +1609,16 @@ export function RequestForm({
       </div>
     ) : null;
 
+
   return (
     <>
+    {autoCovered && askPrefill ? (
+      <div className="mx-auto max-w-2xl space-y-3 p-4" aria-busy="true" data-testid="ask-auto-sending">
+        <p className="rounded-md bg-muted px-3 py-2 text-sm">{tv("ask.fromChat", { summary: askPrefill.summary })}</p>
+        <div className="h-11 animate-pulse rounded-md bg-muted" />
+        <div className="h-11 animate-pulse rounded-md bg-muted" />
+      </div>
+    ) : null}
     <form
       ref={formRef}
       onSubmit={(event) => {
@@ -1605,7 +1630,7 @@ export function RequestForm({
         }
         return form.handleSubmit(onSubmit, onInvalid)(event);
       }}
-      className={cn("mx-auto flex max-w-2xl flex-col p-4", isSentence ? "gap-3 pt-1" : "gap-5", insideModalSheet ? "" : "pb-28")}
+      className={cn("mx-auto flex max-w-2xl flex-col p-4", isSentence ? "gap-3 pt-1" : "gap-5", insideModalSheet ? "" : "pb-28", autoCovered && "hidden")}
     >
       {askPrefill ? (
         <p className="rounded-md bg-muted px-3 py-2 text-sm" data-testid="ask-prefill-line">{tv("ask.fromChat", { summary: askPrefill.summary })}</p>

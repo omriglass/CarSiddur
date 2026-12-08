@@ -34890,6 +34890,7 @@ CREATE TABLE IF NOT EXISTS "public"."department_settings" (
     "planning_car_multiplier" numeric(3,2) DEFAULT 1.20 NOT NULL,
     "anyone_edits_rides" boolean DEFAULT false NOT NULL,
     "travel_margin_percent" smallint DEFAULT 0 NOT NULL,
+    "ask_direct_send" boolean DEFAULT false NOT NULL,
     CONSTRAINT "department_settings_close_dow_ck" CHECK ((("close_dow" >= 0) AND ("close_dow" <= 6))),
     CONSTRAINT "department_settings_expiry_mode_ck" CHECK (("proposal_expiry_mode" = ANY (ARRAY['at_publish'::"text", 'fixed_hours'::"text"]))),
     CONSTRAINT "department_settings_join_radius_km_ck" CHECK ((("join_radius_km" >= (0)::numeric) AND ("join_radius_km" <= (100)::numeric))),
@@ -34924,6 +34925,10 @@ COMMENT ON COLUMN "public"."department_settings"."send_all_reminder_minutes" IS 
 
 
 COMMENT ON COLUMN "public"."department_settings"."travel_margin_percent" IS 'REQ item 249 (c): extra percent on every drive estimate shown or worked out (before rush hours); 0 = none.';
+
+
+
+COMMENT ON COLUMN "public"."department_settings"."ask_direct_send" IS 'REQ item 258 (g): the chat card''s main button sends the request through the regular form at once (off = the card opens the form, as before).';
 
 
 

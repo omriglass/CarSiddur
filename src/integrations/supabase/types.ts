@@ -1928,6 +1928,7 @@ export type Database = {
       department_settings: {
         Row: {
           anyone_edits_rides: boolean
+          ask_direct_send: boolean
           auto_apply_accepted_proposals: boolean
           board_start_time: string
           chauffeur_dwell_minutes: number
@@ -1967,6 +1968,7 @@ export type Database = {
         }
         Insert: {
           anyone_edits_rides?: boolean
+          ask_direct_send?: boolean
           auto_apply_accepted_proposals?: boolean
           board_start_time?: string
           chauffeur_dwell_minutes?: number
@@ -2006,6 +2008,7 @@ export type Database = {
         }
         Update: {
           anyone_edits_rides?: boolean
+          ask_direct_send?: boolean
           auto_apply_accepted_proposals?: boolean
           board_start_time?: string
           chauffeur_dwell_minutes?: number

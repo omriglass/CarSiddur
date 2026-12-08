@@ -86,6 +86,8 @@ export const heAdmin = {
     fieldAutoApply: "החל אוטומטית הצעות שאושרו על ידי כולם",
     fieldAnyoneEditsRides: "כל אחד/ת יכול/ה לערוך כל נסיעה",
     fieldAnyoneEditsRidesHint: "כל חבר/ת מחלקה יכול/ה לפתוח נסיעה בסידור ולשנות בה הכול. הנוסעים מקבלים הודעה עם השינויים.",
+    // REQ item 258 (j), owner 2026-12-08
+    fieldAskDirectSend: "שליחה ישירות מהצ׳אט",
     fieldBoardStart: "שעת התחלת לוח",
     fieldJoinRadiusKm: 'רדיוס להצעת הצטרפות (ק"מ)',
     fieldJoinRadiusKmHelp: 'לפני כניסה לרשימת המתנה, מוצעות נסיעות קיימות באותו יום ליעד במרחק זה או פחות.',

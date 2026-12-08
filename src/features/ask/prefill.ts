@@ -8,6 +8,8 @@ import type { AskFormHandoff } from "./types";
 export interface AskPrefill {
   conversationId: string;
   summary: string;
+  /** REQ item 258 (j): submit once the form is ready; the form shows only for a missing field or its own questions. */
+  autoSubmit: boolean;
   /** `who`: an edit's member and the request's requester ("I'll drive"). */
   apply: (values: RequestFormValues, who?: AskEditWho) => { values: RequestFormValues; understood: Partial<RequestFormValues> };
 }
@@ -19,6 +21,7 @@ export function newRequestPrefill(handoff: AskFormHandoff, lists: AskFormLists):
   return {
     conversationId: handoff.conversationId,
     summary: handoff.summary,
+    autoSubmit: !!handoff.send,
     apply: (values) => ({ values: { ...values, ...patch }, understood: patch }),
   };
 }
@@ -27,6 +30,7 @@ export function editPrefill(handoff: AskFormHandoff, lists: AskFormLists): AskPr
   return {
     conversationId: handoff.conversationId,
     summary: handoff.summary,
+    autoSubmit: !!handoff.send,
     apply: (values, who) => {
       const next = applyDraftEdit(values, handoff.draft, { ...lists, people: handoff.people }, who).values;
       const understood = Object.fromEntries(

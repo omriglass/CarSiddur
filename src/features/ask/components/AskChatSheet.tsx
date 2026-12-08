@@ -19,6 +19,7 @@ import { useDepartmentMembers } from "@/features/auth/useDepartmentMembers";
 import { useDestinations } from "@/features/fleet/hooks";
 import { useGuardedChildrenQuery } from "@/features/member/hooks";
 import { useWeeks } from "@/features/siddur/hooks";
+import { useDepartmentSettings } from "@/features/sadran/hooks";
 import { cn } from "@/lib/utils";
 
 import { withAssumedReturn, type TravelLookup } from "../assumedReturn";
@@ -75,6 +76,7 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   const access = useAskAccess();
   const ack = useAckAskDisclaimerMutation();
   const destinations = useDestinations(departmentId);
+  const settings = useDepartmentSettings(departmentId);
   const weeks = useWeeks(departmentId);
   const members = useDepartmentMembers(departmentId);
   const children = useGuardedChildrenQuery();
@@ -141,10 +143,11 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   function handoff(result: AskTurnResult, current: AskDraft, summary: string): AskFormHandoff {
     return { conversationId: result.conversation_id, draft: current, people: result.people, summary };
   }
-  function toForm(result: AskTurnResult, current: AskDraft, summary: string) {
+  /** `send` (REQ item 258 g, the department's `ask_direct_send`): the form opens filled in and sends at once. */
+  function toForm(result: AskTurnResult, current: AskDraft, summary: string, send = false) {
     endedRef.current = true;
     void finishAskConversation(result.conversation_id, "to_form").catch(() => {});
-    const state = { ...linkProps.state, ask: handoff(result, current, summary) };
+    const state = { ...linkProps.state, ask: { ...handoff(result, current, summary), ...(send ? { send: true } : {}) } };
     if (current.intent === "edit_request" && current.target_ride) {
       const requestId = result.refs[current.target_ride];
       if (requestId) navigate(paths.requests.edit(requestId), { state, replace: linkProps.replace });
@@ -266,7 +269,8 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
                     setDraft(next);
                     setEntries((list) => list.map((e, i) => (i === index && e.kind === "answer" ? { ...e, previous: e.result.draft, result: { ...e.result, draft: next } } : e)));
                   }}
-                  onToForm={(summary, shown) => toForm(entry.result, shown, summary)}
+                  directSend={!!settings.data?.ask_direct_send}
+                  onToForm={(summary, shown, send) => toForm(entry.result, shown, summary, send)}
                   onCancelRide={(ref) => openCancel(entry.result, ref)}
                   onDiscard={() => close("cancelled")}
                 />
@@ -301,7 +305,7 @@ export function AskChatSheet({ open, minimized = false, onMinimize, onRestore, o
   );
 }
 
-function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
+function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel, departmentId, thumbsDown, onThumbsDown, onSend, onLocalChange, directSend, onToForm, onOpenRide, onOpenMyRide, onCancelRide, onDiscard }: {
   entry: Extract<Entry, { kind: "answer" }>;
   active: boolean;
   /** Ask "כמה גמיש/ה בשעות?" on this card (the sheet's once-per-conversation rule). */
@@ -318,7 +322,9 @@ function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel,
   onSend: (message: string, override?: AskDraft) => void;
   onLocalChange: (draft: AskDraft) => void;
   /** `shown`: the draft as the card shows it (with the estimated return), handed to the form. */
-  onToForm: (summary: string, shown: AskDraft) => void;
+  /** The department sends straight from the card (`ask_direct_send`): "שליחה" first, "פתיחה בטופס" second. */
+  directSend: boolean;
+  onToForm: (summary: string, shown: AskDraft, send?: boolean) => void;
   onCancelRide: (ref: string) => void;
   onDiscard: () => void;
 }) {
@@ -411,9 +417,20 @@ function AnswerView({ entry, active, askFlex, directory, onChoosePerson, travel,
       ) : null}
       {active && card ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant={card.complete && !who ? "default" : "outline"} onClick={() => onToForm(card.summary, shown.draft)} data-testid="ask-to-form">
-            {card.kind === "edit" ? he.ask.toEditForm : he.ask.toForm}
-          </Button>
+          {directSend ? (
+            <>
+              <Button type="button" size="sm" variant={card.complete && !who ? "default" : "outline"} onClick={() => onToForm(card.summary, shown.draft, true)} data-testid="ask-send-direct">
+                {card.kind === "edit" ? he.ask.saveDirect : he.ask.sendDirect}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => onToForm(card.summary, shown.draft)} data-testid="ask-to-form">
+                {he.ask.openInForm}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" variant={card.complete && !who ? "default" : "outline"} onClick={() => onToForm(card.summary, shown.draft)} data-testid="ask-to-form">
+              {card.kind === "edit" ? he.ask.toEditForm : he.ask.toForm}
+            </Button>
+          )}
           <Button type="button" size="sm" variant="outline" onClick={onDiscard} data-testid="ask-discard">{he.ask.cancel}</Button>
           <span className="ms-auto">{thumbs}</span>
         </div>

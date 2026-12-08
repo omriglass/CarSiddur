@@ -2000,6 +2000,10 @@ export const heMember = {
     dropOffOnly: "הקפצה בלבד",
     toForm: "אישור ← לטופס",
     toEditForm: "אישור ← לטופס העריכה",
+    // REQ item 258 (j), owner 2026-12-08: the department sends straight from the card
+    sendDirect: "שליחה",
+    saveDirect: "שמירת השינוי",
+    openInForm: "פתיחה בטופס",
     cancel: "ביטול",
     thumbsDown: "👎 לא הבין",
     notUnderstood: "לא הבנתי. אפשר לכתוב למשל:",
