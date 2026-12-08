@@ -1,0 +1,272 @@
+// REQ items 287 (AI2 "שינויים במילים") and 288 (AI3 "איך מתקנים?") on the Sadran's board — the JSON copy/paste path
+// (owner 2026-12-08: a reasoning model outside the app until a free one is available). The Sadran writes what to change
+// (a plan) or the problem (a fix), copies the request to a model, pastes its JSON back; every plan / alternative is
+// checked by the server's dry run (`ask_plan_run`) before it is shown, and "אישור" runs it as one transaction. The whole
+// plan is one entry of the board's undo.
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { invalidateWeekData } from "@/features/rides/invalidateWeek";
+import { he, tv } from "@/i18n/he";
+import { showErrorToast } from "@/lib/rpc";
+
+import {
+  buildPlanContext, normalizePlan, parsePlanAnswer, planPromptText, resolvePlanSteps,
+  type PlanContext, type PlanRawWeek, type PlanRefs, type PlanStep,
+} from "../../../../../supabase/functions/_shared/askPlan";
+import { fixHistory, fixPromptText, normalizeFix } from "../../../../../supabase/functions/_shared/askFix";
+import { askPlanRun, fetchAskPlanContext, type AskPlanRunResult } from "../../api";
+import { consentPeople, planNames, refusalText, rideViewLine, stepLine, type PlanNames } from "../plan/planView";
+
+type Mode = "plan" | "fix";
+interface Prepared { raw: PlanRawWeek; context: PlanContext; refs: PlanRefs; names: PlanNames; prompt: string }
+interface Item { title?: string; idea?: string; steps: PlanStep[]; ids: Record<string, unknown>[]; result: AskPlanRunResult | null; consent: Record<string, "yes" | "draft"> }
+
+export interface BoardPlanSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  departmentId: string;
+  weekStart: string;
+  /** The applied plan becomes one entry of the board's undo (↶ undoes all of it); returns that entry's undo. */
+  onApplied: (planId: string, label: string) => () => void;
+}
+
+export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, onApplied }: BoardPlanSheetProps) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<Mode>("plan");
+  const [text, setText] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function prepare(): Promise<Prepared> {
+    const raw = (await fetchAskPlanContext(departmentId, weekStart)) as PlanRawWeek;
+    const { context, refs } = buildPlanContext(raw, new Date());
+    // AI3 only: the department's history as a private hint (never rendered here, never a reason in a suggestion)
+    const prompt = mode === "fix" ? fixPromptText(context, text.trim(), fixHistory(raw, refs, context)) : planPromptText(context, [text.trim()]);
+    return { raw, context, refs, names: planNames(context, raw), prompt };
+  }
+
+  async function copyRequest() {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      const next = await prepare();
+      setPrepared(next);
+      setItems(null);
+      try {
+        await navigator.clipboard.writeText(next.prompt);
+        toast.success(he.boardPlan.copied);
+        setShowPrompt(false);
+      } catch {
+        setShowPrompt(true);
+      }
+    } catch (error) {
+      showErrorToast(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function dryRun(list: Omit<Item, "result" | "consent">[]): Promise<Item[]> {
+    return Promise.all(list.map(async (item) => ({
+      ...item, consent: {},
+      result: await askPlanRun({ departmentId, weekStart, steps: item.ids, apply: false }).catch((error) => { showErrorToast(error); return null; }),
+    })));
+  }
+
+  async function check() {
+    if (!prepared) return;
+    let parsed: unknown;
+    try {
+      parsed = parsePlanAnswer(answer);
+    } catch {
+      toast.error(he.boardPlan.unreadable);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { context, refs } = prepared;
+      let list: Omit<Item, "result" | "consent">[] = [];
+      if (mode === "fix") {
+        const fix = normalizeFix(parsed, context);
+        setNote(fix.note);
+        list = fix.alternatives.map((alt) => ({ title: alt.title, idea: alt.idea, steps: alt.plan.steps, ids: resolvePlanSteps(alt.plan.steps, refs, context) }));
+      } else {
+        const { plan } = normalizePlan(parsed, context);
+        setNote(plan.intent === "plan" ? null : plan.note ?? "");
+        if (plan.intent === "plan") list = [{ steps: plan.steps, ids: resolvePlanSteps(plan.steps, refs, context) }];
+      }
+      setItems(await dryRun(list));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm(index: number) {
+    const item = items?.[index];
+    if (!item?.result || !prepared) return;
+    setBusy(true);
+    try {
+      const agreed = Object.entries(item.consent).filter(([, v]) => v === "yes").map(([id]) => id);
+      const result = await askPlanRun({
+        departmentId, weekStart, steps: item.ids, apply: true, fingerprint: item.result.fingerprint, agreed,
+        text: text.trim(), source: mode, idea: item.idea ?? null,
+        summary: { steps: item.steps.map((s) => stepLine(s, prepared.context, prepared.names)), title: item.title ?? null },
+      });
+      if (result.status === "stale") {
+        toast.message(he.boardPlan.stale);
+        const fresh = await prepare();
+        setPrepared(fresh);
+        setItems(await dryRun(items!.map(({ title, idea, steps, ids }) => ({ title, idea, steps, ids }))));
+        return;
+      }
+      if (result.status !== "applied" || !result.plan_id) {
+        setItems(items!.map((it, i) => (i === index ? { ...it, result } : it)));
+        return;
+      }
+      const planId = result.plan_id;
+      await invalidateWeekData(queryClient, departmentId, weekStart);
+      const undo = onApplied(planId, he.boardPlan.undoLabel);
+      toast.success(tv("boardPlan.done", { n: String(item.steps.length) }), { action: { label: he.boardPlan.cancel, onClick: undo } });
+      setItems(null); setAnswer(""); setText(""); setPrepared(null);
+      onOpenChange(false);
+    } catch (error) {
+      showErrorToast(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const setConsent = (index: number, person: string, value: "yes" | "draft") =>
+    setItems((list) => list?.map((it, i) => (i === index ? { ...it, consent: { ...it.consent, [person]: value } } : it)) ?? null);
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto md:max-w-6xl" data-testid="board-plan-sheet">
+        <SheetHeader><SheetTitle>{he.boardPlan.title}</SheetTitle></SheetHeader>
+        <div className="mx-auto w-full max-w-6xl space-y-3 pt-2">
+          <Tabs value={mode} onValueChange={(v) => { setMode(v as Mode); setItems(null); setPrepared(null); setNote(null); }}>
+            <TabsList>
+              <TabsTrigger value="plan" data-testid="board-plan-tab-plan">{he.boardPlan.tabPlan}</TabsTrigger>
+              <TabsTrigger value="fix" data-testid="board-plan-tab-fix">{he.boardPlan.tabFix}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} data-testid="board-plan-text"
+            placeholder={mode === "fix" ? he.boardPlan.fixHint : he.boardPlan.planHint} />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={busy || !text.trim()} onClick={() => void copyRequest()} data-testid="board-plan-copy">
+              {he.boardPlan.copyRequest}
+            </Button>
+          </div>
+          {showPrompt && prepared ? (
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">{he.boardPlan.copyFallback}</p>
+              <Textarea readOnly value={prepared.prompt} rows={4} dir="ltr" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} data-testid="board-plan-prompt" />
+            </div>
+          ) : null}
+          {prepared ? (
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="board-plan-answer">{he.boardPlan.pasteAnswer}</label>
+              <Textarea id="board-plan-answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} dir="ltr"
+                className="font-mono text-xs" placeholder={he.boardPlan.pastePlaceholder} data-testid="board-plan-answer" />
+              <Button type="button" disabled={busy || !answer.trim()} onClick={() => void check()} data-testid="board-plan-check">
+                {busy ? he.boardPlan.checking : he.boardPlan.check}
+              </Button>
+            </div>
+          ) : null}
+          {note ? <p className="text-sm" data-testid="board-plan-note">{tv("boardPlan.unclear", { note })}</p> : null}
+          {items && items.length === 0 && !note ? <p className="text-sm text-muted-foreground">{he.boardPlan.noAlternatives}</p> : null}
+          {items && prepared ? (
+            <div className={items.length > 1 ? "grid gap-3 lg:grid-cols-3" : "space-y-3"}>
+              {items.map((item, index) => (
+                <PlanCard key={index} index={index} item={item} mode={mode} prepared={prepared} busy={busy}
+                  onConsent={(person, value) => setConsent(index, person, value)} onConfirm={() => void confirm(index)} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function PlanCard({ index, item, mode, prepared, busy, onConsent, onConfirm }: {
+  index: number; item: Item; mode: Mode; prepared: Prepared; busy: boolean;
+  onConsent: (person: string, value: "yes" | "draft") => void; onConfirm: () => void;
+}) {
+  const { context, names } = prepared;
+  const result = item.result;
+  const refused = (result?.steps ?? []).filter((s) => !s.ok);
+  const asking = consentPeople(result);
+  const unanswered = asking.some((p) => !item.consent[p]);
+  return (
+    <div className="space-y-2 rounded-md border p-3" data-testid={`board-plan-card-${index}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{mode === "fix" ? tv("boardPlan.alternative", { n: String(index + 1) }) : he.boardPlan.plan}</span>
+        <span className="rounded border border-dashed px-1.5 text-xs text-muted-foreground">{he.boardPlan.draftTag}</span>
+        {item.title ? <span className="font-medium">{item.title}</span> : null}
+      </div>
+      {item.idea ? (
+        <p className="rounded bg-muted p-2 text-sm"><span className="text-xs text-muted-foreground">{he.boardPlan.modelSuggestion}: </span>{item.idea}</p>
+      ) : null}
+      <ol className="list-decimal space-y-0.5 ps-5 text-sm">
+        {item.steps.map((step, i) => <li key={i}>{stepLine(step, context, names)}</li>)}
+      </ol>
+      {!result ? null : (
+        <>
+          {refused.map((s) => (
+            <p key={s.i} className="text-sm text-destructive" data-testid="board-plan-refused">
+              {tv("boardPlan.refused", { n: String(s.i), reason: refusalText(s.error) })}
+            </p>
+          ))}
+          {refused.length === 0 ? (
+            <>
+              <p className="text-sm font-medium">{he.boardPlan.whatChanges}</p>
+              {(result.changes ?? []).length === 0 ? <p className="text-sm text-muted-foreground">{he.boardPlan.noChanges}</p> : (
+                <ul className="space-y-1 text-sm">
+                  {(result.changes ?? []).map((c) => (
+                    <li key={c.ride_id} className="rounded bg-muted/50 p-1.5">
+                      <div className="text-muted-foreground line-through">{c.before ? rideViewLine(c.before, names) : he.boardPlan.newRide}</div>
+                      <div>{c.after ? rideViewLine(c.after, names) : he.boardPlan.rideGone}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {result.waiting_before !== undefined && result.waiting_before !== result.waiting_after ? (
+                <p className="text-sm" data-testid="board-plan-waiting">
+                  {tv("boardPlan.waiting", { before: String(result.waiting_before), after: String(result.waiting_after) })}
+                </p>
+              ) : null}
+              <p className="text-sm text-muted-foreground">
+                {(result.told ?? []).length ? tv("boardPlan.told", { names: (result.told ?? []).map(names.personById).join(", ") }) : he.boardPlan.toldNobody}
+              </p>
+              {asking.map((person) => (
+                <div key={person} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{tv("boardPlan.consentQuestion", { name: names.personById(person) })}</span>
+                  <Button type="button" size="sm" variant={item.consent[person] === "yes" ? "default" : "outline"} onClick={() => onConsent(person, "yes")}>
+                    {he.boardPlan.consentYes}
+                  </Button>
+                  <Button type="button" size="sm" variant={item.consent[person] === "draft" ? "default" : "outline"} onClick={() => onConsent(person, "draft")}>
+                    {he.boardPlan.consentDraft}
+                  </Button>
+                </div>
+              ))}
+            </>
+          ) : null}
+          <Button type="button" disabled={busy || refused.length > 0 || unanswered} onClick={onConfirm} data-testid={`board-plan-confirm-${index}`}>
+            {mode === "fix" ? he.boardPlan.choose : he.boardPlan.confirm}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}

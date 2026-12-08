@@ -9,14 +9,18 @@
  */
 import { jerusalemWallClock } from "./askContext.ts";
 
-export const PLAN_PROMPT_VERSION = "ai2-2026-12-08.3";
+export const PLAN_PROMPT_VERSION = "ai2-2026-12-08.4";
 
 // ---------------------------------------------------------------- the raw week (scripts/ai-eval/plan/context.sql)
 
 export interface PlanRawWeek {
   home: string | null;
   days: { date: string; published: boolean }[];
-  cars: { id: string; name: string; private: boolean; features: string[] | null; base: string | null; seats: number | null }[];
+  cars: {
+    id: string; name: string; private: boolean; features: string[] | null; base: string | null; seats: number | null;
+    /** `ask_plan_context` only: the car's garage / maintenance times this week. */
+    unavailable?: { starts_at: string; ends_at: string }[] | null;
+  }[];
   members: { id: string; name: string; drives: boolean }[];
   rides: {
     id: string; car_id: string | null; starts_at: string; ends_at: string; status: string; driver_id: string | null;
@@ -28,7 +32,18 @@ export interface PlanRawWeek {
   waiting: {
     id: string; requester_id: string; status: string; depart_at: string | null; return_at: string | null; trip_type: string;
     origin: string | null; destination: string | null;
+    /** `ask_plan_context` (AI3) only: the request's size, needs and flexibility. */
+    adults?: number; luggage?: boolean; tow?: boolean; companions?: string[] | null; placed_legs?: string[] | null;
+    flex_minutes?: { leave_earlier: number; leave_later: number; back_earlier: number; back_later: number };
   }[] | null;
+  /** `ask_plan_context` only (AI3): the department's last weeks — a hint, never shown. */
+  history?: {
+    weeks: number;
+    people: { id: string; requests: number; cancelled: number; cancelled_last_day: number; changes_accepted: number; changes_declined: number }[];
+    places: { place: string; requests: number; cancelled: number }[];
+  } | null;
+  /** `ask_plan_context` only. */
+  settings?: { turnaround_minutes: number | null; detour_limit_minutes: number | null } | null;
 }
 
 // ---------------------------------------------------------------- what the model sees
@@ -43,10 +58,22 @@ export interface PlanContext {
   now: string;
   week: { day: string; date: string; weekday: string; published: boolean }[];
   home: string | null;
-  cars: { ref: string; name: string; seats: number | null; big_trunk: boolean; private: boolean; parked_at: string | null }[];
+  cars: {
+    ref: string; name: string; seats: number | null; big_trunk: boolean; private: boolean; parked_at: string | null;
+    /** not usable (garage / maintenance): day + hours */
+    unavailable?: { day: string; start: string; end: string }[];
+  }[];
   people: { ref: string; name: string; drives: boolean }[];
   rides: PlanContextRide[];
-  waiting: { ref: string; requester: string; day: string; start: string | null; end: string | null; from: string | null; to: string | null; trip_type: string }[];
+  waiting: {
+    ref: string; requester: string; day: string; start: string | null; end: string | null; from: string | null; to: string | null; trip_type: string;
+    adults?: number; luggage?: boolean; tow?: boolean; with?: string[];
+    /** a הקפצה waiting for one leg only: the leg that still has no car */
+    missing?: "out" | "return";
+    /** minutes the member may leave / be back earlier or later (1440 = any time that day) */
+    flex?: { leave_earlier: number; leave_later: number; back_earlier: number; back_later: number };
+  }[];
+  rules?: { turnaround_minutes: number | null; detour_limit_minutes: number | null };
 }
 export interface PlanRefs { rides: Record<string, string>; cars: Record<string, string>; people: Record<string, string>; requests: Record<string, string> }
 
@@ -62,11 +89,22 @@ export function buildPlanContext(raw: PlanRawWeek, now: Date): { context: PlanCo
   const carRef = new Map<string, string>();
   const personRef = new Map<string, string>();
   const requestRef = new Map<string, string>();
+  const publishedDay = new Map(raw.days.map((d) => [d.date, d.published]));
+  const weekdayIndex = new Map(raw.days.map((d, i) => [d.date, i]));
+  const dayKey = (date: string) => `d${weekdayIndex.get(date) ?? "?"}`;
   const cars = raw.cars.map((car, i) => {
     const ref = `c${i + 1}`;
     carRef.set(car.id, ref);
     refs.cars[ref] = car.id;
-    return { ref, name: car.name, seats: car.seats, big_trunk: (car.features ?? []).includes("large_trunk"), private: car.private, parked_at: car.base };
+    const unavailable = (car.unavailable ?? []).map((b) => {
+      const start = jerusalemWallClock(new Date(b.starts_at));
+      const end = jerusalemWallClock(new Date(b.ends_at));
+      return { day: dayKey(start.date), start: start.time, end: end.date === start.date ? end.time : "23:59" };
+    });
+    return {
+      ref, name: car.name, seats: car.seats, big_trunk: (car.features ?? []).includes("large_trunk"), private: car.private, parked_at: car.base,
+      ...(unavailable.length ? { unavailable } : {}),
+    };
   });
   const people = raw.members.map((m, i) => {
     const ref = `p${i + 1}`;
@@ -83,9 +121,6 @@ export function buildPlanContext(raw: PlanRawWeek, now: Date): { context: PlanCo
     }
     return ref;
   };
-  const publishedDay = new Map(raw.days.map((d) => [d.date, d.published]));
-  const weekdayIndex = new Map(raw.days.map((d, i) => [d.date, i]));
-  const dayKey = (date: string) => `d${weekdayIndex.get(date) ?? "?"}`;
   const rides: PlanContextRide[] = (raw.rides ?? []).map((ride, i) => {
     const ref = `r${i + 1}`;
     refs.rides[ref] = ride.id;
@@ -116,9 +151,16 @@ export function buildPlanContext(raw: PlanRawWeek, now: Date): { context: PlanCo
   const waiting = (raw.waiting ?? []).map((q) => {
     const start = q.depart_at ? jerusalemWallClock(new Date(q.depart_at)) : null;
     const end = q.return_at ? jerusalemWallClock(new Date(q.return_at)) : null;
+    const companions = (q.companions ?? []).map((id) => personRef.get(id)).filter((ref): ref is string => !!ref);
     return {
       ref: reqRef(q.id), requester: personRef.get(q.requester_id) ?? "?", day: dayKey((start ?? end)?.date ?? ""),
       start: start?.time ?? null, end: end?.time ?? null, from: q.origin, to: q.destination, trip_type: q.trip_type,
+      ...(q.adults !== undefined ? { adults: q.adults } : {}),
+      ...(q.luggage ? { luggage: true } : {}),
+      ...(q.tow ? { tow: true } : {}),
+      ...(companions.length ? { with: companions } : {}),
+      ...(q.flex_minutes ? { flex: q.flex_minutes } : {}),
+      ...(q.placed_legs?.length === 1 ? { missing: q.placed_legs[0] === "out" ? "return" as const : "out" as const } : {}),
     };
   });
   const wall = jerusalemWallClock(now);
@@ -127,6 +169,7 @@ export function buildPlanContext(raw: PlanRawWeek, now: Date): { context: PlanCo
       now: `${wall.date}T${wall.time}`,
       week: raw.days.map((d, i) => ({ day: `d${i}`, date: d.date, weekday: WEEKDAYS[i] ?? "", published: d.published })),
       home: raw.home, cars, people, rides, waiting,
+      ...(raw.settings ? { rules: { turnaround_minutes: raw.settings.turnaround_minutes, detour_limit_minutes: raw.settings.detour_limit_minutes } } : {}),
     },
     refs,
   };
@@ -171,7 +214,8 @@ Name things ONLY by these refs. Never invent a ref. Times are "HH:MM" on the 15-
 Steps (use only these):
 - swap_cars {day, car_a, car_b, from?, until?}: every ride of car_a that day moves to car_b and every ride of car_b to car_a.
   "from" / "until" = only the rides starting at/after "from" and before "until" (use them when only some of the day's rides change car).
-- merge {request, into, legs}: the request rides in ride "into" (its own ride, if any, goes away). legs: both | out | return.
+- merge {request, into, legs}: the request rides in ride "into" as a passenger. legs: both | out | return. Only the legs
+  merged leave its own ride (a ride left with nothing to serve goes away; a one-leg merge keeps the other leg's ride).
 - unmerge {request, ride}: a guest request leaves the merged ride and gets its own place again.
 - move_ride {ride, car?, start?, end?}: move a ride to another car and/or other hours (omit what does not change).
 - edit_request {request, start?, end?, trip_type?}: change what the member asked (hours / trip type round_trip|one_way|drop_off).
@@ -344,6 +388,29 @@ export function normalizePlan(answer: unknown, context: PlanContext): { plan: Pl
   if (rewritten !== steps) flags.push("swap_rewrite");
   if (!rewritten.length) return { plan: { intent: "unclear", steps: [], note }, flags: [...flags, "no_steps"] };
   return { plan: { intent: "plan", steps: rewritten, note }, flags };
+}
+
+/**
+ * The plan as the server runs it (`ask_plan_run`): refs → ids, days d0…d6 → dates. Everything else stays (times are
+ * the wall clock of the ride's / request's day; the server converts them). Unknown refs never reach here — `normalizePlan`
+ * dropped them.
+ */
+export function resolvePlanSteps(steps: readonly PlanStep[], refs: PlanRefs, context: PlanContext): Record<string, unknown>[] {
+  const date = (day: string) => context.week.find((d) => d.day === day)?.date ?? day;
+  return steps.map((s) => {
+    switch (s.op) {
+      case "swap_cars": return { ...s, day: date(s.day), car_a: refs.cars[s.car_a], car_b: refs.cars[s.car_b] };
+      case "merge": return { ...s, request: refs.requests[s.request], into: refs.rides[s.into] };
+      case "unmerge": return { ...s, request: refs.requests[s.request], ride: refs.rides[s.ride] };
+      case "move_ride": return { ...s, ride: refs.rides[s.ride], ...(s.car ? { car: refs.cars[s.car] } : {}) };
+      case "edit_request": return { ...s, request: refs.requests[s.request] };
+      case "add_people": return { ...s, ride: refs.rides[s.ride], people: s.people.map((p) => refs.people[p]) };
+      case "remove_person":
+      case "set_driver": return { ...s, ride: refs.rides[s.ride], person: refs.people[s.person] };
+      case "place_waiting": return { ...s, request: refs.requests[s.request], car: refs.cars[s.car] };
+      case "car_move": return { ...s, car: refs.cars[s.car], day: date(s.day) };
+    }
+  });
 }
 
 /**

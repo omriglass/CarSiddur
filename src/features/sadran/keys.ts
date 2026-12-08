@@ -60,6 +60,8 @@ export const sadranKeys = {
     [...sadranKeys.week(departmentId, weekStart), "siddurVersions"] as const,
   auditLog: (departmentId: string, weekStart: string) =>
     [...sadranKeys.week(departmentId, weekStart), "auditLog"] as const,
+  boardPlans: (departmentId: string, weekStart: string) =>
+    [...sadranKeys.week(departmentId, weekStart), "boardPlans"] as const,
   departmentMembers: (departmentId: string) => [...sadranKeys.all, departmentId, "members"] as const,
   whatsappTemplates: () => [...sadranKeys.all, "whatsappTemplates"] as const,
   mySadranDepartments: (profileId: string | undefined) => [...sadranKeys.all, "mine", profileId] as const,

@@ -36,7 +36,7 @@ import { UNMET_DROP_ZONE_ATTR, WeekGrid } from "@/components/WeekGrid";
 import { WeekStrip } from "@/components/WeekStrip";
 import { WaitlistGroupCard } from "@/features/waitlist/components/WaitlistGroupCard";
 import { WaitlistGroupSheet } from "@/features/waitlist/components/WaitlistGroupSheet";
-import { CalendarDays, PanelLeftClose, PanelLeftOpen, Redo2, Undo2 } from "lucide-react";
+import { CalendarDays, PanelLeftClose, PanelLeftOpen, Redo2, Sparkles, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RideTypeLegend } from "@/components/RideTypeLegend";
 import { BoardGridSkeleton } from "@/components/skeletons/BoardGridSkeleton";
@@ -64,12 +64,18 @@ import { isReservation } from "@/features/rides/servedOf";
 import { useCancelSeriesDayBoardMutation, useFreedOffersForWeek, useHeldNoticesQuery, useMergePreview, useMergePreviews, type MergePreviewSpec } from "../../hooks";
 import { heldUpdateCount } from "../heldUpdates";
 import { useBoardSurface, useUnsentLeaveGuard } from "../useBoardSurface";
+import { useAskOffered } from "@/features/ask/hooks";
+import { askPlanUndo } from "../../api";
+import { invalidateWeekData } from "@/features/rides/invalidateWeek";
+import { showErrorToast } from "@/lib/rpc";
+import { useQueryClient } from "@tanstack/react-query";
 import { useBoardData } from "../hooks/useBoardData";
 import { useBoardDnd } from "../hooks/useBoardDnd";
 import { useBoardDisplayPrefs } from "../useBoardDisplayPrefs";
 import { EditModeButton } from "@/features/rides/components/EditModeButton";
 import { useDragHint, useEditMode } from "@/features/rides/editMode";
 import { BoardActionsMenu } from "./BoardActionsMenu";
+import { BoardPlanSheet } from "./BoardPlanSheet";
 import { BoardDisplayMenu } from "./BoardDisplayMenu";
 import { DayCarsStrip } from "@/components/DayCarsStrip";
 import { BoardListMode } from "./BoardListMode";
@@ -134,6 +140,25 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
   // Interactive/drag-drop state + every handler that mutates rides/proposals
   // from the board — `useBoardDnd`.
   const dnd = useBoardDnd(departmentId, weekStart, board);
+  // REQ items 287/288: changes in words / "איך מתקנים?" — opted-in Sadranim only; one applied plan = one undo entry.
+  const askOffered = useAskOffered();
+  const [planOpen, setPlanOpen] = useState(false);
+  const planQueryClient = useQueryClient();
+  const pushPlanUndo = (planId: string, label: string) => {
+    const flip = (redo: boolean) => async () => {
+      try {
+        await askPlanUndo(planId, redo);
+      } catch (error) {
+        showErrorToast(error);
+        throw error;
+      } finally {
+        void invalidateWeekData(planQueryClient, departmentId, weekStart);
+      }
+    };
+    const entry = { label, run: flip(false), redo: flip(true) };
+    dnd.undoStack.push(entry);
+    return () => { void dnd.undoStack.undoEntry(entry).then((undone) => { if (undone) toast.success(he.boardPlan.undone); }).catch(() => undefined); };
+  };
   const mergeKey = `${dnd.mergePrefill?.requestId ?? ""}:${dnd.mergePrefill?.rideId ?? ""}`;
   // the answer belongs to the merge it was given for (another drop starts from "the whole ride")
   const chainVia = chainViaAnswer.key === mergeKey && chainViaAnswer.via;
@@ -448,6 +473,12 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
           </Button>
           {/* Below lg without the table this is the list view, which drags nothing. */}
           <span className={tableView ? "contents" : "hidden lg:contents"}><EditModeButton on={editMode} onChange={setEditMode} /></span>
+          {askOffered ? (
+            <Button type="button" variant="outline" size="icon" aria-label={he.boardPlan.button} title={he.boardPlan.button}
+              onClick={() => setPlanOpen(true)} data-testid="board-plan-open">
+              <Sparkles className="size-4" />
+            </Button>
+          ) : null}
           <BoardDisplayMenu
             table={tableView}
             onTableChange={setTableView}
@@ -1118,6 +1149,9 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
         }}
       />
     </div>
+    {askOffered ? (
+      <BoardPlanSheet open={planOpen} onOpenChange={setPlanOpen} departmentId={departmentId} weekStart={weekStart} onApplied={pushPlanUndo} />
+    ) : null}
     </BoardUndoContext.Provider>
   );
 }

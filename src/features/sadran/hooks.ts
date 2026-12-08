@@ -859,6 +859,16 @@ export function useCloseWeekRequestsMutation() {
 // Change log
 // ---------------------------------------------------------------------------
 
+/** REQ items 287/288: the week's plans for the change log's "תוכניות" (newest first). */
+export function useBoardPlans(departmentId: string | undefined, weekStart: string | undefined) {
+  return useQuery({
+    queryKey: sadranKeys.boardPlans(departmentId ?? "", weekStart ?? ""),
+    queryFn: () => api.fetchBoardPlans(departmentId as string, weekStart as string),
+    enabled: !!departmentId && !!weekStart,
+    staleTime: 15_000,
+  });
+}
+
 export function useAuditLog(departmentId: string | undefined, weekStart: string | undefined) {
   return useQuery({
     queryKey: sadranKeys.auditLog(departmentId ?? "", weekStart ?? ""),

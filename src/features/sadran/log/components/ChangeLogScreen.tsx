@@ -20,7 +20,7 @@ import { describeStatusReason } from "@/lib/statusReason";
 import { formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { useAllWeekRides, useAuditLog, useCarsForDepartment, useProposalsForWeek, useWeekRequestsWithNames } from "../../hooks";
+import { useAllWeekRides, useAuditLog, useBoardPlans, useCarsForDepartment, useProfilesByIds, useProposalsForWeek, useWeekRequestsWithNames } from "../../hooks";
 import { requestDelta, requestDeltas } from "../../requestDelta";
 import { RequestTimeline } from "@/features/requests/components/RequestHistoryDialog";
 import { changeLogRows, closedReasonOf, filterChangeLogRows, groupRowsByDay, isClosedBySadran, isWaitingRow, memberSearchRows, type ChangeLogRow } from "../changeLogRows";
@@ -84,6 +84,7 @@ export function ChangeLogScreen({ departmentId, weekStart }: ChangeLogScreenProp
   return (
     <div className="mx-auto max-w-5xl space-y-3 p-4 pb-24" data-testid="change-log">
       <PageHeader title={he.screen.log.title} />
+      <BoardPlansSection departmentId={departmentId} weekStart={weekStart} />
 
       <div className="space-y-2">
         <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={he.sadranLog.searchPlaceholder} aria-label={he.sadranLog.searchPlaceholder} className="min-h-11 md:max-w-xs" />
@@ -247,5 +248,36 @@ function RequestHistory({ requestId }: { requestId: string }) {
       <summary className="min-h-6 cursor-pointer text-primary">{he.sadranLog.historyToggleOpen}</summary>
       <div className="mt-1">{open ? <RequestTimeline requestId={requestId} /> : null}</div>
     </details>
+  );
+}
+
+/** REQ items 287/288 (UX_FLOWS §4.6a): one entry per plan — who, when, the words typed, the steps, applied / undone. */
+function BoardPlansSection({ departmentId, weekStart }: { departmentId: string; weekStart: string }) {
+  const plans = useBoardPlans(departmentId, weekStart).data ?? [];
+  const people = useProfilesByIds([...new Set(plans.map((plan) => plan.created_by))]).data ?? [];
+  if (!plans.length) return null;
+  return (
+    <section className="space-y-2" data-testid="change-log-plans">
+      <h2 className="px-1 text-sm font-semibold text-muted-foreground">{he.boardPlan.logTitle}</h2>
+      {plans.map((plan) => {
+        const summary = (plan.summary ?? {}) as { steps?: unknown };
+        const steps = Array.isArray(summary.steps) ? summary.steps.filter((line): line is string => typeof line === "string") : [];
+        return (
+          <Card key={plan.id}>
+            <CardContent className="space-y-1 p-3 text-sm">
+              <p className="font-medium">{tv("boardPlan.logLine", {
+                when: `${formatDayDate(plan.created_at)} ${formatTime(new Date(plan.created_at))}`,
+                name: people.find((person) => person.id === plan.created_by)?.full_name ?? "",
+                text: plan.text,
+              })}</p>
+              {steps.length ? <ol className="list-decimal ps-5">{steps.map((line, i) => <li key={i}>{line}</li>)}</ol> : null}
+              <p className="text-muted-foreground">
+                {plan.undone_at ? tv("boardPlan.logUndone", { time: formatTime(new Date(plan.undone_at)) }) : he.boardPlan.logApplied}
+              </p>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </section>
   );
 }

@@ -368,6 +368,72 @@ export type Database = {
           },
         ]
       }
+      board_plans: {
+        Row: {
+          created_at: string
+          created_by: string
+          department_id: string
+          id: string
+          idea: string | null
+          source: string
+          steps: Json
+          summary: Json
+          text: string
+          txid: number
+          undo_txid: number | null
+          undone_at: string | null
+          updated_at: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          department_id: string
+          id?: string
+          idea?: string | null
+          source?: string
+          steps?: Json
+          summary?: Json
+          text?: string
+          txid: number
+          undo_txid?: number | null
+          undone_at?: string | null
+          updated_at?: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          department_id?: string
+          id?: string
+          idea?: string | null
+          source?: string
+          steps?: Json
+          summary?: Json
+          text?: string
+          txid?: number
+          undo_txid?: number | null
+          undone_at?: string | null
+          updated_at?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "board_plans_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "board_plans_department_id_week_start_fkey"
+            columns: ["department_id", "week_start"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["department_id", "week_start"]
+          },
+        ]
+      }
       board_seen_marks: {
         Row: {
           created_at: string
@@ -6677,6 +6743,40 @@ export type Database = {
         Args: { p_car_id: string; p_request_id: string; p_span: Json }
         Returns: string
       }
+      _ask_plan_at: { Args: { p_day: string; p_hhmm: string }; Returns: string }
+      _ask_plan_fingerprint: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: string
+      }
+      _ask_plan_guard: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: undefined
+      }
+      _ask_plan_history: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: Json
+      }
+      _ask_plan_raw_week: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: Json
+      }
+      _ask_plan_rides_view: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: Json
+      }
+      _ask_plan_step: {
+        Args: {
+          p_accept: string[]
+          p_department_id: string
+          p_step: Json
+          p_week_start: string
+        }
+        Returns: Json
+      }
+      _ask_plan_waiting_count: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: number
+      }
       _ask_request_overlap: {
         Args: {
           p_depart_at: string
@@ -8114,6 +8214,30 @@ export type Database = {
       }
       ask_context: {
         Args: { p_department_id: string; p_now?: string }
+        Returns: Json
+      }
+      ask_plan_context: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: Json
+      }
+      ask_plan_run: {
+        Args: {
+          p_accept?: string[]
+          p_agreed?: string[]
+          p_apply: boolean
+          p_department_id: string
+          p_fingerprint?: string
+          p_idea?: string
+          p_source?: string
+          p_steps: Json
+          p_summary?: Json
+          p_text?: string
+          p_week_start: string
+        }
+        Returns: Json
+      }
+      ask_plan_undo: {
+        Args: { p_plan_id: string; p_redo?: boolean }
         Returns: Json
       }
       ask_record_turn: {

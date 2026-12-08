@@ -995,6 +995,328 @@ end $$;
 ALTER FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_at"("p_day" "date", "p_hhmm" "text") RETURNS timestamp with time zone
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select case when p_hhmm is null or p_hhmm = '' then null
+              else (p_day + p_hhmm::time) at time zone 'Asia/Jerusalem' end;
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_at"("p_day" "date", "p_hhmm" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_fingerprint"("p_department_id" "uuid", "p_week_start" "date") RETURNS "text"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select md5(coalesce((select string_agg(r.id::text || ':' || r.version || ':' || r.status, ',' order by r.id)
+                       from rides r where r.department_id = p_department_id and r.week_start = p_week_start), '')
+          || '|' || coalesce((select string_agg(q.id::text || ':' || q.version, ',' order by q.id)
+                       from requests q where q.department_id = p_department_id and q.week_start = p_week_start), ''));
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_fingerprint"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_guard"("p_department_id" "uuid", "p_week_start" "date") RETURNS "void"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  if not public.can_manage_week(p_department_id, p_week_start) then
+    raise exception 'not_authorized' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.ask_access a where a.profile_id = (select auth.uid())) then
+    raise exception 'ask_not_enabled' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.weeks where department_id = p_department_id and week_start = p_week_start and phase = 'archived') then
+    raise exception 'week_archived' using errcode = 'P0001';
+  end if;
+end $$;
+
+
+ALTER FUNCTION "public"."_ask_plan_guard"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  with q as (
+    select r.id, r.requester_id, coalesce(d.name, r.destination_text) as place, r.status, r.depart_at, r.updated_at
+    from requests r left join destinations d on d.id = r.destination_id
+    where r.department_id = p_department_id and r.week_start >= p_week_start - 56 and r.week_start < p_week_start
+      and r.status <> 'draft'
+  ), answers as (
+    select pp.profile_id, count(*) filter (where pp.response = 'accepted') as accepted, count(*) filter (where pp.response = 'declined') as declined
+    from proposal_parties pp join proposals p on p.id = pp.proposal_id
+    where p.department_id = p_department_id and p.week_start >= p_week_start - 56 and p.week_start < p_week_start
+      and p.type in ('shift', 'merge') and pp.response <> 'pending'
+    group by pp.profile_id
+  )
+  select jsonb_build_object(
+    'weeks', 8,
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', x.requester_id, 'requests', x.n, 'cancelled', x.cancelled,
+                  'cancelled_last_day', x.late, 'changes_accepted', coalesce(a.accepted, 0), 'changes_declined', coalesce(a.declined, 0))), '[]'::jsonb)
+               from (select requester_id, count(*) n, count(*) filter (where status in ('withdrawn', 'cancelled')) cancelled,
+                            count(*) filter (where status in ('withdrawn', 'cancelled') and depart_at is not null and updated_at > depart_at - interval '1 day') late
+                     from q group by requester_id having count(*) >= 3) x
+               left join answers a on a.profile_id = x.requester_id),
+    'places', (select coalesce(jsonb_agg(jsonb_build_object('place', place, 'requests', n, 'cancelled', cancelled)), '[]'::jsonb)
+               from (select place, count(*) n, count(*) filter (where status in ('withdrawn', 'cancelled')) cancelled
+                     from q where place is not null group by place having count(*) >= 5) y));
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+select jsonb_build_object(
+  'home', (select d2.name from departments d join destinations d2 on d2.id = d.home_destination_id where d.id = p_department_id),
+  'settings', (select jsonb_build_object('turnaround_minutes', public.required_turnaround_minutes(p_department_id, p_week_start),
+                 'detour_limit_minutes', s.detour_limit_minutes)
+               from department_settings s where s.department_id = p_department_id),
+  'days', (select jsonb_agg(jsonb_build_object('date', g::date, 'published',
+              w.phase in ('published','live') and (w.published_days is null or g::date = any(w.published_days))) order by g)
+           from weeks w, generate_series(w.week_start, w.week_start + 6, interval '1 day') g
+           where w.department_id = p_department_id and w.week_start = p_week_start),
+  'cars', (select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'private', c.type = 'temporary',
+              'features', c.features, 'base', b.name,
+              'seats', (select max(s.adults) from car_seat_configs s where s.car_id = c.id),
+              'unavailable', (select jsonb_agg(jsonb_build_object('starts_at', m.starts_at, 'ends_at', m.ends_at) order by m.starts_at)
+                              from car_maintenance_blocks m where m.car_id = c.id
+                                and m.ends_at > (p_week_start::timestamp at time zone 'Asia/Jerusalem')
+                                and m.starts_at < ((p_week_start + 7)::timestamp at time zone 'Asia/Jerusalem'))) order by c.name)
+           from cars c left join destinations b on b.id = c.base_location_id
+           where c.department_id = p_department_id and c.retired_at is null and c.status = 'active'),
+  'members', (select jsonb_agg(jsonb_build_object('id', p.id, 'name', coalesce(p.display_name, p.full_name),
+                 'drives', not coalesce(p.does_not_drive, false)) order by p.full_name)
+              from department_members m join profiles p on p.id = m.profile_id
+              where m.department_id = p_department_id and m.removed_at is null),
+  'rides', (select jsonb_agg(jsonb_build_object('id', r.id, 'car_id', r.car_id, 'starts_at', r.starts_at, 'ends_at', r.ends_at,
+               'status', r.status, 'driver_id', r.driver_id, 'needs_driver', r.needs_driver, 'is_chauffeur', r.is_chauffeur,
+               'auto_relocation', r.auto_relocation, 'origin', r.origin_name, 'destination', r.destination_name,
+               'series_index', r.series_index, 'series_count', r.series_count,
+               'route', (select jsonb_agg(coalesce(x ->> 'name', x ->> 'place_text') order by (x ->> 'eta')) from jsonb_array_elements(r.route) x),
+               'people', (select jsonb_agg(distinct jsonb_build_object('person_id', x -> 'person_id', 'name', x ->> 'display_name',
+                             'source', x ->> 'source', 'leg', x ->> 'leg', 'request_id', x -> 'request_id'))
+                          from jsonb_array_elements(r.people) x),
+               'requests', (select jsonb_agg(distinct jsonb_build_object('request_id', x -> 'request_id', 'requester_id', x -> 'requester_id',
+                               'role', x ->> 'role', 'trip_type', x ->> 'trip_type',
+                               'status', (select q.status from requests q where q.id = (x ->> 'request_id')::uuid)))
+                            from jsonb_array_elements(r.served) x))
+             order by r.starts_at, r.id)
+           from v_board_rides r where r.department_id = p_department_id and r.week_start = p_week_start and r.status <> 'cancelled'),
+  'waiting', (select jsonb_agg(jsonb_build_object('id', q.id, 'requester_id', q.requester_id, 'status', q.status,
+                 'depart_at', q.depart_at, 'return_at', q.return_at, 'trip_type', q.trip_type,
+                 'origin', coalesce(o.name, q.origin_text), 'destination', coalesce(d.name, q.destination_text),
+                 'adults', q.adults, 'luggage', q.has_luggage, 'tow', q.needs_tow_hitch,
+                 'flex_minutes', jsonb_build_object(
+                   'leave_earlier', extract(epoch from q.flex_depart_early)::int / 60, 'leave_later', extract(epoch from q.flex_depart_late)::int / 60,
+                   'back_earlier', extract(epoch from q.flex_return_early)::int / 60, 'back_later', extract(epoch from q.flex_return_late)::int / 60),
+                 'companions', (select jsonb_agg(c.profile_id) from request_companions c where c.request_id = q.id),
+                 -- a request waiting for one leg only (a הקפצה whose drop-off has a car but its pickup not)
+                 'placed_legs', (select jsonb_agg(distinct rr.leg) from ride_requests rr join rides r2 on r2.id = rr.ride_id
+                                 where rr.request_id = q.id and r2.status <> 'cancelled'))
+                 order by q.depart_at, q.id)
+              from requests q left join destinations o on o.id = q.origin_id left join destinations d on d.id = q.destination_id
+              where q.department_id = p_department_id and q.week_start = p_week_start
+                and q.status in ('submitted','waitlisted','denied','external','proposed'))
+);
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select coalesce(jsonb_object_agg(r.id, jsonb_build_object(
+    'car_id', r.car_id, 'starts_at', r.starts_at, 'ends_at', r.ends_at, 'status', r.status, 'driver_id', r.driver_id,
+    'needs_driver', r.needs_driver, 'origin', r.origin_name, 'destination', r.destination_name,
+    'people', (select coalesce(jsonb_agg(distinct x ->> 'display_name'), '[]'::jsonb) from jsonb_array_elements(r.people) x))), '{}'::jsonb)
+  from v_board_rides r where r.department_id = p_department_id and r.week_start = p_week_start and r.status <> 'cancelled';
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_step"("p_department_id" "uuid", "p_week_start" "date", "p_step" "jsonb", "p_accept" "text"[]) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_op text := p_step ->> 'op';
+  v_me uuid := (select auth.uid());
+  v_ride public.rides%rowtype; v_req public.requests%rowtype;
+  v_day date; v_s timestamptz; v_e timestamptz; v_res jsonb; v_key text; v_prop uuid; v_people uuid[] := '{}';
+  v_from uuid; v_to uuid; v_min int; v_legs text; v_payload jsonb; v_owner uuid; v_pid uuid;
+  v_small boolean := 'small_trunk' = any(coalesce(p_accept, '{}'));
+  v_short boolean := 'short_turnaround' = any(coalesce(p_accept, '{}'));
+begin
+  if v_op = 'swap_cars' then
+    v_day := (p_step ->> 'day')::date;
+    v_res := public.preview_day_car_swap(p_department_id, p_week_start, v_day, (p_step ->> 'car_a')::uuid, (p_step ->> 'car_b')::uuid,
+      nullif(p_step ->> 'from', '')::time, nullif(p_step ->> 'until', '')::time);
+    -- the card names what blocks it (an overlap, seats, a series day …), not only that it is blocked
+    if exists (select 1 from jsonb_array_elements(coalesce(v_res -> 'blockers', '[]'::jsonb)) b
+               where not (v_small and coalesce((b ->> 'waivable')::boolean, false))
+                 and not (v_short and coalesce((b ->> 'short_turnaround')::boolean, false))) then
+      raise exception 'day_car_swap_blocked' using errcode = 'P0001', detail = (v_res -> 'blockers')::text;
+    end if;
+    perform public.swap_day_cars(p_department_id, p_week_start, v_day, (p_step ->> 'car_a')::uuid, (p_step ->> 'car_b')::uuid,
+      v_res ->> 'fingerprint', 'whole', v_small, nullif(p_step ->> 'from', '')::time, false, v_short, nullif(p_step ->> 'until', '')::time);
+    return jsonb_build_object('people', '[]'::jsonb);
+
+  elsif v_op = 'merge' then
+    v_legs := coalesce(nullif(p_step ->> 'legs', ''), 'both');
+    v_payload := jsonb_build_object('ride_id', p_step ->> 'into', 'legs', jsonb_build_array(jsonb_build_object(
+      'ride_id', p_step ->> 'into', 'role', 'passenger', 'leg', v_legs, 'car_mode', 'passenger')))
+      || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end;
+    v_prop := public.create_proposal((p_step ->> 'request')::uuid, (p_step ->> 'into')::uuid, 'merge', v_payload, '', '{}', 'sadran');
+    select coalesce(array_agg(pp.profile_id), '{}') into v_people from public.proposal_parties pp where pp.proposal_id = v_prop and pp.profile_id <> v_me;
+    return jsonb_build_object('people', to_jsonb(v_people), 'proposal', v_prop);
+
+  elsif v_op = 'unmerge' then
+    select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid;
+    perform public.unmerge_request(v_ride.id, (p_step ->> 'request')::uuid, v_ride.version);
+    return jsonb_build_object('people', '[]'::jsonb);
+
+  elsif v_op = 'move_ride' then
+    select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid and department_id = p_department_id and week_start = p_week_start;
+    if not found or v_ride.status = 'cancelled' then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
+    v_day := (v_ride.starts_at at time zone 'Asia/Jerusalem')::date;
+    v_s := coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_ride.starts_at);
+    v_e := coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_ride.ends_at);
+    if v_s = v_ride.starts_at and v_e = v_ride.ends_at then
+      -- another car, same hours: the board's drag (nobody has to agree; the people on it are told)
+      perform public.edit_ride(jsonb_build_object('id', v_ride.id, 'department_id', p_department_id, 'week_start', p_week_start,
+        'car_id', coalesce(nullif(p_step ->> 'car', '')::uuid, v_ride.car_id), 'starts_at', v_ride.starts_at, 'ends_at', v_ride.ends_at,
+        'origin_id', v_ride.origin_id, 'destination_id', v_ride.destination_id, 'driver_id', v_ride.driver_id)
+        || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end, v_ride.version);
+      return jsonb_build_object('people', '[]'::jsonb);
+    end if;
+    -- other hours: a shift of the ride's own request, as dragging beyond its flexibility (the member has to agree)
+    select q.* into v_req from public.ride_requests rr join public.requests q on q.id = rr.request_id
+      where rr.ride_id = v_ride.id and q.status <> 'merged' order by (rr.role = 'driver') desc, q.id limit 1;
+    if v_req.id is null then
+      perform public.edit_ride(jsonb_build_object('id', v_ride.id, 'department_id', p_department_id, 'week_start', p_week_start,
+        'car_id', coalesce(nullif(p_step ->> 'car', '')::uuid, v_ride.car_id), 'starts_at', v_s, 'ends_at', v_e,
+        'origin_id', v_ride.origin_id, 'destination_id', v_ride.destination_id, 'driver_id', v_ride.driver_id), v_ride.version);
+      return jsonb_build_object('people', '[]'::jsonb);
+    end if;
+    v_payload := jsonb_build_object('car_id', coalesce(nullif(p_step ->> 'car', '')::uuid, v_ride.car_id), 'depart_at', v_s, 'return_at', v_e,
+      'origin_id', v_ride.origin_id, 'destination_id', v_ride.destination_id, 'ride_id', v_ride.id)
+      || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end;
+    v_prop := public.create_proposal(v_req.id, v_ride.id, 'shift', v_payload, '', '{}', 'sadran');
+    select coalesce(array_agg(pp.profile_id), '{}') into v_people from public.proposal_parties pp where pp.proposal_id = v_prop and pp.profile_id <> v_me;
+    return jsonb_build_object('people', to_jsonb(v_people), 'proposal', v_prop);
+
+  elsif v_op = 'edit_request' then
+    select * into v_req from public.requests where id = (p_step ->> 'request')::uuid and department_id = p_department_id and week_start = p_week_start;
+    if not found then raise exception 'request_not_found' using errcode = 'P0001'; end if;
+    if nullif(p_step ->> 'trip_type', '') is not null and (p_step ->> 'trip_type') <> v_req.trip_type::text then
+      v_res := public.set_request_trip_type(v_req.id, (p_step ->> 'trip_type')::public.trip_type, v_req.version);
+      if coalesce((v_res ->> 'ok')::boolean, true) is false then
+        raise exception '%', coalesce(v_res ->> 'blocked', v_res ->> 'error', 'trip_type_refused') using errcode = 'P0001';
+      end if;
+      select * into v_req from public.requests where id = v_req.id;
+    end if;
+    if nullif(p_step ->> 'start', '') is null and nullif(p_step ->> 'end', '') is null then
+      return jsonb_build_object('people', '[]'::jsonb);
+    end if;
+    v_day := (coalesce(v_req.depart_at, v_req.return_at) at time zone 'Asia/Jerusalem')::date;
+    v_payload := jsonb_strip_nulls(jsonb_build_object(
+      'depart_at', coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_req.depart_at),
+      'return_at', coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_req.return_at),
+      'car_id', (select r.car_id from public.ride_requests rr join public.rides r on r.id = rr.ride_id
+                 where rr.request_id = v_req.id and r.status <> 'cancelled' order by r.starts_at limit 1)));
+    v_prop := public.create_proposal(v_req.id, null, 'shift', v_payload, '', '{}', 'sadran');
+    select coalesce(array_agg(pp.profile_id), '{}') into v_people from public.proposal_parties pp where pp.proposal_id = v_prop and pp.profile_id <> v_me;
+    return jsonb_build_object('people', to_jsonb(v_people), 'proposal', v_prop);
+
+  elsif v_op = 'add_people' then
+    select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid;
+    perform public.add_ride_passengers(v_ride.id, v_ride.version, (
+      select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('person_id', p.id, 'display_name', coalesce(p.display_name, p.full_name),
+        'seat_kind', 'adult', 'leg', nullif(p_step ->> 'legs', ''))))
+      from jsonb_array_elements_text(p_step -> 'people') x join public.profiles p on p.id = x::uuid), true);
+    return jsonb_build_object('people', '[]'::jsonb);
+
+  elsif v_op = 'remove_person' then
+    select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid;
+    select x ->> 'key' into v_key from public.v_board_rides r, jsonb_array_elements(r.people) x
+      where r.id = v_ride.id and x ->> 'person_id' = p_step ->> 'person' and x ->> 'source' <> 'driver' limit 1;
+    if v_key is null then raise exception 'person_not_on_ride' using errcode = 'P0001'; end if;
+    perform public.remove_ride_person(v_ride.id, v_ride.version, v_key);
+    return jsonb_build_object('people', '[]'::jsonb);
+
+  elsif v_op = 'set_driver' then
+    select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid;
+    v_res := public.set_ride_driver(v_ride.id, (p_step ->> 'person')::uuid, v_ride.version, true);
+    if coalesce((v_res ->> 'ok')::boolean, true) is false then
+      raise exception '%', coalesce(v_res ->> 'blocked', v_res ->> 'error', 'set_driver_refused') using errcode = 'P0001';
+    end if;
+    return jsonb_build_object('people', '[]'::jsonb);
+
+  elsif v_op = 'place_waiting' then
+    select * into v_req from public.requests where id = (p_step ->> 'request')::uuid and department_id = p_department_id and week_start = p_week_start;
+    if not found then raise exception 'request_not_found' using errcode = 'P0001'; end if;
+    v_day := (coalesce(v_req.depart_at, v_req.return_at) at time zone 'Asia/Jerusalem')::date;
+    v_s := coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_req.depart_at);
+    v_e := coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_req.return_at);
+    v_payload := jsonb_strip_nulls(jsonb_build_object('car_id', p_step ->> 'car',
+      'depart_at', case when v_req.trip_shape = 'one_way_from' then null else v_s end,
+      'return_at', case when v_req.trip_type = 'one_way' and v_req.trip_shape <> 'one_way_from' then null else v_e end))
+      || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end;
+    v_prop := public.create_proposal(v_req.id, null, 'shift', v_payload, '', '{}', 'sadran');
+    -- the member's own hours: nothing to agree on (as a drop inside their flexibility); other hours: they agree
+    if v_s is not distinct from v_req.depart_at and v_e is not distinct from v_req.return_at then
+      return jsonb_build_object('people', '[]'::jsonb, 'proposal', v_prop);
+    end if;
+    select coalesce(array_agg(pp.profile_id), '{}') into v_people from public.proposal_parties pp where pp.proposal_id = v_prop and pp.profile_id <> v_me;
+    return jsonb_build_object('people', to_jsonb(v_people), 'proposal', v_prop);
+
+  elsif v_op = 'car_move' then
+    v_day := (p_step ->> 'day')::date;
+    v_s := public._ask_plan_at(v_day, p_step ->> 'at');
+    select id into v_to from public.destinations where department_id = p_department_id and (name = p_step ->> 'to' or (p_step ->> 'to') = any(aliases)) limit 1;
+    if v_to is null then raise exception 'unknown_place' using errcode = 'P0001'; end if;
+    v_from := coalesce(public.car_location_at((p_step ->> 'car')::uuid, v_s), (select home_destination_id from public.departments where id = p_department_id));
+    v_min := greatest(15, ceil(coalesce((select t.travel_minutes from public.place_travel(v_from, v_to) t limit 1), 30) / 15.0)::int * 15);
+    perform public.mark_car_move((p_step ->> 'car')::uuid, v_from, v_to, v_s, v_min, '{}');
+    return jsonb_build_object('people', '[]'::jsonb);
+  end if;
+  raise exception 'unknown_step' using errcode = 'P0001';
+end $$;
+
+
+ALTER FUNCTION "public"."_ask_plan_step"("p_department_id" "uuid", "p_week_start" "date", "p_step" "jsonb", "p_accept" "text"[]) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_waiting_count"("p_department_id" "uuid", "p_week_start" "date") RETURNS integer
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select count(*)::int from requests q
+  where q.department_id = p_department_id and q.week_start = p_week_start
+    and q.status in ('submitted','waitlisted','denied','external','proposed');
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_waiting_count"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_ask_request_overlap"("p_requester_id" "uuid", "p_depart_at" timestamp with time zone, "p_return_at" timestamp with time zone, "p_request_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -9929,6 +10251,7 @@ CREATE OR REPLACE FUNCTION "public"."_undo_row_department"("p_table" "text", "p_
       when 'ride_requests' then (select r.department_id from public.rides r where r.id = (p_row ->> 'ride_id')::uuid)
       when 'proposal_parties' then (select p.department_id from public.proposals p where p.id = (p_row ->> 'proposal_id')::uuid)
       when 'freed_slot_claims' then (select o.department_id from public.freed_slot_offers o where o.id = (p_row ->> 'offer_id')::uuid)
+      when 'request_companions' then (select q.department_id from public.requests q where q.id = (p_row ->> 'request_id')::uuid)
     end);
 $$;
 
@@ -9943,6 +10266,7 @@ CREATE OR REPLACE FUNCTION "public"."_undo_row_where"("p_table" "text") RETURNS 
   select case p_table
     when 'ride_requests' then 'ride_id = ($1->>''ride_id'')::uuid and request_id = ($1->>''request_id'')::uuid and leg = ($1->>''leg'')::public.ride_leg'
     when 'weeks' then 'department_id = ($1->>''department_id'')::uuid and week_start = ($1->>''week_start'')::date'
+    when 'request_companions' then 'request_id = ($1->>''request_id'')::uuid and profile_id = ($1->>''profile_id'')::uuid'
     else 'id = ($1->>''id'')::uuid' end;
 $_$;
 
@@ -9955,7 +10279,8 @@ CREATE OR REPLACE FUNCTION "public"."_undo_tables"() RETURNS "text"[]
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
   select array['rides', 'ride_requests', 'requests', 'ride_passengers', 'proposals', 'proposal_parties',
-               'waitlist_groups', 'waitlist_group_members', 'freed_slot_offers', 'freed_slot_claims', 'weeks'];
+               'waitlist_groups', 'waitlist_group_members', 'freed_slot_offers', 'freed_slot_claims', 'weeks',
+               'request_companions'];
 $$;
 
 
@@ -11911,6 +12236,131 @@ end $$;
 
 
 ALTER FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+begin
+  perform public._ask_plan_guard(p_department_id, p_week_start);
+  return public._ask_plan_raw_week(p_department_id, p_week_start)
+    || jsonb_build_object('history', public._ask_plan_history(p_department_id, p_week_start));
+end $$;
+
+
+ALTER FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ask_plan_run"("p_department_id" "uuid", "p_week_start" "date", "p_steps" "jsonb", "p_apply" boolean, "p_fingerprint" "text" DEFAULT NULL::"text", "p_agreed" "uuid"[] DEFAULT NULL::"uuid"[], "p_accept" "text"[] DEFAULT '{}'::"text"[], "p_text" "text" DEFAULT ''::"text", "p_source" "text" DEFAULT 'plan'::"text", "p_idea" "text" DEFAULT NULL::"text", "p_summary" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_fp text; v_before jsonb; v_after jsonb; v_wait_before int; v_wait_after int;
+  v_step jsonb; v_i int := 0; v_out jsonb; v_report jsonb := '[]'::jsonb; v_failed boolean := false;
+  v_people jsonb; v_agreed boolean; v_told jsonb; v_changes jsonb; v_res jsonb; v_status text;
+  v_plan uuid; v_txid bigint; v_msg text; v_detail text;
+begin
+  perform public._ask_plan_guard(p_department_id, p_week_start);
+  if jsonb_typeof(p_steps) <> 'array' or jsonb_array_length(p_steps) = 0 then raise exception 'plan_empty' using errcode = 'P0001'; end if;
+  if jsonb_array_length(p_steps) > 30 then raise exception 'plan_too_long' using errcode = 'P0001'; end if;
+  perform public._board_week_lock(p_department_id, p_week_start);
+  v_fp := public._ask_plan_fingerprint(p_department_id, p_week_start);
+  if p_apply and p_fingerprint is distinct from v_fp then
+    return jsonb_build_object('status', 'stale', 'fingerprint', v_fp);
+  end if;
+  v_before := public._ask_plan_rides_view(p_department_id, p_week_start);
+  v_wait_before := public._ask_plan_waiting_count(p_department_id, p_week_start);
+
+  begin
+    for v_step in select value from jsonb_array_elements(p_steps) loop
+      v_i := v_i + 1;
+      begin
+        v_out := public._ask_plan_step(p_department_id, p_week_start, v_step, p_accept);
+        v_people := coalesce(v_out -> 'people', '[]'::jsonb);
+        v_status := 'done';
+        if v_out ->> 'proposal' is not null then
+          v_agreed := p_agreed is null or not exists (
+            select 1 from jsonb_array_elements_text(v_people) x where not (x::uuid = any(p_agreed)));
+          if v_agreed then
+            v_res := public.agree_proposal_offline((v_out ->> 'proposal')::uuid);
+            if v_res ->> 'status' = 'withdrawn_stale' then
+              raise exception '%', coalesce(v_res ->> 'reason', 'proposal_stale') using errcode = 'P0001';
+            end if;
+            v_status := case when v_res ->> 'status' = 'waiting' then 'waiting' else 'done' end;
+          else
+            v_status := 'draft';
+          end if;
+        end if;
+        v_report := v_report || jsonb_build_object('i', v_i, 'op', v_step ->> 'op', 'ok', true, 'status', v_status, 'people', v_people);
+      exception when others then
+        get stacked diagnostics v_msg = message_text, v_detail = pg_exception_detail;
+        v_failed := true;
+        v_report := v_report || jsonb_build_object('i', v_i, 'op', v_step ->> 'op', 'ok', false, 'error', v_msg, 'detail', nullif(v_detail, ''));
+      end;
+    end loop;
+
+    v_after := public._ask_plan_rides_view(p_department_id, p_week_start);
+    v_wait_after := public._ask_plan_waiting_count(p_department_id, p_week_start);
+    -- who hears about it: held board notices and immediate ones written by this transaction
+    select coalesce(jsonb_agg(distinct x.pid), '[]'::jsonb) into v_told from (
+      select h.recipient_id as pid from public.held_notices h
+        where h.department_id = p_department_id and h.week_start = p_week_start and h.created_at = now()
+      union select n.recipient_id from public.notifications n
+        where n.department_id = p_department_id and n.created_at = now() and n.recipient_id <> (select auth.uid())) x;
+
+    if not p_apply or v_failed then
+      raise exception 'ask_plan_rollback' using errcode = 'P0001';
+    end if;
+    v_txid := public._audit_txid();
+    insert into public.board_plans (department_id, week_start, created_by, source, text, idea, steps, summary, txid)
+      values (p_department_id, p_week_start, (select auth.uid()), coalesce(p_source, 'plan'), coalesce(p_text, ''), p_idea, p_steps,
+              coalesce(p_summary, '{}'::jsonb), v_txid)
+      returning id into v_plan;
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    if v_msg <> 'ask_plan_rollback' then raise; end if;
+  end;
+
+  select coalesce(jsonb_agg(jsonb_build_object('ride_id', k, 'before', v_before -> k, 'after', v_after -> k) order by k), '[]'::jsonb)
+    into v_changes
+    from (select jsonb_object_keys(v_before) k union select jsonb_object_keys(v_after)) keys
+    where (v_before -> k) is distinct from (v_after -> k);
+
+  return jsonb_build_object(
+    'status', case when v_plan is not null then 'applied' when v_failed then 'refused' else 'checked' end,
+    'plan_id', v_plan, 'txid', v_txid, 'fingerprint', v_fp, 'steps', v_report, 'changes', v_changes, 'told', v_told,
+    'waiting_before', v_wait_before, 'waiting_after', v_wait_after);
+end $$;
+
+
+ALTER FUNCTION "public"."ask_plan_run"("p_department_id" "uuid", "p_week_start" "date", "p_steps" "jsonb", "p_apply" boolean, "p_fingerprint" "text", "p_agreed" "uuid"[], "p_accept" "text"[], "p_text" "text", "p_source" "text", "p_idea" "text", "p_summary" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ask_plan_undo"("p_plan_id" "uuid", "p_redo" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_plan public.board_plans%rowtype; v_tx bigint;
+begin
+  select * into v_plan from public.board_plans where id = p_plan_id for update;
+  if not found then raise exception 'plan_not_found' using errcode = 'P0001'; end if;
+  perform public._ask_plan_guard(v_plan.department_id, v_plan.week_start);
+  if not p_redo then
+    if v_plan.undone_at is not null then raise exception 'plan_already_undone' using errcode = 'P0001'; end if;
+    v_tx := public.undo_board_change(v_plan.department_id, v_plan.week_start, array[v_plan.txid]);
+    update public.board_plans set undone_at = now(), undo_txid = v_tx where id = p_plan_id;
+  else
+    if v_plan.undone_at is null then raise exception 'plan_not_undone' using errcode = 'P0001'; end if;
+    v_tx := public.undo_board_change(v_plan.department_id, v_plan.week_start, array[v_plan.undo_txid]);
+    update public.board_plans set undone_at = null, undo_txid = null, txid = v_tx where id = p_plan_id;
+  end if;
+  return jsonb_build_object('plan_id', p_plan_id, 'txid', v_tx, 'undone', not p_redo);
+end $$;
+
+
+ALTER FUNCTION "public"."ask_plan_undo"("p_plan_id" "uuid", "p_redo" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."ask_record_turn"("p_conversation_id" "uuid", "p_position" integer, "p_turn" "jsonb") RETURNS "uuid"
@@ -20140,6 +20590,9 @@ declare
   v_name text;
   v_at timestamptz;
 begin
+  if coalesce(current_setting('app.audit_reason', true), '') = 'undo_board_change' then
+    return new;
+  end if;
   select * into q from public.requests where id = new.request_id;
   if not found
      or q.status in ('withdrawn', 'cancelled')
@@ -22693,6 +23146,9 @@ declare
   v_prev_flag text := coalesce(current_setting('app.system_status_transition', true), 'off');
 begin
   if tg_op = 'INSERT' or new.status = old.status then
+    return new;
+  end if;
+  if coalesce(current_setting('app.audit_reason', true), '') = 'undo_board_change' then
     return new;
   end if;
 
@@ -35394,6 +35850,30 @@ ALTER TABLE "public"."audit_log" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENT
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."board_plans" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "department_id" "uuid" NOT NULL,
+    "week_start" "date" NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "source" "text" DEFAULT 'plan'::"text" NOT NULL,
+    "text" "text" DEFAULT ''::"text" NOT NULL,
+    "idea" "text",
+    "steps" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "summary" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "txid" bigint NOT NULL,
+    "undone_at" timestamp with time zone,
+    "undo_txid" bigint,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "board_plans_source_check" CHECK (("source" = ANY (ARRAY['plan'::"text", 'fix'::"text"])))
+);
+
+ALTER TABLE ONLY "public"."board_plans" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."board_plans" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."board_seen_marks" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "profile_id" "uuid" NOT NULL,
@@ -37874,6 +38354,11 @@ ALTER TABLE ONLY "public"."audit_log"
 
 
 
+ALTER TABLE ONLY "public"."board_plans"
+    ADD CONSTRAINT "board_plans_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."board_seen_marks"
     ADD CONSTRAINT "board_seen_marks_pkey" PRIMARY KEY ("id");
 
@@ -38438,6 +38923,10 @@ CREATE INDEX "audit_log_table_row_idx" ON "public"."audit_log" USING "btree" ("t
 
 
 CREATE INDEX "audit_log_txid_idx" ON "public"."audit_log" USING "btree" ("txid") WHERE ("txid" IS NOT NULL);
+
+
+
+CREATE INDEX "board_plans_week_idx" ON "public"."board_plans" USING "btree" ("department_id", "week_start", "created_at" DESC);
 
 
 
@@ -39431,6 +39920,10 @@ CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "publi
 
 
 
+CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "public"."request_companions" FOR EACH ROW EXECUTE FUNCTION "public"."audit_row"();
+
+
+
 CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "public"."requests" FOR EACH ROW EXECUTE FUNCTION "public"."audit_row"();
 
 
@@ -39476,6 +39969,10 @@ CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "publi
 
 
 CREATE OR REPLACE TRIGGER "audit_row" AFTER INSERT OR DELETE OR UPDATE ON "public"."weeks" FOR EACH ROW EXECUTE FUNCTION "public"."audit_row"();
+
+
+
+CREATE OR REPLACE TRIGGER "board_plans_set_updated_at" BEFORE UPDATE ON "public"."board_plans" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -40667,6 +41164,16 @@ ALTER TABLE ONLY "public"."audit_log"
 
 
 
+ALTER TABLE ONLY "public"."board_plans"
+    ADD CONSTRAINT "board_plans_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."board_plans"
+    ADD CONSTRAINT "board_plans_department_id_week_start_fkey" FOREIGN KEY ("department_id", "week_start") REFERENCES "public"."weeks"("department_id", "week_start") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."board_seen_marks"
     ADD CONSTRAINT "board_seen_marks_department_id_week_start_fkey" FOREIGN KEY ("department_id", "week_start") REFERENCES "public"."weeks"("department_id", "week_start") ON DELETE CASCADE;
 
@@ -41830,6 +42337,16 @@ CREATE POLICY "audit_log_select" ON "public"."audit_log" FOR SELECT TO "authenti
 
 
 
+ALTER TABLE "public"."board_plans" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "board_plans_select" ON "public"."board_plans" FOR SELECT TO "authenticated" USING ((( SELECT "public"."is_admin"() AS "is_admin") OR ("department_id" IN ( SELECT "d"."d"
+   FROM "public"."my_sadran_department_ids"() "d"("d"))) OR (("department_id", "week_start") IN ( SELECT "w"."department_id",
+    "w"."week_start"
+   FROM "public"."my_sadran_weeks"() "w"("department_id", "week_start")))));
+
+
+
 ALTER TABLE "public"."board_seen_marks" ENABLE ROW LEVEL SECURITY;
 
 
@@ -42927,6 +43444,46 @@ GRANT ALL ON FUNCTION "public"."_apply_reservation_answer"("p_res" "uuid", "p_ac
 
 REVOKE ALL ON FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_apply_series_span"("p_request_id" "uuid", "p_span" "jsonb", "p_car_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_at"("p_day" "date", "p_hhmm" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_at"("p_day" "date", "p_hhmm" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_fingerprint"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_fingerprint"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_guard"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_guard"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_step"("p_department_id" "uuid", "p_week_start" "date", "p_step" "jsonb", "p_accept" "text"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_step"("p_department_id" "uuid", "p_week_start" "date", "p_step" "jsonb", "p_accept" "text"[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_waiting_count"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_waiting_count"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
 
 
 
@@ -44539,6 +45096,24 @@ GRANT ALL ON FUNCTION "public"."ask_begin_turn"("p_profile_id" "uuid", "p_depart
 REVOKE ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) TO "service_role";
 GRANT ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+GRANT ALL ON FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ask_plan_run"("p_department_id" "uuid", "p_week_start" "date", "p_steps" "jsonb", "p_apply" boolean, "p_fingerprint" "text", "p_agreed" "uuid"[], "p_accept" "text"[], "p_text" "text", "p_source" "text", "p_idea" "text", "p_summary" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ask_plan_run"("p_department_id" "uuid", "p_week_start" "date", "p_steps" "jsonb", "p_apply" boolean, "p_fingerprint" "text", "p_agreed" "uuid"[], "p_accept" "text"[], "p_text" "text", "p_source" "text", "p_idea" "text", "p_summary" "jsonb") TO "service_role";
+GRANT ALL ON FUNCTION "public"."ask_plan_run"("p_department_id" "uuid", "p_week_start" "date", "p_steps" "jsonb", "p_apply" boolean, "p_fingerprint" "text", "p_agreed" "uuid"[], "p_accept" "text"[], "p_text" "text", "p_source" "text", "p_idea" "text", "p_summary" "jsonb") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ask_plan_undo"("p_plan_id" "uuid", "p_redo" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ask_plan_undo"("p_plan_id" "uuid", "p_redo" boolean) TO "service_role";
+GRANT ALL ON FUNCTION "public"."ask_plan_undo"("p_plan_id" "uuid", "p_redo" boolean) TO "authenticated";
 
 
 
@@ -47439,6 +48014,11 @@ GRANT ALL ON TABLE "public"."audit_log" TO "service_role";
 GRANT ALL ON SEQUENCE "public"."audit_log_id_seq" TO "anon";
 GRANT ALL ON SEQUENCE "public"."audit_log_id_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."audit_log_id_seq" TO "service_role";
+
+
+
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."board_plans" TO "authenticated";
+GRANT ALL ON TABLE "public"."board_plans" TO "service_role";
 
 
 

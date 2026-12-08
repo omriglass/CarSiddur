@@ -24,6 +24,8 @@ vi.mock("../../hooks", () => ({
   useProposalsForWeek: () => ({ data: mocks.proposals, isLoading: false, isError: false }),
   useCarsForDepartment: () => ({ data: [], isLoading: false, isError: false }),
   useAuditLog: () => ({ data: mocks.audit, isLoading: false, isError: false }),
+  useBoardPlans: () => ({ data: [] }),
+  useProfilesByIds: () => ({ data: [] }),
   useRestoreClosedRequestMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/features/siddur/hooks", () => ({ useDepartments: () => ({ data: [] }) }));

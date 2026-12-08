@@ -1,0 +1,487 @@
+{
+ "_comment": "AI3 showcase (REQ item 288, 'איך מתקנים?'): the showcase department's people and cars, with one crowded day - Tuesday (day 2) has 15 requests for 4 cars at home (the Kia is in the garage 08:00-12:00, the Honda stands in Hadera), so after auto-fill about half wait. Fake data. Read by scripts/qa/showcase.mjs --data.",
+ "department": {
+  "name": "מחלקת הדגמה איך מתקנים"
+ },
+ "sadranName": "סדרן הדגמה",
+ "members": [
+  {
+   "key": "m01",
+   "name": "דנה כהן",
+   "about": "regular driver at the kibbutz"
+  },
+  {
+   "key": "m02",
+   "name": "יואב לוי",
+   "origin": "חיפה",
+   "about": "lives in Haifa (default origin), drives"
+  },
+  {
+   "key": "m03",
+   "name": "רותי מזרחי",
+   "doesNotDrive": true,
+   "about": "does not drive"
+  },
+  {
+   "key": "m04",
+   "name": "מיכל אברהם",
+   "about": "parent; child נועה shared with m05, child איתי her own"
+  },
+  {
+   "key": "m05",
+   "name": "אבי אברהם",
+   "about": "parent; shares נועה with m04"
+  },
+  {
+   "key": "m06",
+   "name": "גיל פרץ",
+   "privateCar": {
+    "name": "הסובארו של גיל",
+    "plate": "SHW-P01",
+    "seats": {
+     "adults": 5,
+     "child_seats": 0,
+     "boosters": 0
+    }
+   },
+   "about": "owns a private car"
+  },
+  {
+   "key": "m07",
+   "name": "שירן ביטון",
+   "about": "very flexible, the volunteer driver"
+  },
+  {
+   "key": "m08",
+   "name": "עומר דהן",
+   "about": "multi-day traveller"
+  },
+  {
+   "key": "m09",
+   "name": "ליאת שגב",
+   "about": "parent of עמית; school drop-off, then work (chained rides)"
+  },
+  {
+   "key": "m10",
+   "name": "נעמה רז",
+   "doesNotDrive": true,
+   "about": "does not drive, nothing filed (a new request opens on הקפצה)"
+  },
+  {
+   "key": "m11",
+   "name": "תומר גל",
+   "about": "rides with ליאת to work on the way out only"
+  },
+  {
+   "key": "m12",
+   "name": "רון שמעוני",
+   "about": "drives; Binyamina in the morning"
+  },
+  {
+   "key": "m13",
+   "name": "עדי נחום",
+   "about": "drives; very flexible"
+  },
+  {
+   "key": "m14",
+   "name": "יעל ברק",
+   "about": "drives; Kfar Saba with luggage"
+  },
+  {
+   "key": "m15",
+   "name": "אורי טל",
+   "about": "drives; Haifa"
+  }
+ ],
+ "children": [
+  {
+   "name": "נועה אברהם",
+   "age": 4,
+   "guardians": [
+    "m04",
+    "m05"
+   ]
+  },
+  {
+   "name": "איתי אברהם",
+   "age": 9,
+   "guardians": [
+    "m04"
+   ]
+  },
+  {
+   "name": "עמית שגב",
+   "age": 7,
+   "guardians": [
+    "m09"
+   ]
+  }
+ ],
+ "cars": [
+  {
+   "key": "van",
+   "name": "ואן 7 מקומות",
+   "plate": "SHW-001",
+   "features": [
+    "large_trunk"
+   ],
+   "seats": [
+    {
+     "adults": 7,
+     "child_seats": 0,
+     "boosters": 0
+    },
+    {
+     "adults": 5,
+     "child_seats": 2,
+     "boosters": 0
+    }
+   ]
+  },
+  {
+   "key": "kids",
+   "name": "סקודה עם 2 מושבי ילד",
+   "plate": "SHW-002",
+   "features": [],
+   "seats": [
+    {
+     "adults": 5,
+     "child_seats": 0,
+     "boosters": 0
+    },
+    {
+     "adults": 3,
+     "child_seats": 2,
+     "boosters": 0
+    },
+    {
+     "adults": 3,
+     "child_seats": 1,
+     "boosters": 1
+    }
+   ]
+  },
+  {
+   "key": "small",
+   "name": "קיה קטנה",
+   "plate": "SHW-003",
+   "features": [],
+   "seats": [
+    {
+     "adults": 4,
+     "child_seats": 0,
+     "boosters": 0
+    }
+   ]
+  },
+  {
+   "key": "hadera",
+   "name": "הונדה שחונה בחדרה",
+   "plate": "SHW-004",
+   "features": [],
+   "base": "חדרה",
+   "seats": [
+    {
+     "adults": 5,
+     "child_seats": 0,
+     "boosters": 0
+    }
+   ]
+  },
+  {
+   "key": "plain",
+   "name": "קורולה",
+   "plate": "SHW-005",
+   "features": [],
+   "seats": [
+    {
+     "adults": 5,
+     "child_seats": 0,
+     "boosters": 0
+    }
+   ]
+  }
+ ],
+ "maintenance": [
+  {
+   "car": "small",
+   "day": 2,
+   "from": "08:00",
+   "to": "12:00",
+   "reason": "טיפול 10,000 ק\"מ"
+  }
+ ],
+ "requests": [
+  {
+   "id": "T1",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m01",
+   "dest": "תל אביב",
+   "depart": "08:00",
+   "ret": "13:00",
+   "flex": [
+    "30 min",
+    "30 min",
+    "30 min",
+    "30 min"
+   ],
+   "rideType": "work"
+  },
+  {
+   "id": "T2",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m05",
+   "dest": "תל אביב",
+   "depart": "08:30",
+   "ret": "12:30",
+   "flex": [
+    "1 hour",
+    "1 hour",
+    "1 hour",
+    "1 hour"
+   ],
+   "rideType": "errands"
+  },
+  {
+   "id": "T3",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m02",
+   "origin": "@default",
+   "dest": "עפולה",
+   "depart": "09:00",
+   "ret": "13:00",
+   "rideType": "work"
+  },
+  {
+   "id": "T4",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m04",
+   "dest": "עפולה",
+   "depart": "10:00",
+   "ret": "12:00",
+   "flex": [
+    "1 hour",
+    "1 hour",
+    "1 hour",
+    "1 hour"
+   ],
+   "rideType": "healthcare"
+  },
+  {
+   "id": "T5",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m06",
+   "dest": "נתניה",
+   "depart": "09:00",
+   "ret": "12:00",
+   "flex": [
+    "1 hour",
+    "1 hour",
+    "1 hour",
+    "1 hour"
+   ],
+   "rideType": "work"
+  },
+  {
+   "id": "T6",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m07",
+   "dest": "נתניה",
+   "depart": "09:30",
+   "ret": "12:30",
+   "flex": [
+    "2 hours",
+    "2 hours",
+    "2 hours",
+    "2 hours"
+   ],
+   "rideType": "errands"
+  },
+  {
+   "id": "T7",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m08",
+   "dest": "חיפה",
+   "depart": "08:00",
+   "ret": "11:00",
+   "flex": [
+    "2 hours",
+    "2 hours",
+    "2 hours",
+    "2 hours"
+   ],
+   "rideType": "errands"
+  },
+  {
+   "id": "T8",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m15",
+   "dest": "חיפה",
+   "depart": "10:00",
+   "ret": "14:00",
+   "flex": [
+    "0",
+    "30 min",
+    "0",
+    "30 min"
+   ],
+   "rideType": "work"
+  },
+  {
+   "id": "T9",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m09",
+   "dest": "חדרה",
+   "depart": "08:00",
+   "ret": "10:00",
+   "rideType": "work"
+  },
+  {
+   "id": "T10",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m11",
+   "dest": "זכרון יעקב",
+   "depart": "09:00",
+   "ret": "11:00",
+   "flex": [
+    "1 hour",
+    "1 hour",
+    "1 hour",
+    "1 hour"
+   ],
+   "rideType": "errands"
+  },
+  {
+   "id": "T11",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m12",
+   "dest": "בנימינה",
+   "depart": "08:30",
+   "ret": "10:30",
+   "flex": [
+    "30 min",
+    "30 min",
+    "30 min",
+    "30 min"
+   ],
+   "rideType": "work"
+  },
+  {
+   "id": "T12",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m13",
+   "dest": "פרדס חנה",
+   "depart": "11:00",
+   "ret": "13:00",
+   "flex": [
+    "2 hours",
+    "2 hours",
+    "2 hours",
+    "2 hours"
+   ],
+   "rideType": "errands"
+  },
+  {
+   "id": "T13",
+   "day": 2,
+   "trip": "round_trip",
+   "member": "m14",
+   "dest": "כפר סבא",
+   "depart": "08:00",
+   "ret": "14:00",
+   "luggage": true,
+   "rideType": "other"
+  },
+  {
+   "id": "T14",
+   "member": "m03",
+   "day": 2,
+   "trip": "drop_off",
+   "pickup": true,
+   "dest": "בנימינה",
+   "depart": "08:30",
+   "ret": "10:30",
+   "rideType": "healthcare"
+  },
+  {
+   "id": "T15",
+   "member": "m10",
+   "day": 2,
+   "trip": "drop_off",
+   "pickup": true,
+   "dest": "חדרה",
+   "depart": "09:00",
+   "ret": "11:00",
+   "rideType": "healthcare"
+  }
+ ],
+ "freeText": "קניון חוצות המפרץ",
+ "carDetails": [
+  {
+   "car": "plain",
+   "corporation": "אלבר",
+   "model": "טויוטה קורולה",
+   "tireFront": 32,
+   "tireRear": 30,
+   "responsible": "m01"
+  }
+ ],
+ "carIssues": [
+  {
+   "car": "plain",
+   "member": "m07",
+   "category": "warning_light",
+   "description": "נורת לחץ אוויר בצמיגים דולקת"
+  },
+  {
+   "car": "plain",
+   "member": "m04",
+   "category": "physical_damage",
+   "description": "שריטה בדלת האחורית הימנית"
+  }
+ ],
+ "guideTopics": [
+  {
+   "key": "tpms",
+   "title": "איפוס חיישן לחץ אוויר",
+   "required": true
+  },
+  {
+   "key": "seat",
+   "title": "חיבור כיסא בטיחות",
+   "required": false
+  }
+ ],
+ "guides": [
+  {
+   "car": "plain",
+   "topic": "tpms",
+   "steps": [
+    "מנפחים את כל הצמיגים ללחץ שכתוב בדף הרכב.",
+    "מניעים את הרכב ולוחצים על כפתור האיפוס מתחת להגה, משמאל, עד שהנורה מהבהבת שלוש פעמים.",
+    "נוסעים כ-10 דקות מעל 40 קמ\"ש — הנורה נכבית."
+   ]
+  },
+  {
+   "car": "kids",
+   "topic": "seat",
+   "steps": [
+    "מושכים את רצועות האיזופיקס מהמושב האחורי.",
+    "מחברים את הכיסא עד שנשמעת נקישה בשני הצדדים.",
+    "מותחים את הרצועה העליונה לטבעת שמאחורי המושב."
+   ]
+  }
+ ]
+}

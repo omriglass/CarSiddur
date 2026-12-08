@@ -3,7 +3,7 @@
 // car and request demonstrates one principle - for hands-on testing and as a checklist reference.
 // Same building blocks as `qa:week` (scripts/qa/generate-week.mjs); data in showcase-data.json.
 //
-// Usage: npm run qa:showcase -- --out <dir> [--api <url>] [--tag showcase] [--this-week]
+// Usage: npm run qa:showcase -- --out <dir> [--api <url>] [--tag showcase] [--this-week] [--data <file>]
 // The owner's own stack (127.0.0.1:54321) needs QA_OWNER_STACK=1 (qa-common.mjs).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +16,9 @@ import {
 import { Ctx, buildPayload, createAccounts, installPlaces, openWeek } from "./generate-week.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const DATA = JSON.parse(readFileSync(path.join(here, "showcase-data.json"), "utf8"));
+// --data <file>: another fixed department in the same format (e.g. scripts/qa/ai3-crowded-data.json, AI3's crowded day).
+const dataArg = process.argv.indexOf("--data");
+const DATA = JSON.parse(readFileSync(dataArg > 0 ? path.resolve(process.argv[dataArg + 1]) : path.join(here, "showcase-data.json"), "utf8"));
 
 const hhmm = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 
@@ -191,8 +193,8 @@ export async function buildShowcase({ out, apiUrl, tag = "showcase", log = conso
 
 const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {
-  const args = parseArgs(process.argv.slice(2), { out: "", api: "", tag: "showcase", "this-week": false });
-  if (!args.out) { console.error("usage: npm run qa:showcase -- --out <dir> [--api <url>] [--tag showcase] [--this-week]"); process.exit(2); }
+  const args = parseArgs(process.argv.slice(2), { out: "", api: "", tag: "showcase", "this-week": false, data: "" });
+  if (!args.out) { console.error("usage: npm run qa:showcase -- --out <dir> [--api <url>] [--tag showcase] [--this-week] [--data <file>]"); process.exit(2); }
   buildShowcase({ out: path.resolve(args.out), apiUrl: args.api, tag: args.tag, thisWeek: args["this-week"] === true })
     .then((r) => {
       console.log(`week ${r.world.weekStart}, department ${r.world.department.slug}; Sadran ${r.world.sadran.email}; password ${MEMBER_PASSWORD}`);

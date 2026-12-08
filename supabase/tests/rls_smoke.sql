@@ -884,6 +884,8 @@ declare
   guard constant text := '(auth\.uid\(\)|is_admin\(|is_approved\(|member_of\(|is_sadran\(|is_sadran_any\(|can_manage_week\(|can_manage_operations\(|can_manage_|request_related\(|ride_related\(|not_authorized)';
   reviewed constant text[] := array[
     'answer_proposal: the secret token is the permission (ARCHITECTURE §8)',
+    'ask_plan_context: delegates to _ask_plan_guard (can_manage_week + the admin''s ask_access switch)',
+    'ask_plan_undo: delegates to _ask_plan_guard and undo_board_change',
     'car_base_location: a place id of a car; cars are readable across departments (TEST 18)',
     'day_date_label: pure formatting',
     'enter_waiting_list: delegates to submit_request',

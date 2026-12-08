@@ -48,7 +48,7 @@ declare
   change_b uuid;
   v_result jsonb;
   v_status public.request_status; v_reason text; v_version int;
-  block_b uuid; issue_b uuid; task_b uuid;
+  block_b uuid; issue_b uuid; task_b uuid; plan_b uuid;
 begin
   -----------------------------------------------------------------------
   -- Fixtures: department B, entirely separate from department A (sadran_a is deliberately
@@ -241,6 +241,12 @@ begin
   perform pg_temp.expect_refused('board.mark_board_seen', format('select public.mark_board_seen(%L, %L)', dept_b, week_b));
   perform pg_temp.expect_refused('board.undo_board_change', format('select public.undo_board_change(%L, %L, array[1]::bigint[])', dept_b, week_b));
   perform pg_temp.expect_refused('rides.cancel_ride', format('select public.cancel_ride(%L, %L, %L)', ride_b, 'attack', ride_b_version));
+  -- AI2 (REQ item 287): changes in words on department B's board
+  perform pg_temp.expect_refused('board.ask_plan_context', format('select public.ask_plan_context(%L, %L)', dept_b, week_b));
+  perform pg_temp.expect_refused('board.ask_plan_run', format('select public.ask_plan_run(%L, %L, %L::jsonb, false)', dept_b, week_b, '[{"op":"unmerge"}]'));
+  insert into public.board_plans (department_id, week_start, created_by, steps, txid)
+    values (dept_b, week_b, member_b, '[]', 1) returning id into plan_b;
+  perform pg_temp.expect_refused('board.ask_plan_undo', format('select public.ask_plan_undo(%L)', plan_b));
   -- REQ §13.101: placement / request features
   perform pg_temp.expect_refused('rides.set_ride_driver', format('select public.set_ride_driver(%L, %L, %L)', ride_b, member_b, ride_b_version));
   -- WH1: setting the driver from the people list, and the choices behind it (empty for a ride the caller may not change)
@@ -491,7 +497,7 @@ declare
   iso_covered text[] := array[
     'submit_request','withdraw_request','set_manual_boost','set_freed_slot_opt_out','set_request_children','answer_short_turnaround',
     'set_request_companions','withdraw_all_requests','submit_series_request','enter_waiting_list','apply_solver_result',
-    'edit_ride','edit_ride_over_reservation','reservation_into_ride','cancel_ride','unassign_ride','restore_removed_reservation','board_changes_since','board_live_events','mark_board_seen','undo_board_change','unmerge_request','split_ride_companion','merge_preview','merge_previews','set_request_trip_type','switch_request_plan','ride_route','request_ride_change','request_ride_shorten','ride_shorten_options','ride_shorten_options_for_request','set_ride_editors','ride_editor_withdraw_request','ride_editor_cancel_ride','respond_ride_change','cancel_ride_change',
+    'edit_ride','edit_ride_over_reservation','reservation_into_ride','cancel_ride','unassign_ride','restore_removed_reservation','board_changes_since','board_live_events','mark_board_seen','undo_board_change','ask_plan_context','ask_plan_run','ask_plan_undo','unmerge_request','split_ride_companion','merge_preview','merge_previews','set_request_trip_type','switch_request_plan','ride_route','request_ride_change','request_ride_shorten','ride_shorten_options','ride_shorten_options_for_request','set_ride_editors','ride_editor_withdraw_request','ride_editor_cancel_ride','respond_ride_change','cancel_ride_change',
     'update_ride_public_notes','add_ride_passengers','ride_add_matching_requests','set_ride_passengers','remove_ride_person','remove_ride_person_told','remove_ride_requester','remove_ride_requester_told','set_ride_person_part','leave_ride_as_guest','cancel_ride_part',
     'log_car_care','report_car_issue','log_car_kilometrage','set_car_kilometrage','submit_car_checklist','upsert_car_checklist_item','move_car_checklist_item','delete_car_checklist_item','upsert_car_guide_topic','move_car_guide_topic','delete_car_guide_topic','save_car_guide','delete_car_guide','request_car_tasks','withdraw_car_task','complete_car_task','merge_destination','suggest_destination','car_mileage_totals',
     'admin_approve_member','admin_update_member','admin_set_sadran_assignments',

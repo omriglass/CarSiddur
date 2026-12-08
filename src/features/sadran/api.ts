@@ -1301,3 +1301,57 @@ export async function placeOneWayPair(outId: string, returnId: string, carId: st
 export async function markBoardSeen(departmentId: string, weekStart: string): Promise<number> {
   return Number(await rpc("mark_board_seen", { p_department_id: departmentId, p_week_start: weekStart }));
 }
+
+// ---------------------------------------------------------------------------
+// AI2 / AI3 (REQ items 287, 288): plans in words — the week as the model sees it, the server's dry run / apply, undo
+// ---------------------------------------------------------------------------
+
+/** The raw week (`ask_plan_context`, opted-in Sadran only); `buildPlanContext` turns it into refs. */
+export async function fetchAskPlanContext(departmentId: string, weekStart: string): Promise<unknown> {
+  return rpc("ask_plan_context", { p_department_id: departmentId, p_week_start: weekStart });
+}
+
+export interface AskPlanStepResult { i: number; op: string; ok: boolean; status?: "done" | "draft" | "waiting"; people?: string[]; error?: string; detail?: string | null }
+export interface AskPlanRideView {
+  car_id: string | null; starts_at: string; ends_at: string; status: string; driver_id: string | null; needs_driver: boolean;
+  origin: string | null; destination: string | null; people: string[];
+}
+export interface AskPlanRunResult {
+  status: "checked" | "refused" | "applied" | "stale";
+  plan_id?: string | null; txid?: number | null; fingerprint: string;
+  steps?: AskPlanStepResult[];
+  changes?: { ride_id: string; before: AskPlanRideView | null; after: AskPlanRideView | null }[];
+  told?: string[]; waiting_before?: number; waiting_after?: number;
+}
+
+export interface AskPlanRunInput {
+  departmentId: string; weekStart: string; steps: Record<string, unknown>[]; apply: boolean;
+  fingerprint?: string; agreed?: string[] | null; accept?: string[]; text?: string; source?: "plan" | "fix"; idea?: string | null; summary?: Json;
+}
+
+/** The dry run (apply = false: nothing stays) or the all-or-nothing apply of a plan. */
+export async function askPlanRun(input: AskPlanRunInput): Promise<AskPlanRunResult> {
+  return (await rpc("ask_plan_run", {
+    p_department_id: input.departmentId, p_week_start: input.weekStart, p_steps: input.steps as unknown as Json, p_apply: input.apply,
+    ...(input.fingerprint ? { p_fingerprint: input.fingerprint } : {}),
+    ...(input.agreed ? { p_agreed: input.agreed } : {}),
+    p_accept: input.accept ?? [], p_text: input.text ?? "", p_source: input.source ?? "plan",
+    ...(input.idea ? { p_idea: input.idea } : {}),
+    ...(input.summary ? { p_summary: input.summary } : {}),
+  })) as unknown as AskPlanRunResult;
+}
+
+/** Undo (or redo) a whole plan. */
+export async function askPlanUndo(planId: string, redo = false): Promise<void> {
+  await rpc("ask_plan_undo", { p_plan_id: planId, p_redo: redo });
+}
+
+export type BoardPlanRow = Database["public"]["Tables"]["board_plans"]["Row"];
+
+/** The week's plans, newest first (the change log's "תוכניות"). */
+export async function fetchBoardPlans(departmentId: string, weekStart: string): Promise<BoardPlanRow[]> {
+  const { data, error } = await supabase.from("board_plans").select("*")
+    .eq("department_id", departmentId).eq("week_start", weekStart).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
