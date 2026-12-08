@@ -111,3 +111,11 @@ export function refsToNames(text: string, names: PlanNames): string {
     return name && name !== "—" ? name : whole;
   });
 }
+
+/** A refusal the board itself would turn into a "do it anyway?" question: the waiver `ask_plan_run` takes in `p_accept`
+ * and the board's own button label (REQ §13.175 a long detour, §13.111 a no large trunk). */
+export function waiverFor(error: string | undefined): { key: "long_detour" | "small_trunk"; label: string } | null {
+  if (error === "merge_detour_too_long") return { key: "long_detour", label: he.mergedRide.longDetourConfirm };
+  if (error === "needs_large_trunk" || error === "merge_luggage_needs_large_trunk") return { key: "small_trunk", label: he.sadranBoard.chainBreakConfirm };
+  return null;
+}

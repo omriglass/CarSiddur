@@ -1163,6 +1163,7 @@ declare
   v_from uuid; v_to uuid; v_min int; v_legs text; v_payload jsonb; v_owner uuid; v_pid uuid;
   v_small boolean := 'small_trunk' = any(coalesce(p_accept, '{}'));
   v_short boolean := 'short_turnaround' = any(coalesce(p_accept, '{}'));
+  v_long boolean := 'long_detour' = any(coalesce(p_accept, '{}'));
 begin
   if v_op = 'swap_cars' then
     v_day := (p_step ->> 'day')::date;
@@ -1182,7 +1183,8 @@ begin
     v_legs := coalesce(nullif(p_step ->> 'legs', ''), 'both');
     v_payload := jsonb_build_object('ride_id', p_step ->> 'into', 'legs', jsonb_build_array(jsonb_build_object(
       'ride_id', p_step ->> 'into', 'role', 'passenger', 'leg', v_legs, 'car_mode', 'passenger')))
-      || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end;
+      || case when v_small then '{"allow_small_trunk": true}'::jsonb else '{}'::jsonb end
+      || case when v_long then '{"allow_long_detour": true}'::jsonb else '{}'::jsonb end;
     v_prop := public.create_proposal((p_step ->> 'request')::uuid, (p_step ->> 'into')::uuid, 'merge', v_payload, '', '{}', 'sadran');
     select coalesce(array_agg(pp.profile_id), '{}') into v_people from public.proposal_parties pp where pp.proposal_id = v_prop and pp.profile_id <> v_me;
     return jsonb_build_object('people', to_jsonb(v_people), 'proposal', v_prop);

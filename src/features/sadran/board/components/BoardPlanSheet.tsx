@@ -21,11 +21,11 @@ import {
 } from "../../../../../supabase/functions/_shared/askPlan";
 import { fixHistory, fixPromptText, normalizeFix } from "../../../../../supabase/functions/_shared/askFix";
 import { askPlanRun, fetchAskPlanContext, type AskPlanRunResult } from "../../api";
-import { consentPeople, planNames, refsToNames, refusalText, rideViewLine, stepLine, type PlanNames } from "../plan/planView";
+import { consentPeople, planNames, refsToNames, refusalText, rideViewLine, stepLine, waiverFor, type PlanNames } from "../plan/planView";
 
 type Mode = "plan" | "fix";
 interface Prepared { raw: PlanRawWeek; context: PlanContext; refs: PlanRefs; names: PlanNames; prompt: string }
-interface Item { title?: string; idea?: string; steps: PlanStep[]; ids: Record<string, unknown>[]; result: AskPlanRunResult | null; consent: Record<string, "yes" | "draft"> }
+interface Item { title?: string; idea?: string; steps: PlanStep[]; ids: Record<string, unknown>[]; result: AskPlanRunResult | null; consent: Record<string, "yes" | "draft">; accept: string[] }
 
 export interface BoardPlanSheetProps {
   open: boolean;
@@ -99,8 +99,22 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
   async function dryRun(list: Omit<Item, "result" | "consent">[]): Promise<Item[]> {
     return Promise.all(list.map(async (item) => ({
       ...item, consent: {},
-      result: await askPlanRun({ departmentId, weekStart, steps: item.ids, apply: false }).catch((error) => { showErrorToast(error); return null; }),
+      result: await askPlanRun({ departmentId, weekStart, steps: item.ids, apply: false, accept: item.accept })
+        .catch((error) => { showErrorToast(error); return null; }),
     })));
+  }
+
+  // the board's own "do it anyway?" on a refused step: checked again with the waiver
+  async function waive(index: number, key: string) {
+    const item = items?.[index];
+    if (!item) return;
+    setBusy(true);
+    try {
+      const [next] = await dryRun([{ title: item.title, idea: item.idea, steps: item.steps, ids: item.ids, accept: [...new Set([...item.accept, key])] }]);
+      setItems((list) => list?.map((it, i) => (i === index ? next! : it)) ?? null);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function check() {
@@ -119,11 +133,11 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
       if (mode === "fix") {
         const fix = normalizeFix(parsed, context);
         setNote(fix.note ? refsToNames(fix.note, prepared.names) : null);
-        list = fix.alternatives.map((alt) => ({ title: refsToNames(alt.title, prepared.names), idea: refsToNames(alt.idea, prepared.names), steps: alt.plan.steps, ids: resolvePlanSteps(alt.plan.steps, refs, context) }));
+        list = fix.alternatives.map((alt) => ({ title: refsToNames(alt.title, prepared.names), idea: refsToNames(alt.idea, prepared.names), steps: alt.plan.steps, ids: resolvePlanSteps(alt.plan.steps, refs, context), accept: [] }));
       } else {
         const { plan } = normalizePlan(parsed, context);
         setNote(plan.intent === "plan" ? null : refsToNames(plan.note ?? "", prepared.names));
-        if (plan.intent === "plan") list = [{ steps: plan.steps, ids: resolvePlanSteps(plan.steps, refs, context) }];
+        if (plan.intent === "plan") list = [{ steps: plan.steps, ids: resolvePlanSteps(plan.steps, refs, context), accept: [] }];
       }
       setItems(await dryRun(list));
     } finally {
@@ -138,7 +152,7 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
     try {
       const agreed = Object.entries(item.consent).filter(([, v]) => v === "yes").map(([id]) => id);
       const result = await askPlanRun({
-        departmentId, weekStart, steps: item.ids, apply: true, fingerprint: item.result.fingerprint, agreed,
+        departmentId, weekStart, steps: item.ids, apply: true, fingerprint: item.result.fingerprint, agreed, accept: item.accept,
         text: text.trim(), source: mode, idea: item.idea ?? null,
         summary: { steps: item.steps.map((s) => stepLine(s, prepared.context, prepared.names)), title: item.title ?? null },
       });
@@ -146,7 +160,7 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
         toast.message(he.boardPlan.stale);
         const fresh = await prepare();
         setPrepared(fresh);
-        setItems(await dryRun(items!.map(({ title, idea, steps, ids }) => ({ title, idea, steps, ids }))));
+        setItems(await dryRun(items!.map(({ title, idea, steps, ids, accept }) => ({ title, idea, steps, ids, accept }))));
         return;
       }
       if (result.status !== "applied" || !result.plan_id) {
@@ -209,7 +223,7 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
             <div className={items.length > 1 ? "grid gap-3 lg:grid-cols-3" : "space-y-3"}>
               {items.map((item, index) => (
                 <PlanCard key={index} index={index} item={item} mode={mode} prepared={prepared} busy={busy}
-                  onConsent={(person, value) => setConsent(index, person, value)} onConfirm={() => void confirm(index)} />
+                  onConsent={(person, value) => setConsent(index, person, value)} onConfirm={() => void confirm(index)} onWaive={(key) => void waive(index, key)} />
               ))}
             </div>
           ) : null}
@@ -219,9 +233,9 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
   );
 }
 
-function PlanCard({ index, item, mode, prepared, busy, onConsent, onConfirm }: {
+function PlanCard({ index, item, mode, prepared, busy, onConsent, onConfirm, onWaive }: {
   index: number; item: Item; mode: Mode; prepared: Prepared; busy: boolean;
-  onConsent: (person: string, value: "yes" | "draft") => void; onConfirm: () => void;
+  onConsent: (person: string, value: "yes" | "draft") => void; onConfirm: () => void; onWaive: (key: string) => void;
 }) {
   const { context, names } = prepared;
   const result = item.result;
@@ -243,11 +257,21 @@ function PlanCard({ index, item, mode, prepared, busy, onConsent, onConfirm }: {
       </ol>
       {!result ? null : (
         <>
-          {refused.map((s) => (
-            <p key={s.i} className="text-sm text-destructive" data-testid="board-plan-refused">
-              {tv("boardPlan.refused", { n: String(s.i), reason: refusalText(s.error) })}
-            </p>
-          ))}
+          {refused.map((s) => {
+            const waiver = waiverFor(s.error);
+            return (
+              <div key={s.i} className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-destructive" data-testid="board-plan-refused">
+                  {tv("boardPlan.refused", { n: String(s.i), reason: refusalText(s.error) })}
+                </p>
+                {waiver ? (
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onWaive(waiver.key)} data-testid={`board-plan-waive-${waiver.key}`}>
+                    {waiver.label}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
           {refused.length === 0 ? (
             <>
               <p className="text-sm font-medium">{he.boardPlan.whatChanges}</p>
