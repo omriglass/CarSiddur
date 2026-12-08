@@ -915,6 +915,14 @@ Members do not see the log; their own items keep the existing request detail.
 
 All admin lists share one pattern: search box, table (cards on phone), row click → side sheet editor, "+ הוסף" button, archived filter. Destructive actions require typing the item name.
 
+### 4.6a Changes in words on the board (REQ item 287, AI2 — designed 2026-12-08, not built)
+
+- **Entry:** board header, a chat-icon button "שינויים במילים" (for `can_manage_week`; greyed with "לא זמין כרגע" when the `ask` probe says so). Opens the AI1 chat sheet in *plan* mode; hint "למשל: תחליף בין הטויוטה לסקודה ביום שני". Calls carry `x-app-surface: board`.
+- **Plan card:** "תוכנית" + tag "טיוטה"; numbered steps: "החלפת רכבים ביום ב׳ 9.12: טויוטה ↔ סקודה", "צירוף דנה כהן לנסיעה של יואב לוי (הלוך וחזור)", "הזזת הנסיעה של רון: 08:00–12:00 ← 09:00–13:00", "הוספת עדי לנסיעה של רון", "הוצאת עדי מהנסיעה של יואב", "רון נוהג/ת בנסיעה של עדי", "שיבוץ מיכל מרשימת ההמתנה בסקודה", "העברת הסקודה מחיפה לנבו ב־17:00". While checking: "בודק…". Then "מה ישתנה:" (per ride, before ← after: car, hours, people, route), "יקבלו הודעה: …" / "אף אחד לא יקבל הודעה.", "לא אפשרי: שלב N — <reason>". Per affected person: "דיברת עם X על השינויים?" (their steps) — "כן, כבר סיכמנו" / "שמירה כטיוטה". Buttons "אישור" (disabled while anything is refused or unanswered) / "ביטול", small "👎 לא הבין". Done: toast "התוכנית בוצעה — N שינויים" with "ביטול"; stale: "הסידור השתנה מאז הבדיקה — בדקתי שוב." and the card re-checked.
+- **Undo:** the board's ↶ (and the toast's "ביטול"), tooltip "ביטול התוכנית", runs the stored inverse plan through the same check → apply; rides changed since → `ConfirmDialog` "מאז התוכנית שונו: …. לבטל בכל זאת?" ("לבטל את התוכנית" / "חזרה"). Done: "התוכנית בוטלה".
+- **Change log (§4.6):** a "תוכניות" section: "ב׳ 9.12 14:05 · נועה: “…”", the steps, "בוצעה" / "בוטלה ב־14:20"; request history: "שונתה בתוכנית: “…”".
+- **JSON test path:** on the card's ⋮: "העתקת הבקשה (JSON)" / "הדבקת תשובה (JSON)"; unreadable: "התשובה לא קריאה".
+
 ### 5.1 Departments (`/admin/departments`)
 Name, active, default policy, default Sadran, weekly-cycle overrides (link to §5.10). Members and cars counts as columns.
 
