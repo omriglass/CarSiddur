@@ -1118,12 +1118,12 @@ export const heSadran = {
     out: "הקפצה",
     pickup: "איסוף",
   },
-  // REQ items 287 (AI2, wordings owner-approved 2026-12-08) and 288 (AI3, "איך מתקנים?").
+  // REQ items 287 (AI2, wordings owner-approved 2026-12-08) and 288 (AI3, "סוכן חכם").
   boardPlan: {
     button: "שינויים במילים",
     title: "שינויים במילים",
     tabPlan: "שינויים במילים",
-    tabFix: "איך מתקנים?",
+    tabFix: "סוכן חכם",
     planHint: "למשל: תחליף בין הטויוטה לסקודה ביום שני",
     fixHint: "למשל: גל לא יכול לנסוע עם עומרי ביום שלישי, זה מאריך לו את הנסיעה. איך מסדרים?",
     copyRequest: "העתקת הבקשה (JSON)",

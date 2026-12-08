@@ -100,3 +100,14 @@ export function refusalText(code: string | undefined): string {
 export function consentPeople(result: AskPlanRunResult | null | undefined): string[] {
   return [...new Set((result?.steps ?? []).flatMap((s) => s.people ?? []))];
 }
+
+/** The model's own text (a title, an idea, a note) with the week's refs ("r6", "c4", "p2", "q3", "d1") turned into the
+ * names the Sadran knows — refs mean nothing on screen. */
+export function refsToNames(text: string, names: PlanNames): string {
+  return text.replace(/\b([rcpqd])(\d+)\b/g, (whole, kind: string, n: string) => {
+    const ref = kind + n;
+    const name = kind === "r" ? names.rideOwner(ref) : kind === "c" ? names.car(ref) : kind === "p" ? names.person(ref)
+      : kind === "q" ? names.request(ref) : names.day(ref);
+    return name && name !== "—" ? name : whole;
+  });
+}

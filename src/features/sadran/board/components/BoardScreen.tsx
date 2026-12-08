@@ -140,7 +140,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
   // Interactive/drag-drop state + every handler that mutates rides/proposals
   // from the board — `useBoardDnd`.
   const dnd = useBoardDnd(departmentId, weekStart, board);
-  // REQ items 287/288: changes in words / "איך מתקנים?" — opted-in Sadranim only; one applied plan = one undo entry.
+  // REQ items 287/288: changes in words / "סוכן חכם" — opted-in Sadranim only; one applied plan = one undo entry.
   const askOffered = useAskOffered();
   const [planOpen, setPlanOpen] = useState(false);
   const planQueryClient = useQueryClient();

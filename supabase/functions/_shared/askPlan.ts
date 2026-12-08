@@ -290,7 +290,22 @@ export function parsePlanAnswer(text: string): unknown {
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("no_json");
-  return JSON.parse(body.slice(start, end + 1));
+  const json = body.slice(start, end + 1);
+  // Answers pasted from a chat app arrive with markdown escapes (`\[`, `\_`), invisible characters or typographic
+  // quotes; each repair is tried only when the plain text does not parse.
+  const repairs: ((t: string) => string)[] = [
+    (t) => t,
+    (t) => t.replace(/\\([^"\\/bfnrtu])/g, "$1"),
+    (t) => t.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\u00a0/g, " "),
+    (t) => t.replace(/[\u201c\u201d\u201e\u05f4]/g, '"'),
+  ];
+  let current = json;
+  let lastError: unknown = null;
+  for (const repair of repairs) {
+    current = repair(current);
+    try { return JSON.parse(current); } catch (error) { lastError = error; }
+  }
+  throw lastError;
 }
 
 /**

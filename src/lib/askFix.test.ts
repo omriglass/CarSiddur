@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import fixture from "../../scripts/ai-eval/plan/fixture-context.json";
 import { fixHistory, fixPromptText, fixShape, normalizeFix } from "../../supabase/functions/_shared/askFix";
-import { resolvePlanSteps, type PlanContext, type PlanRawWeek, type PlanRefs } from "../../supabase/functions/_shared/askPlan";
+import { parsePlanAnswer, resolvePlanSteps, type PlanContext, type PlanRawWeek, type PlanRefs } from "../../supabase/functions/_shared/askPlan";
 
 const context = fixture.context as unknown as PlanContext;
 const refs = fixture.refs as unknown as PlanRefs;
@@ -78,5 +78,26 @@ describe("resolvePlanSteps", () => {
   it("turns refs into ids and days into dates", () => {
     const [step] = resolvePlanSteps([{ op: "swap_cars", day: "d1", car_a: "c1", car_b: "c2" }], refs, context);
     expect(step).toEqual({ op: "swap_cars", day: context.week[1]!.date, car_a: refs.cars.c1, car_b: refs.cars.c2 });
+  });
+});
+
+describe("parsePlanAnswer (pasted from a chat app)", () => {
+  // the owner's paste 2026-12-08: markdown-escaped brackets
+  const pasted = String.raw`{"alternatives":\[{"title":"t1","idea":"i1","steps":\[\]},{"title":"t2","idea":"i2","steps":\[\]}\],"note":null}`;
+  it("undoes markdown escapes, keeps real JSON escapes", () => {
+    expect(parsePlanAnswer(pasted)).toEqual({ alternatives: [{ title: "t1", idea: "i1", steps: [] }, { title: "t2", idea: "i2", steps: [] }], note: null });
+    expect(parsePlanAnswer(String.raw`{"note":"a \"b\"\nc"}`)).toEqual({ note: 'a "b"\nc' });
+  });
+  it("reads fenced answers, invisible characters and typographic quotes", () => {
+    expect(parsePlanAnswer("text\n```json\n{\u200f\"a\":1}\n```")).toEqual({ a: 1 });
+    expect(parsePlanAnswer("{\u201ca\u201d:\u00a02}")).toEqual({ a: 2 });
+  });
+});
+
+describe("normalizeFix: ideas without steps", () => {
+  it("are not alternatives; when nothing else is left they become the note", () => {
+    const fix = normalizeFix({ alternatives: [{ title: "t1", idea: "i1", steps: [] }, { title: "t2", idea: "i2", steps: [] }], note: null }, context);
+    expect(fix.alternatives).toEqual([]);
+    expect(fix.note).toBe("t1: i1 · t2: i2");
   });
 });

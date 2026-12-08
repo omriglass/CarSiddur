@@ -1,4 +1,4 @@
-// REQ items 287 (AI2 "שינויים במילים") and 288 (AI3 "איך מתקנים?") on the Sadran's board — the JSON copy/paste path
+// REQ items 287 (AI2 "שינויים במילים") and 288 (AI3 "סוכן חכם") on the Sadran's board — the JSON copy/paste path
 // (owner 2026-12-08: a reasoning model outside the app until a free one is available). The Sadran writes what to change
 // (a plan) or the problem (a fix), copies the request to a model, pastes its JSON back; every plan / alternative is
 // checked by the server's dry run (`ask_plan_run`) before it is shown, and "אישור" runs it as one transaction. The whole
@@ -21,7 +21,7 @@ import {
 } from "../../../../../supabase/functions/_shared/askPlan";
 import { fixHistory, fixPromptText, normalizeFix } from "../../../../../supabase/functions/_shared/askFix";
 import { askPlanRun, fetchAskPlanContext, type AskPlanRunResult } from "../../api";
-import { consentPeople, planNames, refusalText, rideViewLine, stepLine, type PlanNames } from "../plan/planView";
+import { consentPeople, planNames, refsToNames, refusalText, rideViewLine, stepLine, type PlanNames } from "../plan/planView";
 
 type Mode = "plan" | "fix";
 interface Prepared { raw: PlanRawWeek; context: PlanContext; refs: PlanRefs; names: PlanNames; prompt: string }
@@ -34,6 +34,27 @@ export interface BoardPlanSheetProps {
   weekStart: string;
   /** The applied plan becomes one entry of the board's undo (↶ undoes all of it); returns that entry's undo. */
   onApplied: (planId: string, label: string) => () => void;
+}
+
+/** The clipboard API needs https (or localhost); on a plain-http address (a phone on the home network) the old
+ * selection copy still works. */
+async function copyText(text: string): Promise<boolean> {
+  if (window.isSecureContext && navigator.clipboard) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.focus();
+  area.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  area.remove();
+  return ok;
 }
 
 export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, onApplied }: BoardPlanSheetProps) {
@@ -62,11 +83,10 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
       const next = await prepare();
       setPrepared(next);
       setItems(null);
-      try {
-        await navigator.clipboard.writeText(next.prompt);
+      if (await copyText(next.prompt)) {
         toast.success(he.boardPlan.copied);
         setShowPrompt(false);
-      } catch {
+      } else {
         setShowPrompt(true);
       }
     } catch (error) {
@@ -98,11 +118,11 @@ export function BoardPlanSheet({ open, onOpenChange, departmentId, weekStart, on
       let list: Omit<Item, "result" | "consent">[] = [];
       if (mode === "fix") {
         const fix = normalizeFix(parsed, context);
-        setNote(fix.note);
-        list = fix.alternatives.map((alt) => ({ title: alt.title, idea: alt.idea, steps: alt.plan.steps, ids: resolvePlanSteps(alt.plan.steps, refs, context) }));
+        setNote(fix.note ? refsToNames(fix.note, prepared.names) : null);
+        list = fix.alternatives.map((alt) => ({ title: refsToNames(alt.title, prepared.names), idea: refsToNames(alt.idea, prepared.names), steps: alt.plan.steps, ids: resolvePlanSteps(alt.plan.steps, refs, context) }));
       } else {
         const { plan } = normalizePlan(parsed, context);
-        setNote(plan.intent === "plan" ? null : plan.note ?? "");
+        setNote(plan.intent === "plan" ? null : refsToNames(plan.note ?? "", prepared.names));
         if (plan.intent === "plan") list = [{ steps: plan.steps, ids: resolvePlanSteps(plan.steps, refs, context) }];
       }
       setItems(await dryRun(list));

@@ -7,7 +7,7 @@
  */
 import { normalizePlan, PLAN_RESPONSE_SCHEMA, type PlanAnswer, type PlanContext, type PlanRawWeek, type PlanRefs, type PlanStep } from "./askPlan.ts";
 
-export const FIX_PROMPT_VERSION = "ai3-2026-12-08.2";
+export const FIX_PROMPT_VERSION = "ai3-2026-12-08.3";
 
 const FIX_RULES = `You help the coordinator (the Sadran) of a kibbutz car-sharing schedule (the weekly "siddur") fix a problem in one week.
 The coordinator describes the problem in Hebrew. Think it through carefully (who is waiting, which cars are free when and where
@@ -16,7 +16,7 @@ they stand, who can drive, people's flexibility), then answer ONLY with one JSON
 Give up to 3 alternatives, best first, and only alternatives that are REALLY different ideas (another car, a merge instead
 of a new ride, another person driving, …). Two plans that differ only in an hour ("at 8:15" / "at 8:30"), or in the order
 of the same steps, are ONE alternative — give it once. One good alternative is fine; fewer is better than near-copies.
-When nothing can fix it, or the problem is unclear: {"alternatives":[],"note":"<a short Hebrew explanation or question>"}.
+Every alternative has at least one step; an idea you cannot write as steps is not an alternative. When nothing can fix it, or the problem is unclear: {"alternatives":[],"note":"<a short Hebrew explanation or question>"}.
 
 The week is in CONTEXT: days d0 (Sunday)…d6, cars c1… (seats, big_trunk, private), people p1… (drives = may drive a car),
 rides r1… (day, start/end "HH:MM", car, driver, places in order, requests it serves: role "own" = the ride is theirs, "guest" =
@@ -117,10 +117,16 @@ export function normalizeFix(answer: unknown, context: PlanContext): { alternati
   const note = typeof a.note === "string" && a.note.trim() ? a.note.trim() : null;
   const alternatives: FixAlternative[] = [];
   let nearCopies = 0;
+  const remarks: string[] = [];
   for (const raw of Array.isArray(a.alternatives) ? a.alternatives.slice(0, 3) : []) {
     const alt = (raw && typeof raw === "object" ? raw : {}) as { title?: unknown; idea?: unknown; steps?: unknown };
     const { plan, flags } = normalizePlan({ intent: "plan", steps: alt.steps, note: null }, context);
-    if (plan.intent !== "plan") continue;
+    // an idea with no (usable) steps cannot be checked or applied: it is only the model's remark
+    if (plan.intent !== "plan" || plan.steps.length === 0) {
+      const idea = [alt.title, alt.idea].filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()).join(": ");
+      if (idea) remarks.push(idea.slice(0, 600));
+      continue;
+    }
     // owner 2026-12-08: distinct options only — the same steps at other hours is not another option
     if (alternatives.some((other) => fixShape(other.plan.steps) === fixShape(plan.steps))) { nearCopies++; continue; }
     alternatives.push({
@@ -129,5 +135,5 @@ export function normalizeFix(answer: unknown, context: PlanContext): { alternati
       plan, flags,
     });
   }
-  return { alternatives, note, nearCopies };
+  return { alternatives, note: note ?? (alternatives.length === 0 && remarks.length ? remarks.join(" · ") : null), nearCopies };
 }
