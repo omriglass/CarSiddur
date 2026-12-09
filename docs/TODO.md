@@ -2486,3 +2486,13 @@ Worked as specified: the hours never moved, even at +210 min (007555fa, 14a437fb
 **Additional features**
 - **A1** Show the stop's time in `my-rides` / the siddur for the person getting off there.
 - **A2** Mark in the gap list where the riders get on / off, so the adder sees who is affected.
+
+## The two hours of one way get in each other's way (production 9.12, a member could not set his return; owner 2026-12-09, TS1) — UI item, not started
+Not a bug — a confusing screen (owner). Reproduced on the test stack; what the member actually typed is not known.
+- **TS1-a** In the time sheet, with both hours of a way set ("להיות בבית עד" + "לצאת משם ב־", or "לצאת ב־" + "להגיע עד"), the second hour is clamped to 15 minutes before/after the first: a typed hour on the wrong side is silently replaced on blur (home-by 08:30 → leave-there snaps to 08:15). Keep the typed hour and move the other one instead (to the typed hour ± the estimated drive). A short drive is never blocked — only the existing "צפוף" warning (owner 2026-12-09).
+- **TS1-b** "+ להיות בבית עד" after a "לצאת משם ב־" hour (and "+ לצאת ב־" after "להגיע עד") opens on the old stored hour, not on the hour already set ± the drive.
+- **TS1-c** The stops list's hour boxes (`StopsEndHour`) clamp the same way.
+- "להיות בבית עד" has no lower bound from the departure; the red "שעת החזרה חייבת להיות אחרי שעת היציאה" is the only hint.
+
+## Duplicate a request / ride (owner 2026-12-09, DUP1) — open, UI not decided
+The owner wants to copy an existing request or ride, e.g. the same ride on two days in a row. Open question: where it goes without crowding the UI (owner unsure). Things to decide: the entry point (a row action on /my, the ride sheet's menu, the form's day picker offering "גם ביום…"), whether it copies passengers/stops/notes, whether it opens the form prefilled (one more "שלח") or files directly, and how it differs from a multi-day series and the weekly repeat template.
