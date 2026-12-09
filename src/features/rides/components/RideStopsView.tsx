@@ -9,7 +9,8 @@ import { parseRideRoute, routeHasIntermediates } from "@/lib/rideRoute";
 import { formatTime } from "@/lib/time";
 
 import { useRideStretchesQuery } from "../hooks";
-import { stopRows, withStatedHours } from "../rideStretches";
+import { statedHours, stopRows } from "../rideStretches";
+import { statedHourText, statedHourWarning } from "../statedHourLabel";
 import type { RidePerson } from "../ridePeople";
 import type { ServedEntry } from "../servedOf";
 import { RideRoute } from "./RideRoute";
@@ -58,9 +59,10 @@ export function RideStopsView({ rideId, version, route, people, served }: RideSt
   const query = useRideStretchesQuery(rideId, version, points.length >= 2);
   const fallback = hasMiddle ? <RideRoute route={route} served={served} /> : <PlainRoute points={points} />;
   if (!query.data) return fallback;
-  // LT1 phase 2e: the ride's estimate ("~"), and beside it a stated hour - a lock when kept, said when not
-  const stated = withStatedHours(points, query.data);
-  const rows = stopRows(stated.points, people, query.data);
+  // LT1 phase 2e + owner 2026-12-09: a place with a stated hour shows that hour (a lock), not the estimate; a missed
+  // one says by how much, or that the drive there is unknown (a typed place)
+  const stated = statedHours(points, query.data);
+  const rows = stopRows(points, people, query.data);
   if (!rows.length) return fallback;
 
   return (
@@ -77,19 +79,27 @@ export function RideStopsView({ rideId, version, route, people, served }: RideSt
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-medium">{row.point.name}</span>
               <span className="text-xs">
-                {row.point.eta ? <span dir="ltr" className="tabular-nums text-muted-foreground">~{formatTime(new Date(row.point.eta))}</span> : null}
-                {stated.kept.has(`${row.leg}:${row.point.position}`) ? (
-                  <span className="ms-1.5 inline-flex items-center gap-1 font-semibold text-primary" data-testid="ride-stop-fixed">
-                    <Lock className="size-3" aria-label={he.rideStops.fixed} />
-                    <span dir="ltr" className="tabular-nums">{formatTime(new Date(stated.kept.get(`${row.leg}:${row.point.position}`) as string))}</span>
-                  </span>
-                ) : null}
-                {/* Owner 2026-11-16: a stated hour the estimate misses is a warning in few words, never a refusal. */}
-                {stated.missed.has(`${row.leg}:${row.point.position}`) ? (
-                  <span className="ms-1.5 rounded bg-amber-100 px-1 font-medium text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" data-testid="ride-stop-missed">
-                    {he.rideStops.tight}
-                  </span>
-                ) : null}
+                {(() => {
+                  const hour = stated.get(`${row.leg}:${row.point.position}`);
+                  if (!hour) {
+                    return row.point.eta ? <span dir="ltr" className="tabular-nums text-muted-foreground">~{formatTime(new Date(row.point.eta))}</span> : null;
+                  }
+                  const warning = statedHourWarning(hour);
+                  return (
+                    <>
+                      <span className="inline-flex items-center gap-1 font-semibold text-primary" data-testid="ride-stop-fixed">
+                        <Lock className="size-3" aria-label={he.rideStops.fixed} />
+                        <span className="tabular-nums">{statedHourText(hour)}</span>
+                      </span>
+                      {/* Owner 2026-11-16: a stated hour the estimate misses is a warning in few words, never a refusal. */}
+                      {warning ? (
+                        <span className="ms-1.5 rounded bg-amber-100 px-1 font-medium text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" data-testid="ride-stop-missed">
+                          {warning}
+                        </span>
+                      ) : null}
+                    </>
+                  );
+                })()}
               </span>
             </div>
             {/* Owner 2026-11-16: a light tint helps follow who gets off (reddish) and on (green). */}

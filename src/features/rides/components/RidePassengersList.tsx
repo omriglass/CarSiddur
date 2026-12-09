@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { he, tv } from "@/i18n/he";
-import { parseRideRoute } from "@/lib/rideRoute";
+import { parseRideRoute, type RoutePoint } from "@/lib/rideRoute";
 import { formatTime } from "@/lib/time";
 
 import { canRemoveRidePerson, legMarkedName, type RidePerson } from "../ridePeople";
-import { baseRequestId, personDialogSetup, personWhereParts, rideLegs, rideNeedsStretches, type SummaryWords } from "../rideStretches";
+import { baseRequestId, personDialogSetup, personWhereParts, rideLegs, rideNeedsStretches, statedHours, type StatedHour, type SummaryWords } from "../rideStretches";
+import { statedHourLine } from "../statedHourLabel";
 import type { ServedEntry } from "../servedOf";
 import { useLeaveRideAsGuestMutation, useRemoveRidePassengerMutation, useRideDriverChoicesQuery, useRideOffRouteMarksQuery, useRideStretchesQuery } from "../hooks";
 import { useConfirmRemovePerson } from "../useConfirmRemovePerson";
@@ -88,7 +89,12 @@ export function RidePassengersList({ rideId, expectedVersion, people, served, ca
   const driverName = people.find((person) => person.source === "driver")?.display_name ?? "";
 
   const legs = rideLegs(points);
-  const time = (iso: string) => formatTime(new Date(iso));
+  // owner 2026-12-09: a place with a stated hour shows it ("עד 07:30 · ⚠ …"), not the estimate
+  const stated = stretches ? statedHours(points, stretches) : new Map<string, StatedHour>();
+  const time = (iso: string, point?: RoutePoint) => {
+    const hour = point ? stated.get(`${point.leg}:${point.position}`) : undefined;
+    return hour ? statedHourLine(hour) : formatTime(new Date(iso));
+  };
   const canEditRows = canManagePeople && !rideCancelled && rideId != null && expectedVersion != null && legs.length > 0;
   const setup = editing ? personDialogSetup(editing, points, stretches) : null;
   const isLocked = (person: RidePerson) => requestRowsLocked && (person.source === "requester" || person.source === "companion");

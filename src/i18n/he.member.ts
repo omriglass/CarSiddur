@@ -908,6 +908,11 @@ export const heMember = {
     fixed: "שעה קבועה",
     /** Owner 2026-11-16: hours that cannot all be kept are a warning, never a refusal - in few words. */
     tight: "לו״ז צפוף",
+    /** Owner 2026-12-09: a place's stated hour is shown instead of the ride's estimate; a missed one says why. */
+    arriveBy: "עד {{time}}",
+    leaveAt: "ב־{{time}}",
+    lateBy: "⚠ איחור ~{{n}} דק׳",
+    travelUnknown: "⚠ זמן נסיעה לא ידוע",
     /** REQ item 248 (owner-approved 2026-11-17): a member's edit left more people on the ride than its seats. */
     seatsShortMany: "חסרים {{n}} מקומות",
     seatsShortOne: "חסר מקום אחד",

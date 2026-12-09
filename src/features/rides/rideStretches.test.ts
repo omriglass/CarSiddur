@@ -4,7 +4,7 @@ import type { RoutePoint } from "@/lib/rideRoute";
 
 import type { RidePerson } from "./ridePeople";
 import {
-  addPayload, baseRequestId, currentParts, partsFor, partsPayload, personDialogSetup, personSpan, personWhere, personWhereParts, roomFor, stopRows, withStatedHours,
+  addPayload, baseRequestId, currentParts, partsFor, partsPayload, personDialogSetup, personSpan, personWhere, personWhereParts, roomFor, statedHours, stopRows, withStatedHours,
   type RideStretches, type SummaryWords,
 } from "./rideStretches";
 
@@ -108,5 +108,21 @@ describe("rideStretches", () => {
     expect(missed.kept.size).toBe(0);
     expect(missed.missed.get("out:1")).toBe("2026-11-19T06:00:00Z");
     expect(missed.points.find((p) => p.leg === "out" && p.position === 1)?.eta).toBe("2026-11-19T06:15:00Z");
+  });
+
+  it("stated hours: how late, and whether the drive there is only a guess (production 2026-12-09: a typed stop)", () => {
+    const at = (time: string, flex: number): RideStretches => ({ ...stretches, out: { ...stretches!.out!, fixed: [null, { at: time, anchor: "arrive", flex }, null] } });
+    expect(statedHours(points, at("2026-11-19T06:15:00Z", 0)).get("out:1")).toEqual({ at: "2026-11-19T06:15:00Z", anchor: "arrive", lateBy: null, unknownTravel: false });
+    // estimate 06:15, be there by 05:30 with 10 minutes' flexibility: 35 minutes late
+    expect(statedHours(points, at("2026-11-19T05:30:00Z", 10)).get("out:1")?.lateBy).toBe(35);
+    // the school typed in (no list place): its drive is a guess; so is the drive on from it
+    const typed = points.map((p) => (p.placeId === "school" ? { ...p, placeId: null, placeText: "עין שמר" } : p));
+    expect(statedHours(typed, at("2026-11-19T05:30:00Z", 0)).get("out:1")).toMatchObject({ lateBy: 45, unknownTravel: true });
+    const atWork: RideStretches = { ...stretches, out: { ...stretches!.out!, fixed: [null, null, { at: "2026-11-19T07:00:00Z", anchor: "arrive", flex: 0 }] } };
+    expect(statedHours(typed, atWork).get("out:2")?.unknownTravel).toBe(true);
+    expect(statedHours(points, atWork).get("out:2")?.unknownTravel).toBe(false);
+    // the people line gets the place, so a stated hour can replace the estimate there
+    expect(personWhere(noa, points, at("2026-11-19T05:30:00Z", 0), words, (iso, point) => (point?.position === 1 && point.leg === "out" ? "עד 05:30" : time(iso))))
+      .toBe("↓ עין שמר (עד 05:30) · ↑ עין שמר (14:30)");
   });
 });

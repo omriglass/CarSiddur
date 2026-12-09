@@ -37,16 +37,39 @@ export function withStatedHours(points: readonly RoutePoint[], stretches: RideSt
   { points: RoutePoint[]; kept: Map<string, string>; missed: Map<string, string> } {
   const kept = new Map<string, string>();
   const missed = new Map<string, string>();
+  for (const [key, hour] of statedHours(points, stretches)) (hour.lateBy == null ? kept : missed).set(key, hour.at);
+  return { points: [...points], kept, missed };
+}
+
+/** A place's stated hour on the ride (owner 2026-12-09: shown instead of the estimate wherever the route shows times). */
+export interface StatedHour {
+  at: string;
+  anchor: "arrive" | "leave";
+  /** Minutes the estimate misses it by (beyond its flexibility); null = kept. */
+  lateBy: number | null;
+  /** The drive to this place is a guess - it or the place before it is typed text, not a list place. */
+  unknownTravel: boolean;
+}
+
+/** Per `leg:position`, the stated hour of the main request's places and whether the ride's estimate keeps it. */
+export function statedHours(points: readonly RoutePoint[], stretches: RideStretches | undefined): Map<string, StatedHour> {
+  const out = new Map<string, StatedHour>();
   for (const point of points) {
     const stated = stretches?.[point.leg]?.fixed?.[point.position];
     if (!stated) continue;
-    const key = `${point.leg}:${point.position}`;
     const slack = (stated.flex ?? 0) * 60_000;
     const diff = point.eta ? Date.parse(point.eta) - Date.parse(stated.at) : 0;
     const ok = !point.eta || (stated.anchor === "arrive" ? diff <= slack : Math.abs(diff) <= slack);
-    (ok ? kept : missed).set(key, stated.at);
+    const prev = legPoints(points, point.leg).find((p) => p.position === point.position - 1);
+    const typed = (p: RoutePoint | undefined) => !!p && !p.placeId;
+    out.set(`${point.leg}:${point.position}`, {
+      at: stated.at,
+      anchor: stated.anchor,
+      lateBy: ok ? null : Math.max(1, Math.round((Math.abs(diff) - slack) / 60_000)),
+      unknownTravel: typed(point) || (point.position > 0 && typed(prev)),
+    });
   }
-  return { points: [...points], kept, missed };
+  return out;
 }
 
 /**
@@ -122,7 +145,8 @@ export interface SummaryWords {
 /** One piece of `personWhere`: getting on / off somewhere (owner 2026-11-17: tinted green / reddish), or plain words. */
 export interface WherePart { text: string; kind: "on" | "off" | "plain" }
 
-export function personWhereParts(person: RidePerson, points: readonly RoutePoint[], stretches: RideStretches, words: SummaryWords, time: (iso: string) => string): WherePart[] {
+/** `time` gets the place too: a place with a stated hour shows that hour, not the estimate (owner 2026-12-09). */
+export function personWhereParts(person: RidePerson, points: readonly RoutePoint[], stretches: RideStretches, words: SummaryWords, time: (iso: string, point?: RoutePoint) => string): WherePart[] {
   const legs = LEGS.filter((leg) => stretches?.[leg] && legPoints(points, leg).length >= 2);
   if (!legs.length) return [];
   const spans = Object.fromEntries(legs.map((leg) => [leg, personSpan(person, stretches?.[leg])])) as Record<RouteLeg, [number, number] | null>;
@@ -145,13 +169,13 @@ export function personWhereParts(person: RidePerson, points: readonly RoutePoint
     const pts = legPoints(points, leg);
     const board = pts[span[0]];
     const alight = pts[span[1]];
-    if (span[0] !== 0 && board) parts.push({ text: words.on(board.name, board.eta ? time(board.eta) : null), kind: "on" });
-    if (span[1] !== pts.length - 1 && alight) parts.push({ text: words.off(alight.name, alight.eta ? time(alight.eta) : null), kind: "off" });
+    if (span[0] !== 0 && board) parts.push({ text: words.on(board.name, board.eta ? time(board.eta, board) : null), kind: "on" });
+    if (span[1] !== pts.length - 1 && alight) parts.push({ text: words.off(alight.name, alight.eta ? time(alight.eta, alight) : null), kind: "off" });
   }
   return parts;
 }
 
-export function personWhere(person: RidePerson, points: readonly RoutePoint[], stretches: RideStretches, words: SummaryWords, time: (iso: string) => string): string {
+export function personWhere(person: RidePerson, points: readonly RoutePoint[], stretches: RideStretches, words: SummaryWords, time: (iso: string, point?: RoutePoint) => string): string {
   return personWhereParts(person, points, stretches, words, time).map((part) => part.text).join(" · ");
 }
 
