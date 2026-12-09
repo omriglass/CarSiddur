@@ -7965,6 +7965,21 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _ride_stop_notify: {
+        Args: {
+          p_actor_name: string
+          p_added: string
+          p_after: Json
+          p_before: Json
+          p_joined: string[]
+          p_left_out: string[]
+          p_left_return: string[]
+          p_pid: string
+          p_removed: string
+          p_ride_id: string
+        }
+        Returns: undefined
+      }
       _ride_stop_precheck: {
         Args: {
           p_leg: Database["public"]["Enums"]["ride_leg"]
@@ -7983,6 +7998,17 @@ export type Database = {
           p_place_text: string
           p_ride_id: string
           p_timing: string
+        }
+        Returns: Json
+      }
+      _ride_stop_remove_do: {
+        Args: {
+          p_actor: string
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id: string
+          p_place_text: string
+          p_remove: string[]
+          p_ride_id: string
         }
         Returns: Json
       }
@@ -9634,6 +9660,17 @@ export type Database = {
         }
         Returns: Json
       }
+      remove_ride_stop: {
+        Args: {
+          p_expected_version: number
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id?: string
+          p_place_text?: string
+          p_remove?: string[]
+          p_ride_id: string
+        }
+        Returns: Json
+      }
       render_notification_text: {
         Args: { _text: string; _vars: Json }
         Returns: string
@@ -9974,6 +10011,15 @@ export type Database = {
           p_place_text?: string
           p_ride_id: string
           p_timing?: string
+        }
+        Returns: Json
+      }
+      ride_stop_remove_preview: {
+        Args: {
+          p_leg: Database["public"]["Enums"]["ride_leg"]
+          p_place_id?: string
+          p_place_text?: string
+          p_ride_id: string
         }
         Returns: Json
       }

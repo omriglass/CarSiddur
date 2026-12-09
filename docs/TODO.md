@@ -2480,7 +2480,7 @@ Worked as specified: the hours never moved, even at +210 min (007555fa, 14a437fb
 - **U5** The join notice for someone added on the way back does not say where they get on (f08e5611). — **fixed**: "ירידה ב… ~HH:MM" / "עלייה ב… ~HH:MM".
 
 **Missing obvious features**
-- **M1** Removing or moving a stop added this way (and the board's ↶ for it).
+- **M1** Removing or moving a stop added this way (and the board's ↶ for it). — ✅ removing built 2026-12-09 (REQ item 289 i: tap the stop in "פרטים", each rider kept or taken off that way); moving a stop and the board's ↶ still open.
 - **M2** QA CLI: no "add anyway" flag for `person_busy` on `add-stop --with-me`.
 
 **Additional features**

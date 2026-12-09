@@ -535,3 +535,36 @@ export async function addRideStop(vars: {
     p_allow_busy: allowBusy,
   }));
 }
+
+/** REQ item 289 (owner 2026-12-09): what removing a stop would do - who gets on / off there (nothing saved). */
+const rideStopRemovePreviewSchema = z.object({
+  version: z.number().nullish(),
+  place: z.string().nullish(),
+  riders: z.array(z.object({
+    id: z.string(),
+    name: z.string().nullish(),
+    side: z.enum(["on", "off"]),
+    leg: z.enum(["out", "return"]),
+    /** Where they ride from / to when kept: the way's start / end. */
+    keep_place: z.string().nullish(),
+  })),
+  notify: z.array(z.string()).nullish(),
+});
+export type RideStopRemovePreview = z.infer<typeof rideStopRemovePreviewSchema>;
+
+export async function fetchRideStopRemovePreview(rideId: string, leg: "out" | "return", place: RideStopPlace): Promise<RideStopRemovePreview> {
+  const data = await rpc("ride_stop_remove_preview", {
+    p_ride_id: rideId, p_leg: leg, p_place_id: place.placeId ?? undefined, p_place_text: place.placeText ?? undefined,
+  });
+  return rideStopRemovePreviewSchema.parse(data);
+}
+
+/** `remove`: the preview's rider ids to take off that way; everyone else at the stop rides on (start / end of the way). */
+export async function removeRideStop(vars: {
+  rideId: string; expectedVersion: number; leg: "out" | "return"; place: RideStopPlace; remove: string[];
+}): Promise<void> {
+  await rpc("remove_ride_stop", {
+    p_ride_id: vars.rideId, p_expected_version: vars.expectedVersion, p_leg: vars.leg,
+    p_place_id: vars.place.placeId ?? undefined, p_place_text: vars.place.placeText ?? undefined, p_remove: vars.remove,
+  });
+}

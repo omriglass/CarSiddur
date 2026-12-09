@@ -13,6 +13,8 @@ import { mergeRefusalOf } from "./addPassengerMatches";
 import {
   addRidePassengers,
   addRideStop,
+  fetchRideStopRemovePreview,
+  removeRideStop,
   fetchRideStopOptions,
   type RideStopPlace,
   type RideStopTiming,
@@ -371,6 +373,25 @@ export function useAddRideStopMutation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (vars: Parameters<typeof addRideStop>[0] & { departmentId: string; weekStart: string }) => addRideStop(vars),
+    onSuccess: (_data, { departmentId, weekStart, rideId }) => { void invalidateWeekData(client, departmentId, weekStart, [rideId]); },
+    onError: (error) => { showErrorToast(error); },
+  });
+}
+
+/** REQ item 289 (owner 2026-12-09): who gets on / off at a stop being removed (nothing is kept). */
+export function useRideStopRemovePreviewQuery(rideId: string, version: number, leg: "out" | "return", place: RideStopPlace, enabled: boolean) {
+  return useQuery({
+    queryKey: ridesKeys.stopRemovePreview(rideId, version, leg, place.placeId ?? `t:${place.placeText ?? ""}`),
+    queryFn: () => fetchRideStopRemovePreview(rideId, leg, place),
+    enabled,
+    retry: false,
+  });
+}
+
+export function useRemoveRideStopMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: Parameters<typeof removeRideStop>[0] & { departmentId: string; weekStart: string }) => removeRideStop(vars),
     onSuccess: (_data, { departmentId, weekStart, rideId }) => { void invalidateWeekData(client, departmentId, weekStart, [rideId]); },
     onError: (error) => { showErrorToast(error); },
   });

@@ -417,7 +417,8 @@ export function RideDetailSheet({ ride, car, locationBadge, homeDestinationId = 
                   ) : null}
                 </TabsContent>
                 <TabsContent value="details" className="space-y-4">
-                  {parseRideRoute(ride.route).length >= 2 ? <RideStopsView rideId={ride.id} version={ride.version} route={ride.route} people={peopleOf(ride)} served={served} /> : <RideRouteStops served={served} />}
+                  {parseRideRoute(ride.route).length >= 2 ? <RideStopsView rideId={ride.id} version={ride.version} route={ride.route} people={peopleOf(ride)} served={served}
+                    removeStops={showAddPassengers && ride.version != null ? { expectedVersion: ride.version, departmentId: ride.department_id ?? "", weekStart: ride.week_start ?? "" } : null} /> : <RideRouteStops served={served} />}
                   {mergedNames.length > 1 ? <p className="text-muted-foreground" data-testid="ride-merged-of">{tv("rideDetail.mergedOf", { names: mergedNames.join(", ") })}</p> : null}
                   {/* What each request asked, one card per request (its words are also on the summary, with the notes). */}
                   {needsPersonBlocks(ride, served) ? <RidePersonBlocks blocks={buildPersonBlocks({ ride, served, homeDestinationId })} /> : null}

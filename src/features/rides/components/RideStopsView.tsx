@@ -2,17 +2,19 @@
 // with its time, who gets off (↓) and on (↑) there, and the free seats on the next stretch. Read on demand
 // (`ride_stretches`) for any ride with a route (owner 2026-11-18: a plain there-and-back ride too shows its places and
 // ~hours, not only one with stops); while it loads, `RideRoute` (with places in the middle) or the bare places.
-import { Lock } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
+import { useState } from "react";
 
 import { he, tv } from "@/i18n/he";
 import { parseRideRoute, routeHasIntermediates } from "@/lib/rideRoute";
 import { formatTime } from "@/lib/time";
 
 import { useRideStretchesQuery } from "../hooks";
-import { statedHours, stopRows } from "../rideStretches";
+import { baseRequestId, statedHours, stopRows } from "../rideStretches";
 import { statedHourText, statedHourWarning } from "../statedHourLabel";
 import type { RidePerson } from "../ridePeople";
 import type { ServedEntry } from "../servedOf";
+import { RemoveStopDialog, type RemoveStopTarget } from "./RemoveStopDialog";
 import { RideRoute } from "./RideRoute";
 
 export interface RideStopsViewProps {
@@ -21,6 +23,8 @@ export interface RideStopsViewProps {
   route: unknown;
   people: readonly RidePerson[];
   served?: readonly Pick<ServedEntry, "leg">[];
+  /** REQ item 289 (owner 2026-12-09): the ride's own stops open "הסרת העצירה" (the same people as "+ עצירה"). */
+  removeStops?: { expectedVersion: number; departmentId: string; weekStart: string } | null;
 }
 
 function freeLabel(n: number): string {
@@ -53,8 +57,10 @@ function PlainRoute({ points }: { points: ReturnType<typeof parseRideRoute> }) {
   );
 }
 
-export function RideStopsView({ rideId, version, route, people, served }: RideStopsViewProps) {
+export function RideStopsView({ rideId, version, route, people, served, removeStops }: RideStopsViewProps) {
   const points = parseRideRoute(route);
+  const [removing, setRemoving] = useState<RemoveStopTarget | null>(null);
+  const base = baseRequestId(points);
   const hasMiddle = routeHasIntermediates(points);
   const query = useRideStretchesQuery(rideId, version, points.length >= 2);
   const fallback = hasMiddle ? <RideRoute route={route} served={served} /> : <PlainRoute points={points} />;
@@ -77,7 +83,20 @@ export function RideStopsView({ rideId, version, route, people, served }: RideSt
               </p>
             ) : null}
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium">{row.point.name}</span>
+              {removeStops && rideId && row.point.kind === "stop" && row.point.requestId === base ? (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 font-medium underline decoration-dotted underline-offset-4"
+                  aria-label={tv("rideStop.removeOpen", { place: row.point.name })}
+                  data-testid="ride-stop-remove-open"
+                  onClick={() => setRemoving({ leg: row.leg, name: row.point.name, place: { placeId: row.point.placeId, placeText: row.point.placeText } })}
+                >
+                  {row.point.name}
+                  <ChevronRight className="size-3.5 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="font-medium">{row.point.name}</span>
+              )}
               <span className="text-xs">
                 {(() => {
                   const hour = stated.get(`${row.leg}:${row.point.position}`);
@@ -109,6 +128,17 @@ export function RideStopsView({ rideId, version, route, people, served }: RideSt
           </li>
         ))}
       </ol>
+      {removing && removeStops && rideId ? (
+        <RemoveStopDialog
+          open
+          onOpenChange={(next) => { if (!next) setRemoving(null); }}
+          rideId={rideId}
+          expectedVersion={removeStops.expectedVersion}
+          departmentId={removeStops.departmentId}
+          weekStart={removeStops.weekStart}
+          target={removing}
+        />
+      ) : null}
     </div>
   );
 }

@@ -750,6 +750,18 @@ export const heMember = {
     detourConfirm: "להוסיף בכל זאת",
     submit: "הוספה",
     added: "העצירה נוספה",
+    /** REQ item 289 (owner-approved 2026-12-09): tap a stop in "פרטים" to remove it; whoever gets on / off there is asked about. */
+    removeTitle: "הסרת העצירה ב{{place}}",
+    removeOpen: "הסרת העצירה ב{{place}}",
+    riderOff: "{{name}} יורד/ת ב{{place}}:",
+    riderOn: "{{name}} עולה ב{{place}}:",
+    keepOff: "ממשיך/ה עד {{place}}",
+    keepOn: "עולה ב{{place}}",
+    dropOut: "לא נוסע/ת בהלוך",
+    dropReturn: "לא נוסע/ת בחזור",
+    removeSubmit: "הסרה",
+    removeBack: "חזרה",
+    removed: "העצירה הוסרה",
   },
   addPassengers: {
     /** REQ item 246 h (mock board 5): one name per "+ נוסע/ת" sits high on the ride, above the stops. */

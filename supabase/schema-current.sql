@@ -8939,6 +8939,81 @@ end $$;
 ALTER FUNCTION "public"."_ride_stop_guard"("p_ride_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_ride_stop_notify"("p_ride_id" "uuid", "p_pid" "uuid", "p_actor_name" "text", "p_before" "jsonb", "p_after" "jsonb", "p_added" "text", "p_removed" "text", "p_joined" "text"[], "p_left_out" "text"[], "p_left_return" "text"[]) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_ride public.rides%rowtype; v_old record; v_old_ids uuid[]; v_times jsonb := p_before;
+  v_places text[] := '{}'; v_removed text[] := '{}'; v_joined text[] := '{}'; v_lout text[] := '{}'; v_lret text[] := '{}';
+  v_editors text[] := '{}'; v_lines text[]; v_x text; v_i int;
+begin
+  select * into v_ride from public.rides where id = p_ride_id;
+  perform pg_advisory_xact_lock(hashtextextended(format('ride_stop:%s:%s', p_ride_id, p_pid), 0));
+  for v_old in
+    select n.id, n.data from public.notifications n
+     where n.recipient_id = p_pid and n.event = 'ride_edited' and n.read_at is null
+       and n.data ->> 'ride_id' = p_ride_id::text and n.data ? 'stop_notice'
+     order by n.created_at, n.id
+  loop
+    if v_old_ids is null then v_times := v_old.data -> 'times_before'; end if;
+    v_old_ids := array_append(v_old_ids, v_old.id);
+    v_places := v_places || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'places', '[]')));
+    v_removed := v_removed || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'removed', '[]')));
+    v_joined := v_joined || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'joined', '[]')));
+    v_lout := v_lout || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'left_out', '[]')));
+    v_lret := v_lret || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'left_return', '[]')));
+    v_editors := v_editors || array(select jsonb_array_elements_text(coalesce(v_old.data -> 'editors', '[]')));
+  end loop;
+  if v_old_ids is not null then delete from public.notifications where id = any (v_old_ids); end if;
+
+  if p_added is not null then v_places := v_places || p_added; end if;
+  if p_removed is not null then
+    -- a stop added and removed again since the last read: nothing to tell about it
+    v_i := array_position(v_places, p_removed);
+    if v_i is not null then v_places := v_places[:v_i - 1] || v_places[v_i + 1:];
+    else v_removed := v_removed || p_removed; end if;
+  end if;
+  v_joined := v_joined || coalesce(p_joined, '{}');
+  v_lout := v_lout || coalesce(p_left_out, '{}');
+  v_lret := v_lret || coalesce(p_left_return, '{}');
+  if not (coalesce(p_actor_name, '') = any (v_editors)) then v_editors := v_editors || coalesce(p_actor_name, ''); end if;
+
+  v_lines := '{}';
+  if cardinality(v_places) > 0 then
+    v_lines := v_lines || public._frag('ride_edit.stop_added', jsonb_build_object('place', public._and_list(v_places)));
+  end if;
+  if cardinality(v_removed) > 0 then
+    v_lines := v_lines || public._frag('ride_edit.stop_removed', jsonb_build_object('place', public._and_list(v_removed)));
+  end if;
+  if cardinality(v_joined) > 0 then
+    v_lines := v_lines || public._frag('ride_edit.joined', jsonb_build_object('names', array_to_string(v_joined, ', ')));
+  end if;
+  if cardinality(v_lout) > 0 then
+    v_lines := v_lines || public._frag('ride_edit.left_out', jsonb_build_object('names', array_to_string(v_lout, ', ')));
+  end if;
+  if cardinality(v_lret) > 0 then
+    v_lines := v_lines || public._frag('ride_edit.left_return', jsonb_build_object('names', array_to_string(v_lret, ', ')));
+  end if;
+  if v_times is not null and p_after is not null then
+    v_lines := v_lines || public._ride_person_time_lines(v_times, p_after);
+  end if;
+  if cardinality(v_lines) = 0 then return; end if;
+
+  perform public.enqueue_notification(p_pid, 'ride_edited', v_ride.department_id, v_ride.week_start,
+    jsonb_build_object('byName', public._and_list(v_editors),
+      'route', coalesce(public.request_route_label(public._ride_stop_base(p_ride_id)), ''),
+      'day', public.day_date_label(v_ride.starts_at), 'changes', array_to_string(v_lines, ' · ')),
+    jsonb_build_object('ride_id', p_ride_id, 'stop_notice', true, 'places', to_jsonb(v_places), 'removed', to_jsonb(v_removed),
+      'joined', to_jsonb(v_joined), 'left_out', to_jsonb(v_lout), 'left_return', to_jsonb(v_lret),
+      'times_before', v_times, 'editors', to_jsonb(v_editors)),
+    format('ride_stop:%s:%s:%s', p_ride_id, p_pid, clock_timestamp()));
+end $$;
+
+
+ALTER FUNCTION "public"."_ride_stop_notify"("p_ride_id" "uuid", "p_pid" "uuid", "p_actor_name" "text", "p_before" "jsonb", "p_after" "jsonb", "p_added" "text", "p_removed" "text", "p_joined" "text"[], "p_left_out" "text"[], "p_left_return" "text"[]) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_ride_stop_precheck"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") RETURNS "void"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -9064,6 +9139,103 @@ end $$;
 
 
 ALTER FUNCTION "public"."_ride_stop_probe"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_after" integer, "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text", "p_actor" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ride_stop_remove_do"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[], "p_actor" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_ride public.rides%rowtype; v_base uuid := public._ride_stop_base(p_ride_id); v_stop public.request_stops%rowtype;
+  v_text text := nullif(trim(coalesce(p_place_text, '')), ''); v_name text; v_row record;
+  v_before jsonb; v_after jsonb; v_off jsonb; v_riders jsonb := '[]'::jsonb; v_keep jsonb := '[]'::jsonb; v_e jsonb; v_id text;
+  v_shown jsonb; v_first text; v_last text; v_lout text[] := '{}'; v_lret text[] := '{}';
+  v_rp public.ride_passengers%rowtype; v_other boolean; v_pids uuid[] := '{}'; v_pid uuid; v_notify uuid[] := '{}'; v_names text[];
+begin
+  select * into v_ride from public.rides where id = p_ride_id;
+  select * into v_stop from public.request_stops s
+   where s.request_id = v_base and s.leg = p_leg
+     and ((p_place_id is not null and s.place_id = p_place_id) or (p_place_id is null and v_text is not null and lower(s.place_text) = lower(v_text)))
+   order by s."position" limit 1;
+  if v_stop.id is null then raise exception 'invalid_ride_stop' using errcode = 'P0001'; end if;
+  select coalesce(d.name, v_stop.place_text) into v_name from (select 1) z left join public.destinations d on d.id = v_stop.place_id;
+
+  v_before := public._ride_person_times(p_ride_id);
+  if p_actor is not null then v_before := v_before - p_actor::text; end if;
+
+  delete from public.request_stops where id = v_stop.id;
+  for v_row in select x.id from public.request_stops x where x.request_id = v_base and x.leg = p_leg and x."position" > v_stop."position"
+           order by x."position" loop
+    update public.request_stops set "position" = "position" - 1 where id = v_row.id;
+  end loop;
+
+  -- who got on / off there (the rows of this place only), and where they ride from / to if kept
+  select coalesce(jsonb_agg(e order by (v_e ->> 'position')::int), '[]'::jsonb) into v_shown
+    from jsonb_array_elements(public._ride_route_shown(p_ride_id)) e where e ->> 'leg' = p_leg::text;
+  v_first := v_shown -> 0 ->> 'name'; v_last := v_shown -> (jsonb_array_length(v_shown) - 1) ->> 'name';
+  v_off := public._riders_off_route(v_base);
+  for v_e in select x from jsonb_array_elements(v_off) x where x ->> 'leg' = p_leg::text and lower(x ->> 'place') = lower(v_name) loop
+    v_id := concat_ws(':', v_e ->> 'src', v_e ->> 'key', v_e ->> 'leg', v_e ->> 'side');
+    v_riders := v_riders || jsonb_build_array(v_e || jsonb_build_object('id', v_id,
+      'keep_place', case when v_e ->> 'side' = 'on' then v_first else v_last end));
+    if v_id = any (coalesce(p_remove, '{}')) then
+      if p_leg = 'out' then v_lout := v_lout || (v_e ->> 'name'); else v_lret := v_lret || (v_e ->> 'name'); end if;
+      if v_e ->> 'src' = 'rider' then
+        update public.request_rider_stops set rides = false, board_place_id = null, board_place_text = null,
+               alight_place_id = null, alight_place_text = null
+         where request_id = v_base and rider_key = v_e ->> 'key' and leg = p_leg;
+        if split_part(v_e ->> 'key', ':', 1) = 'companion' then v_pids := v_pids || split_part(v_e ->> 'key', ':', 2)::uuid; end if;
+      else
+        select * into v_rp from public.ride_passengers where id = (v_e ->> 'key')::uuid;
+        continue when v_rp.id is null;
+        if v_rp.person_id is not null then v_pids := v_pids || v_rp.person_id; end if;
+        v_other := v_rp.leg = 'both' and exists (select 1 from public.ride_requests rr where rr.ride_id = p_ride_id
+                     and ((p_leg = 'out' and rr.covers_return) or (p_leg = 'return' and rr.covers_out)));
+        if not v_other then
+          delete from public.ride_passengers where id = v_rp.id;
+        elsif p_leg = 'out' then
+          update public.ride_passengers set leg = 'return',
+                 board_place_id = return_board_place_id, board_place_text = return_board_place_text,
+                 alight_place_id = return_alight_place_id, alight_place_text = return_alight_place_text,
+                 return_board_place_id = null, return_board_place_text = null, return_alight_place_id = null, return_alight_place_text = null
+           where id = v_rp.id;
+        else
+          update public.ride_passengers set leg = 'out',
+                 return_board_place_id = null, return_board_place_text = null, return_alight_place_id = null, return_alight_place_text = null
+           where id = v_rp.id;
+        end if;
+      end if;
+    else
+      v_keep := v_keep || jsonb_build_array(v_e);
+      if v_e ->> 'src' = 'rider' and split_part(v_e ->> 'key', ':', 1) = 'companion' then v_pids := v_pids || split_part(v_e ->> 'key', ':', 2)::uuid; end if;
+      if v_e ->> 'src' = 'added' then
+        select person_id into v_pid from public.ride_passengers where id = (v_e ->> 'key')::uuid;
+        if v_pid is not null then v_pids := v_pids || v_pid; end if;
+      end if;
+    end if;
+  end loop;
+  if jsonb_array_length(v_keep) > 0 then perform public._clear_riders_off_route(v_base, v_keep); end if;
+
+  -- the hours stay; the row is touched so its version moves with the route
+  update public.rides set is_pinned = true, pin_reason = coalesce(pin_reason, 'MEMBER_EDIT') where id = p_ride_id;
+  v_after := public._ride_person_times(p_ride_id);
+
+  -- who hears: the driver, the people at the stop, anyone whose own times changed (never the person removing it)
+  select coalesce(array_agg(distinct x order by x), '{}') into v_notify from (
+    select v_ride.driver_id as x where v_ride.driver_id is not null
+    union select unnest(v_pids)
+    union select k::uuid from jsonb_object_keys(v_before) k
+     where v_after -> k is null or cardinality(public._ride_person_time_lines(v_before -> k, v_after -> k)) > 0) y
+   where x is distinct from p_actor;
+  select array_agg(coalesce(p.display_name, p.full_name) order by coalesce(p.display_name, p.full_name)) into v_names
+    from public.profiles p where p.id = any (v_notify);
+
+  return jsonb_build_object('place', v_name, 'riders', v_riders, 'left_out', to_jsonb(v_lout), 'left_return', to_jsonb(v_lret),
+    'times_before', v_before, 'times_after', v_after, 'notify_ids', to_jsonb(v_notify), 'notify', to_jsonb(coalesce(v_names, '{}')));
+end $$;
+
+
+ALTER FUNCTION "public"."_ride_stop_remove_do"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[], "p_actor" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_ride_stretches_build"("p_ride_id" "uuid") RETURNS "jsonb"
@@ -11457,41 +11629,8 @@ begin
    where x is distinct from v_actor and not (x = any (v_added));
 
   foreach v_pid in array v_recipients loop
-    perform pg_advisory_xact_lock(hashtextextended(format('ride_stop:%s:%s', p_ride_id, v_pid), 0));
-    v_times := v_before -> v_pid::text; v_places := '[]'::jsonb; v_joined_all := '[]'::jsonb; v_editors := '[]'::jsonb; v_old_ids := null;
-    for v_old in
-      select n.id, n.data from public.notifications n
-       where n.recipient_id = v_pid and n.event = 'ride_edited' and n.read_at is null
-         and n.data ->> 'ride_id' = p_ride_id::text and n.data ? 'stop_notice'
-       order by n.created_at, n.id
-    loop
-      if v_old_ids is null then v_times := v_old.data -> 'times_before'; end if;
-      v_old_ids := array_append(v_old_ids, v_old.id);
-      v_places := v_places || coalesce(v_old.data -> 'places', '[]'::jsonb);
-      v_joined_all := v_joined_all || coalesce(v_old.data -> 'joined', '[]'::jsonb);
-      v_editors := v_editors || coalesce(v_old.data -> 'editors', '[]'::jsonb);
-    end loop;
-    if v_old_ids is not null then delete from public.notifications where id = any (v_old_ids); end if;
-    v_places := v_places || to_jsonb(array[coalesce(v_place, '')]);
-    v_joined_all := v_joined_all || to_jsonb(v_joined);
-    if not v_editors @> to_jsonb(array[coalesce(v_actor_name, '')]) then
-      v_editors := v_editors || to_jsonb(array[coalesce(v_actor_name, '')]);
-    end if;
-    v_lines := array[public._frag('ride_edit.stop_added', jsonb_build_object('place',
-      public._and_list(array(select jsonb_array_elements_text(v_places)))))];
-    if jsonb_array_length(v_joined_all) > 0 then
-      v_lines := v_lines || public._frag('ride_edit.joined', jsonb_build_object('names',
-        array_to_string(array(select jsonb_array_elements_text(v_joined_all)), ', ')));
-    end if;
-    if v_times is not null and v_after ? v_pid::text then
-      v_lines := v_lines || public._ride_person_time_lines(v_times, v_after -> v_pid::text);
-    end if;
-    v_notif := public.enqueue_notification(v_pid, 'ride_edited', v_ride.department_id, v_ride.week_start,
-      jsonb_build_object('byName', public._and_list(array(select jsonb_array_elements_text(v_editors))),
-        'route', coalesce(v_route, ''), 'day', v_day, 'changes', array_to_string(v_lines, ' · ')),
-      jsonb_build_object('ride_id', p_ride_id, 'stop_notice', true, 'places', v_places, 'joined', v_joined_all,
-        'times_before', v_times, 'editors', v_editors),
-      format('ride_stop:%s:%s:%s', p_ride_id, v_pid, clock_timestamp()));
+    perform public._ride_stop_notify(p_ride_id, v_pid, v_actor_name, v_before -> v_pid::text, v_after -> v_pid::text,
+      v_place, null, v_joined, '{}', '{}');
   end loop;
 
   -- U5: each member added at the stop hears where they get off (the way there) or on (the way back)
@@ -25141,6 +25280,34 @@ end $$;
 ALTER FUNCTION "public"."remove_ride_requester_told"("p_ride_id" "uuid", "p_request_id" "uuid", "p_expected_version" integer, "p_mode" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."remove_ride_stop"("p_ride_id" "uuid", "p_expected_version" integer, "p_leg" "public"."ride_leg", "p_place_id" "uuid" DEFAULT NULL::"uuid", "p_place_text" "text" DEFAULT NULL::"text", "p_remove" "text"[] DEFAULT '{}'::"text"[]) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_ride public.rides%rowtype; v_actor uuid := (select auth.uid()); v_res jsonb; v_pid uuid; v_actor_name text; v_version int;
+begin
+  v_ride := public._ride_stop_guard(p_ride_id);
+  if not public.member_of(v_ride.department_id) then raise exception 'not_authorized' using errcode = 'P0001'; end if;
+  perform 1 from public.rides where id = p_ride_id for update;
+  select * into v_ride from public.rides where id = p_ride_id;
+  if p_expected_version is null or v_ride.version <> p_expected_version then perform public.raise_stale_version(); end if;
+  perform set_config('app.audit_reason', 'remove_ride_stop', true);
+  v_res := public._ride_stop_remove_do(p_ride_id, p_leg, p_place_id, p_place_text, p_remove, v_actor);
+  select full_name into v_actor_name from public.profiles where id = v_actor;
+  for v_pid in select (x #>> '{}')::uuid from jsonb_array_elements(v_res -> 'notify_ids') x loop
+    perform public._ride_stop_notify(p_ride_id, v_pid, v_actor_name, v_res -> 'times_before' -> v_pid::text,
+      v_res -> 'times_after' -> v_pid::text, null, v_res ->> 'place', '{}',
+      array(select jsonb_array_elements_text(v_res -> 'left_out')), array(select jsonb_array_elements_text(v_res -> 'left_return')));
+  end loop;
+  select version into v_version from public.rides where id = p_ride_id;
+  return jsonb_build_object('ok', true, 'version', v_version, 'place', v_res -> 'place', 'notify', v_res -> 'notify');
+end $$;
+
+
+ALTER FUNCTION "public"."remove_ride_stop"("p_ride_id" "uuid", "p_expected_version" integer, "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[]) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."render_notification_text"("_text" "text", "_vars" "jsonb") RETURNS "text"
     LANGUAGE "plpgsql" IMMUTABLE
     AS $$
@@ -28372,6 +28539,30 @@ end $$;
 
 
 ALTER FUNCTION "public"."ride_stop_options"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ride_stop_remove_preview"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid" DEFAULT NULL::"uuid", "p_place_text" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_ride public.rides%rowtype; v_res jsonb;
+begin
+  v_ride := public._ride_stop_guard(p_ride_id);
+  if not public.member_of(v_ride.department_id) then raise exception 'not_authorized' using errcode = 'P0001'; end if;
+  begin
+    v_res := public._ride_stop_remove_do(p_ride_id, p_leg, p_place_id, p_place_text, '{}', (select auth.uid()));
+    raise exception '__ride_stop_remove_probe' using errcode = 'P0001';
+  exception when others then
+    if sqlerrm <> '__ride_stop_remove_probe' then raise; end if;
+  end;
+  return jsonb_build_object('ok', true, 'version', v_ride.version, 'place', v_res -> 'place',
+    'riders', (select coalesce(jsonb_agg(jsonb_build_object('id', r ->> 'id', 'name', r ->> 'name', 'side', r ->> 'side',
+                 'leg', r ->> 'leg', 'keep_place', r ->> 'keep_place')), '[]'::jsonb) from jsonb_array_elements(v_res -> 'riders') r),
+    'notify', v_res -> 'notify');
+end $$;
+
+
+ALTER FUNCTION "public"."ride_stop_remove_preview"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."ride_stretches"("p_ride_id" "uuid") RETURNS "jsonb"
@@ -35914,7 +36105,7 @@ COMMENT ON COLUMN "public"."department_settings"."travel_margin_percent" IS 'REQ
 
 
 
-COMMENT ON COLUMN "public"."department_settings"."ask_direct_send" IS 'REQ item 258 (j): the chat card''s main button sends the request through the regular form at once (off = the card opens the form, as before).';
+COMMENT ON COLUMN "public"."department_settings"."ask_direct_send" IS 'REQ item 258 (g): the chat card''s main button sends the request through the regular form at once (off = the card opens the form, as before).';
 
 
 
@@ -45242,6 +45433,11 @@ GRANT ALL ON FUNCTION "public"."_ride_stop_guard"("p_ride_id" "uuid") TO "servic
 
 
 
+REVOKE ALL ON FUNCTION "public"."_ride_stop_notify"("p_ride_id" "uuid", "p_pid" "uuid", "p_actor_name" "text", "p_before" "jsonb", "p_after" "jsonb", "p_added" "text", "p_removed" "text", "p_joined" "text"[], "p_left_out" "text"[], "p_left_return" "text"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_stop_notify"("p_ride_id" "uuid", "p_pid" "uuid", "p_actor_name" "text", "p_before" "jsonb", "p_after" "jsonb", "p_added" "text", "p_removed" "text", "p_joined" "text"[], "p_left_out" "text"[], "p_left_return" "text"[]) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_ride_stop_precheck"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ride_stop_precheck"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") TO "service_role";
 
@@ -45249,6 +45445,11 @@ GRANT ALL ON FUNCTION "public"."_ride_stop_precheck"("p_ride_id" "uuid", "p_leg"
 
 REVOKE ALL ON FUNCTION "public"."_ride_stop_probe"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_after" integer, "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text", "p_actor" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ride_stop_probe"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_after" integer, "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text", "p_actor" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ride_stop_remove_do"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[], "p_actor" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_stop_remove_do"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[], "p_actor" "uuid") TO "service_role";
 
 
 
@@ -47236,6 +47437,12 @@ GRANT ALL ON FUNCTION "public"."remove_ride_requester_told"("p_ride_id" "uuid", 
 
 
 
+REVOKE ALL ON FUNCTION "public"."remove_ride_stop"("p_ride_id" "uuid", "p_expected_version" integer, "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."remove_ride_stop"("p_ride_id" "uuid", "p_expected_version" integer, "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[]) TO "service_role";
+GRANT ALL ON FUNCTION "public"."remove_ride_stop"("p_ride_id" "uuid", "p_expected_version" integer, "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_remove" "text"[]) TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."render_notification_text"("_text" "text", "_vars" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."render_notification_text"("_text" "text", "_vars" "jsonb") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."render_notification_text"("_text" "text", "_vars" "jsonb") TO "service_role";
@@ -47779,6 +47986,12 @@ GRANT ALL ON FUNCTION "public"."ride_shorten_options_for_request"("p_request_id"
 REVOKE ALL ON FUNCTION "public"."ride_stop_options"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."ride_stop_options"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."ride_stop_options"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text", "p_timing" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ride_stop_remove_preview"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ride_stop_remove_preview"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."ride_stop_remove_preview"("p_ride_id" "uuid", "p_leg" "public"."ride_leg", "p_place_id" "uuid", "p_place_text" "text") TO "authenticated";
 
 
 
