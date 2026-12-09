@@ -30,7 +30,7 @@ import {
 } from './slots';
 import { fits, slack, sum, needsFit, towCountField } from './seatFit';
 import { CarTimeline } from './timeline';
-import type { Assignment, Car, SolverInput, Window } from './types';
+import type { Assignment, Car, Request, SolverInput, Window } from './types';
 
 export interface Unit {
   kind: 'single' | 'pair' | 'series';
@@ -139,10 +139,12 @@ function fragmentationFor(tl: CarTimeline, window: Window): number {
   return 0;
 }
 
-function continuityRank(carId: string, requestId: string, memberId: string, input: SolverInput): number {
+function continuityRank(carId: string, requestId: string, request: Request, input: SolverInput): number {
   const prev = input.previousAssignments?.find((a) => a.servedRequestIds.includes(requestId));
   if (prev && prev.carId === carId) return 0;
-  if (input.stats.usualCarId[memberId] === carId) return 1;
+  if (input.stats.usualCarId[request.memberId] === carId) return 1;
+  // REQ item 291: the car the requester is responsible for, only when no preferred car is stated.
+  if (!request.preferredCarId && request.responsibleCarIds?.includes(carId)) return 1;
   return 2;
 }
 
@@ -474,7 +476,7 @@ export function runGreedy(
             preference: carPreferenceRank(car.id, [nr.request.preferredCarId]),
             kidSeats: kidSeatsFor(nr, car, unplacedKids),
             slackVal: homeSlack(car, nr),
-            continuity: continuityRank(car.id, nr.id, nr.request.memberId, input),
+            continuity: continuityRank(car.id, nr.id, nr.request, input),
             fragmentation: fragmentationFor(tl, nr.window),
             mileageVal: mileageValue(car, assignedKmByCar),
             carId: car.id,
@@ -507,7 +509,7 @@ export function runGreedy(
             preference: carPreferenceRank(car.id, [nr.request.preferredCarId]),
             kidSeats: kidSeatsFor(nr, car, unplacedKids),
             slackVal: homeSlack(car, nr),
-            continuity: continuityRank(car.id, nr.id, nr.request.memberId, input),
+            continuity: continuityRank(car.id, nr.id, nr.request, input),
             fragmentation: fragmentationFor(tl, placement.window),
             mileageVal: mileageValue(car, assignedKmByCar),
             carId: car.id,
@@ -584,8 +586,8 @@ export function runGreedy(
         const shiftCost = pair.shiftCost;
         const slackVal = Math.max(homeSlack(car, outNr), homeSlack(car, retNr));
         const continuity = Math.min(
-          continuityRank(car.id, outNr.id, outNr.request.memberId, input),
-          continuityRank(car.id, retNr.id, retNr.request.memberId, input),
+          continuityRank(car.id, outNr.id, outNr.request, input),
+          continuityRank(car.id, retNr.id, retNr.request, input),
         );
         const fragmentation = fragmentationFor(tl, { start: pair.outWindow.start, end: pair.returnWindow.end });
         const preference = carPreferenceRank(car.id, [outNr.request.preferredCarId, retNr.request.preferredCarId]);
@@ -641,7 +643,7 @@ export function runGreedy(
         if (!placement) continue;
         const slackVal = legs.reduce((max, leg) => Math.max(max, slack(car, leg.passengers) ?? Number.POSITIVE_INFINITY), 0);
         const continuity = legs.reduce(
-          (min, leg) => Math.min(min, continuityRank(car.id, leg.requestId, leg.request.memberId, input)),
+          (min, leg) => Math.min(min, continuityRank(car.id, leg.requestId, leg.request, input)),
           2,
         );
         const fragmentation = fragmentationFor(tl, { start: placement.firstWindow.start, end: placement.lastWindow.end });

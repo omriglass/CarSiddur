@@ -178,3 +178,48 @@ describe('item 136 (f): runPreferenceSwaps on a hand-built plan', () => {
     expect(p.run().swaps).toBe(0);
   });
 });
+
+// REQ item 291 (owner 2026-12-09): the car a requester is responsible for, a silent secondary objective.
+describe('item 291: the car a requester is responsible for', () => {
+  it('swaps so the responsible person drives their car; no reason text, not counted as a preference swap', () => {
+    const out = check(noPool({ cars: [makeCar('a-car'), makeCar('b-car')], requests: [high(), low({ responsibleCarIds: ['b-car'] })] }));
+    expect(at(out, 'Y')?.carId).toBe('a-car');
+    const free = check(noPool({ cars: [makeCar('a-car'), makeCar('b-car')], requests: [high({ responsibleCarIds: ['b-car'] }), low()] }));
+    expect(at(free, 'Y')?.carId).toBe('b-car');
+    expect(at(free, 'Y')?.reasonCode).not.toBe('PLACED_PREFERRED_CAR');
+    expect(free.stats.preferenceSwaps ?? 0).toBe(0);
+    const swapped = check(noPool({ cars: [makeCar('a-car'), makeCar('b-car')], requests: [high(), low({ responsibleCarIds: ['a-car'] })] }));
+    expect(at(swapped, 'X')?.carId).toBe('a-car');
+    expect(at(swapped, 'Y')?.carId).toBe('b-car');
+    expect(at(swapped, 'X')?.reasonCode).not.toBe('PLACED_PREFERRED_CAR');
+    expect(swapped.stats.preferenceSwaps ?? 0).toBe(0);
+  });
+
+  it('a stated preferred car always wins over a responsible car', () => {
+    const out = check(noPool({
+      cars: [makeCar('a-car'), makeCar('b-car')],
+      requests: [high({ preferredCarId: 'a-car' }), low({ responsibleCarIds: ['a-car'] })],
+    }));
+    expect(at(out, 'Y')?.carId).toBe('a-car');
+    expect(at(out, 'X')?.carId).toBe('b-car');
+  });
+
+  it('a request with its own preferred car ignores the responsible car', () => {
+    const out = check(noPool({
+      cars: [makeCar('a-car'), makeCar('b-car')],
+      requests: [high(), low({ preferredCarId: 'b-car', responsibleCarIds: ['a-car'] })],
+    }));
+    expect(at(out, 'X')?.carId).toBe('b-car');
+  });
+
+  it('never moves a ride off a car it is not on for (seats), and stays deterministic', () => {
+    const input = noPool({
+      cars: [makeCar('a-car', { seatConfigs: [passengers(7)] }), makeCar('b-car')],
+      requests: [high({ passengers: passengers(5) }), low({ responsibleCarIds: ['a-car'] })],
+    });
+    const out = check(input);
+    expect(at(out, 'Y')?.carId).toBe('a-car');
+    expect(at(out, 'X')?.carId).toBe('b-car');
+    expect(solve({ ...input, cars: [...input.cars].reverse(), requests: [...input.requests].reverse() })).toEqual(out);
+  });
+});

@@ -8,7 +8,11 @@
 //   * candidate: a placed solver single whose request prefers a shared car P and sits on another car C;
 //   * move it onto P when P is free for its window (the single move), else swap it with the placed
 //     singles that overlap its window (incl. buffer) on P — they move to C with their own windows;
-//   * accepted only when the number of satisfied preferences strictly increases, every moved ride still
+//   * REQ item 291: the same pass also answers the car a requester is responsible for (`Request.responsibleCarIds`,
+//     only set when no preferred car is stated) as a SECONDARY objective: a swap is taken when it raises the number of
+//     satisfied preferred cars, or keeps it and raises the number of rides on their responsible car — so a preferred
+//     car always wins and is never given up for a responsible one. A responsible-car move gets no reason of its own;
+//   * accepted only when the (preferred, responsible) count strictly increases (lexicographically), every moved ride still
 //     seats its people (a pooled host carries its guests) and luggage, every timeline accepts the new
 //     blocks (overlap, buffer, maintenance, location chain, the item 136 c week-end rule) and no chain
 //     break is newly created. Otherwise every timeline is rolled back.
@@ -16,8 +20,8 @@
 // Never moved: fixed rides, relay pairs, multi-day series, anything that is not a placed solver single
 // (a pair/series/fixed ride overlapping the preferred car makes that car unavailable). No window ever
 // changes, so nobody leaves their declared flexibility. Pure and deterministic: candidates run by the
-// preferring request's score (desc) then id; each accepted swap strictly raises the satisfied count, so
-// the loop is bounded.
+// preferring request's score (desc) then id; each accepted swap strictly raises the (preferred, responsible) count
+// lexicographically, so the loop is bounded.
 
 import { addsChainBreak, chainBreakIds } from './improve';
 import { fits, needsFit, sum } from './seatFit';
@@ -34,6 +38,19 @@ const byIdAsc = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const satisfied = (p: PlacedSingle, carId = p.carId): number =>
   p.nr.request.preferredCarId !== undefined && p.nr.request.preferredCarId === carId ? 1 : 0;
+
+/** REQ item 291: on a car its requester is responsible for (only counted when no preferred car is stated). */
+const onResponsible = (p: PlacedSingle, carId = p.carId): number =>
+  p.nr.request.preferredCarId === undefined && (p.nr.request.responsibleCarIds ?? []).includes(carId) ? 1 : 0;
+
+/** The cars a ride would rather be on, best first: its preferred car, else the cars it is responsible for (by id). */
+function targetsOf(p: PlacedSingle): string[] {
+  const pref = p.nr.request.preferredCarId;
+  if (pref !== undefined) return pref === p.carId ? [] : [pref];
+  const responsible = p.nr.request.responsibleCarIds ?? [];
+  if (responsible.includes(p.carId)) return [];
+  return [...responsible].sort(byIdAsc);
+}
 
 function loadOf(p: PlacedSingle): { passengers: ReturnType<typeof sum>; luggage: number; tow: number } {
   const guests = p.guests ?? [];
@@ -66,9 +83,8 @@ export function runPreferenceSwaps(
   const scoreOf = (p: PlacedSingle): number => scores.get(p.nr.id)?.total ?? 0;
   let swaps = 0;
 
-  const tryCandidate = (r: PlacedSingle): boolean => {
-    const prefId = r.nr.request.preferredCarId;
-    if (!prefId || r.carId === prefId) return false;
+  const tryCandidate = (r: PlacedSingle, prefId: string): boolean => {
+    if (r.carId === prefId) return false;
     const pCar = carsMap.get(prefId);
     const cCar = carsMap.get(r.carId);
     const pTl = timelines.get(prefId);
@@ -91,7 +107,12 @@ export function runPreferenceSwaps(
 
     const before = satisfied(r) + partners.reduce((s, q) => s + satisfied(q), 0);
     const after = satisfied(r, prefId) + partners.reduce((s, q) => s + satisfied(q, r.carId), 0);
-    if (after <= before) return false;
+    if (after < before) return false;
+    if (after === before) {
+      const respBefore = onResponsible(r) + partners.reduce((s, q) => s + onResponsible(q), 0);
+      const respAfter = onResponsible(r, prefId) + partners.reduce((s, q) => s + onResponsible(q, r.carId), 0);
+      if (respAfter <= respBefore) return false;
+    }
 
     const cBase = chainBreakIds(cTl);
     const pBase = chainBreakIds(pTl);
@@ -140,20 +161,26 @@ export function runPreferenceSwaps(
     }
     r.carId = prefId;
     r.balancedMileage = false;
-    r.preferredCar = true;
+    r.preferredCar = satisfied(r) === 1;
+    if (r.preferredCar) swaps++;
     return true;
   };
 
-  const maxRounds = singles.length + 1;
+  // Preferred-car candidates first, then responsible-car ones; each by score (desc) then id.
+  const maxRounds = (singles.length + 1) * (singles.length + 1);
   for (let round = 0; round < maxRounds; round++) {
     const order = singles
-      .filter((p) => p.nr.request.preferredCarId !== undefined && p.carId !== p.nr.request.preferredCarId)
-      .sort((a, b) => scoreOf(b) - scoreOf(a) || byIdAsc(a.nr.id, b.nr.id));
+      .filter((p) => targetsOf(p).length > 0)
+      .sort((a, b) =>
+        Number(a.nr.request.preferredCarId === undefined) - Number(b.nr.request.preferredCarId === undefined)
+        || scoreOf(b) - scoreOf(a) || byIdAsc(a.nr.id, b.nr.id));
     let changed = false;
     for (const r of order) {
-      if (tryCandidate(r)) {
-        swaps++;
-        changed = true;
+      for (const target of targetsOf(r)) {
+        if (tryCandidate(r, target)) {
+          changed = true;
+          break;
+        }
       }
     }
     if (!changed) break;

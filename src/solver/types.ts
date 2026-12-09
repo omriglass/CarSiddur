@@ -187,6 +187,13 @@ export interface Request {
   plannedAhead?: { reservedAtMs: number; weekdays: number[] };
   preferredCarId?: string;
   /**
+   * REQ item 291 (owner 2026-12-09): the active shared cars the requester is responsible for (`cars.responsible_id`), set by
+   * the bridge only when no `preferredCarId` is given and the requester drives (not a drop-off). A silent, weakest-real-reason
+   * preference: the car-choice key's continuity slot (§3.6) and a secondary objective of the preference-swap pass
+   * (§3.6.5) — a stated preferred car always wins. Never shown: no reason code. Absent/empty = none.
+   */
+  responsibleCarIds?: string[];
+  /**
    * Whether this member may be given a driver role (REQUIREMENTS §13.88, owner
    * 2026-09-15/16; `profiles.does_not_drive`, self-service/admin-editable).
    * Default `true` ("everyone can drive unless they say otherwise"). `false`:

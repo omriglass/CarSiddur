@@ -319,6 +319,24 @@ export function fairnessDeficits(rows: FairnessRow[]): Record<string, { deficit:
 }
 
 /** Builds a pure `SolverInput` for one department/week from raw Supabase rows. */
+/**
+ * REQ item 291 (owner 2026-12-09): a driving requester with no preferred car leans, silently, towards the active shared
+ * cars of their department they are responsible for (`cars.responsible_id`). Not for a הקפצה or a non-driver.
+ */
+function responsibleCarsOf(
+  r: Pick<RequestRow, "requester_id" | "department_id" | "preferred_car_id" | "trip_type" | "destination_id"> & { requester_does_not_drive?: boolean },
+  cars: CarRow[],
+): { responsibleCarIds?: string[] } {
+  if (r.requester_does_not_drive) return {};
+  if (r.trip_type !== "round_trip" && !(r.trip_type === "one_way" && r.destination_id)) return {};
+  if (r.preferred_car_id && cars.some((car) => car.id === r.preferred_car_id && car.department_id === r.department_id && car.type === "shared" && car.status === "active")) return {};
+  const ids = cars
+    .filter((car) => car.responsible_id === r.requester_id && car.department_id === r.department_id && car.type === "shared" && car.status === "active")
+    .map((car) => car.id)
+    .sort();
+  return ids.length > 0 ? { responsibleCarIds: ids } : {};
+}
+
 export function buildSolverInput(params: BuildSolverInputParams): SolverInput {
   const { week, startMs: weekStartMs } = (() => {
     const built = buildWeek(params.weekStart, params.departmentSettings.day_end_time);
@@ -393,6 +411,8 @@ export function buildSolverInput(params: BuildSolverInputParams): SolverInput {
         keepCarAtDestination: r.keep_car_at_destination ? true : undefined,
         preferredCarId: params.cars.some((car) => car.id === r.preferred_car_id && car.department_id === r.department_id && car.type === "shared" && car.status === "active")
           ? r.preferred_car_id ?? undefined : undefined,
+        // REQ item 291: the shared cars the requester is responsible for — only with no preferred car, when they drive.
+        ...responsibleCarsOf(r, params.cars),
         submittedAtMs: epochMs(r.submitted_at ?? r.created_at) ?? weekStartMs,
         isLate: r.is_late,
         manualBoost:

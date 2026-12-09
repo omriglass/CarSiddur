@@ -907,10 +907,11 @@ function fragmentationFor(tl, window) {
   }
   return 0;
 }
-function continuityRank(carId, requestId, memberId, input) {
+function continuityRank(carId, requestId, request, input) {
   const prev = input.previousAssignments?.find((a) => a.servedRequestIds.includes(requestId));
   if (prev && prev.carId === carId) return 0;
-  if (input.stats.usualCarId[memberId] === carId) return 1;
+  if (input.stats.usualCarId[request.memberId] === carId) return 1;
+  if (!request.preferredCarId && request.responsibleCarIds?.includes(carId)) return 1;
   return 2;
 }
 function compareKey(a, b, carChoice) {
@@ -1077,7 +1078,7 @@ function runGreedy(units, timelines, input, people) {
               preference: carPreferenceRank(car.id, [nr.request.preferredCarId]),
               kidSeats: kidSeatsFor(nr, car, unplacedKids),
               slackVal: homeSlack(car, nr),
-              continuity: continuityRank(car.id, nr.id, nr.request.memberId, input),
+              continuity: continuityRank(car.id, nr.id, nr.request, input),
               fragmentation: fragmentationFor(tl2, nr.window),
               mileageVal: mileageValue(car, assignedKmByCar),
               carId: car.id
@@ -1103,7 +1104,7 @@ function runGreedy(units, timelines, input, people) {
               preference: carPreferenceRank(car.id, [nr.request.preferredCarId]),
               kidSeats: kidSeatsFor(nr, car, unplacedKids),
               slackVal: homeSlack(car, nr),
-              continuity: continuityRank(car.id, nr.id, nr.request.memberId, input),
+              continuity: continuityRank(car.id, nr.id, nr.request, input),
               fragmentation: fragmentationFor(tl2, placement.window),
               mileageVal: mileageValue(car, assignedKmByCar),
               carId: car.id
@@ -1169,8 +1170,8 @@ function runGreedy(units, timelines, input, people) {
           const shiftCost = pair.shiftCost;
           const slackVal = Math.max(homeSlack(car, outNr), homeSlack(car, retNr));
           const continuity = Math.min(
-            continuityRank(car.id, outNr.id, outNr.request.memberId, input),
-            continuityRank(car.id, retNr.id, retNr.request.memberId, input)
+            continuityRank(car.id, outNr.id, outNr.request, input),
+            continuityRank(car.id, retNr.id, retNr.request, input)
           );
           const fragmentation = fragmentationFor(tl2, { start: pair.outWindow.start, end: pair.returnWindow.end });
           const preference = carPreferenceRank(car.id, [outNr.request.preferredCarId, retNr.request.preferredCarId]);
@@ -1217,7 +1218,7 @@ function runGreedy(units, timelines, input, people) {
           if (!placement2) continue;
           const slackVal = legs.reduce((max, leg) => Math.max(max, slack(car2, leg.passengers) ?? Number.POSITIVE_INFINITY), 0);
           const continuity = legs.reduce(
-            (min, leg) => Math.min(min, continuityRank(car2.id, leg.requestId, leg.request.memberId, input)),
+            (min, leg) => Math.min(min, continuityRank(car2.id, leg.requestId, leg.request, input)),
             2
           );
           const fragmentation = fragmentationFor(tl2, { start: placement2.firstWindow.start, end: placement2.lastWindow.end });
@@ -2532,6 +2533,14 @@ var MAX_SWAP_PARTNERS = 2;
 var rideIdOf3 = (p) => `ride:${p.nr.id}`;
 var byIdAsc = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var satisfied = (p, carId = p.carId) => p.nr.request.preferredCarId !== void 0 && p.nr.request.preferredCarId === carId ? 1 : 0;
+var onResponsible = (p, carId = p.carId) => p.nr.request.preferredCarId === void 0 && (p.nr.request.responsibleCarIds ?? []).includes(carId) ? 1 : 0;
+function targetsOf(p) {
+  const pref = p.nr.request.preferredCarId;
+  if (pref !== void 0) return pref === p.carId ? [] : [pref];
+  const responsible = p.nr.request.responsibleCarIds ?? [];
+  if (responsible.includes(p.carId)) return [];
+  return [...responsible].sort(byIdAsc);
+}
 function loadOf(p) {
   const guests = p.guests ?? [];
   return {
@@ -2550,9 +2559,8 @@ function runPreferenceSwaps(placed, timelines, input, scores, carsMap) {
   const bufferSlots = minutesToSlots(input.config.bufferMinutes);
   const scoreOf = (p) => scores.get(p.nr.id)?.total ?? 0;
   let swaps = 0;
-  const tryCandidate = (r) => {
-    const prefId = r.nr.request.preferredCarId;
-    if (!prefId || r.carId === prefId) return false;
+  const tryCandidate = (r, prefId) => {
+    if (r.carId === prefId) return false;
     const pCar = carsMap.get(prefId);
     const cCar = carsMap.get(r.carId);
     const pTl = timelines.get(prefId);
@@ -2570,7 +2578,12 @@ function runPreferenceSwaps(placed, timelines, input, scores, carsMap) {
     if (!partners.every((q) => seatsAll(q, cCar))) return false;
     const before = satisfied(r) + partners.reduce((s, q) => s + satisfied(q), 0);
     const after = satisfied(r, prefId) + partners.reduce((s, q) => s + satisfied(q, r.carId), 0);
-    if (after <= before) return false;
+    if (after < before) return false;
+    if (after === before) {
+      const respBefore = onResponsible(r) + partners.reduce((s, q) => s + onResponsible(q), 0);
+      const respAfter = onResponsible(r, prefId) + partners.reduce((s, q) => s + onResponsible(q, r.carId), 0);
+      if (respAfter <= respBefore) return false;
+    }
     const cBase = chainBreakIds(cTl);
     const pBase = chainBreakIds(pTl);
     const removedR = cTl.remove(rideIdOf3(r));
@@ -2614,17 +2627,20 @@ function runPreferenceSwaps(placed, timelines, input, scores, carsMap) {
     }
     r.carId = prefId;
     r.balancedMileage = false;
-    r.preferredCar = true;
+    r.preferredCar = satisfied(r) === 1;
+    if (r.preferredCar) swaps++;
     return true;
   };
-  const maxRounds = singles.length + 1;
+  const maxRounds = (singles.length + 1) * (singles.length + 1);
   for (let round = 0; round < maxRounds; round++) {
-    const order = singles.filter((p) => p.nr.request.preferredCarId !== void 0 && p.carId !== p.nr.request.preferredCarId).sort((a, b) => scoreOf(b) - scoreOf(a) || byIdAsc(a.nr.id, b.nr.id));
+    const order = singles.filter((p) => targetsOf(p).length > 0).sort((a, b) => Number(a.nr.request.preferredCarId === void 0) - Number(b.nr.request.preferredCarId === void 0) || scoreOf(b) - scoreOf(a) || byIdAsc(a.nr.id, b.nr.id));
     let changed = false;
     for (const r of order) {
-      if (tryCandidate(r)) {
-        swaps++;
-        changed = true;
+      for (const target of targetsOf(r)) {
+        if (tryCandidate(r, target)) {
+          changed = true;
+          break;
+        }
       }
     }
     if (!changed) break;

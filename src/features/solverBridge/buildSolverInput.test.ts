@@ -207,6 +207,31 @@ describe("buildSolverInput", () => {
     expect(input.destinations["dest-a"]!.publicTransportScore).toBeCloseTo(0.4);
   });
 
+  it("REQ item 291: a driving requester with no preferred car gets the active shared cars they are responsible for", () => {
+    const build = (requests: RequestRow[]) => buildSolverInput({
+      weekStart: WEEK_START,
+      homeDestinationId: HOME,
+      departmentSettings: DEFAULT_SETTINGS,
+      requests,
+      rideTypeCodesById: { "rt-work": "work" },
+      cars: [
+        carRow(),
+        carRow({ id: "car-2", responsible_id: "member-1" }),
+        carRow({ id: "car-3", responsible_id: "member-1", status: "retired" }),
+      ],
+      seatConfigsByCarId: {},
+      destinations: [destRow(), destRow({ id: HOME, name: "home", zone: "home", distance_km: null, travel_minutes: null, public_transport_score: null })],
+      policy: { id: "p1", version: 1, rules: [] },
+    });
+    const base = requestRow();
+    const mine = { ...base, requester_id: "member-1" };
+    expect(build([mine]).requests[0]!.responsibleCarIds).toEqual(["car-2"]);
+    expect(build([{ ...mine, preferred_car_id: "car-1" }]).requests[0]!.responsibleCarIds).toBeUndefined();
+    expect(build([{ ...mine, trip_type: "drop_off" }]).requests[0]!.responsibleCarIds).toBeUndefined();
+    expect(build([{ ...mine, requester_does_not_drive: true } as RequestRow]).requests[0]!.responsibleCarIds).toBeUndefined();
+    expect(build([{ ...base, requester_id: "someone-else" }]).requests[0]!.responsibleCarIds).toBeUndefined();
+  });
+
   it("maps car_mileage_totals km (readings or estimate, REQ §150 g) onto Car.mileageKm; omitted -> undefined", () => {
     const base = {
       weekStart: WEEK_START,
