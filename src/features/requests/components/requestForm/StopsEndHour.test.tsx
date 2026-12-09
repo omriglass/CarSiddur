@@ -45,9 +45,15 @@ describe("StopsEndHour (SB3 b): a box sets its own hour only", () => {
     expect(state()).toBe("arrive 08:00 09:30");
   });
 
-  it("an hour never lands on the wrong side of the way's other hour", () => {
+  it("TS1: a typed hour on the wrong side of the other hour stays, and the other hour moves (keeping their gap)", () => {
     render(<Harness box="dest" values={{ departAnchor: "leave", departTime: "08:00" }} />);
     type(he.requestSentence.anchor.outArrive, "07:00");
-    expect(state()).toBe("leave 08:00 08:15");
+    expect(state()).toBe("leave 06:45 07:00");
+  });
+
+  it("TS1: moving the departure past the arrival keeps the gap they had", () => {
+    render(<Harness box="start" values={{ departAnchor: "leave", departTime: "08:00", arriveByTime: "09:00" }} />);
+    type(he.requestSentence.anchor.outLeave, "10:00");
+    expect(state()).toBe("leave 10:00 11:00");
   });
 });

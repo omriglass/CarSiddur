@@ -2487,7 +2487,7 @@ Worked as specified: the hours never moved, even at +210 min (007555fa, 14a437fb
 - **A1** Show the stop's time in `my-rides` / the siddur for the person getting off there.
 - **A2** Mark in the gap list where the riders get on / off, so the adder sees who is affected.
 
-## The two hours of one way get in each other's way (production 9.12, a member could not set his return; owner 2026-12-09, TS1) — UI item, not started
+## The two hours of one way get in each other's way (production 9.12, a member could not set his return; owner 2026-12-09, TS1) — ✅ BUILT 2026-12-09 (a–c; Vitest `TimeAnchorSheet.test.tsx`, `StopsEndHour.test.tsx`)
 Not a bug — a confusing screen (owner). Reproduced on the test stack; what the member actually typed is not known.
 - **TS1-a** In the time sheet, with both hours of a way set ("להיות בבית עד" + "לצאת משם ב־", or "לצאת ב־" + "להגיע עד"), the second hour is clamped to 15 minutes before/after the first: a typed hour on the wrong side is silently replaced on blur (home-by 08:30 → leave-there snaps to 08:15). Keep the typed hour and move the other one instead (to the typed hour ± the estimated drive). A short drive is never blocked — only the existing "צפוף" warning (owner 2026-12-09).
 - **TS1-b** "+ להיות בבית עד" after a "לצאת משם ב־" hour (and "+ לצאת ב־" after "להגיע עד") opens on the old stored hour, not on the hour already set ± the drive.

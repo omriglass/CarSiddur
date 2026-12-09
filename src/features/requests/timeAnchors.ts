@@ -69,6 +69,18 @@ export function arriveByFromDeparture(departure: string, routeMinutes: number, r
   return clampedTime(ceilToQuarter(tidy(leave + driveAfter(leave, routeMinutes, rush))));
 }
 
+/**
+ * TS1 (production 9.12, owner 2026-12-09): the two hours of one way never block each other. A typed hour always stays;
+ * `true` when it landed on the wrong side of (or on) the way's other hour, so the caller moves that other hour instead.
+ * `typedFirst` = the typed hour is the earlier of the two (leave home / leave there). A short drive is never refused here.
+ */
+export function crossesOtherHour(typed: string, other: string | undefined, typedFirst: boolean): boolean {
+  if (!other) return false;
+  const t = timeToMinutes(typed);
+  const o = timeToMinutes(other);
+  return typedFirst ? t >= o : t <= o;
+}
+
 export interface AnchorFormTimes {
   departAnchor: TimeAnchor;
   arriveByTime?: string;

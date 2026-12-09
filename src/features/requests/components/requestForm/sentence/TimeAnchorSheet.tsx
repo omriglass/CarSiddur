@@ -16,12 +16,15 @@ import {
   anchorLabelKey,
   bothOutHours,
   bothReturnHours,
-  ceilToQuarter,
+  arriveByFromDeparture,
   clampedTime,
+  crossesOtherHour,
+  departFromArriveBy,
   endEstimate,
   enteredOutTime,
   enteredReturnTime,
   floorToQuarter,
+  returnFromLeaveThere,
   switchOutAnchor,
   switchReturnAnchor,
 } from "../../../timeAnchors";
@@ -88,10 +91,18 @@ export function TimeAnchorSheet({
     form.setValue("returnTime", patch.returnTime, { shouldDirty: true, shouldValidate: true });
   }
 
+  // TS1: the drive between the way's two hours when one has to move (unknown route = an hour).
+  const drive = routeMinutes ?? 60;
+
   function changeTime(next: string) {
     if (end === "out") {
       const previous = entered;
       form.setValue(departAnchor === "arrive" ? "arriveByTime" : "departTime", next, { shouldDirty: true, shouldValidate: true });
+      // TS1: a departure typed at or after "להגיע עד" moves the arrival, never the typed hour.
+      const arriveBy = form.getValues("arriveByTime");
+      if (departAnchor === "leave" && crossesOtherHour(next, arriveBy, true)) {
+        form.setValue("arriveByTime", arriveByFromDeparture(next, drive, rush), { shouldDirty: true, shouldValidate: true });
+      }
       // "Return follows departure": moving the *departure* moves the typed return by the same delta.
       // R11U11: only a typed departure counts — an "arrive by" time (and switching the anchor) never moves the return.
       if (departAnchor === "arrive" || !returnFollowsDeparture({ day: form.getValues("day"), returnDay: form.getValues("returnDay") })) {
@@ -107,6 +118,11 @@ export function TimeAnchorSheet({
       return;
     }
     form.setValue(returnAnchor === "leave" ? "leaveDestTime" : "returnTime", next, { shouldDirty: true, shouldValidate: true });
+    // TS1: "להיות בבית עד" typed at or before "לצאת משם ב־" moves the leaving hour, never the typed hour.
+    const leaveThere = form.getValues("leaveDestTime");
+    if (returnAnchor === "arrive" && crossesOtherHour(next, leaveThere, false)) {
+      form.setValue("leaveDestTime", clampedTime(floorToQuarter(timeToMinutes(next) - drive)), { shouldDirty: true, shouldValidate: true });
+    }
   }
 
   const options: TimeAnchor[] = end === "out" ? ["leave", "arrive"] : ["arrive", "leave"];
@@ -126,36 +142,48 @@ export function TimeAnchorSheet({
     return { text: tv("requestSentence.secondHour.drive", { given: String(given), estimate: String(estimated) }), tight: given < estimated };
   })() : null;
 
+  // TS1-b: the added hour starts from the hour already set ± the drive, never from an old stored hour.
   function addSecond() {
     if (end === "out") {
-      if (departAnchor === "arrive") { form.setValue("departAnchor", "leave", { shouldDirty: true }); return; }
-      const leave = timeToMinutes(entered);
-      const drive = routeMinutes != null ? driveMinutesFrom(leave, routeMinutes, rush) : 60;
-      form.setValue("arriveByTime", clampedTime(ceilToQuarter(leave + drive)), { shouldDirty: true, shouldValidate: true });
+      if (departAnchor === "arrive") {
+        form.setValue("departTime", departFromArriveBy(entered, drive, rush), { shouldDirty: true, shouldValidate: true });
+        form.setValue("departAnchor", "leave", { shouldDirty: true });
+        return;
+      }
+      form.setValue("arriveByTime", arriveByFromDeparture(entered, drive, rush), { shouldDirty: true, shouldValidate: true });
       return;
     }
-    if (returnAnchor === "leave") { form.setValue("returnAnchor", "arrive", { shouldDirty: true }); return; }
-    const home = timeToMinutes(entered);
-    const drive = routeMinutes ?? 60;
-    form.setValue("leaveDestTime", clampedTime(floorToQuarter(home - drive)), { shouldDirty: true, shouldValidate: true });
+    if (returnAnchor === "leave") {
+      form.setValue("returnTime", returnFromLeaveThere(entered, drive, rush), { shouldDirty: true, shouldValidate: true });
+      form.setValue("returnAnchor", "arrive", { shouldDirty: true });
+      return;
+    }
+    form.setValue("leaveDestTime", clampedTime(floorToQuarter(timeToMinutes(entered) - drive)), { shouldDirty: true, shouldValidate: true });
   }
 
   function removeSecond() {
     form.setValue(end === "out" ? "arriveByTime" : "leaveDestTime", undefined, { shouldDirty: true, shouldValidate: true });
   }
 
+  // TS1-a: the second hour is never clamped to the first; when it crosses it, the first one moves by the drive.
   function changeSecond(next: string) {
     form.setValue(end === "out" ? "arriveByTime" : "leaveDestTime", next, { shouldDirty: true, shouldValidate: true });
+    if (end === "out") {
+      if (crossesOtherHour(next, form.getValues("departTime"), false)) {
+        form.setValue("departTime", departFromArriveBy(next, drive, rush), { shouldDirty: true, shouldValidate: true });
+      }
+    } else if (crossesOtherHour(next, form.getValues("returnTime"), true)) {
+      form.setValue("returnTime", returnFromLeaveThere(next, drive, rush), { shouldDirty: true, shouldValidate: true });
+    }
   }
 
   const addLabel = end === "out"
     ? (departAnchor === "arrive" ? he.requestSentence.secondHour.outAddLeave : he.requestSentence.secondHour.outAddArrive)
     : (returnAnchor === "leave" ? he.requestSentence.secondHour.returnAddArrive : he.requestSentence.secondHour.returnAddLeave);
   const secondLabel = he.requestSentence.anchor[end === "out" ? "outArrive" : "returnLeave"];
-  // Never on the wrong side of the first hour.
-  const enteredMinutes = timeToMinutes(entered);
-  const secondMin = end === "out" ? clampedTime(enteredMinutes + 15) : "06:00";
-  const secondMax = end === "out" ? undefined : clampedTime(enteredMinutes - 15);
+  // TS1-a: the whole day; crossing the first hour moves it (changeSecond).
+  const secondMin = "06:00";
+  const secondMax = end === "out" ? undefined : "23:59";
   const ariaLabel = end === "out" ? he.field.depart : he.field.return;
 
   return (

@@ -9,7 +9,7 @@ import { he } from "@/i18n/he";
 
 import { timeToMinutes } from "../../duration";
 import type { RequestFormValues } from "../../schema";
-import { clampedTime } from "../../timeAnchors";
+import { ceilToQuarter, clampedTime, crossesOtherHour, floorToQuarter } from "../../timeAnchors";
 import { FlexibilityRow } from "./sentence/FlexibilityRow";
 
 /** The stops list's hour boxes: home at the start, the destination there and back, home at the end. */
@@ -34,14 +34,27 @@ export function StopsEndHour({ form, box, suggested, flexEnabled }: StopsEndHour
   const label = he.requestSentence.anchor[({ start: "outLeave", dest: "outArrive", back: "returnLeave", end: "returnArrive" } as const)[box]];
   const options = { shouldDirty: true, shouldValidate: true } as const;
 
-  // Never on the wrong side of the way's other hour.
+  // TS1 (owner 2026-12-09): the whole day is offered; a typed hour on the wrong side of the way's other hour moves that
+  // other hour (keeping the gap the two had, at least a quarter hour) instead of being clamped.
   const other = atHome ? atDestination : homeStated ? (out ? values.departTime : values.returnTime) : undefined;
   const earlier = box === "start" || box === "back";
-  const min = other && !earlier ? clampedTime(timeToMinutes(other) + 15) : "06:00";
-  const max = other && earlier ? clampedTime(timeToMinutes(other) - 15) : out ? undefined : "23:59";
-  const shown = stated ?? (suggested < min ? min : max && suggested > max ? max : suggested);
+  const min = "06:00";
+  const max = out ? undefined : "23:59";
+  // An unset box opens on the right side of the other hour.
+  const lowest = other && !earlier ? clampedTime(timeToMinutes(other) + 15) : undefined;
+  const highest = other && earlier ? clampedTime(timeToMinutes(other) - 15) : undefined;
+  const shown = stated ?? (lowest && suggested < lowest ? lowest : highest && suggested > highest ? highest : suggested);
+
+  function moveOther(next: string) {
+    if (!other || !crossesOtherHour(next, other, earlier)) return;
+    const gap = Math.max(15, stated ? Math.abs(timeToMinutes(other) - timeToMinutes(stated)) : 15);
+    const moved = earlier ? clampedTime(ceilToQuarter(timeToMinutes(next) + gap)) : clampedTime(floorToQuarter(timeToMinutes(next) - gap));
+    const field = atHome ? (out ? "arriveByTime" : "leaveDestTime") : out ? "departTime" : "returnTime";
+    form.setValue(field, moved, options);
+  }
 
   function change(next: string) {
+    moveOther(next);
     if (box === "dest") form.setValue("arriveByTime", next, options);
     else if (box === "back") form.setValue("leaveDestTime", next, options);
     else if (box === "start") {
