@@ -569,7 +569,7 @@ Global reference data, **not** department-scoped — same shape and RLS pattern 
 
 #### `place_distances` (added `20261004100400`, REQ §13.93)
 
-A stored (in practice Google-looked-up) route between two of a department's places, for a pair that is not a home↔X leg (those already have their own `distance_km`/`travel_minutes` on the `destinations` row). Read by `place_travel()` (§4.2/§7.5) before it falls back to a haversine estimate.
+A stored (in practice Google-looked-up) route between two of a department's places, for a pair that is not a home↔X leg (those already have their own `distance_km`/`travel_minutes` on the `destinations` row). Read by `place_travel()` (§4.2/§7.5) before it falls back to a haversine estimate. **Written by the weekly refresh** (REQ item 290, `20261209100000`): after a week's request window closes, `app.tick()` → `refresh_week_travel(now)` (internal) links typed places (`_link_typed_places(dept, null)` — also used by `link_typed_places_on_approval`, now including a placed request's stops and round-trip destination, never a placed one-way's / הקפצה's destination or origin, never a request with a sent/accepted proposal), sets `weeks.travel_refreshed_at`, and POSTs `{mode:'refresh_week', department_id, week_start}` with `x-cron-secret` to `destination-route` (URL `app_settings.destination_route_url`, else derived from `on_ride_cancelled_url`; none = no call). The function reads `week_travel_todo(dept, week, limit 200)` (service_role only: home, list places the week uses with no coordinates, consecutive list-place pairs of the week's legs with no stored drive — home ↔ a place with a preset left out), asks Google, and writes once through `store_week_travel(dept, locations, routes)` (service_role only: sets missing coordinates, fills a missing home preset on `destinations`, inserts the other pairs once — either direction counts; audit reason `travel_refresh`).
 
 | column | type | null | default | notes |
 |---|---|---|---|---|
@@ -630,6 +630,7 @@ One row per department per target week. Created by the `open_week()` RPC, by `ad
 | published_days | date[] | NN | {} | Jerusalem-local dates explicitly published; publication adds selected days, reopening clears visibility. Existing public weeks backfilled with all seven days. |
 | settings_overrides | jsonb | NN | '{}' | per-week overrides of `department_settings` keys (`turnaround_minutes`, `chauffeur_dwell_minutes`). **One source:** SQL reads the turnaround only through `required_turnaround_minutes(dept, week)` = override, else `department_settings.turnaround_minutes`, else 30 (REQ §13.108 a); the browser/solver bridge read it through `effectiveWeekSettings()` (`src/lib/weekSettings.ts`). Members can SELECT it (`weeks_select`) |
 | opened_by | uuid | | | |
+| travel_refreshed_at | timestamptz | | | REQ item 290 (`20261209100000`): when `refresh_week_travel()` last ran for the week; it runs again only after a later `close_at` |
 | created_at / updated_at | timestamptz | NN | now() | |
 
 PK `(department_id, week_start)`. CHECK `open_at < close_at and close_at <= publish_at`. Trigger: `phase in ('published','live')` ⇒ `published_version_id is not null`.

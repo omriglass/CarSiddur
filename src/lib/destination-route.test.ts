@@ -125,3 +125,64 @@ describe('quietWeekdayDeparture (REQ item 249 d)', () => {
     expect(quietWeekdayDeparture(new Date('2026-11-22T05:00:00Z'))).toBe('2026-11-23T09:00:00.000Z');
   });
 });
+
+describe('weekly place/travel refresh (REQ item 290)', () => {
+  const week = '2026-12-13';
+  const place = (id: string, name: string, lat: number | null = null, lng: number | null = null) => ({ id, name, lat, lng });
+  const home = place('00000000-0000-0000-0000-000000000010', 'Home', 32, 35);
+  const a = place('00000000-0000-0000-0000-000000000301', 'A');
+  const b = place('00000000-0000-0000-0000-000000000302', 'B', 32.5, 34.9);
+  function weeklySetup(fetchImpl?: RouteDependencies['fetch']) {
+    const weekly = {
+      verifyCron: vi.fn((secret: string) => secret === 'cron'),
+      todo: vi.fn().mockResolvedValue({ home, locate: [{ id: a.id, name: a.name }], pairs: [{ from: a, to: b }, { from: home, to: a }] }),
+      store: vi.fn().mockResolvedValue({ located: 1, presets: 1, routes: 1 }),
+    };
+    const fetchMock = fetchImpl ?? vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const mask = (init!.headers as Record<string, string>)['X-Goog-FieldMask'];
+      return mask === 'routes.legs.endLocation'
+        ? Response.json({ routes: [{ legs: [{ endLocation: { latLng: { latitude: 32.41, longitude: 34.95 } } }] }] })
+        : Response.json({ routes: [{ distanceMeters: 20000, duration: '1200s' }] });
+    });
+    return { deps: setup({ fetch: fetchMock as RouteDependencies['fetch'], weekly }), weekly };
+  }
+  function cron(body: unknown, secret = 'cron') {
+    return new Request('https://test/destination-route', { method: 'POST',
+      headers: { 'x-cron-secret': secret, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  const body = { mode: 'refresh_week', department_id: department, week_start: week };
+
+  it('locates, then prices every pair with the located coordinates, and stores it all in one call', async () => {
+    const { deps, weekly } = weeklySetup();
+    const result = await handleDestinationRoute(cron(body), deps);
+    expect(result.status).toBe(200);
+    expect(weekly.todo).toHaveBeenCalledWith(department, week);
+    expect(weekly.store).toHaveBeenCalledTimes(1);
+    const [, locations, routes] = weekly.store.mock.calls[0]!;
+    expect(locations).toEqual([{ id: a.id, lat: 32.41, lng: 34.95 }]);
+    expect(routes).toEqual([
+      { from_id: a.id, to_id: b.id, distance_km: 20, travel_minutes: 20 },
+      { from_id: home.id, to_id: a.id, distance_km: 20, travel_minutes: 20 },
+    ]);
+    // the pair A → B is asked with A's new coordinates, not its name
+    const routeCalls = vi.mocked(deps.fetch).mock.calls.map(([, init]) => JSON.parse(init!.body as string))
+      .filter((sent) => sent.routingPreference === 'TRAFFIC_AWARE');
+    expect(routeCalls).toHaveLength(2);
+    expect(routeCalls[0].origin).toEqual({ location: { latLng: { latitude: 32.41, longitude: 34.95 } } });
+    expect(await result.json()).toMatchObject({ asked: { locate: 1, pairs: 2 }, found: { locate: 1, pairs: 2 } });
+    expect(deps.authenticate).not.toHaveBeenCalled();
+  });
+  it('keeps going when Google cannot find a place or a pair', async () => {
+    const { deps, weekly } = weeklySetup(vi.fn().mockResolvedValue(new Response('', { status: 500 })) as RouteDependencies['fetch']);
+    expect((await handleDestinationRoute(cron(body), deps)).status).toBe(200);
+    expect(weekly.store).toHaveBeenCalledWith(department, [], []);
+  });
+  it('refuses a wrong secret, a bad body, and a function without the weekly path', async () => {
+    const { deps, weekly } = weeklySetup();
+    expect((await handleDestinationRoute(cron(body, 'wrong'), deps)).status).toBe(401);
+    expect((await handleDestinationRoute(cron({ ...body, week_start: 'monday' }), deps)).status).toBe(400);
+    expect((await handleDestinationRoute(cron({ ...body, mode: 'other' }), deps)).status).toBe(400);
+    expect((await handleDestinationRoute(cron(body), setup())).status).toBe(401);
+    expect(weekly.todo).not.toHaveBeenCalled();
+  });
+});

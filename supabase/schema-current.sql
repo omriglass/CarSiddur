@@ -4293,6 +4293,75 @@ end $$;
 ALTER FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_link_typed_places"("p_department_id" "uuid", "p_place_id" "uuid" DEFAULT NULL::"uuid") RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_prev text := coalesce(current_setting('app.audit_reason', true), '');
+  v_unplaced public.request_status[] := array['draft','submitted','waitlisted','denied','external']::public.request_status[];
+  v_placed public.request_status[] := array['assigned','merged']::public.request_status[];
+  v_n int := 0; v_c int;
+begin
+  perform set_config('app.audit_reason', 'place_linked', true);
+
+  -- one UPDATE per request, so the version bumps once. Unplaced: origin and destination. Placed: a round trip's
+  -- destination only (the car ends where it started). Never a request with a sent/accepted proposal (an edit would
+  -- withdraw it).
+  with cand as (
+    select q.id,
+      case when q.destination_id is null and q.destination_text is not null
+                and (q.status = any (v_unplaced) or q.trip_type = 'round_trip')
+           then public.match_department_place(q.department_id, q.destination_text) end as dest,
+      case when q.origin_id is null and q.origin_text is not null and q.status = any (v_unplaced)
+           then public.match_department_place(q.department_id, q.origin_text) end as orig
+    from public.requests q
+    where q.department_id = p_department_id
+      and q.status = any (v_unplaced || v_placed)
+      and ((q.destination_id is null and q.destination_text is not null)
+           or (q.origin_id is null and q.origin_text is not null))
+      and exists (select 1 from public.weeks w where w.department_id = q.department_id
+                  and w.week_start = q.week_start and w.phase <> 'archived')
+      and not exists (select 1 from public.proposals p where p.request_id = q.id and p.status in ('sent', 'accepted'))
+  ), m as (
+    select c.id,
+      case when p_place_id is null or c.dest = p_place_id then c.dest end as dest,
+      case when p_place_id is null or c.orig = p_place_id then c.orig end as orig
+    from cand c
+  )
+  update public.requests q set
+    destination_id = coalesce(m.dest, q.destination_id),
+    destination_text = case when m.dest is not null then null else q.destination_text end,
+    origin_id = coalesce(m.orig, q.origin_id),
+    origin_text = case when m.orig is not null then null else q.origin_text end
+  from m
+  where q.id = m.id and (m.dest is not null or m.orig is not null);
+  get diagnostics v_c = row_count; v_n := v_n + v_c;
+
+  -- stops: any live request; a placed one only without a sent/accepted proposal
+  update public.request_stops s set place_id = m.pid, place_text = null
+  from (
+    select s2.id, public.match_department_place(s2.department_id, s2.place_text) as pid
+    from public.request_stops s2
+    join public.requests q on q.id = s2.request_id
+    where s2.department_id = p_department_id and s2.place_id is null and s2.place_text is not null
+      and (q.status = any (v_unplaced)
+           or (q.status = any (v_placed)
+               and not exists (select 1 from public.proposals p where p.request_id = q.id and p.status in ('sent', 'accepted'))))
+      and exists (select 1 from public.weeks w where w.department_id = q.department_id
+                  and w.week_start = q.week_start and w.phase <> 'archived')
+  ) m
+  where s.id = m.id and m.pid is not null and (p_place_id is null or m.pid = p_place_id);
+  get diagnostics v_c = row_count; v_n := v_n + v_c;
+
+  perform set_config('app.audit_reason', v_prev, true);
+  return v_n;
+end $$;
+
+
+ALTER FUNCTION "public"."_link_typed_places"("p_department_id" "uuid", "p_place_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_long_detour_mode"("p_allow" boolean) RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public', 'pg_temp'
@@ -19547,41 +19616,9 @@ CREATE OR REPLACE FUNCTION "public"."link_typed_places_on_approval"() RETURNS "t
     AS $$
 declare v_prev text := coalesce(current_setting('app.audit_reason', true), '');
 begin
+  perform public._link_typed_places(new.department_id, new.id);
+
   perform set_config('app.audit_reason', 'place_linked', true);
-
-  -- one UPDATE per request, so the version bumps once
-  update public.requests q set
-    destination_id = case when q.destination_id is null and q.destination_text is not null
-                           and public.match_department_place(q.department_id, q.destination_text) = new.id
-                          then new.id else q.destination_id end,
-    destination_text = case when q.destination_id is null and q.destination_text is not null
-                             and public.match_department_place(q.department_id, q.destination_text) = new.id
-                            then null else q.destination_text end,
-    origin_id = case when q.origin_id is null and q.origin_text is not null
-                      and public.match_department_place(q.department_id, q.origin_text) = new.id
-                     then new.id else q.origin_id end,
-    origin_text = case when q.origin_id is null and q.origin_text is not null
-                        and public.match_department_place(q.department_id, q.origin_text) = new.id
-                       then null else q.origin_text end
-  where q.department_id = new.department_id
-    and q.status in ('draft', 'submitted', 'waitlisted', 'denied', 'external')
-    and ((q.destination_id is null and q.destination_text is not null)
-         or (q.origin_id is null and q.origin_text is not null))
-    and exists (select 1 from public.weeks w where w.department_id = q.department_id
-                and w.week_start = q.week_start and w.phase <> 'archived')
-    and not exists (select 1 from public.proposals p where p.request_id = q.id and p.status in ('sent', 'accepted'))
-    and (public.match_department_place(q.department_id, q.destination_text) = new.id
-         or public.match_department_place(q.department_id, q.origin_text) = new.id);
-
-  update public.request_stops s set place_id = new.id, place_text = null
-  from public.requests q
-  where q.id = s.request_id and s.department_id = new.department_id
-    and s.place_id is null and s.place_text is not null
-    and q.status in ('draft', 'submitted', 'waitlisted', 'denied', 'external')
-    and exists (select 1 from public.weeks w where w.department_id = q.department_id
-                and w.week_start = q.week_start and w.phase <> 'archived')
-    and public.match_department_place(s.department_id, s.place_text) = new.id;
-
   update public.request_templates t set destination_id = new.id, destination_text = null
   where t.department_id = new.department_id and t.destination_id is null and t.destination_text is not null
     and public.match_department_place(t.department_id, t.destination_text) = new.id;
@@ -24645,6 +24682,48 @@ end $$;
 
 
 ALTER FUNCTION "public"."refresh_ride_flags"("p_car" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."refresh_week_travel"("p_now" timestamp with time zone DEFAULT "now"()) RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $_$
+declare
+  w record; v_n int := 0;
+  v_url text; v_secret text;
+begin
+  select coalesce(
+           nullif((select value ->> 'value' from public.app_settings where key = 'destination_route_url'), ''),
+           regexp_replace(nullif((select value ->> 'value' from public.app_settings where key = 'on_ride_cancelled_url'), ''),
+                          '/on-ride-cancelled/?$', '/destination-route')),
+         (select value ->> 'value' from public.app_secrets where key = 'cron_secret')
+    into v_url, v_secret;
+
+  for w in
+    select wk.department_id, wk.week_start
+    from public.weeks wk
+    join public.departments d on d.id = wk.department_id and d.is_active
+    where wk.phase <> 'archived'
+      and wk.close_at <= p_now and wk.close_at > p_now - interval '2 days'
+      and (wk.travel_refreshed_at is null or wk.travel_refreshed_at < wk.close_at)
+    order by wk.close_at, wk.department_id
+    for update of wk skip locked
+  loop
+    perform public._link_typed_places(w.department_id, null);
+    update public.weeks set travel_refreshed_at = p_now
+    where department_id = w.department_id and week_start = w.week_start;
+    if v_url is not null and v_url like 'http%/destination-route' then
+      perform net.http_post(url := v_url,
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', coalesce(v_secret, '')),
+        body := jsonb_build_object('mode', 'refresh_week', 'department_id', w.department_id, 'week_start', w.week_start));
+    end if;
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $_$;
+
+
+ALTER FUNCTION "public"."refresh_week_travel"("p_now" timestamp with time zone) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."register_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text", "p_user_agent" "text" DEFAULT NULL::"text") RETURNS "uuid"
@@ -32279,6 +32358,60 @@ $$;
 ALTER FUNCTION "public"."stop_request_template"("p_template_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."store_week_travel"("p_department_id" "uuid", "p_locations" "jsonb", "p_routes" "jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_prev text := coalesce(current_setting('app.audit_reason', true), '');
+  v_home uuid; v_located int := 0; v_presets int := 0; v_routes int := 0;
+begin
+  select d.home_destination_id into v_home from public.departments d where d.id = p_department_id;
+  perform set_config('app.audit_reason', 'travel_refresh', true);
+
+  update public.destinations d set lat = l.lat, lng = l.lng
+  from (select (x ->> 'id')::uuid as id, round((x ->> 'lat')::numeric, 6) as lat, round((x ->> 'lng')::numeric, 6) as lng
+        from jsonb_array_elements(coalesce(p_locations, '[]'::jsonb)) x
+        where jsonb_typeof(x -> 'lat') = 'number' and jsonb_typeof(x -> 'lng') = 'number') l
+  where d.id = l.id and d.department_id = p_department_id and (d.lat is null or d.lng is null)
+    and abs(l.lat) <= 90 and abs(l.lng) <= 180;
+  get diagnostics v_located = row_count;
+
+  create temp table _wt_routes on commit drop as
+    select (x ->> 'from_id')::uuid as f, (x ->> 'to_id')::uuid as t,
+           round((x ->> 'distance_km')::numeric, 1) as km, (x ->> 'travel_minutes')::int as mins
+    from jsonb_array_elements(coalesce(p_routes, '[]'::jsonb)) x
+    where jsonb_typeof(x -> 'distance_km') = 'number' and jsonb_typeof(x -> 'travel_minutes') = 'number'
+      and (x ->> 'distance_km')::numeric between 0 and 9999 and (x ->> 'travel_minutes')::numeric between 0 and 1440
+      and x ->> 'from_id' <> x ->> 'to_id';
+
+  update public.destinations d set distance_km = r.km, travel_minutes = r.mins
+  from _wt_routes r
+  where v_home is not null and d.department_id = p_department_id and d.travel_minutes is null and d.id <> v_home
+    and ((r.f = v_home and d.id = r.t) or (r.t = v_home and d.id = r.f));
+  get diagnostics v_presets = row_count;
+
+  insert into public.place_distances (department_id, from_id, to_id, distance_km, travel_minutes)
+  select distinct on (least(r.f, r.t), greatest(r.f, r.t)) p_department_id, r.f, r.t, r.km, r.mins
+  from _wt_routes r
+  where (v_home is null or v_home not in (r.f, r.t))
+    and exists (select 1 from public.destinations a where a.id = r.f and a.department_id = p_department_id)
+    and exists (select 1 from public.destinations b where b.id = r.t and b.department_id = p_department_id)
+    and not exists (select 1 from public.place_distances pd where pd.department_id = p_department_id
+                    and ((pd.from_id = r.f and pd.to_id = r.t) or (pd.from_id = r.t and pd.to_id = r.f)))
+  order by least(r.f, r.t), greatest(r.f, r.t)
+  on conflict (department_id, from_id, to_id) do nothing;
+  get diagnostics v_routes = row_count;
+
+  drop table _wt_routes;
+  perform set_config('app.audit_reason', v_prev, true);
+  return jsonb_build_object('located', v_located, 'presets', v_presets, 'routes', v_routes);
+end $$;
+
+
+ALTER FUNCTION "public"."store_week_travel"("p_department_id" "uuid", "p_locations" "jsonb", "p_routes" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."submit_car_checklist"("p_car_id" "uuid", "p_answers" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -36169,6 +36302,72 @@ $$;
 ALTER FUNCTION "public"."week_state_fingerprint"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."week_travel_todo"("p_department_id" "uuid", "p_week_start" "date", "p_limit" integer DEFAULT 200) RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  with q as (
+    select r.* from public.requests r
+    where r.department_id = p_department_id and r.week_start = p_week_start
+      and r.status not in ('withdrawn', 'cancelled')
+  ), seq as (
+    select q.id, 'out'::text as leg, 0 as pos, q.origin_id as pid from q where q.depart_at is not null
+    union all
+    select q.id, 'out', s."position", s.place_id from q join public.request_stops s on s.request_id = q.id and s.leg = 'out'
+    where q.depart_at is not null
+    union all
+    select q.id, 'out', 99, q.destination_id from q where q.depart_at is not null
+    union all
+    select q.id, 'return', 0, q.destination_id from q where q.return_at is not null
+    union all
+    select q.id, 'return', s."position", s.place_id from q join public.request_stops s on s.request_id = q.id and s.leg = 'return'
+    where q.return_at is not null
+    union all
+    select q.id, 'return', 99, q.origin_id from q where q.return_at is not null
+  ), hops as (
+    select pid, lead(pid) over (partition by id, leg order by pos) as nid,
+           lead(pos) over (partition by id, leg order by pos) as npos
+    from seq
+  ), pairs as (
+    select distinct least(h.pid, h.nid) as a, greatest(h.pid, h.nid) as b
+    from hops h
+    where h.npos is not null and h.pid is not null and h.nid is not null and h.pid <> h.nid
+  ), home as (
+    select d.home_destination_id as h from public.departments d where d.id = p_department_id
+  ), todo as (
+    select p.a, p.b from pairs p, home
+    where not exists (select 1 from public.place_distances pd
+                      where pd.department_id = p_department_id
+                        and ((pd.from_id = p.a and pd.to_id = p.b) or (pd.from_id = p.b and pd.to_id = p.a)))
+      and not (home.h in (p.a, p.b) and exists (
+                 select 1 from public.destinations o
+                 where o.id = case when p.a = home.h then p.b else p.a end and o.travel_minutes is not null))
+    order by p.a, p.b
+    limit greatest(coalesce(p_limit, 200), 0)
+  ), places as (
+    select distinct s.pid from seq s where s.pid is not null
+    union
+    select h from home where h is not null
+  )
+  select jsonb_build_object(
+    'home', (select jsonb_build_object('id', d.id, 'name', d.name, 'lat', d.lat, 'lng', d.lng)
+             from public.destinations d, home where d.id = home.h),
+    'locate', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) order by d.id)
+                        from public.destinations d join places pl on pl.pid = d.id
+                        where d.department_id = p_department_id and (d.lat is null or d.lng is null)), '[]'::jsonb),
+    'pairs', coalesce((select jsonb_agg(jsonb_build_object(
+                         'from', jsonb_build_object('id', fa.id, 'name', fa.name, 'lat', fa.lat, 'lng', fa.lng),
+                         'to', jsonb_build_object('id', fb.id, 'name', fb.name, 'lat', fb.lat, 'lng', fb.lng))
+                       order by t.a, t.b)
+                       from todo t
+                       join public.destinations fa on fa.id = t.a and fa.department_id = p_department_id
+                       join public.destinations fb on fb.id = t.b and fb.department_id = p_department_id), '[]'::jsonb));
+$$;
+
+
+ALTER FUNCTION "public"."week_travel_todo"("p_department_id" "uuid", "p_week_start" "date", "p_limit" integer) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."weekday_short_label"("d" "date") RETURNS "text"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -38447,6 +38646,7 @@ CREATE TABLE IF NOT EXISTS "public"."weeks" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "published_days" "date"[] DEFAULT '{}'::"date"[] NOT NULL,
+    "travel_refreshed_at" timestamp with time zone,
     CONSTRAINT "weeks_time_order_ck" CHECK ((("open_at" < "close_at") AND ("close_at" <= "publish_at"))),
     CONSTRAINT "weeks_week_start_sunday_ck" CHECK ((EXTRACT(dow FROM "week_start") = (0)::numeric))
 );
@@ -38455,6 +38655,10 @@ ALTER TABLE ONLY "public"."weeks" FORCE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."weeks" OWNER TO "postgres";
+
+
+COMMENT ON COLUMN "public"."weeks"."travel_refreshed_at" IS 'REQ item 290: when the weekly place/travel refresh last ran for this week (after close_at); null = not yet.';
+
 
 
 CREATE OR REPLACE VIEW "public"."v_request_template_suggestions" WITH ("security_invoker"='true') AS
@@ -44577,6 +44781,11 @@ GRANT ALL ON FUNCTION "public"."_kept_stop_line"("p_ride_id" "uuid") TO "service
 
 
 
+REVOKE ALL ON FUNCTION "public"."_link_typed_places"("p_department_id" "uuid", "p_place_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_link_typed_places"("p_department_id" "uuid", "p_place_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_long_detour_mode"("p_allow" boolean) TO "service_role";
 
@@ -47380,6 +47589,11 @@ GRANT ALL ON FUNCTION "public"."refresh_ride_flags"("p_car" "uuid") TO "service_
 
 
 
+REVOKE ALL ON FUNCTION "public"."refresh_week_travel"("p_now" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."refresh_week_travel"("p_now" timestamp with time zone) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."register_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text", "p_user_agent" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."register_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text", "p_user_agent" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."register_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text", "p_user_agent" "text") TO "service_role";
@@ -48419,6 +48633,11 @@ GRANT ALL ON FUNCTION "public"."stop_request_template"("p_template_id" "uuid") T
 
 
 
+REVOKE ALL ON FUNCTION "public"."store_week_travel"("p_department_id" "uuid", "p_locations" "jsonb", "p_routes" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."store_week_travel"("p_department_id" "uuid", "p_locations" "jsonb", "p_routes" "jsonb") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."submit_car_checklist"("p_car_id" "uuid", "p_answers" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."submit_car_checklist"("p_car_id" "uuid", "p_answers" "jsonb") TO "service_role";
 GRANT ALL ON FUNCTION "public"."submit_car_checklist"("p_car_id" "uuid", "p_answers" "jsonb") TO "authenticated";
@@ -48657,6 +48876,11 @@ GRANT ALL ON FUNCTION "public"."week_range_label"("_week_start" "date") TO "serv
 
 REVOKE ALL ON FUNCTION "public"."week_state_fingerprint"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."week_state_fingerprint"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."week_travel_todo"("p_department_id" "uuid", "p_week_start" "date", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."week_travel_todo"("p_department_id" "uuid", "p_week_start" "date", "p_limit" integer) TO "service_role";
 
 
 

@@ -95,7 +95,7 @@ values ('cron_secret', jsonb_build_object('value', 'YOUR_SAME_CRON_SECRET'))
 on conflict (key) do update set value = excluded.value;
 ```
 
-The URL settings alone are not sufficient: `app_secrets.cron_secret` must match the Edge Function secret. The existing migrations install the `app_tick` database cron job; verify it exists in Supabase Cron. No additional external scheduler is required.
+The weekly place/travel refresh (REQ item 290) calls `destination-route` with the same secret; its URL is derived from `on_ride_cancelled_url` (same project), or set `destination_route_url` the same way to override it. The URL settings alone are not sufficient: `app_secrets.cron_secret` must match the Edge Function secret. The existing migrations install the `app_tick` database cron job; verify it exists in Supabase Cron. No additional external scheduler is required.
 
 ## 4. Create the Cloudflare Worker site
 

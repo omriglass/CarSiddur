@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { requireEnv, optionalEnv } from '../_shared/env.ts';
-import { getUserFromJwt } from '../_shared/supabaseAdmin.ts';
-import { handleDestinationRoute } from './handler.ts';
+import { requireEnv, optionalEnv, timingSafeEqual } from '../_shared/env.ts';
+import { getServiceRoleClient, getUserFromJwt } from '../_shared/supabaseAdmin.ts';
+import { handleDestinationRoute, type WeekTravelTodo } from './handler.ts';
 
 function caller(jwt: string) {
   return createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_ANON_KEY'), {
@@ -31,4 +31,19 @@ Deno.serve((req: Request) => handleDestinationRoute(req, {
   },
   apiKey: optionalEnv('GOOGLE_MAPS_API_KEY'),
   fetch,
+  // REQ item 290: app.tick() → pg_net with x-cron-secret, after a week's request window closes
+  weekly: {
+    verifyCron: (secret) => { const expected = optionalEnv('CRON_SECRET'); return !!expected && timingSafeEqual(secret, expected); },
+    todo: async (departmentId, weekStart) => {
+      const { data, error } = await getServiceRoleClient().rpc('week_travel_todo', { p_department_id: departmentId, p_week_start: weekStart });
+      if (error) throw error;
+      return data as WeekTravelTodo;
+    },
+    store: async (departmentId, locations, routes) => {
+      const { data, error } = await getServiceRoleClient().rpc('store_week_travel',
+        { p_department_id: departmentId, p_locations: locations, p_routes: routes });
+      if (error) throw error;
+      return data;
+    },
+  },
 }));

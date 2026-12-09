@@ -1450,6 +1450,8 @@
         "supabase/tests/origins_schema.sql",
         "supabase/migrations/**/*origin*",
         "supabase/migrations/**/*place_distances*",
+        "supabase/migrations/**/*travel_refresh*",
+        "supabase/tests/weekly_travel_refresh.sql",
         "e2e/admin.spec.ts",
         "e2e/admin-errors.spec.ts",
         "e2e/admin-department.spec.ts",
@@ -1479,7 +1481,9 @@
         "member_identity.sql",
         "origins_schema.sql",
         "ignored_place_texts.sql",
-        "preference_stats.sql"
+        "preference_stats.sql",
+        "weekly_travel_refresh.sql",
+        "place_linking.sql"
       ],
       "playwrightTags": [
         "@admin"
@@ -1495,7 +1499,8 @@
         "Assign a weekly (non-permanent) Sadran; confirm scoped permissions (REQ §13.8)",
         "Switch department context to one you don't belong to; confirm read-only (REQ §13.25)",
         "As admin open /admin/errors; recent browser errors list with time, user, version, page and stack (REQ §13.40/E1)",
-        "Admin → יעדים → טקסט חופשי לסיווג: merge a text, create a place from another under a different name, ignore a third; all three leave the queue, the ignored one is under 'התעלמת' and 'החזר' brings it back (REQ §13.152)"
+        "Admin → יעדים → טקסט חופשי לסיווג: merge a text, create a place from another under a different name, ignore a third; all three leave the queue, the ignored one is under 'התעלמת' and 'החזר' brings it back (REQ §13.152)",
+        "After a week's request window closes (next tick): places the week uses have coordinates, a typed stop named like a list place is linked, and the ride sheet's stop times come from stored drives instead of an hour (REQ item 290)"
       ]
     },
     {

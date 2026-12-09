@@ -91,10 +91,12 @@ begin
           from public.requests where id = r5), '(b) approval links an open request''s destination and origin and bumps its version';
   assert (select place_id = p_sug and place_text is null from public.request_stops where id = s_open), '(b) approval links the open request''s stop';
   assert (select destination_id = p_sug and destination_text is null from public.request_templates where id = t1), '(b) approval links the template';
-  assert (select destination_id is null and destination_text = 'Sug Place' from public.requests where id = r_asg),
-    '(b) an assigned request must stay as typed';
-  assert (select place_id is null and place_text = 'sug place' from public.request_stops where id = s_asg),
-    '(b) a stop of an assigned request must stay as typed';
+  -- REQ item 290 (2026-12-09) amends (b): a placed round trip's destination and stops link too (the car's places
+  -- never depend on them); a placed one-way's destination stays typed (weekly_travel_refresh.sql)
+  assert (select destination_id = p_sug and destination_text is null from public.requests where id = r_asg),
+    '(b) an assigned round trip''s destination links';
+  assert (select place_id = p_sug and place_text is null from public.request_stops where id = s_asg),
+    '(b) a stop of an assigned request links';
   assert (select destination_id is null and destination_text = 'Sug Place' from public.requests where id = r_old),
     '(b) a request in an archived week must stay as typed';
 

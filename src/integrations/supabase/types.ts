@@ -6098,6 +6098,7 @@ export type Database = {
           published_days: string[]
           published_version_id: string | null
           settings_overrides: Json
+          travel_refreshed_at: string | null
           updated_at: string
           week_start: string
         }
@@ -6114,6 +6115,7 @@ export type Database = {
           published_days?: string[]
           published_version_id?: string | null
           settings_overrides?: Json
+          travel_refreshed_at?: string | null
           updated_at?: string
           week_start: string
         }
@@ -6130,6 +6132,7 @@ export type Database = {
           published_days?: string[]
           published_version_id?: string | null
           settings_overrides?: Json
+          travel_refreshed_at?: string | null
           updated_at?: string
           week_start?: string
         }
@@ -7261,6 +7264,10 @@ export type Database = {
         Returns: undefined
       }
       _kept_stop_line: { Args: { p_ride_id: string }; Returns: string }
+      _link_typed_places: {
+        Args: { p_department_id: string; p_place_id?: string }
+        Returns: number
+      }
       _long_detour_mode: { Args: { p_allow: boolean }; Returns: undefined }
       _maintenance_conflict_detail: {
         Args: { p_car_id: string; p_from: string; p_to: string }
@@ -9605,6 +9612,7 @@ export type Database = {
       }
       refresh_freed_offer: { Args: { p_offer_id: string }; Returns: undefined }
       refresh_ride_flags: { Args: { p_car: string }; Returns: number }
+      refresh_week_travel: { Args: { p_now?: string }; Returns: number }
       register_push_subscription: {
         Args: {
           p_auth: string
@@ -10370,6 +10378,10 @@ export type Database = {
         Args: { p_template_id: string }
         Returns: undefined
       }
+      store_week_travel: {
+        Args: { p_department_id: string; p_locations: Json; p_routes: Json }
+        Returns: Json
+      }
       submit_car_checklist: {
         Args: { p_answers: Json; p_car_id: string }
         Returns: Json
@@ -10750,6 +10762,14 @@ export type Database = {
       week_state_fingerprint: {
         Args: { p_department_id: string; p_week_start: string }
         Returns: string
+      }
+      week_travel_todo: {
+        Args: {
+          p_department_id: string
+          p_limit?: number
+          p_week_start: string
+        }
+        Returns: Json
       }
       weekday_short_label: { Args: { d: string }; Returns: string }
       withdraw_all_requests: {
