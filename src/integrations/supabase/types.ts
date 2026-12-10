@@ -211,6 +211,91 @@ export type Database = {
           },
         ]
       }
+      ask_fix_runs: {
+        Row: {
+          created_at: string
+          created_by: string
+          department_id: string
+          error: string | null
+          flags: string[]
+          id: string
+          latency_ms: number | null
+          model: string | null
+          picked: number | null
+          picked_plan_id: string | null
+          problem: string
+          prompt_version: string
+          raw_answer: Json | null
+          shown: number | null
+          source: string
+          tool_calls: Json
+          updated_at: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          department_id: string
+          error?: string | null
+          flags?: string[]
+          id?: string
+          latency_ms?: number | null
+          model?: string | null
+          picked?: number | null
+          picked_plan_id?: string | null
+          problem: string
+          prompt_version: string
+          raw_answer?: Json | null
+          shown?: number | null
+          source: string
+          tool_calls?: Json
+          updated_at?: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          department_id?: string
+          error?: string | null
+          flags?: string[]
+          id?: string
+          latency_ms?: number | null
+          model?: string | null
+          picked?: number | null
+          picked_plan_id?: string | null
+          problem?: string
+          prompt_version?: string
+          raw_answer?: Json | null
+          shown?: number | null
+          source?: string
+          tool_calls?: Json
+          updated_at?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ask_fix_runs_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ask_fix_runs_department_id_week_start_fkey"
+            columns: ["department_id", "week_start"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["department_id", "week_start"]
+          },
+          {
+            foreignKeyName: "ask_fix_runs_picked_plan_id_fkey"
+            columns: ["picked_plan_id"]
+            isOneToOne: false
+            referencedRelation: "board_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ask_turns: {
         Row: {
           conversation_id: string
@@ -6767,6 +6852,10 @@ export type Database = {
         Args: { p_department_id: string; p_week_start: string }
         Returns: Json
       }
+      _ask_plan_served: {
+        Args: { p_department_id: string; p_week_start: string }
+        Returns: string[]
+      }
       _ask_plan_step: {
         Args: {
           p_accept: string[]
@@ -8336,6 +8425,31 @@ export type Database = {
       ask_context: {
         Args: { p_department_id: string; p_now?: string }
         Returns: Json
+      }
+      ask_fix_log: {
+        Args: {
+          p_department_id: string
+          p_error?: string
+          p_flags?: string[]
+          p_latency_ms?: number
+          p_model?: string
+          p_problem: string
+          p_prompt_version?: string
+          p_raw_answer: Json
+          p_source: string
+          p_tool_calls?: Json
+          p_week_start: string
+        }
+        Returns: string
+      }
+      ask_fix_outcome: {
+        Args: {
+          p_picked?: number
+          p_plan_id?: string
+          p_run_id: string
+          p_shown?: number
+        }
+        Returns: undefined
       }
       ask_plan_context: {
         Args: { p_department_id: string; p_week_start: string }

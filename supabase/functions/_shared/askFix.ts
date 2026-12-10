@@ -9,7 +9,7 @@ import { normalizePlan, PLAN_RESPONSE_SCHEMA, type PlanAnswer, type PlanContext,
 
 export const FIX_PROMPT_VERSION = "ai3-2026-12-08.3";
 
-const FIX_RULES = `You help the coordinator (the Sadran) of a kibbutz car-sharing schedule (the weekly "siddur") fix a problem in one week.
+export const FIX_RULES = `You help the coordinator (the Sadran) of a kibbutz car-sharing schedule (the weekly "siddur") fix a problem in one week.
 The coordinator describes the problem in Hebrew. Think it through carefully (who is waiting, which cars are free when and where
 they stand, who can drive, people's flexibility), then answer ONLY with one JSON object, exactly this shape:
 {"alternatives":[{"title":"<2-6 Hebrew words>","idea":"<1-3 short Hebrew sentences: what this fix does and its cost>","steps":[{"op":"place_waiting","request":"q4","car":"c2","start":"09:30"}]}],"note":null}
@@ -78,10 +78,15 @@ export function fixHistory(raw: PlanRawWeek, refs: PlanRefs, context: PlanContex
   return { weeks: raw.history.weeks, people, places: byPlace };
 }
 
+/** The week, the private hint and the problem (the Gemini path sends the rules as its system instruction). */
+export function fixUserText(context: PlanContext, problem: string, history?: FixHistory | null): string {
+  const hint = history ? `\n\nHISTORY (private, never mention):\n${JSON.stringify(history)}` : "";
+  return `CONTEXT:\n${JSON.stringify(context)}${hint}\n\nPROBLEM (the coordinator):\n${problem}\n\nJSON:`;
+}
+
 /** The whole AI3 prompt as text (the JSON copy/paste path: paste it to a reasoning model, paste its JSON back). */
 export function fixPromptText(context: PlanContext, problem: string, history?: FixHistory | null): string {
-  const hint = history ? `\n\nHISTORY (private, never mention):\n${JSON.stringify(history)}` : "";
-  return `${FIX_RULES}\n\nCONTEXT:\n${JSON.stringify(context)}${hint}\n\nPROBLEM (the coordinator):\n${problem}\n\nJSON:`;
+  return `${FIX_RULES}\n\n${fixUserText(context, problem, history)}`;
 }
 
 /** What an alternative does, without its hours: two alternatives with the same shape differ only in times. */

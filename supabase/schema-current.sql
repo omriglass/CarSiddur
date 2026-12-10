@@ -1151,6 +1151,21 @@ $$;
 ALTER FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_served"("p_department_id" "uuid", "p_week_start" "date") RETURNS "uuid"[]
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select coalesce(array_agg(distinct rr.request_id), '{}')
+  from public.ride_requests rr
+  join public.rides r on r.id = rr.ride_id
+  where r.department_id = p_department_id and r.week_start = p_week_start
+    and r.status <> 'cancelled' and not coalesce(r.needs_driver, false);
+$$;
+
+
+ALTER FUNCTION "public"."_ask_plan_served"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_ask_plan_step"("p_department_id" "uuid", "p_week_start" "date", "p_step" "jsonb", "p_accept" "text"[]) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -12931,6 +12946,56 @@ end $$;
 ALTER FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."ask_fix_log"("p_department_id" "uuid", "p_week_start" "date", "p_source" "text", "p_problem" "text", "p_raw_answer" "jsonb", "p_model" "text" DEFAULT NULL::"text", "p_prompt_version" "text" DEFAULT ''::"text", "p_tool_calls" "jsonb" DEFAULT '[]'::"jsonb", "p_flags" "text"[] DEFAULT '{}'::"text"[], "p_error" "text" DEFAULT NULL::"text", "p_latency_ms" integer DEFAULT NULL::integer) RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_id uuid;
+begin
+  perform public._ask_plan_guard(p_department_id, p_week_start);
+  if p_source not in ('gemini', 'paste') then raise exception 'invalid_source' using errcode = 'P0001'; end if;
+  insert into public.ask_fix_runs (department_id, week_start, created_by, source, problem, model, prompt_version, raw_answer,
+                                   tool_calls, flags, error, latency_ms)
+    values (p_department_id, p_week_start, (select auth.uid()), p_source, left(btrim(coalesce(p_problem, '')), 2000),
+            left(p_model, 100), left(coalesce(p_prompt_version, ''), 100), p_raw_answer,
+            coalesce(p_tool_calls, '[]'::jsonb), coalesce(p_flags, '{}'), left(p_error, 200), p_latency_ms)
+    returning id into v_id;
+  -- kept a month (REQ item 288 f, as the chat's turns)
+  delete from public.ask_fix_runs where department_id = p_department_id and created_at < now() - interval '1 month';
+  return v_id;
+end $$;
+
+
+ALTER FUNCTION "public"."ask_fix_log"("p_department_id" "uuid", "p_week_start" "date", "p_source" "text", "p_problem" "text", "p_raw_answer" "jsonb", "p_model" "text", "p_prompt_version" "text", "p_tool_calls" "jsonb", "p_flags" "text"[], "p_error" "text", "p_latency_ms" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."ask_fix_outcome"("p_run_id" "uuid", "p_shown" integer DEFAULT NULL::integer, "p_picked" integer DEFAULT NULL::integer, "p_plan_id" "uuid" DEFAULT NULL::"uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare v_run public.ask_fix_runs;
+begin
+  select * into v_run from public.ask_fix_runs where id = p_run_id;
+  if not found or v_run.created_by is distinct from (select auth.uid()) then
+    raise exception 'not_found' using errcode = 'P0001';
+  end if;
+  perform public._ask_plan_guard(v_run.department_id, v_run.week_start);
+  if p_plan_id is not null and not exists (
+    select 1 from public.board_plans b
+    where b.id = p_plan_id and b.department_id = v_run.department_id and b.week_start = v_run.week_start and b.source = 'fix') then
+    raise exception 'not_found' using errcode = 'P0001';
+  end if;
+  update public.ask_fix_runs
+     set shown = coalesce(p_shown, shown),
+         picked = coalesce(p_picked, picked),
+         picked_plan_id = coalesce(p_plan_id, picked_plan_id)
+   where id = p_run_id;
+end $$;
+
+
+ALTER FUNCTION "public"."ask_fix_outcome"("p_run_id" "uuid", "p_shown" integer, "p_picked" integer, "p_plan_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."ask_plan_context"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -12954,6 +13019,7 @@ declare
   v_step jsonb; v_i int := 0; v_out jsonb; v_report jsonb := '[]'::jsonb; v_failed boolean := false;
   v_people jsonb; v_agreed boolean; v_told jsonb; v_changes jsonb; v_res jsonb; v_status text;
   v_plan uuid; v_txid bigint; v_msg text; v_detail text;
+  v_served_before uuid[]; v_served_after uuid[];
 begin
   perform public._ask_plan_guard(p_department_id, p_week_start);
   if jsonb_typeof(p_steps) <> 'array' or jsonb_array_length(p_steps) = 0 then raise exception 'plan_empty' using errcode = 'P0001'; end if;
@@ -12965,6 +13031,7 @@ begin
   end if;
   v_before := public._ask_plan_rides_view(p_department_id, p_week_start);
   v_wait_before := public._ask_plan_waiting_count(p_department_id, p_week_start);
+  v_served_before := public._ask_plan_served(p_department_id, p_week_start);
 
   begin
     for v_step in select value from jsonb_array_elements(p_steps) loop
@@ -12996,6 +13063,7 @@ begin
 
     v_after := public._ask_plan_rides_view(p_department_id, p_week_start);
     v_wait_after := public._ask_plan_waiting_count(p_department_id, p_week_start);
+    v_served_after := public._ask_plan_served(p_department_id, p_week_start);
     -- who hears about it: held board notices and immediate ones written by this transaction
     select coalesce(jsonb_agg(distinct x.pid), '[]'::jsonb) into v_told from (
       select h.recipient_id as pid from public.held_notices h
@@ -13024,7 +13092,9 @@ begin
   return jsonb_build_object(
     'status', case when v_plan is not null then 'applied' when v_failed then 'refused' else 'checked' end,
     'plan_id', v_plan, 'txid', v_txid, 'fingerprint', v_fp, 'steps', v_report, 'changes', v_changes, 'told', v_told,
-    'waiting_before', v_wait_before, 'waiting_after', v_wait_after);
+    'waiting_before', v_wait_before, 'waiting_after', v_wait_after,
+    'served_gained', to_jsonb(coalesce(array(select unnest(v_served_after) except select unnest(v_served_before) order by 1), '{}')),
+    'served_lost', to_jsonb(coalesce(array(select unnest(v_served_before) except select unnest(v_served_after) order by 1), '{}')));
 end $$;
 
 
@@ -36705,6 +36775,37 @@ COMMENT ON COLUMN "public"."ask_conversations"."context" IS 'REQ item 258 (f): t
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."ask_fix_runs" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "department_id" "uuid" NOT NULL,
+    "week_start" "date" NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "source" "text" NOT NULL,
+    "problem" "text" NOT NULL,
+    "model" "text",
+    "prompt_version" "text" NOT NULL,
+    "raw_answer" "jsonb",
+    "tool_calls" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "flags" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "error" "text",
+    "latency_ms" integer,
+    "shown" integer,
+    "picked" integer,
+    "picked_plan_id" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "ask_fix_runs_picked_check" CHECK ((("picked" IS NULL) OR ("picked" >= 1))),
+    CONSTRAINT "ask_fix_runs_problem_check" CHECK ((("char_length"("problem") >= 1) AND ("char_length"("problem") <= 2000))),
+    CONSTRAINT "ask_fix_runs_shown_check" CHECK ((("shown" IS NULL) OR ("shown" >= 0))),
+    CONSTRAINT "ask_fix_runs_source_check" CHECK (("source" = ANY (ARRAY['gemini'::"text", 'paste'::"text"])))
+);
+
+ALTER TABLE ONLY "public"."ask_fix_runs" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."ask_fix_runs" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."ask_turns" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "conversation_id" "uuid" NOT NULL,
@@ -39203,6 +39304,11 @@ ALTER TABLE ONLY "public"."ask_conversations"
 
 
 
+ALTER TABLE ONLY "public"."ask_fix_runs"
+    ADD CONSTRAINT "ask_fix_runs_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."ask_turns"
     ADD CONSTRAINT "ask_turns_pkey" PRIMARY KEY ("id");
 
@@ -39763,6 +39869,18 @@ CREATE INDEX "ask_conversations_created_idx" ON "public"."ask_conversations" USI
 
 
 CREATE INDEX "ask_conversations_profile_idx" ON "public"."ask_conversations" USING "btree" ("profile_id", "created_at" DESC);
+
+
+
+CREATE INDEX "ask_fix_runs_creator_idx" ON "public"."ask_fix_runs" USING "btree" ("created_by");
+
+
+
+CREATE INDEX "ask_fix_runs_dept_idx" ON "public"."ask_fix_runs" USING "btree" ("department_id", "created_at");
+
+
+
+CREATE INDEX "ask_fix_runs_plan_idx" ON "public"."ask_fix_runs" USING "btree" ("picked_plan_id") WHERE ("picked_plan_id" IS NOT NULL);
 
 
 
@@ -40721,6 +40839,10 @@ CREATE OR REPLACE TRIGGER "ask_access_updated_at" BEFORE UPDATE ON "public"."ask
 
 
 CREATE OR REPLACE TRIGGER "ask_conversations_updated_at" BEFORE UPDATE ON "public"."ask_conversations" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "ask_fix_runs_set_updated_at" BEFORE UPDATE ON "public"."ask_fix_runs" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -42003,6 +42125,21 @@ ALTER TABLE ONLY "public"."ask_conversations"
 
 
 
+ALTER TABLE ONLY "public"."ask_fix_runs"
+    ADD CONSTRAINT "ask_fix_runs_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."ask_fix_runs"
+    ADD CONSTRAINT "ask_fix_runs_department_id_week_start_fkey" FOREIGN KEY ("department_id", "week_start") REFERENCES "public"."weeks"("department_id", "week_start") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."ask_fix_runs"
+    ADD CONSTRAINT "ask_fix_runs_picked_plan_id_fkey" FOREIGN KEY ("picked_plan_id") REFERENCES "public"."board_plans"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."ask_turns"
     ADD CONSTRAINT "ask_turns_conversation_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "public"."ask_conversations"("id") ON DELETE CASCADE;
 
@@ -43184,6 +43321,13 @@ CREATE POLICY "ask_conversations_select" ON "public"."ask_conversations" FOR SEL
 
 
 
+ALTER TABLE "public"."ask_fix_runs" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "ask_fix_runs_select" ON "public"."ask_fix_runs" FOR SELECT TO "authenticated" USING ((("created_by" = ( SELECT "auth"."uid"() AS "uid")) OR ( SELECT "public"."is_admin"() AS "is_admin")));
+
+
+
 ALTER TABLE "public"."ask_turns" ENABLE ROW LEVEL SECURITY;
 
 
@@ -44338,6 +44482,11 @@ GRANT ALL ON FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p
 
 REVOKE ALL ON FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ask_plan_rides_view"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_served"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_served"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
 
 
 
@@ -46021,6 +46170,18 @@ GRANT ALL ON FUNCTION "public"."ask_begin_turn"("p_profile_id" "uuid", "p_depart
 REVOKE ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) TO "service_role";
 GRANT ALL ON FUNCTION "public"."ask_context"("p_department_id" "uuid", "p_now" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ask_fix_log"("p_department_id" "uuid", "p_week_start" "date", "p_source" "text", "p_problem" "text", "p_raw_answer" "jsonb", "p_model" "text", "p_prompt_version" "text", "p_tool_calls" "jsonb", "p_flags" "text"[], "p_error" "text", "p_latency_ms" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ask_fix_log"("p_department_id" "uuid", "p_week_start" "date", "p_source" "text", "p_problem" "text", "p_raw_answer" "jsonb", "p_model" "text", "p_prompt_version" "text", "p_tool_calls" "jsonb", "p_flags" "text"[], "p_error" "text", "p_latency_ms" integer) TO "service_role";
+GRANT ALL ON FUNCTION "public"."ask_fix_log"("p_department_id" "uuid", "p_week_start" "date", "p_source" "text", "p_problem" "text", "p_raw_answer" "jsonb", "p_model" "text", "p_prompt_version" "text", "p_tool_calls" "jsonb", "p_flags" "text"[], "p_error" "text", "p_latency_ms" integer) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."ask_fix_outcome"("p_run_id" "uuid", "p_shown" integer, "p_picked" integer, "p_plan_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."ask_fix_outcome"("p_run_id" "uuid", "p_shown" integer, "p_picked" integer, "p_plan_id" "uuid") TO "service_role";
+GRANT ALL ON FUNCTION "public"."ask_fix_outcome"("p_run_id" "uuid", "p_shown" integer, "p_picked" integer, "p_plan_id" "uuid") TO "authenticated";
 
 
 
@@ -48956,6 +49117,11 @@ GRANT SELECT ON TABLE "public"."ask_access" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."ask_conversations" TO "service_role";
 GRANT SELECT ON TABLE "public"."ask_conversations" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE "public"."ask_fix_runs" TO "authenticated";
+GRANT ALL ON TABLE "public"."ask_fix_runs" TO "service_role";
 
 
 

@@ -27,11 +27,33 @@ import type { SolverInput } from "@/solver";
  * policies should still catch per policy (see `useBoardPolicyScores`).
  */
 export function boardPolicyScore(context: { input: SolverInput }, boardRides: readonly BoardRide[]): number | null {
-  const servedRequestIds = new Set(
+  return scoreServed(context, boardServed(boardRides));
+}
+
+/** The requests the board serves now (the publish-time served set). */
+export function boardServed(boardRides: readonly BoardRide[]): Set<string> {
+  return new Set(
     boardRides
       .filter((r) => r.status !== "cancelled" && !r.needs_driver)
       .flatMap((r) => servedOf(r).map((s) => s.request_id as string)),
   );
+}
+
+/**
+ * AI3 (REQ item 288 f): an alternative's policy score before → after — the board's served set with the requests the
+ * server's dry run says the plan serves (`served_gained`) and stops serving (`served_lost`). `null` when nothing to score.
+ */
+export function planPolicyScore(context: { input: SolverInput }, boardRides: readonly BoardRide[],
+  gained: readonly string[], lost: readonly string[]): { before: number; after: number } | null {
+  const served = boardServed(boardRides);
+  const before = scoreServed(context, served);
+  for (const id of gained) served.add(id);
+  for (const id of lost) served.delete(id);
+  const after = scoreServed(context, served);
+  return before === null || after === null ? null : { before, after };
+}
+
+function scoreServed(context: { input: SolverInput }, servedRequestIds: Set<string>): number | null {
   const profiles = calculateProfileScores(context.input, servedRequestIds);
   // Identity fields are irrelevant to the ratio itself; only used by
   // `summarizePolicyScore`'s return shape (which this function discards down

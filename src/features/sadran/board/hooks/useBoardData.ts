@@ -82,7 +82,7 @@ import {
   servedOf,
   withChildNames,
 } from "../../solverRun";
-import { useBoardPolicyScores } from "../useBoardPolicyScores";
+import { useBoardPlanScorer, useBoardPolicyScores } from "../useBoardPolicyScores";
 import { useWaitlistGroupsQuery } from "@/features/waitlist/hooks";
 
 import type { SolverContextRows } from "../../solverRun";
@@ -470,6 +470,14 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     homeDestinationId: department?.home_destination_id ?? null,
     policyOptions: policyOptionsQuery.data ?? [],
     rows: boardScoreRows,
+  });
+  const planScorer = useBoardPlanScorer({
+    departmentId,
+    weekStart,
+    homeDestinationId: department?.home_destination_id ?? null,
+    policyOptions: policyOptionsQuery.data ?? [],
+    rows: boardScoreRows,
+    policyVersionId: effectivePolicyVersionId,
   });
 
   // Automatic solver preview (owner spec 2026-09-10, replaces the removed
@@ -1107,6 +1115,7 @@ export function useBoardData(departmentId: string, weekStart: string, focusedCon
     openRequestCount,
     policyIsStale,
     boardPolicyScores,
+    planScorer,
     rides,
     activeDayRides,
     weekStartMs,

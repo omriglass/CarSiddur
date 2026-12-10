@@ -8,7 +8,7 @@
 
 import { useMemo } from "react";
 
-import { boardPolicyScore } from "./policyScore";
+import { boardPolicyScore, planPolicyScore } from "./policyScore";
 import { buildSolverContextFromData } from "../applySolve";
 
 import type { SolverContextRows } from "../applySolve";
@@ -45,29 +45,34 @@ export interface UseBoardPolicyScoresParams {
  * and reported as `null` for that policy alone — the same tolerance
  * `publishWithScores.ts` already applies per policy.
  */
+function scoringContext({ departmentId, weekStart, homeDestinationId }: { departmentId: string; weekStart: string; homeDestinationId: string },
+  policy: PolicyOption, rows: SolverContextRows) {
+  return buildSolverContextFromData(
+    {
+      departmentId,
+      weekStart,
+      homeDestinationId,
+      policy: {
+        policyId: policy.policyId,
+        policyVersionId: policy.policyVersionId,
+        versionNo: policy.versionNo,
+        rules: policy.rules,
+        settings: policy.settings,
+      },
+      mode: "remaining",
+      forScoring: true,
+    },
+    rows,
+  );
+}
+
 export function useBoardPolicyScores({ departmentId, weekStart, homeDestinationId, policyOptions, rows }: UseBoardPolicyScoresParams): BoardPolicyScores {
   return useMemo<BoardPolicyScores>(() => {
     if (!rows || !homeDestinationId) return {};
     const scores: BoardPolicyScores = {};
     for (const policy of policyOptions) {
       try {
-        const context = buildSolverContextFromData(
-          {
-            departmentId,
-            weekStart,
-            homeDestinationId,
-            policy: {
-              policyId: policy.policyId,
-              policyVersionId: policy.policyVersionId,
-              versionNo: policy.versionNo,
-              rules: policy.rules,
-              settings: policy.settings,
-            },
-            mode: "remaining",
-            forScoring: true,
-          },
-          rows,
-        );
+        const context = scoringContext({ departmentId, weekStart, homeDestinationId }, policy, rows);
         scores[policy.policyVersionId] = boardPolicyScore(context, rows.boardRides);
       } catch (error) {
         console.error(`[useBoardPolicyScores] policy ${policy.policyVersionId} failed to score`, error);
@@ -77,4 +82,25 @@ export function useBoardPolicyScores({ departmentId, weekStart, homeDestinationI
     return scores;
     // `rows` is memoized by the caller on its fields (`useBoardData`, O28-8), so this reruns only when the data changed.
   }, [departmentId, weekStart, homeDestinationId, policyOptions, rows]);
+}
+
+/** AI3 (REQ item 288 f): an alternative's score under the board's selected policy, before → after; null = cannot score. */
+export type PlanScorer = (gained: readonly string[], lost: readonly string[]) => { before: number; after: number } | null;
+
+export function useBoardPlanScorer({ departmentId, weekStart, homeDestinationId, policyOptions, rows, policyVersionId }:
+  UseBoardPolicyScoresParams & { policyVersionId: string | null }): PlanScorer {
+  return useMemo<PlanScorer>(() => {
+    const policy = policyOptions.find((p) => p.policyVersionId === policyVersionId);
+    if (!rows || !homeDestinationId || !policy) return () => null;
+    let context: ReturnType<typeof scoringContext> | null = null;
+    return (gained, lost) => {
+      try {
+        context ??= scoringContext({ departmentId, weekStart, homeDestinationId }, policy, rows);
+        return planPolicyScore(context, rows.boardRides, gained, lost);
+      } catch (error) {
+        console.error("[useBoardPlanScorer] failed to score", error);
+        return null;
+      }
+    };
+  }, [departmentId, weekStart, homeDestinationId, policyOptions, rows, policyVersionId]);
 }

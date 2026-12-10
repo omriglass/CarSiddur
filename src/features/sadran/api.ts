@@ -1322,6 +1322,8 @@ export interface AskPlanRunResult {
   steps?: AskPlanStepResult[];
   changes?: { ride_id: string; before: AskPlanRideView | null; after: AskPlanRideView | null }[];
   told?: string[]; waiting_before?: number; waiting_after?: number;
+  /** AI3 (REQ item 288 f): requests served after the plan and not before, and the reverse (the policy score per alternative). */
+  served_gained?: string[]; served_lost?: string[];
 }
 
 export interface AskPlanRunInput {
@@ -1339,6 +1341,44 @@ export async function askPlanRun(input: AskPlanRunInput): Promise<AskPlanRunResu
     ...(input.idea ? { p_idea: input.idea } : {}),
     ...(input.summary ? { p_summary: input.summary } : {}),
   })) as unknown as AskPlanRunResult;
+}
+
+/** AI3 (REQ item 288 f): the agent asked through Gemini (`ask-fix`); `week` is the raw week it saw, `answer` its JSON. */
+export interface AskFixAgentResult { run_id: string | null; answer: unknown; week: unknown; model: string; checks: number }
+/** A failed agent run: the function's machine code (the board words one message for all of them). */
+export class AskFixAgentError extends Error {}
+
+export async function askFixAgent(input: { departmentId: string; weekStart: string; problem: string }): Promise<AskFixAgentResult> {
+  const { data, error } = await supabase.functions.invoke("ask-fix", {
+    body: { department_id: input.departmentId, week_start: input.weekStart, problem: input.problem },
+  });
+  if (error) {
+    let code = "network";
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try { code = (await context.json())?.error?.code ?? "unavailable"; } catch { /* a gateway error has no payload */ }
+    }
+    throw new AskFixAgentError(code);
+  }
+  return data as AskFixAgentResult;
+}
+
+/** The copy/paste path's run log (the Gemini path is logged by the edge function). */
+export async function askFixLog(input: { departmentId: string; weekStart: string; problem: string; answer: unknown; promptVersion: string }): Promise<string> {
+  return (await rpc("ask_fix_log", {
+    p_department_id: input.departmentId, p_week_start: input.weekStart, p_source: "paste", p_problem: input.problem,
+    p_raw_answer: (input.answer ?? null) as Json, p_prompt_version: input.promptVersion,
+  })) as string;
+}
+
+/** How many alternatives the board showed, and which one the Sadran picked (1-based) with the applied plan. */
+export async function askFixOutcome(runId: string, outcome: { shown?: number; picked?: number; planId?: string }): Promise<void> {
+  await rpc("ask_fix_outcome", {
+    p_run_id: runId,
+    ...(outcome.shown !== undefined ? { p_shown: outcome.shown } : {}),
+    ...(outcome.picked !== undefined ? { p_picked: outcome.picked } : {}),
+    ...(outcome.planId ? { p_plan_id: outcome.planId } : {}),
+  });
 }
 
 /** Undo (or redo) a whole plan. */

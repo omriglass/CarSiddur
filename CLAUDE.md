@@ -162,6 +162,7 @@ supabase/
     on-ride-cancelled/         freed-slot matching via bundled solver
     destination-route/         Google Maps route/distance estimate for a destination (admin, signed-in, `can_manage_operations`)
     ask/                       "Ask in words" chat turn (REQ item 258): `handler.ts` (pure, Vitest `src/lib/ask.test.ts` with a fake Gemini) + `_shared/askPrompt.ts`/`askNormalize.ts`/`askContext.ts`; prompt quality `scripts/ai-eval/`
+    ask-fix/                   AI3 "סוכן חכם" asked in the app (REQ item 288 f): `handler.ts` (pure, Vitest `src/lib/askFixAgent.test.ts`) — Gemini with one tool, `check_plan` (= `ask_plan_run` dry run as the Sadran); logs to `ask_fix_runs`
     _shared/                   bundled solver.js (built by npm run functions:bundle)
   config.toml                  Supabase config
 e2e/

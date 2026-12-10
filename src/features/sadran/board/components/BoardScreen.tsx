@@ -1150,7 +1150,7 @@ export function BoardScreen({ departmentId, weekStart }: BoardScreenProps) {
       />
     </div>
     {askOffered ? (
-      <BoardPlanSheet open={planOpen} onOpenChange={setPlanOpen} departmentId={departmentId} weekStart={weekStart} onApplied={pushPlanUndo} />
+      <BoardPlanSheet open={planOpen} onOpenChange={setPlanOpen} departmentId={departmentId} weekStart={weekStart} onApplied={pushPlanUndo} scorePlan={board.planScorer} />
     ) : null}
     </BoardUndoContext.Provider>
   );

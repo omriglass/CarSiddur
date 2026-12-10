@@ -169,6 +169,61 @@ begin
   perform public.ask_plan_undo((res ->> 'plan_id')::uuid);
   assert pg_temp.board_state(dept, w) = before, '(6) undo after redo did not restore the week';
 
+  -- (7) AI3 (REQ item 288 f): the served requests before → after (the policy score per alternative)
+  steps := jsonb_build_array(jsonb_build_object('op', 'set_driver', 'ride', r2, 'person', member2));
+  res := public.ask_plan_run(dept, w, jsonb_build_array(jsonb_build_object('op', 'swap_cars', 'day', d1, 'car_a', carA, 'car_b', carB)), false);
+  assert res -> 'served_gained' = '[]'::jsonb and res -> 'served_lost' = '[]'::jsonb, format('(7) a swap serves the same requests: %s', res);
+  update public.rides set driver_id = null, needs_driver = true where id = r2;
+  res := public.ask_plan_run(dept, w, steps, false);
+  assert res -> 'served_gained' = jsonb_build_array(q2), format('(7) a driver found serves q2: %s', res);
+  update public.rides set driver_id = member2, needs_driver = false where id = r2;
+
+  -- (8) the agent's run log: the author writes and reads it, records what was shown and picked; nobody else may
+  declare
+    run uuid; other_plan uuid;
+  begin
+    run := public.ask_fix_log(dept, w, 'gemini', 'gal cannot ride with omri', '{"alternatives":[]}'::jsonb, 'm', 'v', '[]'::jsonb, '{}', null, 1200);
+    assert (select source = 'gemini' and created_by = manager and latency_ms = 1200 from public.ask_fix_runs where id = run), '(8) run not logged';
+    begin
+      perform public.ask_fix_log(dept, w, 'other', 'x', null);
+      raise exception 'an unknown source was logged';
+    exception when others then
+      get stacked diagnostics msg = message_text;
+      assert msg = 'invalid_source', format('(8) expected invalid_source, got %s', msg);
+    end;
+    insert into public.board_plans (department_id, week_start, created_by, source, steps, txid)
+      values (dept, w, manager, 'fix', '[]', 1) returning id into other_plan;
+    perform public.ask_fix_outcome(run, 2);
+    perform public.ask_fix_outcome(run, null, 2, other_plan);
+    assert (select shown = 2 and picked = 2 and picked_plan_id = other_plan from public.ask_fix_runs where id = run), '(8) outcome not recorded';
+    -- a plan made by hand ('plan') is not an agent's pick
+    update public.board_plans set source = 'plan' where id = other_plan;
+    begin
+      perform public.ask_fix_outcome(run, null, 1, other_plan);
+      raise exception 'a hand-made plan was recorded as the pick';
+    exception when others then
+      get stacked diagnostics msg = message_text;
+      assert msg = 'not_found', format('(8) expected not_found, got %s', msg);
+    end;
+    -- another Sadran of the department may not touch this run, nor read it
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', member, 'role', 'authenticated')::text, true);
+    begin
+      perform public.ask_fix_outcome(run, 1);
+      raise exception 'someone else recorded an outcome';
+    exception when others then
+      get stacked diagnostics msg = message_text;
+      assert msg = 'not_found', format('(8) expected not_found, got %s', msg);
+    end;
+    set local role authenticated;
+    assert not exists (select 1 from public.ask_fix_runs where id = run), '(8) a member read the Sadran''s run';
+    reset role;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', manager, 'role', 'authenticated')::text, true);
+    -- kept a month
+    update public.ask_fix_runs set created_at = now() - interval '32 days' where id = run;
+    perform public.ask_fix_log(dept, w, 'paste', 'again', null);
+    assert not exists (select 1 from public.ask_fix_runs where id = run), '(8) a run older than a month was kept';
+  end;
+
   raise notice 'ask_plan.sql: all assertions passed';
 end $$;
 
