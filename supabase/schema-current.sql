@@ -36238,7 +36238,7 @@ COMMENT ON COLUMN "public"."department_settings"."travel_margin_percent" IS 'REQ
 
 
 
-COMMENT ON COLUMN "public"."department_settings"."ask_direct_send" IS 'REQ item 258 (g): the chat card''s main button sends the request through the regular form at once (off = the card opens the form, as before).';
+COMMENT ON COLUMN "public"."department_settings"."ask_direct_send" IS 'REQ item 258 (j): the chat card''s main button sends the request through the regular form at once (off = the card opens the form, as before).';
 
 
 
