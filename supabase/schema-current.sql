@@ -1074,6 +1074,26 @@ $$;
 ALTER FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."_ask_plan_hours"("p_day" "date", "p_step" "jsonb", "p_start" timestamp with time zone, "p_end" timestamp with time zone) RETURNS TABLE("s" timestamp with time zone, "e" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_s timestamptz := public._ask_plan_at(p_day, p_step ->> 'start');
+  v_e timestamptz := public._ask_plan_at(p_day, p_step ->> 'end');
+begin
+  if v_s is not null and v_e is null and p_start is not null and p_end is not null and p_end <= v_s then
+    v_e := p_end + (v_s - p_start);
+  elsif v_e is not null and v_s is null and p_start is not null and p_end is not null and p_start >= v_e then
+    v_s := p_start + (v_e - p_end);
+  end if;
+  return query select coalesce(v_s, p_start), coalesce(v_e, p_end);
+end $$;
+
+
+ALTER FUNCTION "public"."_ask_plan_hours"("p_day" "date", "p_step" "jsonb", "p_start" timestamp with time zone, "p_end" timestamp with time zone) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."_ask_plan_raw_week"("p_department_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -1213,8 +1233,7 @@ begin
     select * into v_ride from public.rides where id = (p_step ->> 'ride')::uuid and department_id = p_department_id and week_start = p_week_start;
     if not found or v_ride.status = 'cancelled' then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
     v_day := (v_ride.starts_at at time zone 'Asia/Jerusalem')::date;
-    v_s := coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_ride.starts_at);
-    v_e := coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_ride.ends_at);
+    select x.s, x.e into v_s, v_e from public._ask_plan_hours(v_day, p_step, v_ride.starts_at, v_ride.ends_at) x;
     if v_s = v_ride.starts_at and v_e = v_ride.ends_at then
       -- another car, same hours: the board's drag (nobody has to agree; the people on it are told)
       perform public.edit_ride(jsonb_build_object('id', v_ride.id, 'department_id', p_department_id, 'week_start', p_week_start,
@@ -1253,9 +1272,10 @@ begin
       return jsonb_build_object('people', '[]'::jsonb);
     end if;
     v_day := (coalesce(v_req.depart_at, v_req.return_at) at time zone 'Asia/Jerusalem')::date;
+    select x.s, x.e into v_s, v_e from public._ask_plan_hours(v_day, p_step, v_req.depart_at, v_req.return_at) x;
     v_payload := jsonb_strip_nulls(jsonb_build_object(
-      'depart_at', coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_req.depart_at),
-      'return_at', coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_req.return_at),
+      'depart_at', v_s,
+      'return_at', v_e,
       'car_id', (select r.car_id from public.ride_requests rr join public.rides r on r.id = rr.ride_id
                  where rr.request_id = v_req.id and r.status <> 'cancelled' order by r.starts_at limit 1)));
     v_prop := public.create_proposal(v_req.id, null, 'shift', v_payload, '', '{}', 'sadran');
@@ -1290,8 +1310,7 @@ begin
     select * into v_req from public.requests where id = (p_step ->> 'request')::uuid and department_id = p_department_id and week_start = p_week_start;
     if not found then raise exception 'request_not_found' using errcode = 'P0001'; end if;
     v_day := (coalesce(v_req.depart_at, v_req.return_at) at time zone 'Asia/Jerusalem')::date;
-    v_s := coalesce(public._ask_plan_at(v_day, p_step ->> 'start'), v_req.depart_at);
-    v_e := coalesce(public._ask_plan_at(v_day, p_step ->> 'end'), v_req.return_at);
+    select x.s, x.e into v_s, v_e from public._ask_plan_hours(v_day, p_step, v_req.depart_at, v_req.return_at) x;
     v_payload := jsonb_strip_nulls(jsonb_build_object('car_id', p_step ->> 'car',
       'depart_at', case when v_req.trip_shape = 'one_way_from' then null else v_s end,
       'return_at', case when v_req.trip_type = 'one_way' and v_req.trip_shape <> 'one_way_from' then null else v_e end))
@@ -44472,6 +44491,11 @@ GRANT ALL ON FUNCTION "public"."_ask_plan_guard"("p_department_id" "uuid", "p_we
 
 REVOKE ALL ON FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ask_plan_history"("p_department_id" "uuid", "p_week_start" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_ask_plan_hours"("p_day" "date", "p_step" "jsonb", "p_start" timestamp with time zone, "p_end" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ask_plan_hours"("p_day" "date", "p_step" "jsonb", "p_start" timestamp with time zone, "p_end" timestamp with time zone) TO "service_role";
 
 
 

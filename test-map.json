@@ -782,6 +782,7 @@
         "src/lib/askFixAgent.test.ts",
         "supabase/functions/ask-fix/**",
         "supabase/migrations/**/*ask_fix*",
+        "scripts/ai-eval/fix/**",
         "supabase/tests/board_live_events.sql",
         "e2e/board-live-events.spec.ts",
         "supabase/migrations/**/*undo*",

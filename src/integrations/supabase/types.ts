@@ -6844,6 +6844,13 @@ export type Database = {
         Args: { p_department_id: string; p_week_start: string }
         Returns: Json
       }
+      _ask_plan_hours: {
+        Args: { p_day: string; p_end: string; p_start: string; p_step: Json }
+        Returns: {
+          e: string
+          s: string
+        }[]
+      }
       _ask_plan_raw_week: {
         Args: { p_department_id: string; p_week_start: string }
         Returns: Json

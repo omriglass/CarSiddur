@@ -1,0 +1,13 @@
+{
+  "about": "AI3 (REQ item 288) fix cases on the AI3 showcase week (scripts/qa/ai3-crowded-data.json loaded with qa:showcase --data, then qa:sadran autofill; fake data). Scored by scripts/ai-eval/fix/run.mjs: each alternative is checked by the server's dry run; a case passes when at least one alternative passes the server AND its check holds. Checks: serve = one of these requests (by requester name, day d2) is served after the plan; waiting_down = fewer waiting; apart = the two people are on no ride together on that day; off_car = that person's ride is no longer on that car. none = the right answer is no alternative (a note).",
+  "cases": [
+    { "id": "most-waiting", "text": "ביום שלישי יש הרבה ממתינים. איך משבצים כמה שיותר מהם בלי לקחת רכב ממי שכבר יש לו?", "check": { "waiting_down": true } },
+    { "id": "luggage-kfar-saba", "text": "יעל ברק צריכה רכב עם תא מטען גדול לכפר סבא ביום שלישי ואין לה רכב. איך מסדרים?", "check": { "serve": ["יעל ברק"] } },
+    { "id": "haifa-uri", "text": "אורי טל ממתין לנסיעה לחיפה ביום שלישי בעשר. מה אפשר לעשות?", "check": { "serve": ["אורי טל"] } },
+    { "id": "zichron-flexible", "text": "תומר גל צריך להגיע לזכרון יעקב ביום שלישי, הוא גמיש בשעה. תמצא לו פתרון", "check": { "serve": ["תומר גל"] } },
+    { "id": "hadera-two", "text": "ליאת שגב ונעמה רז שתיהן צריכות להגיע לחדרה ביום שלישי בבוקר ואין להן רכב", "check": { "serve": ["ליאת שגב", "נעמה רז"] } },
+    { "id": "ruti-return", "text": "רותי מזרחי נשארה בלי דרך חזרה מבנימינה ביום שלישי. איך מחזירים אותה?", "check": { "serve": ["רותי מזרחי"] } },
+    { "id": "apart-gil-shiran", "text": "גיל פרץ לא יכול לנסוע עם שירן ביטון ביום שלישי. איך מסדרים את זה?", "check": { "apart": ["גיל פרץ", "שירן ביטון"] } },
+    { "id": "skoda-free", "text": "הסקודה צריכה להיות פנויה ביום שלישי בין 10:30 ל־12:30. מה עושים עם הנסיעה של מיכל אברהם?", "check": { "off_car": ["מיכל אברהם", "סקודה"] } }
+  ]
+}

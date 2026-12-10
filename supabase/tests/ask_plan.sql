@@ -224,6 +224,18 @@ begin
     assert not exists (select 1 from public.ask_fix_runs where id = run), '(8) a run older than a month was kept';
   end;
 
+  -- (9) only a start, later than the old end (the AI3 eval, 2026-12-10): the ride keeps its length — no range error
+  res := public.ask_plan_run(dept, w, jsonb_build_array(jsonb_build_object('op', 'move_ride', 'ride', r1, 'start', '15:00')), false);
+  assert (res -> 'steps' -> 0 ->> 'ok')::boolean, format('(9) a later start alone was refused: %s', res -> 'steps');
+  assert exists (select 1 from jsonb_array_elements(res -> 'changes') c
+                  where (c -> 'after' ->> 'ends_at')::timestamptz - (c -> 'after' ->> 'starts_at')::timestamptz = interval '2 hours'
+                    and ((c -> 'after' ->> 'starts_at')::timestamptz at time zone 'Asia/Jerusalem')::time = time '15:00'),
+    format('(9) the ride did not move to 15:00-17:00: %s', res -> 'changes');
+  select s, e into t1, t2 from public._ask_plan_hours(d1, '{"end":"07:00"}'::jsonb, (d1 + time '08:00') at time zone 'Asia/Jerusalem', (d1 + time '10:00') at time zone 'Asia/Jerusalem');
+  assert (t1 at time zone 'Asia/Jerusalem')::time = time '05:00' and (t2 at time zone 'Asia/Jerusalem')::time = time '07:00', '(9) an earlier end alone did not keep the length';
+  select s, e into t1, t2 from public._ask_plan_hours(d1, '{"start":"09:00"}'::jsonb, (d1 + time '08:00') at time zone 'Asia/Jerusalem', (d1 + time '10:00') at time zone 'Asia/Jerusalem');
+  assert (t2 at time zone 'Asia/Jerusalem')::time = time '10:00', '(9) a start that still fits moved the end';
+
   raise notice 'ask_plan.sql: all assertions passed';
 end $$;
 
