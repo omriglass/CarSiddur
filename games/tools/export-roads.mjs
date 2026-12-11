@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Export the "roads" game data from the LOCAL debug copy of production (SELECT only). Writes games/data/roads.json
-// (gitignored). No people names: only places, counts, demand profiles and car names.
+// (committed). No people names: only places, counts, demand profiles and car names.
 //   node games/tools/export-roads.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

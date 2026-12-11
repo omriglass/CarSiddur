@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Detective data from the LOCAL debug copy (never production), read-only: every day's rides per car — the
 // destination (name, distance, drive time, position), hours, adults / child seats, a shared ride, and the
-// driver's first name (the owner chose real names for the people mode, 2026-12-11 — local data only, gitignored).
-//   node games/tools/export-detective.mjs  → games/data/detective.json (gitignored)
+// driver's first name (the owner chose real names for the people mode, 2026-12-11 — committed and served at /extras/ with the owner's OK).
+//   node games/tools/export-detective.mjs  → games/data/detective.json
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

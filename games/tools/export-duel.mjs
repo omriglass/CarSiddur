@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Export the Sadran-duel data from the LOCAL debug copy of production. SELECT only. No people names.
-//   node games/tools/export-duel.mjs  ->  games/data/duel.json (gitignored)
+//   node games/tools/export-duel.mjs  ->  games/data/duel.json
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

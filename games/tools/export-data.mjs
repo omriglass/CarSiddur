@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Export the games' data from the LOCAL debug copy of production (npm run debug -- load --all), never from
-// production itself. Writes games/data/*.json (gitignored: member data). Read-only (SELECT only).
+// production itself. Writes games/data/*.json (committed — served at /extras/, owner 2026-12-11). Read-only (SELECT only).
 //   node games/tools/export-data.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -26,3 +26,11 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# Extras (owner 2026-12-11): the side-project games and fun pages copied from games/ by the `extras` plugin in
+# vite.config.ts, reached only by a direct link. They are not the app: no sign-in, no Supabase. They need inline
+# scripts (the fun pages), Leaflet from unpkg + OpenStreetMap tiles (the time-lapse map), a module worker
+# (detective) and blob: audio (the rhythm game's own-song mode), so the app's policy is dropped for them.
+/extras/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'

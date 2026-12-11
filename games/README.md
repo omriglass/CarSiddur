@@ -7,16 +7,21 @@ dependencies, not linted or tested by the repo (`eslint.config.js` and `vitest.c
   (departure solid, return hollow, a ride with several riders gold); the day is "bent" into a song (busy hours
   stretched, notes snapped to the beat, fills where the day was quiet). Procedural music, or your own song file.
   Keys D F J K (L S for hard, space in the middle for normal), or tap the lanes. `?auto=1` plays itself.
+- `packing/` — "תאכלס, מי נכנס?": a calm packing puzzle in an assembly-manual look (3D line art on canvas). Each level is a real ride's load (adults, child seats, boosters, large luggage, tow hitch) to seat in a cut-away car with its real seat configurations; merged rides and "which car fits?" levels, endless made-up levels. Tap-tap or drag; works without data (made-up levels).
+- `runner/` — "הטרמפ האחרון": a cel-shaded comic 3D lane runner (own WebGL renderer, no build). Each run is one real ride of a real day (destination, distance, riders = people to collect); finishing a ride unlocks the car's next ride that day. Swipe / arrows to change lane, swipe up to hop; `window.__runner` is the test hook. Works with made-up rides when `data/runner.json` is missing.
 - `duel/` — Sadran duel (split-flap board), `roads/` — road-building game (risograph). See each folder.
 
 ## Data
 
-Member data never goes into git: `games/data/` is gitignored. Build it from the local debug copy of production
+`games/data/` is committed (owner 2026-12-11: the games are published at `/extras/` on the app's site, reached by a
+direct link; the detective game shows drivers' real first names, the others no names). Build it from the local debug copy of production
 (`npm run debug -- load --all`), read-only:
 
     node games/tools/export-data.mjs      # rhythm
     node games/tools/export-duel.mjs      # duel
     node games/tools/export-roads.mjs     # roads
+    node games/tools/export-runner.mjs    # runner
+    node games/tools/export-packing.mjs   # packing (fleet + ride loads, no names)
 
 ## Play
 
@@ -25,3 +30,10 @@ Serve this folder (not the repo root — that would expose `.env` files):
     cd games && python3 -m http.server 8097 --bind 0.0.0.0
 
 and open `http://<this machine's LAN address>:8097/` on a phone.
+
+## Published as "extras"
+
+`npm run build` copies this folder (minus `tools/` and this file) to `dist/extras/` (the `extras` plugin in
+`vite.config.ts`), so every release serves it at `https://<app host>/extras/`. Not linked from the app, not
+precached by the service worker, its own Content-Security-Policy in `public/_headers`. `fun/` holds the
+self-contained fun pages (year in numbers, the fleet time-lapse).

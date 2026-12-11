@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { cpSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 import react from "@vitejs/plugin-react-swc";
@@ -90,8 +91,20 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // Extras (owner 2026-12-11): the side-project games and fun pages in games/ are served as-is at /extras/
+    // (a direct link, no entry in the app); not precached by the service worker, own CSP in public/_headers.
+    {
+      name: "extras",
+      apply: "build",
+      closeBundle() {
+        const src = fileURLToPath(new URL("./games", import.meta.url));
+        const out = fileURLToPath(new URL("./dist/extras", import.meta.url));
+        cpSync(src, out, { recursive: true, filter: (f) => !/[\\/](tools|README\.md)$/.test(f.slice(src.length)) });
+      },
+    },
     VitePWA({
       strategies: "injectManifest",
+      injectManifest: { globIgnores: ["extras/**"] },
       srcDir: "src",
       filename: "sw.ts",
       injectRegister: "auto",

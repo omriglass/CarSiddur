@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120b2e">
+<title>סידור רכב · השנה במספרים</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0714; overflow: hidden; }
+  body { font: 17px/1.4 system-ui, -apple-system, "Segoe UI", "Noto Sans Hebrew", sans-serif; color: #fff; -webkit-tap-highlight-color: transparent; user-select: none; }
+  .stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  .story { position: relative; width: min(100vw, calc(100dvh * 0.5625)); height: 100dvh; overflow: hidden; }
+  @media (min-width: 700px) { .story { height: min(92dvh, 880px); width: min(92dvh * 0.5625, 495px); border-radius: 26px; box-shadow: 0 30px 80px rgba(0,0,0,.6); } }
+  .bars { position: absolute; top: max(10px, env(safe-area-inset-top)); inset-inline: 10px; display: flex; gap: 4px; z-index: 20; }
+  .bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.28); overflow: hidden; }
+  .bars i b { display: block; height: 100%; width: 0; background: #fff; }
+  .brand { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 14px); inset-inline-start: 14px; z-index: 20; font-size: 13px; font-weight: 700; opacity: .85; }
+  .pause { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 9px); inset-inline-end: 12px; z-index: 21; background: rgba(0,0,0,.2); border: 0; color: #fff; border-radius: 99px; width: 30px; height: 30px; font-size: 13px; }
+  .card { position: absolute; inset: 0; padding: 74px 26px 44px; display: flex; flex-direction: column; justify-content: center; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility .45s; isolation: isolate; overflow: hidden; }
+  .card.on { opacity: 1; visibility: visible; }
+  .bg { position: absolute; inset: -25%; z-index: -3; background:
+      radial-gradient(40% 35% at 20% 25%, var(--c2), transparent 70%),
+      radial-gradient(45% 40% at 80% 70%, var(--c3), transparent 70%),
+      radial-gradient(60% 50% at 50% 110%, var(--c2), transparent 70%), var(--c1);
+    animation: drift 14s ease-in-out infinite alternate; }
+  @keyframes drift { 50% { transform: translate(-4%,3%) rotate(8deg) scale(1.08); } 100% { transform: translate(3%,-3%) rotate(-6deg) scale(1.02); } }
+  .blob { position: absolute; z-index: -2; width: 65%; aspect-ratio: 1; border-radius: 50%; filter: blur(42px); opacity: .55; mix-blend-mode: screen; animation: float 9s ease-in-out infinite alternate; }
+  .blob.a { background: var(--c3); top: -12%; inset-inline-end: -18%; }
+  .blob.b { background: var(--c2); bottom: -14%; inset-inline-start: -20%; animation-duration: 11s; animation-delay: -4s; }
+  @keyframes float { to { transform: translate(-18%, 22%) scale(1.25); } }
+  .grain { position: absolute; inset: 0; z-index: 30; pointer-events: none; opacity: .13; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .kicker { font-size: 15px; font-weight: 800; letter-spacing: .06em; opacity: .9; margin-bottom: 10px; }
+  .big { font-size: clamp(76px, 25vw, 128px); font-weight: 900; line-height: .9; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .num { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .big small { font-size: .3em; letter-spacing: 0; font-weight: 800; }
+  h1 { font-size: clamp(44px, 13vw, 64px); line-height: .98; margin: 0 0 14px; font-weight: 900; letter-spacing: -.02em; }
+  h2 { font-size: clamp(30px, 8.5vw, 40px); line-height: 1.04; margin: 0 0 10px; font-weight: 900; }
+  p { font-size: 18px; margin: 10px 0; opacity: .93; }
+  p b { font-weight: 900; }
+  .shine { background: linear-gradient(100deg, #fff 20%, var(--c3) 40%, #fff 60%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3.5s linear infinite; }
+  @keyframes shine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+  .ink-dark { color: #16110a; }
+  .ink-dark .shine { background-image: linear-gradient(100deg, #16110a 20%, #a33b00 40%, #16110a 60%); }
+  .note { font-size: 12px; opacity: .72; margin-top: 10px; }
+  .card.on .in { animation: rise .7s cubic-bezier(.2,.9,.2,1.15) both; }
+  .card.on .in:nth-of-type(2) { animation-delay: .12s; } .card.on .in:nth-of-type(3) { animation-delay: .24s; } .card.on .in:nth-of-type(4) { animation-delay: .36s; } .card.on .in:nth-of-type(5) { animation-delay: .48s; } .card.on .in:nth-of-type(6) { animation-delay: .6s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(28px) scale(.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  canvas.dots { width: 100%; height: 190px; margin-top: 16px; display: block; }
+  .road { position: relative; height: 70px; margin-top: 26px; }
+  .road::before { content: ""; position: absolute; inset-inline: -30px; top: 52px; height: 4px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 22px, transparent 22px 40px); animation: lane .5s linear infinite; }
+  @keyframes lane { to { background-position: 40px 0; } }
+  .road .car { position: absolute; top: 2px; font-size: 48px; animation: drive 3.4s ease-in-out infinite; }
+  @keyframes drive { 0% { right: -20%; } 100% { right: 110%; } }
+  svg { display: block; overflow: visible; }
+  .globe svg, .clock svg { width: 100%; height: auto; }
+  .big.long { font-size: clamp(64px, 19vw, 104px); }
+  .globe { width: 70%; margin: 18px auto 0; }
+  .clock { width: 88%; margin: 4px auto 0; }
+  .eq { display: flex; gap: 8px; align-items: flex-end; height: 200px; margin-top: 18px; }
+  .eq div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+  .eq span.bar { width: 100%; border-radius: 10px 10px 4px 4px; transform-origin: bottom; transform: scaleY(0); }
+  .card.on .eq span.bar { animation: grow .9s cubic-bezier(.2,1.4,.3,1) forwards; }
+  .eq em { font-style: normal; font-size: 13px; font-weight: 800; }
+  .eq strong { font-size: 13px; }
+  @keyframes grow { to { transform: scaleY(1); } }
+  .rank { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; margin: 10px 0; }
+  .rank .n { font-size: 26px; font-weight: 900; opacity: .85; text-align: center; }
+  .rank .name { font-size: 20px; font-weight: 800; position: relative; }
+  .rank .name i { position: absolute; inset-inline-start: 0; bottom: -7px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.85); width: 0; transition: width 1.2s cubic-bezier(.2,.9,.2,1) .3s; }
+  .rank .v { font-weight: 900; font-variant-numeric: tabular-nums; font-size: 18px; }
+  .rank.first .name { font-size: 26px; }
+  .spot { position: absolute; inset: -50%; z-index: -1; background: conic-gradient(from 0deg, transparent 0 20deg, rgba(255,255,255,.2) 30deg, transparent 45deg 160deg, rgba(255,255,255,.15) 175deg, transparent 190deg 300deg, rgba(255,255,255,.18) 315deg, transparent 330deg); animation: spin 9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .trophy { font-size: 64px; display: inline-block; animation: bob 2.4s ease-in-out infinite; filter: drop-shadow(0 8px 20px rgba(0,0,0,.35)); }
+  @keyframes bob { 50% { transform: translateY(-10px) rotate(-6deg); } }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; perspective: 800px; }
+  .tile { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.24); border-radius: 18px; padding: 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .card.on .tile { animation: flip .8s cubic-bezier(.2,.9,.2,1.1) both; }
+  .card.on .tile:nth-child(2) { animation-delay: .15s; } .card.on .tile:nth-child(3) { animation-delay: .3s; } .card.on .tile:nth-child(4) { animation-delay: .45s; } .card.on .tile:nth-child(5) { animation-delay: .6s; } .card.on .tile:nth-child(6) { animation-delay: .75s; }
+  @keyframes flip { from { transform: rotateX(80deg) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .tile b { display: block; font-size: 28px; font-weight: 900; line-height: 1.08; font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 13px; opacity: .9; }
+  canvas.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .tap { position: absolute; top: 60px; bottom: 0; z-index: 15; }
+  .tap.next { left: 0; width: 70%; }
+  .tap.prev { right: 0; width: 30%; }
+  .hint { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); inset-inline: 0; text-align: center; font-size: 13px; opacity: .8; animation: pulse 1.8s ease-in-out infinite; z-index: 16; pointer-events: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div class="stage"><div class="story" id="story">
+  <div class="bars" id="bars"></div>
+  <div class="brand">סידור רכב · נבו</div>
+  <button class="pause" id="pause" aria-label="השהיה">❚❚</button>
+  <div class="tap prev" id="prev"></div><div class="tap next" id="next"></div>
+  <div class="hint" id="hint">הקישו כדי להמשיך ←</div>
+  <div class="grain"></div>
+</div></div>
+<script>
+const D = {"first_request": "2026-09-08T10:03:05.464176+00:00", "weeks": 14, "rides": 667, "km": 33248, "people_trips": 924, "shared_rides": 156, "avg_people": 1.39, "max_people": 6, "hours_on_road": 4209, "requests": 1277, "requests_by_status": {"denied": 1, "external": 4, "withdrawn": 135, "waitlisted": 93, "cancelled": 268, "assigned": 733, "submitted": 8, "merged": 35}, "members_filed": 34, "members": 44, "by_weekday": [105, 98, 104, 99, 112, 86, 63], "by_hour": [{"h": 0, "n": 23}, {"h": 4, "n": 1}, {"h": 5, "n": 1}, {"h": 6, "n": 58}, {"h": 7, "n": 169}, {"h": 8, "n": 88}, {"h": 9, "n": 43}, {"h": 10, "n": 16}, {"h": 11, "n": 20}, {"h": 12, "n": 19}, {"h": 13, "n": 19}, {"h": 14, "n": 18}, {"h": 15, "n": 37}, {"h": 16, "n": 36}, {"h": 17, "n": 23}, {"h": 18, "n": 35}, {"h": 19, "n": 28}, {"h": 20, "n": 21}, {"h": 21, "n": 7}, {"h": 22, "n": 4}, {"h": 23, "n": 1}], "top_places": [{"name": "בנימינה", "n": 108}, {"name": "פרדס חנה", "n": 70}, {"name": "מצר", "n": 68}, {"name": "חיפה", "n": 68}, {"name": "חריש", "n": 63}, {"name": "תל אביב", "n": 32}, {"name": "כרכור", "n": 24}, {"name": "רעננה", "n": 19}], "farthest": {"name": "ניר עוז", "km": 140}, "cars": [{"name": "ברונו", "type": "shared", "rides": 115, "km": 3721, "hours": 590}, {"name": "שרק", "type": "shared", "rides": 90, "km": 5120, "hours": 486}, {"name": "חושי", "type": "shared", "rides": 82, "km": 2967, "hours": 464}, {"name": "ריטה", "type": "shared", "rides": 76, "km": 5045, "hours": 489}, {"name": "טוסיה", "type": "shared", "rides": 74, "km": 3170, "hours": 483}, {"name": "סילביה", "type": "shared", "rides": 73, "km": 4176, "hours": 511}, {"name": "מישל", "type": "shared", "rides": 69, "km": 3067, "hours": 496}, {"name": "מריסה", "type": "shared", "rides": 67, "km": 3901, "hours": 507}, {"name": "דפני - רכב משימתי של הגבעה", "type": "temporary", "rides": 16, "km": 1286, "hours": 132}, {"name": "שכור שפנר", "type": "shared", "rides": 4, "km": 697, "hours": 47}, {"name": "סוזי", "type": "temporary", "rides": 1, "km": 97, "hours": 3}, {"name": "רכב שכור", "type": "shared", "rides": 0, "km": 0, "hours": 0}, {"name": "אוטויינר", "type": "temporary", "rides": 0, "km": 0, "hours": 0}, {"name": "נחמן", "type": "temporary", "rides": 0, "km": 0, "hours": 0}], "busiest_day": {"day": "2026-11-01", "rides": 20}, "earliest": "04:30", "latest_back": "23:45", "longest_hours": 24.0, "proposals": {"applied": 265, "declined": 10, "expired": 13, "withdrawn": 149}, "notifications": 3258, "car_care": {"wash": 8, "tire_fill": 11}, "same_day_cancel": 55, "longest_one_day_h": 19.0, "multi_day_rides": 12, "chat": {"started": "2025-12-27", "group": "בדרך לגבעה 🚕🚗", "top_car": "טוסיה", "top_car_mentions": 226, "keys": 127, "punctures": 27, "pray": 278}};
+const nf = (n) => Number(n).toLocaleString("he-IL");
+const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+const daysShort = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+const served = (D.requests_by_status.assigned ?? 0) + (D.requests_by_status.merged ?? 0);
+const decided = D.requests - (D.requests_by_status.withdrawn ?? 0) - (D.requests_by_status.cancelled ?? 0);
+const shared = D.cars.filter((c) => c.type === "shared" && c.rides > 0);
+const byRides = [...shared].sort((a, b) => b.rides - a.rides), byKm = [...shared].sort((a, b) => b.km - a.km);
+const hours = Array.from({ length: 24 }, (_, h) => ({ h, n: h < 4 ? 0 : D.by_hour.find((x) => x.h === h)?.n ?? 0 }));
+const peakHour = hours.reduce((a, b) => (b.n > a.n ? b : a));
+const peakDay = D.by_weekday.indexOf(Math.max(...D.by_weekday));
+const quietDay = D.by_weekday.indexOf(Math.min(...D.by_weekday));
+const fmtDate = (s) => new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" }).format(new Date(s));
+const weekday = (s) => days[new Date(s + "T12:00:00Z").getUTCDay()];
+const earth = Math.round((D.km / 40075) * 100);
+const seats = D.people_trips - D.rides;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pad = (h) => String(h).padStart(2, "0");
+
+function countUp(el, to, ms = 1600) {
+  if (reduced) { el.textContent = nf(to); return; }
+  const t0 = performance.now();
+  const step = (t) => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 4); el.textContent = nf(Math.round(to * e)); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+const counts = (c) => c.querySelectorAll("[data-count]").forEach((el) => countUp(el, Number(el.dataset.count), Number(el.dataset.ms ?? 1600)));
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent?.appendChild(n); return n; };
+
+/** one dot per ride, popping in at random; the shared rides are the bright ones */
+function dotField(c) {
+  const cv = c.querySelector("canvas.dots"), dpr = devicePixelRatio || 1, total = D.rides;
+  const w = cv.clientWidth, h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const cols = Math.ceil(Math.sqrt(total * (w / h))), rows = Math.ceil(total / cols), cw = w / cols, ch = h / rows, r = Math.max(1.6, Math.min(cw, ch) * 0.36);
+  const order = [...Array(total).keys()].sort(() => Math.random() - 0.5);
+  const isShared = new Set(order.slice(0, D.shared_rides));
+  let i = 0; const t0 = performance.now();
+  const tick = (t) => {
+    const want = reduced ? total : Math.min(total, Math.floor(((t - t0) / 1800) * total));
+    for (; i < want; i++) {
+      const k = order[i], x = (k % cols) * cw + cw / 2, y = Math.floor(k / cols) * ch + ch / 2;
+      g.fillStyle = isShared.has(k) ? "#fff" : "rgba(255,255,255,.4)";
+      if (isShared.has(k)) { g.shadowColor = "#fff"; g.shadowBlur = 6; } else g.shadowBlur = 0;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    if (i < total && c.classList.contains("on")) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+/** a spinning wireframe globe; a glowing lap is drawn to the share of the earth's 40,075 km, a car on its tip */
+function globe(c) {
+  const s = c.querySelector(".globe"); s.innerHTML = "";
+  const R = 100, svg = svgEl("svg", { viewBox: "-120 -120 240 240" }, s);
+  svgEl("circle", { r: R, fill: "rgba(255,255,255,.08)", stroke: "rgba(255,255,255,.55)", "stroke-width": 1.5 }, svg);
+  const mer = [];
+  for (let i = 0; i < 6; i++) mer.push(svgEl("ellipse", { rx: 1, ry: R, fill: "none", stroke: "rgba(255,255,255,.24)", "stroke-width": 1 }, svg));
+  for (const lat of [-60, -30, 30, 60]) svgEl("ellipse", { cy: (lat / 90) * R, rx: R * Math.cos((lat * Math.PI) / 180), ry: 7, fill: "none", stroke: "rgba(255,255,255,.18)" }, svg);
+  const tilt = -18, ry = 24;
+  const lap = svgEl("ellipse", { rx: R, ry, fill: "none", stroke: "#fff", "stroke-width": 5, "stroke-linecap": "round", transform: `rotate(${tilt})`, pathLength: 100, "stroke-dasharray": "100 100", "stroke-dashoffset": 100 }, svg);
+  lap.style.filter = "drop-shadow(0 0 8px #fff)";
+  const car = svgEl("text", { "font-size": 22, "text-anchor": "middle", dy: 7 }, svg); car.textContent = "🚗";
+  const goal = Math.min(1, earth / 100), t0 = performance.now() + 300;
+  const tick = (t) => {
+    const spin = (t / 3000) % 1;
+    mer.forEach((e, i) => e.setAttribute("rx", Math.abs(Math.cos(((i / 6) + spin / 6) * Math.PI)) * R));
+    const k = reduced ? 1 : Math.max(0, Math.min(1, (t - t0) / 2600)), e = 1 - Math.pow(1 - k, 3);
+    // the ellipse's path starts at its rightmost point and runs clockwise (down first in screen space)
+    lap.setAttribute("stroke-dashoffset", 100 - e * goal * 100);
+    const a = e * goal * Math.PI * 2, x = R * Math.cos(a), y = ry * Math.sin(a), r = (tilt * Math.PI) / 180;
+    car.setAttribute("x", x * Math.cos(r) - y * Math.sin(r)); car.setAttribute("y", x * Math.sin(r) + y * Math.cos(r));
+    if (c.classList.contains("on")) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+/** a 24-hour clock: one glowing ray per hour, as long as that hour's departures */
+function clock(c) {
+  const s = c.querySelector(".clock"); s.innerHTML = "";
+  const svg = svgEl("svg", { viewBox: "-150 -150 300 300", role: "img", "aria-label": "נסיעות לפי שעת יציאה" }, s);
+  const max = Math.max(...hours.map((h) => h.n)), r0 = 40, r1 = 142;
+  svgEl("circle", { r: r0 - 8, fill: "rgba(255,255,255,.1)", stroke: "rgba(255,255,255,.3)" }, svg);
+  for (const h of hours) {
+    const a = (h.h / 24) * Math.PI * 2 - Math.PI / 2, len = h.n ? 8 + Math.sqrt(h.n / max) * (r1 - r0 - 8) : 2;
+    const x0 = Math.cos(a) * r0, y0 = Math.sin(a) * r0, x1 = Math.cos(a) * (r0 + len), y1 = Math.sin(a) * (r0 + len);
+    const top = h === peakHour;
+    const line = svgEl("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: top ? "#fff" : "rgba(255,255,255,.6)", "stroke-width": 9, "stroke-linecap": "round" }, svg);
+    if (top) line.style.filter = "drop-shadow(0 0 10px #fff)";
+    svgEl("title", {}, line).textContent = `${pad(h.h)}:00 · ${nf(h.n)} נסיעות`;
+    if (!reduced) {
+      const t0 = performance.now() + 150 + h.h * 45;
+      const grow = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 700)), e = 1 - Math.pow(1 - k, 3) * (1 - k * 0.0);
+        line.setAttribute("x2", x0 + (x1 - x0) * e); line.setAttribute("y2", y0 + (y1 - y0) * e); if (k < 1) requestAnimationFrame(grow); };
+      line.setAttribute("x2", x0); line.setAttribute("y2", y0); requestAnimationFrame(grow);
+    }
+    if (top) { const tx = svgEl("text", { x: Math.cos(a) * (r0 + len + 16), y: Math.sin(a) * (r0 + len + 16) + 5, "text-anchor": "middle", "font-size": 15, "font-weight": 900, fill: "#fff" }, svg); tx.textContent = nf(h.n); }
+  }
+  for (const [h, lbl] of [[0, "00"], [6, "06"], [12, "12"], [18, "18"]]) {
+    const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
+    svgEl("text", { x: Math.cos(a) * (r0 - 22), y: Math.sin(a) * (r0 - 22) + 5, "text-anchor": "middle", "font-size": 13, fill: "rgba(255,255,255,.85)", "font-weight": 700 }, svg).textContent = lbl;
+  }
+}
+function confetti(c) {
+  const cv = c.querySelector("canvas.confetti"); if (reduced) return;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const colors = ["#fff", "#ffd23f", "#ff5d8f", "#3ddc97", "#5cc8ff", "#ff8a3d"];
+  const burst = (x, y) => Array.from({ length: 110 }, () => ({ x, y, vx: (Math.random() - 0.5) * 13, vy: -Math.random() * 14 - 5, s: 5 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: colors[Math.floor(Math.random() * colors.length)] }));
+  let P = burst(w * 0.3, h * 0.45); setTimeout(() => (P = P.concat(burst(w * 0.7, h * 0.4))), 450);
+  const tick = () => {
+    g.clearRect(0, 0, w, h); let alive = 0;
+    for (const p of P) { p.vy += 0.3; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; if (p.y < h + 20) alive++;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); }
+    if ((alive || P.length < 200) && c.classList.contains("on")) requestAnimationFrame(tick);
+  };
+  tick();
+}
+const rankBars = (c) => setTimeout(() => c.querySelectorAll(".rank .name i").forEach((i) => (i.style.width = i.dataset.w)), 30);
+
+const CARDS = [
+  { c: ["#1b0b3d", "#7b2cbf", "#ff3d81"], html: `
+      <div class="in kicker">סיכום · ${D.weeks} שבועות</div>
+      <h1 class="in">השנה שלנו<br><span class="shine">על ארבעה גלגלים</span></h1>
+      <p class="in">הכול התחיל ב־${fmtDate(D.chat.started + "T12:00:00Z")}.${D.chat.started.slice(2, 4)} בקבוצת וואטסאפ אחת, ״${D.chat.group}״. מ־${fmtDate(D.first_request)} גם באפליקציה. בואו נראה מה עבר עלינו.</p>
+      <div class="in road"><span class="car">🚗</span></div>` },
+  { c: ["#03045e", "#0077b6", "#00d4ff"], html: `
+      <div class="in kicker">יצאנו לדרך</div>
+      <div class="in big"><span class="num" data-count="${D.rides}">0</span></div>
+      <p class="in"><b>נסיעות.</b> כל נקודה היא נסיעה — הזוהרות יצאו עם יותר מנוסע/ת אחד/ת.</p>
+      <canvas class="in dots"></canvas>`, run: (c) => { counts(c); dotField(c); } },
+  { c: ["#0b3d2e", "#0f9d58", "#b6f36b"], html: `
+      <div class="in kicker">קילומטרים</div>
+      <div class="in big long"><span class="num" data-count="${D.km}" data-ms="2400">0</span><small> ק״מ</small></div>
+      <p class="in">זה <b>${earth}%</b> מסיבוב שלם סביב כדור הארץ. עוד שנה כזאת וסגרנו סיבוב.</p>
+      <div class="in globe"></div>
+      <div class="in note">הערכה: קו ישר בין המקומות במסלול × 1.3</div>`, run: (c) => { counts(c); globe(c); } },
+  { c: ["#4a0d1f", "#d62246", "#ffb703"], html: `
+      <div class="in kicker">ביחד</div>
+      <div class="in big"><span class="num" data-count="${D.people_trips}">0</span></div>
+      <p class="in"><b>נוסעים ונוסעות</b> יצאו בנסיעות האלה.</p>
+      <div class="in tiles">
+        <div class="tile"><b class="num" data-count="${seats}">0</b><span>מקומות ישיבה שלא היו צריכים רכב משלהם</span></div>
+        <div class="tile"><b class="num" data-count="${D.shared_rides}">0</b><span>נסיעות משותפות</span></div>
+        <div class="tile"><b>${D.max_people}</b><span>הכי הרבה ברכב אחד</span></div>
+        <div class="tile"><b>${D.avg_people}</b><span>בממוצע לנסיעה</span></div>
+      </div>`, run: counts },
+  { c: ["#10002b", "#5a189a", "#e0aaff"], html: `
+      <div class="in kicker">השעון שלנו</div>
+      <h2 class="in"><span class="shine num">${pad(peakHour.h)}:00</span> — זו השעה</h2>
+      <p class="in"><b>${nf(peakHour.n)}</b> נסיעות יצאו בין ${peakHour.h} ל־${peakHour.h + 1} בבוקר. כל קרן היא שעה ביממה.</p>
+      <div class="in clock"></div>`, run: clock },
+  { c: ["#ff9f1c", "#ffbf69", "#ff5400"], dark: true, html: `
+      <div class="in kicker">השבוע שלנו</div>
+      <h2 class="in">יום <span class="shine">${days[peakDay]}</span> מוביל</h2>
+      <p class="in"><b>${nf(D.by_weekday[peakDay])}</b> נסיעות ביום ${days[peakDay]}, ויום ${days[quietDay]}? רק ${nf(D.by_weekday[quietDay])}. השיא: <b>${D.busiest_day.rides}</b> נסיעות ביום ${weekday(D.busiest_day.day)} ${fmtDate(D.busiest_day.day + "T12:00:00Z")}.</p>
+      <div class="in eq">${D.by_weekday.map((n, i) => `<div><strong>${nf(n)}</strong><span class="bar" style="height:${(n / Math.max(...D.by_weekday)) * 74}%; animation-delay:${0.3 + i * 0.09}s; background:${i === peakDay ? "#16110a" : "rgba(22,17,10,.45)"}"></span><em>${daysShort[i]}</em></div>`).join("")}</div>` },
+  { c: ["#012a4a", "#2a6f97", "#61f2c2"], html: `
+      <div class="in kicker">לאן נוסעים</div>
+      <h2 class="in"><span class="shine">${D.top_places[0].name}</span></h2>
+      <p class="in">היעד מספר 1 שלנו. והשאר:</p>
+      <div class="in">${D.top_places.slice(0, 6).map((p, i) => `<div class="rank ${i === 0 ? "first" : ""}"><span class="n">${i + 1}</span><span class="name">${p.name}<i data-w="${(p.n / D.top_places[0].n) * 100}%"></i></span><span class="v">${nf(p.n)}</span></div>`).join("")}</div>`, run: rankBars },
+  { c: ["#3c096c", "#ff006e", "#ffbe0b"], html: `
+      <div class="spot"></div>
+      <div class="in kicker">הרכב של השנה</div>
+      <div class="in"><span class="trophy">🏆</span></div>
+      <div class="in big shine">${byRides[0].name}</div>
+      <p class="in"><b>${nf(byRides[0].rides)}</b> נסיעות. אלוף הקילומטרים: <b>${byKm[0].name}</b> עם <b>${nf(byKm[0].km)}</b> ק״מ. ובקבוצה? על <b>${D.chat.top_car}</b> דיברו הכי הרבה — ${nf(D.chat.top_car_mentions)} פעמים.</p>
+      <div class="in">${byRides.slice(1, 5).map((p, i) => `<div class="rank"><span class="n">${i + 2}</span><span class="name">${p.name}<i data-w="${(p.rides / byRides[0].rides) * 100}%"></i></span><span class="v">${nf(p.rides)}</span></div>`).join("")}</div>`, run: rankBars },
+  { c: ["#001219", "#005f73", "#ee9b00"], html: `
+      <div class="in kicker">שיאים</div>
+      <h2 class="in">הכי מוקדם. הכי מאוחר. <span class="shine">הכי רחוק.</span></h2>
+      <div class="in tiles">
+        <div class="tile"><b class="num">${D.earliest}</b><span>🌅 היציאה הכי מוקדמת</span></div>
+        <div class="tile"><b class="num">${D.latest_back}</b><span>🌙 החזרה הכי מאוחרת</span></div>
+        <div class="tile"><b>${D.farthest.name}</b><span>📍 ${D.farthest.km} ק״מ בקו אווירי</span></div>
+        <div class="tile"><b>${D.longest_one_day_h} ש׳</b><span>⏱️ הנסיעה הכי ארוכה ביום אחד</span></div>
+        <div class="tile"><b>${nf(D.chat.punctures)}</b><span>🛞 פנצ׳רים שעלו בקבוצה</span></div>
+        <div class="tile"><b>${nf(D.chat.keys)}</b><span>🔑 הודעות בקבוצה על מפתחות</span></div>
+      </div>` },
+  { c: ["#2b2d42", "#5c677d", "#ef233c"], html: `
+      <div class="in kicker">מאחורי הקלעים</div>
+      <h2 class="in">מה שקרה עד <span class="shine">שהסידור יצא</span></h2>
+      <div class="in tiles">
+        <div class="tile"><b class="num" data-count="${D.requests}">0</b><span>בקשות, מ־${D.members_filed} חברים/ות</span></div>
+        <div class="tile"><b><span class="num" data-count="${Math.round((served / decided) * 100)}">0</span>%</b><span>מהבקשות שלא בוטלו קיבלו מקום</span></div>
+        <div class="tile"><b class="num" data-count="${D.proposals.applied ?? 0}">0</b><span>הצעות של הסדרנים/ות שהתקבלו</span></div>
+        <div class="tile"><b class="num" data-count="${D.notifications}">0</b><span>הודעות נשלחו (סליחה 🙃)</span></div>
+        <div class="tile"><b>${(D.car_care.wash ?? 0) + (D.car_care.tire_fill ?? 0)}</b><span>🧽 שטיפות וניפוחים שדווחו</span></div>
+        <div class="tile"><b>🙏 ×${nf(D.chat.pray)}</b><span>האימוג׳י של הקבוצה</span></div>
+      </div>`, run: counts },
+  { c: ["#240046", "#f72585", "#4cc9f0"], html: `
+      <canvas class="confetti"></canvas>
+      <div class="in kicker">זהו, לבינתיים</div>
+      <h1 class="in"><span class="shine">תודה!</span></h1>
+      <p class="in">לכל מי שנהג/ה, הסיע/ה, ויתר/ה על חלון זמן וענה/תה להצעה, ולסדרנים/ות שבנו כל שבוע מחדש פאזל של ${shared.length} רכבים.</p>
+      <p class="in">נתראה בכביש 🚗💨</p>`, run: confetti },
+];
+
+// ---- the story player: tap the wide left side to go on (RTL), the right edge to go back; hold or ❚❚ to pause
+const story = document.getElementById("story"), barsEl = document.getElementById("bars"), hint = document.getElementById("hint");
+const els = CARDS.map((k) => {
+  const c = document.createElement("section"); c.className = "card" + (k.dark ? " ink-dark" : "");
+  c.style.setProperty("--c1", k.c[0]); c.style.setProperty("--c2", k.c[1]); c.style.setProperty("--c3", k.c[2]);
+  c.innerHTML = `<div class="bg"></div><div class="blob a"></div><div class="blob b"></div>${k.html}`;
+  story.insertBefore(c, story.querySelector(".bars"));
+  barsEl.insertAdjacentHTML("beforeend", "<i><b></b></i>");
+  return c;
+});
+const DUR = 8000;
+let cur = -1, t0 = 0, paused = false, pausedAt = 0;
+function show(i) {
+  i = Math.max(0, Math.min(els.length - 1, i));
+  if (i === cur) return;
+  els[cur]?.classList.remove("on");
+  cur = i; const c = els[cur];
+  c.querySelectorAll(".in, .tile, .bar").forEach((n) => { n.style.animation = "none"; void n.offsetWidth; n.style.animation = ""; });
+  c.querySelectorAll(".rank .name i").forEach((n) => (n.style.width = "0"));
+  c.classList.add("on");
+  document.querySelector('meta[name="theme-color"]').content = CARDS[cur].c[0];
+  CARDS[cur].run?.(c);
+  t0 = performance.now();
+  [...barsEl.children].forEach((b, j) => (b.firstChild.style.width = j < cur ? "100%" : "0"));
+  hint.style.display = cur === 0 ? "" : "none";
+}
+function loop(t) {
+  if (!paused && cur >= 0) {
+    const k = Math.min(1, (t - t0) / DUR);
+    barsEl.children[cur].firstChild.style.width = k * 100 + "%";
+    if (k >= 1 && cur < els.length - 1) show(cur + 1);
+  }
+  requestAnimationFrame(loop);
+}
+let held = false, holdTimer = null;
+const pauseBtn = document.getElementById("pause");
+const setPaused = (p) => { if (p === paused) return; paused = p; if (p) pausedAt = performance.now(); else t0 += performance.now() - pausedAt; pauseBtn.textContent = p ? "▶" : "❚❚"; };
+pauseBtn.addEventListener("click", () => setPaused(!paused));
+for (const [id, d] of [["next", 1], ["prev", -1]]) {
+  const el = document.getElementById(id);
+  el.addEventListener("pointerdown", () => { held = false; holdTimer = setTimeout(() => { held = true; setPaused(true); }, 280); });
+  el.addEventListener("pointerup", () => { clearTimeout(holdTimer); if (held) setPaused(false); else show(cur + d); });
+  el.addEventListener("pointerleave", () => { clearTimeout(holdTimer); if (held) { held = false; setPaused(false); } });
+}
+addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === " ") show(cur + 1); if (e.key === "ArrowRight") show(cur - 1); });
+show(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

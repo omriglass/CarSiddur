@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>משחקי הסידור</title>
+<title>סידור רכב · אקסטרות</title>
 <style>
   body { margin: 0; min-height: 100vh; background: #e9e4d8; color: #1d1b17; font: 17px/1.4 "Noto Sans Hebrew", "Arial Hebrew", system-ui, sans-serif; }
   main { max-width: 460px; margin: 0 auto; padding: 28px 18px 40px; }
@@ -15,13 +15,14 @@
   .chip { width: 64px; height: 64px; display: grid; place-items: center; font: 700 22px/1 ui-monospace, monospace; }
   .t { font-weight: 700; font-size: 19px; }
   .d { color: #6b655a; font-size: 15px; }
-  .soon { opacity: .4; pointer-events: none; }
+  h2 { font-size: 20px; margin: 30px 0 4px; }
+  a.game + h2 { border-top: 0; }
 </style>
 </head>
 <body>
 <main>
-  <h1>משחקי הסידור</h1>
-  <p class="sub">משחקים קטנים מנסיעות אמיתיות של נבו</p>
+  <h1>אקסטרות</h1>
+  <p class="sub">משחקים קטנים ועוד כמה דברים, מנסיעות אמיתיות של נבו</p>
   <a class="game" href="rhythm/"><span class="chip" style="background:#0b0805;color:#ffae1a">07</span>
     <span><span class="t">סידור על הכביש</span><br><span class="d">משחק קצב: כל תו הוא נסיעה אמיתית של יום אמיתי</span></span></a>
   <a class="game" href="duel/" id="duel"><span class="chip" style="background:#151515;color:#f4e9c8">⇄</span>
@@ -30,10 +31,15 @@
     <span><span class="t">מי לקח את טוסיה?</span><br><span class="d">תיק בלשי: מחזירים כל רכב לנסיעה שלו לפי הראיות</span></span></a>
   <a class="game" href="roads/" id="roads"><span class="chip" style="background:#ff5fa2;color:#0a6b6b">◎</span>
     <span><span class="t">כבישים</span><br><span class="d">סוללים דרכים ליעדים שנפתחים לפי הסדר האמיתי</span></span></a>
+  <a class="game" href="packing/"><span class="chip" style="background:#fffdf6;color:#1f56ff;border:3px solid #16140f;box-sizing:border-box">1</span>
+    <span><span class="t">תאכלס, מי נכנס?</span><br><span class="d">פאזל אריזה: מושיבים נוסעים ומסדרים ציוד בתוך הרכב</span></span></a>
+  <a class="game" href="runner/"><span class="chip" style="background:#f3b9a6;color:#1b1214">!</span>
+    <span><span class="t">הטרמפ האחרון</span><br><span class="d">משחק נהיגה: אוספים נוסעים בדרך ליעד וחוזרים בזמן, נסיעה אחרי נסיעה</span></span></a>
+  <h2>ועוד</h2>
+  <a class="game" href="fun/wrapped.html"><span class="chip" style="background:#1d1b17;color:#e9e4d8">667</span>
+    <span><span class="t">השנה במספרים</span><br><span class="d">נסיעות, הרכב של השנה, שיאים</span></span></a>
+  <a class="game" href="fun/timelapse.html"><span class="chip" style="background:#cfe0e8;color:#1d1b17">◷</span>
+    <span><span class="t">הצי בתנועה</span><br><span class="d">שבוע אמיתי על המפה, בהילוך מהיר (מסך רחב נוח יותר)</span></span></a>
 </main>
-<script>
-  // a game still being built is greyed out
-  for (const id of ["duel", "roads"]) fetch(id + "/index.html", { method: "HEAD" }).then((r) => { if (!r.ok) document.getElementById(id).classList.add("soon"); }).catch(() => document.getElementById(id).classList.add("soon"));
-</script>
 </body>
 </html>
