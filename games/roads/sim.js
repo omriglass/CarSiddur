@@ -1,58 +1,66 @@
-// Simulation: roads, cars, queues, demand, rings, weeks. No drawing here.
+// Simulation: roads, cars (queues, junctions), waiting people, rings, weeks. No drawing here.
 import { COLS, ROWS, mulberry } from "./data.js";
 
-export const WEEK_SECONDS = 80;
+export const WEEK_SECONDS = 60;
 export const HPS = (24 * 7) / WEEK_SECONDS; // game hours per real second
 const CAR_SPEED = 2.0; // cells per second
-const key = (x, y) => y * COLS + x;
+const GAP = 0.42; // spacing between cars on one road piece (in cells)
 const INF = 1e9;
+export const key = (x, y) => y * COLS + x;
+export const REVEAL_FIRST = 38, REVEAL_EVERY = 42, LIGHT_PERIOD = 2.5;
 
 export class Sim {
   constructor(world, seed = 1) {
     this.world = world;
     this.rng = mulberry(seed * 977 + 3);
-    this.homeKey = key(world.home.x, world.home.y);
-    this.destKey = world.dests.map((d) => key(d.x, d.y));
-    this.active = world.dests.map((_, i) => i < 3);
-    this.appearAt = world.dests.map(() => -1); // sim time of appearance, for animation
-    this.roads = new Map();
-    this.inv = { roads: 38, bridges: 2, hwy: 0, round: 0, park: 0 };
-    this.cap = 1;
-    this.toQ = world.dests.map(() => []); // waiting at home for dest i
-    this.homeQ = world.dests.map(() => []); // waiting at dest i for home
+    this.N = world.dests.length;
+    this.HOME = this.N;
+    this.nodeKey = [...world.dests.map((d) => key(d.x, d.y)), key(world.home.x, world.home.y)];
+    this.homeKey = this.nodeKey[this.N];
+    this.keyToNode = new Map(this.nodeKey.map((k, i) => [k, i]));
+    this.active = world.dests.map((_, i) => i < 1);
+    this.appearAt = world.dests.map(() => -1);
+    this.roads = new Map(); // key -> { fast, ctl: null|'light'|'round', bridge, born }
+    this.inv = { roads: 40, bridges: 2, hwy: 0, round: 0, light: 0 };
+    this.cap = 2;
+    this.q = Array.from({ length: this.N + 1 }, () => []); // waiting at each node: { t, to }
     this.ring = world.dests.map(() => 0);
-    this.park = world.dests.map(() => 0);
     this.returns = [];
     this.cars = [];
     this.time = 0;
-    this.hours = 8; // Sunday 08:00
+    this.hours = 8;
     this.weekIndex = 0;
     this.delivered = 0;
     this.version = 0;
     this.over = null;
-    this.pending = null; // upgrade options awaiting a choice
+    this.pending = null;
     this.events = [];
     this.firstDelivery = false;
-    this.armed = false; // the clock starts when the first road reaches a place
+    this.armed = false;
     this.armedAt = 0;
     this.armCheck = 0;
+    this.nextReveal = Infinity;
+    this.serial = 0;
     for (let i = 0; i < 2; i++) this.addCar();
   }
   get dow() { return Math.floor(this.hours / 24) % 7; }
   get hour() { return this.hours % 24; }
   get week() { return this.weekIndex + 1; }
-  get nodeCount() { return this.active.filter(Boolean).length; }
+  pile(i) { return this.q[i].length + this.q[this.HOME].filter((it) => it.to === i).length; }
+  capOf() { return 6; }
+  nodeIdx(k) { const n = this.keyToNode.get(k); return n === undefined ? -1 : n === this.HOME || this.active[n] ? n : -1; }
+  lightGreen() { return Math.floor(this.time / LIGHT_PERIOD) % 2; } // 0: east-west goes, 1: north-south goes
 
   addCar() {
     const name = this.world.cars[this.cars.length % this.world.cars.length];
-    const c = { name, cell: this.homeKey, path: null, pi: 0, p: 0, cargo: null, target: -1, node: "home", cool: 0, wait: 0, stuck: 0, ang: 0 };
+    const c = { id: this.serial++, name, cell: this.homeKey, path: null, pi: 0, p: 0, cargo: null, target: -1, cool: 0, wait: 0, stuck: 0, ang: 0, grant: -1, blocked: 0, free: 0, wstart: 0 };
     this.cars.push(c);
     return c;
   }
   nextCarName() { return this.world.cars[this.cars.length % this.world.cars.length]; }
 
-  // ---- graph -------------------------------------------------------------------------------------------------
-  isNode(k) { return this.roads.has(k) || k === this.homeKey || this.destKey.some((dk, i) => dk === k && this.active[i]); }
+  // ---- graph ------------------------------------------------------------------------------------------------
+  isNode(k) { return this.roads.has(k) || this.nodeIdx(k) >= 0; }
   cellSpeed(k) { const r = this.roads.get(k); return r && r.fast ? 2 : 1; }
   neighbors(k) {
     const x = k % COLS, y = (k / COLS) | 0, out = [];
@@ -62,18 +70,19 @@ export class Sim {
     if (y < ROWS - 1) out.push(k + COLS);
     return out;
   }
+  isJunction(k) { return this.roads.has(k) && this.neighbors(k).filter((q) => this.isNode(q)).length >= 3; }
   dijkstra(from) {
     const n = COLS * ROWS, dist = new Float64Array(n).fill(INF), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
     dist[from] = 0;
     for (;;) {
       let u = -1, best = INF;
-      // linear scan is fine for a 15x26 grid
       for (let k = 0; k < n; k++) if (!done[k] && dist[k] < best) { best = dist[k]; u = k; }
       if (u < 0) break;
       done[u] = 1;
       for (const v of this.neighbors(u)) {
         if (done[v] || !this.isNode(v)) continue;
-        const nd = best + 1 / this.cellSpeed(v);
+        const r = this.roads.get(v);
+        const nd = best + 1 / this.cellSpeed(v) + (r && !r.ctl && this.isJunction(v) ? 0.35 : 0);
         if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
       }
     }
@@ -86,59 +95,75 @@ export class Sim {
     return out.reverse();
   }
 
-  // ---- building ----------------------------------------------------------------------------------------------
-  addRoad(x, y) {
-    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return "out";
-    const k = key(x, y);
-    if (this.roads.has(k)) return "exists";
-    if (k === this.homeKey) return "node";
-    const di = this.destKey.indexOf(k);
-    if (di >= 0) return this.active[di] ? "node" : "blocked";
-    const river = this.world.river.has(k);
-    if (this.inv.roads < 1) return "no_budget";
-    if (river && this.inv.bridges < 1) return "no_bridge";
-    this.inv.roads--;
-    if (river) this.inv.bridges--;
-    this.roads.set(k, { fast: false, round: false, bridge: river });
-    this.version++;
-    return "ok";
+  // ---- building ---------------------------------------------------------------------------------------------
+  // What would drawing this chain of cells do? Cells already built are skipped; the chain is cut where the budget ends.
+  plan(cells) {
+    let roads = this.inv.roads, bridges = this.inv.bridges, cut = false;
+    const ok = [], over = [], seen = new Set();
+    for (const k of cells) {
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (this.roads.has(k) || k === this.homeKey) continue;
+      const di = this.keyToNode.get(k);
+      if (di !== undefined) { if (this.active[di]) continue; over.push(k); continue; }
+      const river = this.world.river.has(k);
+      if (cut || roads < 1 || (river && bridges < 1)) { cut = true; over.push(k); continue; }
+      roads--; if (river) bridges--;
+      ok.push(k);
+    }
+    return { ok, over, left: roads };
   }
-  removeRoad(x, y) {
-    const k = key(x, y), r = this.roads.get(k);
-    if (!r) return false;
-    this.inv.roads++;
-    if (r.bridge) this.inv.bridges++;
-    if (r.fast) this.inv.hwy++;
-    if (r.round) this.inv.round++;
-    this.roads.delete(k);
-    this.version++;
-    return true;
+  buildCells(ks) {
+    let n = 0;
+    for (const k of ks) {
+      const river = this.world.river.has(k);
+      if (this.roads.has(k) || this.inv.roads < 1 || (river && this.inv.bridges < 1)) continue;
+      this.inv.roads--; if (river) this.inv.bridges--;
+      this.roads.set(k, { fast: false, ctl: null, bridge: river, born: this.time });
+      n++;
+    }
+    if (n) this.version++;
+    return n;
   }
-  setFast(x, y) { const r = this.roads.get(key(x, y)); if (!r || r.fast || this.inv.hwy < 1) return false; r.fast = true; this.inv.hwy--; this.version++; return true; }
-  setRound(x, y) { const r = this.roads.get(key(x, y)); if (!r || r.round || this.inv.round < 1) return false; r.round = true; this.inv.round--; return true; }
-  buildPark(i) { if (!this.active[i] || this.inv.park < 1 || this.park[i] >= 2) return false; this.park[i]++; this.inv.park--; return true; }
-  capOf(i) { return 5 + 5 * this.park[i]; }
-  pile(i) { return this.toQ[i].length + this.homeQ[i].length; }
+  removeCells(ks) {
+    let n = 0;
+    for (const k of ks) {
+      const r = this.roads.get(k);
+      if (!r) continue;
+      this.inv.roads++;
+      if (r.bridge) this.inv.bridges++;
+      if (r.fast) this.inv.hwy++;
+      if (r.ctl === "round") this.inv.round++;
+      if (r.ctl === "light") this.inv.light++;
+      this.roads.delete(k); n++;
+    }
+    if (n) this.version++;
+    return n;
+  }
+  setFast(k) { const r = this.roads.get(k); if (!r || r.fast || this.inv.hwy < 1) return false; r.fast = true; this.inv.hwy--; this.version++; return true; }
+  setCtl(k, kind) {
+    const r = this.roads.get(k), tok = kind === "round" ? "round" : "light";
+    if (!r || !this.isJunction(k) || r.ctl || this.inv[tok] < 1) return false;
+    r.ctl = kind; this.inv[tok]--; return true;
+  }
 
-  // ---- upgrades ----------------------------------------------------------------------------------------------
+  // ---- upgrades ---------------------------------------------------------------------------------------------
   makeOptions() {
     const pool = [];
-    if (this.cars.length < 8) pool.push({ id: "car", title: "עוד רכב", sub: this.nextCarName(), desc: "מצטרף לצי ויוצא מהבית", apply: () => this.addCar() });
-    if (this.cap < 4) pool.push({ id: "pool", title: "קארפול", sub: "עד " + (this.cap + 1) + " נוסעים", desc: "כל רכב לוקח נוסע נוסף לאותו יעד", apply: () => { this.cap++; } });
-    pool.push({ id: "bridge", title: "גשר / מנהרה", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
-    pool.push({ id: "round", title: "כיכר", sub: "+2", desc: "מונעת עומס בצומת עמוס", apply: () => { this.inv.round += 2; } });
-    pool.push({ id: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
-    pool.push({ id: "park", title: "חניון ביעד", sub: "+1", desc: "יעד מחזיק עוד 5 ממתינים", apply: () => { this.inv.park += 1; } });
-    pool.push({ id: "roads", title: "עוד אספלט", sub: "+20", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 20; } });
+    if (this.cars.length < 8) pool.push({ id: "car", icon: "car", title: "עוד רכב", sub: this.nextCarName(), desc: "מצטרף לצי ויוצא מהבית", apply: () => this.addCar() });
+    pool.push({ id: "light", icon: "light", title: "רמזור", sub: "+2", desc: "מסדר את התנועה בצומת עמוס", apply: () => { this.inv.light += 2; } });
+    pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+2", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 2; } });
+    pool.push({ id: "hwy", icon: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
+    pool.push({ id: "bridge", icon: "bridge", title: "גשר", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
+    pool.push({ id: "roads", icon: "road", title: "עוד כביש", sub: "+20 משבצות", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 20; } });
     const out = [];
-    // early weeks always offer a car; otherwise two random distinct options
-    if (this.weekIndex <= 2 && pool[0].id === "car") out.push(pool.shift());
+    if (this.weekIndex <= 1 && pool[0].id === "car") out.push(pool.shift());
     while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]);
     return out;
   }
   choose(opt) { opt.apply(); this.pending = null; this.events.push({ type: "upgrade" }); }
 
-  // ---- update ------------------------------------------------------------------------------------------------
+  // ---- update -----------------------------------------------------------------------------------------------
   update(dt) {
     if (this.over || this.pending) return;
     if (!this.armed) {
@@ -146,52 +171,49 @@ export class Sim {
       if (this.armCheck > 0) return;
       this.armCheck = 0.25;
       const { dist } = this.dijkstra(this.homeKey);
-      const i = this.destKey.findIndex((k, j) => this.active[j] && dist[k] < INF);
+      const i = this.world.dests.findIndex((_, j) => this.active[j] && dist[this.nodeKey[j]] < INF);
       if (i < 0) return;
-      this.armed = true; this.armedAt = this.time;
-      this.toQ[i].push({ t: this.time }); // someone is already waiting, so the first car leaves at once
+      this.armed = true; this.armedAt = this.time; this.nextReveal = this.time + REVEAL_FIRST;
+      this.q[this.HOME].push({ t: this.time, to: i }); // someone is already waiting
       this.events.push({ type: "armed" });
       return;
     }
     this.time += dt;
-    const dH = dt * HPS;
-    const prevWeek = Math.floor(this.hours / 168);
+    const dH = dt * HPS, prevWeek = Math.floor(this.hours / 168);
     this.hours += dH;
     this.spawn(dH);
     this.deliverReturns();
     this.moveCars(dt);
     this.updateRings(dt);
+    if (this.time >= this.nextReveal) this.reveal();
     if (Math.floor(this.hours / 168) > prevWeek) this.endOfWeek();
+  }
+  reveal() {
+    const nxt = this.active.indexOf(false);
+    if (nxt < 0) { this.nextReveal = Infinity; return; }
+    this.removeCells([this.nodeKey[nxt]]); // a road under the new place is swept away (and refunded)
+    this.active[nxt] = true; this.appearAt[nxt] = this.time;
+    this.nextReveal = this.time + REVEAL_EVERY;
+    this.events.push({ type: "newDest", i: nxt });
   }
   endOfWeek() {
     this.weekIndex++;
-    this.inv.roads += 14;
-    const nxt = this.active.indexOf(false);
-    if (nxt >= 0) {
-      // a road on the cell where the new place appears is swept away (refunded)
-      const x = this.world.dests[nxt].x, y = this.world.dests[nxt].y;
-      this.removeRoad(x, y);
-      this.active[nxt] = true; this.appearAt[nxt] = this.time;
-      this.events.push({ type: "newDest", i: nxt });
-    }
+    this.inv.roads += 12;
     this.pending = this.makeOptions();
   }
   spawn(dH) {
-    const ramp = Math.min(2.4, 1 + 0.13 * this.weekIndex);
+    const ramp = Math.min(2.4, 1 + 0.12 * this.weekIndex), act = this.active.filter(Boolean).length, early = act < 3 ? 1.7 : 1;
     const h = Math.floor(this.hour), dow = this.dow;
     this.world.dests.forEach((d, i) => {
       if (!this.active[i]) return;
-      let mean = 0.010 * d.w * d.hf[h] * d.df[dow] * ramp * dH;
-      while (mean > 0) {
-        if (this.rng() < Math.min(1, mean)) this.toQ[i].push({ t: this.time });
-        mean -= 1;
-      }
+      let mean = 0.010 * early * d.w * d.hf[h] * d.df[dow] * ramp * dH;
+      while (mean > 0) { if (this.rng() < Math.min(1, mean)) this.q[this.HOME].push({ t: this.time, to: i }); mean -= 1; }
     });
   }
   deliverReturns() {
     for (let j = this.returns.length - 1; j >= 0; j--) {
       const r = this.returns[j];
-      if (r.at <= this.hours) { this.homeQ[r.i].push({ t: this.time }); this.returns.splice(j, 1); }
+      if (r.at <= this.hours) { this.q[r.node].push({ t: this.time, to: r.to }); this.returns.splice(j, 1); }
     }
   }
   updateRings(dt) {
@@ -207,69 +229,94 @@ export class Sim {
     });
   }
 
-  carsHeading(i) { return this.cars.filter((c) => c.target === i && !c.cargo && c.path).length; }
-
+  // ---- cars -------------------------------------------------------------------------------------------------
+  carsHeading(m) { return this.cars.filter((c) => c.target === m && !c.cargo && c.path).length; }
   startPath(c, path, target) {
+    if (!path || path.length < 2) { c.path = null; return; }
     if (c.cell === this.homeKey) c.leftAt = this.time;
-    c.path = path; c.pi = 0; c.p = 0; c.target = target; c.pv = this.version; c.stuck = 0;
+    c.path = path; c.pi = 0; c.p = 0; c.target = target; c.pv = this.version; c.stuck = 0; c.grant = -1; c.blocked = 0;
   }
+  bonus(m) { return m < this.N && this.ring[m] > 0.25 ? 1000 : 0; }
   dispatch(c) {
-    const at = c.cell;
+    const at = c.cell, n = this.nodeIdx(at);
     const { dist, prev } = this.dijkstra(at);
-    const reach = (k) => dist[k] < INF;
-    if (at === this.homeKey) {
+    const reach = (m) => dist[this.nodeKey[m]] < INF && (m === this.HOME || this.active[m]);
+    if (n >= 0 && this.q[n].length) {
       let best = -1, bt = INF;
-      this.world.dests.forEach((_, i) => { if (this.active[i] && this.toQ[i].length && reach(this.destKey[i]) && this.toQ[i][0].t < bt) { bt = this.toQ[i][0].t; best = i; } });
+      for (const it of this.q[n]) if (it.to !== n && reach(it.to)) { const v = it.t - this.bonus(it.to); if (v < bt) { bt = v; best = it.to; } }
       if (best >= 0) {
-        const n = Math.min(this.cap, this.toQ[best].length);
-        c.cargo = { dest: best, items: this.toQ[best].splice(0, n), dir: "out" };
-        c.wait = 0.35;
-        this.startPath(c, this.pathFrom(prev, at, this.destKey[best]), best);
+        const items = [];
+        for (let j = 0; j < this.q[n].length && items.length < this.cap; ) { if (this.q[n][j].to === best) items.push(this.q[n].splice(j, 1)[0]); else j++; }
+        c.cargo = { to: best, from: n, items }; c.wait = 0.35;
+        this.startPath(c, this.pathFrom(prev, at, this.nodeKey[best]), best);
         return;
       }
-      // pick someone up from a far queue nobody is driving to
-      best = -1; bt = INF;
-      this.world.dests.forEach((_, i) => {
-        if (!this.active[i] || !this.homeQ[i].length || !reach(this.destKey[i])) return;
-        if (this.carsHeading(i) * this.cap >= this.homeQ[i].length) return;
-        if (this.homeQ[i][0].t < bt) { bt = this.homeQ[i][0].t; best = i; }
-      });
-      if (best >= 0) this.startPath(c, this.pathFrom(prev, at, this.destKey[best]), best);
-      return;
     }
-    const di = this.destKey.indexOf(at);
-    if (di >= 0 && this.homeQ[di].length && reach(this.homeKey)) {
-      const n = Math.min(this.cap, this.homeQ[di].length);
-      c.cargo = { dest: di, items: this.homeQ[di].splice(0, n), dir: "in" };
-      c.wait = 0.35;
-      this.startPath(c, this.pathFrom(prev, at, this.homeKey), -1);
-    } else if (reach(this.homeKey)) {
-      this.startPath(c, this.pathFrom(prev, at, this.homeKey), -1); // go back to the gate
+    let best = -1, bt = INF;
+    for (let m = 0; m <= this.N; m++) {
+      if (m === n || !this.q[m].length || !reach(m)) continue;
+      if (!this.q[m].some((it) => reach(it.to) && it.to !== m)) continue;
+      if (this.carsHeading(m) * this.cap >= this.q[m].length) continue;
+      const v = this.q[m][0].t - this.bonus(m);
+      if (v < bt) { bt = v; best = m; }
     }
+    if (best >= 0) { this.startPath(c, this.pathFrom(prev, at, this.nodeKey[best]), best); return; }
+    if (n !== this.HOME && reach(this.HOME)) this.startPath(c, this.pathFrom(prev, at, this.homeKey), this.HOME);
   }
   arrive(c) {
     c.cell = c.path[c.path.length - 1];
-    c.path = null; c.p = 0; c.target = -1;
+    c.path = null; c.p = 0; c.target = -1; c.grant = -1;
     if (c.cargo) {
       const cg = c.cargo; c.cargo = null;
       this.delivered += cg.items.length;
       this.firstDelivery = true;
-      const px = c.cell % COLS, py = (c.cell / COLS) | 0;
-      this.events.push({ type: "deliver", x: px, y: py, n: cg.items.length });
-      if (cg.dir === "out") for (let j = 0; j < cg.items.length; j++) if (this.rng() < 0.92) this.returns.push({ i: cg.dest, at: this.hours + 3 + this.rng() * 7 });
+      this.events.push({ type: "deliver", x: c.cell % COLS, y: (c.cell / COLS) | 0, n: cg.items.length, to: cg.to });
+      if (cg.to < this.N) for (const it of cg.items) {
+        if (this.rng() > 0.92) continue;
+        const partners = (this.world.dests[cg.to].partners ?? []).filter((j) => this.active[j] && j !== cg.from);
+        const to = partners.length && this.rng() < 0.3 ? partners[Math.floor(this.rng() * partners.length)] : this.HOME;
+        this.returns.push({ node: cg.to, to, at: this.hours + 3 + this.rng() * 7 });
+        void it;
+      }
     }
     c.cool = 0.1; c.wait = 0.3;
   }
   dumpCargo(c) {
-    if (c.cargo) { (c.cargo.dir === "out" ? this.toQ : this.homeQ)[c.cargo.dest].unshift(...c.cargo.items); c.cargo = null; }
+    if (c.cargo) { this.q[c.cargo.from].unshift(...c.cargo.items); c.cargo = null; }
   }
+  axisOf(a, b) { return Math.floor(a / COLS) === Math.floor(b / COLS) ? 0 : 1; }
   moveCars(dt) {
-    const load = new Map();
-    for (const c of this.cars) if (c.path) { const k = c.path[Math.min(c.path.length - 1, c.pi + (c.p > 0.5 ? 1 : 0))]; load.set(k, (load.get(k) ?? 0) + 1); }
+    const edge = new Map(), occ = new Map(), waiters = new Map();
+    const ek = (c, o = 0) => c.path[c.pi + o] * 4096 + c.path[c.pi + o + 1];
+    for (const c of this.cars) {
+      if (!c.path || c.pi >= c.path.length - 1) continue;
+      const k = ek(c); (edge.get(k) ?? edge.set(k, []).get(k)).push(c);
+      if (c.grant >= 0) (occ.get(c.grant) ?? occ.set(c.grant, []).get(c.grant)).push(c);
+      const J = c.path[c.pi + 1];
+      if (c.grant !== J && c.p < 0.5 && this.isJunction(J)) {
+        if (c.waitJ !== J) { c.waitJ = J; c.wstart = this.time; }
+        (waiters.get(J) ?? waiters.set(J, []).get(J)).push(c);
+      }
+    }
+    // who may enter which junction
+    for (const [J, list] of waiters) {
+      list.sort((a, b) => a.wstart - b.wstart || a.id - b.id);
+      const ctl = this.roads.get(J)?.ctl, here = occ.get(J) ?? [];
+      let taken = here.length;
+      const green = this.lightGreen();
+      for (const w of list) {
+        const ax = this.axisOf(w.path[w.pi], J);
+        let ok;
+        if (ctl === "round") ok = taken < 3;
+        else if (ctl === "light") ok = (ax === green || !list.some((x) => this.axisOf(x.path[x.pi], J) === green)) && taken < 2 && here.every((o) => o.grantAxis === ax);
+        else ok = taken === 0;
+        if (ok && w.p > 0.25) { w.grant = J; w.grantAxis = ax; taken++; here.push(w); }
+        if (!ok && ctl !== "round") break;
+      }
+    }
     for (const c of this.cars) {
       if (c.wait > 0) { c.wait -= dt; continue; }
       if (!c.path) {
-        // a car on a removed cell is lifted back to the gate
         if (!this.isNode(c.cell)) { this.dumpCargo(c); c.cell = this.homeKey; }
         c.cool -= dt;
         if (c.cool <= 0) { c.cool = 0.3; this.dispatch(c); }
@@ -284,21 +331,37 @@ export class Sim {
           if (!this.isNode(here)) { this.dumpCargo(c); c.path = null; c.cell = this.homeKey; continue; }
           const goal = c.path[c.path.length - 1];
           const { dist, prev } = this.dijkstra(here);
-          if (dist[goal] < INF) { c.path = this.pathFrom(prev, here, goal); c.pi = 0; c.p = 0; }
+          if (dist[goal] < INF) { c.path = this.pathFrom(prev, here, goal); c.pi = 0; c.p = 0; c.grant = -1; }
           else { c.stuck += dt; if (c.stuck > 8) { this.dumpCargo(c); c.path = null; c.cell = this.homeKey; } continue; }
         }
       }
       if (c.pi >= c.path.length - 1) { this.arrive(c); continue; }
-      const next = c.path[c.pi + 1], r = this.roads.get(next);
-      const n = load.get(next) ?? 1;
-      const jam = r && r.round ? 1 : 1 / (1 + 0.3 * Math.max(0, n - 1));
-      const aroundRound = this.neighbors(next).some((q) => this.roads.get(q)?.round) ? 1 : jam;
-      c.p += dt * CAR_SPEED * this.cellSpeed(next) * Math.max(jam, aroundRound);
-      const a = c.path[c.pi], b = next;
+      const b = c.path[c.pi + 1];
+      let sp = CAR_SPEED * this.cellSpeed(b);
+      const cellNow = c.path[c.pi + (c.p >= 0.5 ? 1 : 0)];
+      if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? 0.8 : ctl === "light" ? 0.9 : 0.55; }
+      let np = c.p + dt * sp;
+      if (c.free > 0) c.free -= dt;
+      else {
+        let lim = 9;
+        for (const o of edge.get(ek(c)) ?? []) if (o !== c && (o.p > c.p || (o.p === c.p && o.id < c.id))) lim = Math.min(lim, o.p - GAP);
+        if (c.grant !== b && c.p < 0.5 && this.isJunction(b)) lim = Math.min(lim, 0.46);
+        if (c.pi + 2 < c.path.length) for (const o of edge.get(ek(c, 1)) ?? []) if (o.p < GAP + 0.08) lim = Math.min(lim, 0.999);
+        const want = np;
+        np = Math.min(np, Math.max(c.p, lim));
+        if (np < want - 1e-6 && np - c.p < 1e-4) { c.blocked += dt; if (c.blocked > 4) { c.free = 0.9; c.blocked = 0; } } else c.blocked = 0;
+      }
+      c.p = np;
+      const a = c.path[c.pi];
       c.ang = Math.atan2(((b / COLS) | 0) - ((a / COLS) | 0), (b % COLS) - (a % COLS));
-      while (c.p >= 1 && c.pi < c.path.length - 1) { c.p -= 1; c.pi++; c.cell = c.path[c.pi]; if (c.pi >= c.path.length - 1) break; }
-      if (c.pi >= c.path.length - 1) this.arrive(c);
+      while (c.p >= 1) {
+        if (c.pi >= c.path.length - 2) { this.arrive(c); break; }
+        c.p -= 1; c.pi++; c.cell = c.path[c.pi];
+      }
+      if (c.path && c.grant >= 0) {
+        const ci = c.path[Math.min(c.path.length - 1, c.pi + (c.p >= 0.5 ? 1 : 0))];
+        if (ci !== c.grant && !(c.p < 0.5 && c.path[c.pi + 1] === c.grant)) c.grant = -1;
+      }
     }
   }
 }
-export { key };

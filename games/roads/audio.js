@@ -45,3 +45,5 @@ export const warn = () => tone(740, { type: "sine", dur: 0.08, vol: 0.05 });
 export const newDest = () => { tone(392, { dur: 0.35 }); tone(587.3, { dur: 0.5, delay: 0.12 }); };
 export const upgrade = () => { tone(329.6, { dur: 0.3 }); tone(440, { dur: 0.3, delay: 0.1 }); tone(659.3, { dur: 0.6, delay: 0.2 }); };
 export const over = () => { tone(293.7, { dur: 0.7, slide: 0.5, vol: 0.2 }); tone(220, { dur: 1.0, delay: 0.25, slide: 0.5, vol: 0.2 }); };
+export const build = (n = 1) => { tone(PENT[Math.min(7, n)], { dur: 0.22, vol: 0.14 }); tone(PENT[Math.min(7, n) + 0] * 1.5, { dur: 0.3, vol: 0.08, delay: 0.06 }); };
+export const remove = () => { tone(420, { type: "triangle", dur: 0.22, vol: 0.14, slide: 0.45 }); };

@@ -1,5 +1,5 @@
 // Data -> world. Real data comes from ../data/roads.json (tools/export-roads.mjs); a seeded fake set also exists.
-export const COLS = 15, ROWS = 26;
+export const COLS = 13, ROWS = 22;
 
 export function mulberry(a) {
   return () => {
@@ -46,12 +46,21 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.fl
 // Place everything on the cell grid. Distances are compressed with a sqrt so far cities still fit.
 export function buildWorld(raw, seed = 1) {
   const rnd = mulberry(seed * 31 + 5);
-  const home = { name: raw.home.name, x: 7, y: 13 };
+  const home = { name: raw.home.name, x: 6, y: 11 };
   const globalH = norm(raw.hours ?? new Array(24).fill(1).map((_, h) => 1 + Math.exp(-((h - 9) ** 2) / 8) + Math.exp(-((h - 16) ** 2) / 8)));
   const globalD = norm(raw.dows ?? [10, 9, 9, 9, 10, 4, 3]);
   const med = median(raw.destinations.map((d) => d.requests));
   // appearance order: real order, tiny places later so the first three are worth driving to
-  const list = [...raw.destinations].map((d, i) => ({ d, i, k: i + (d.requests < 10 ? 5 : 0) + (Math.hypot((d.lat - raw.home.lat) * 111, (d.lng - raw.home.lng) * 94) > 35 ? 6 : 0) })).sort((a, b) => a.k - b.k).map((o) => o.d).slice(0, 18);
+  const list = [...raw.destinations].map((d, i) => ({ d, i, k: i + (d.requests < 10 ? 5 : 0) + (Math.hypot((d.lat - raw.home.lat) * 111, (d.lng - raw.home.lng) * 94) > 35 ? 6 : 0) })).sort((a, b) => a.k - b.k).map((o) => o.d);
+  // a few invented places beside real ones, so rides between places make sense (train station by Haifa, ...)
+  if (!raw.fake) {
+    const at = list.findIndex((d) => d.name === "חיפה");
+    if (at >= 0) {
+      const h = list[at], mk = (name, dlat, dlng, share) => ({ ...h, name, lat: h.lat + dlat, lng: h.lng + dlng, requests: Math.round(h.requests * share), firstWeek: h.firstWeek, invented: true });
+      list.splice(at + 1, 0, mk("תחנת הרכבת", 0.004, 0.012, 0.5), mk("האוניברסיטה", -0.032, 0.03, 0.35));
+    }
+  }
+  list.splice(14);
   const taken = new Set([home.y * COLS + home.x]);
   const placed = [{ x: home.x, y: home.y }];
   // direction x sqrt(distance), then stretched (independently in x and y) so the farthest places reach the map edges
@@ -60,7 +69,7 @@ export function buildWorld(raw, seed = 1) {
     const km = Math.max(1, Math.hypot(dx, dy)), r = Math.sqrt(km);
     return { vx: (dx / km) * r, vy: (dy / km) * r, km };
   });
-  const sx = 6.2 / Math.max(2, ...vec.map((v) => Math.abs(v.vx))), sy = 11.6 / Math.max(2, ...vec.map((v) => Math.abs(v.vy)));
+  const sx = 5.0 / Math.max(2, ...vec.map((v) => Math.abs(v.vx))), sy = 9.4 / Math.max(2, ...vec.map((v) => Math.abs(v.vy)));
   const dests = list.map((d, idx) => {
     const km = vec[idx].km;
     let vx = vec[idx].vx * sx, vy = vec[idx].vy * sy;
@@ -80,14 +89,17 @@ export function buildWorld(raw, seed = 1) {
     hf = hf.map((v, h) => Math.max(0.04, 0.25 * hf[(h + 23) % 24] + 0.5 * v + 0.25 * hf[(h + 1) % 24]));
     const ownD = norm(d.dows.some((v) => v > 0) ? d.dows : globalD);
     const df = ownD.map((v, i) => Math.max(0.3, 0.5 * v + 0.5 * globalD[i]));
-    return { idx, name: d.name, x, y, requests: d.requests, firstWeek: d.firstWeek, w: Math.min(1.7, Math.max(0.6, Math.sqrt(d.requests / med))) / (1 + km / 70), hf, df, ink: idx % 8, shape: (idx * 3 + Math.floor(idx / 8)) % 7, km: Math.round(km) };
+    return { idx, name: d.name, x, y, requests: d.requests, firstWeek: d.firstWeek, w: Math.min(1.7, Math.max(0.6, Math.sqrt(d.requests / med))) / (1 + km / 70), hf, df, ink: idx % 8, shape: (idx * 3 + Math.floor(idx / 8)) % 7, km: Math.round(km), lat: d.lat, lng: d.lng, partners: [] };
   });
+  dests.forEach((a, i) => dests.forEach((b, j) => {
+    if (i !== j && Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 94) <= 22) a.partners.push(j);
+  }));
   // wadi: a 4-connected meandering barrier south of home, never on a node
   const river = new Set();
-  const ph = rnd() * 6, y0 = home.y + 4;
+  const ph = rnd() * 6, y0 = home.y + 3;
   let prev = null;
   for (let x = 0; x < COLS; x++) {
-    const y = Math.round(y0 + 2 * Math.sin(x * 0.55 + ph));
+    const y = Math.round(y0 + 1.5 * Math.sin(x * 0.6 + ph));
     const lo = prev === null ? y : Math.min(prev, y), hi = prev === null ? y : Math.max(prev, y);
     for (let yy = lo; yy <= hi; yy++) river.add(yy * COLS + x);
     prev = y;
