@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>תאכלס, מי נכנס?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="select"></section>
+  <section id="play" hidden>
+    <header>
+      <button class="ib" id="b-list" aria-label="שלבים" title="שלבים"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="title"><span class="stepdot" id="num">1</span><span id="ttl">שלב</span></div>
+      <button class="ib" id="b-hint" aria-label="רמז" title="רמז"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
+      <button class="ib" id="b-undo" aria-label="ביטול" title="ביטול"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+      <button class="ib" id="b-restart" aria-label="מחדש" title="מחדש"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button>
+      <button class="ib" id="b-mute" aria-label="צליל" title="צליל"><svg viewBox="0 0 24 24" id="snd"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+    </header>
+    <div id="msg"></div>
+    <div id="chips" hidden></div>
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="acts"></div>
+    </div>
+  </section>
+  <div id="win" hidden></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
