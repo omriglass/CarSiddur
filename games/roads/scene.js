@@ -277,7 +277,12 @@ export function drawHud(sim, L, ui) {
   R.text("נוסעים", W - 14 - R.measure(String(sim.delivered), 24) - 8, 24, 16, { align: "right", weight: "500" });
   const dayName = sim.dow === 6 ? "שבת" : DAYS[sim.dow];
   const hh = String(Math.floor(sim.hour)).padStart(2, "0") + ":" + String(Math.floor(((sim.hour % 1) * 60) / 15) * 15).padStart(2, "0");
-  R.text("שבוע " + sim.week + " · " + dayName + " " + hh, W / 2 - 8, 22, 16);
+  // the week label sits between the three top-left buttons and the score; it shrinks, then splits, to fit
+  const left = 138, right = W - 14 - R.measure(String(sim.delivered), 24) - 8 - R.measure("נוסעים", 16, "500") - 10, room = right - left;
+  const line = "שבוע " + sim.week + " · " + dayName + " " + hh;
+  let size = 16; while (size > 13 && R.measure(line, size) > room) size--;
+  if (R.measure(line, size) <= room) R.text(line, (left + right) / 2, 22, size);
+  else { R.text("שבוע " + sim.week, (left + right) / 2, 14, 14); R.text(dayName + " " + hh, (left + right) / 2, 31, 13, { weight: "600" }); }
   // coming soon: the places that have not appeared yet, as outlined colour + shape
   R.text("בקרוב", W - 12, 58, 13, { align: "right", weight: "600" });
   const rest = sim.world.dests.map((d, i) => ({ d, i })).filter((o) => !sim.active[o.i]);
@@ -304,12 +309,16 @@ export function drawButton(b, ui = {}) {
   G.save();
   if (off) G.globalAlpha = 0.45;
   const fg = on ? "#fff" : INK;
-  const iconOnly = ["pause", "play", "sound", "mute"].includes(b.icon);
+  const iconOnly = ["pause", "play", "sound", "mute", "fast"].includes(b.icon);
   if (!iconOnly) R.rrect(b.x, b.y, b.w, b.h, 8, on ? (b.id === "erase" ? BAD : INK) : "#fff", on ? (b.id === "erase" ? BAD : INK) : SOFT, 1.5);
   if (b.pulse) { G.strokeStyle = ACCENT; G.lineWidth = 3; G.globalAlpha = 0.5 + 0.5 * Math.sin(performance.now() / 160); G.beginPath(); G.roundRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 10); G.stroke(); G.globalAlpha = off ? 0.45 : 1; }
   const cx = b.x + b.w / 2, cy = b.y + (b.label && b.icon ? b.h * 0.38 : b.h / 2);
   G.strokeStyle = fg; G.fillStyle = fg; G.lineWidth = 2.4;
   if (["road", "erase", "light", "round", "hwy", "undo"].includes(b.icon)) icon(b.icon, cx, cy, 24, fg);
+  else if (b.icon === "fast") {
+    if (on) { G.fillStyle = INK; G.beginPath(); G.roundRect(b.x + 2, b.y + 4, b.w - 4, b.h - 8, 8); G.fill(); G.fillStyle = "#fff"; }
+    for (const ox of [-8, 1]) { G.beginPath(); G.moveTo(cx + ox, cy - 7); G.lineTo(cx + ox + 8, cy); G.lineTo(cx + ox, cy + 7); G.closePath(); G.fill(); }
+  }
   else if (b.icon === "pause") { G.fillRect(cx - 7, cy - 8, 5, 16); G.fillRect(cx + 2, cy - 8, 5, 16); }
   else if (b.icon === "sound" || b.icon === "mute") {
     G.beginPath(); G.moveTo(cx - 9, cy - 4); G.lineTo(cx - 4, cy - 4); G.lineTo(cx + 2, cy - 9); G.lineTo(cx + 2, cy + 9); G.lineTo(cx - 4, cy + 4); G.lineTo(cx - 9, cy + 4); G.closePath(); G.fill();

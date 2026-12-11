@@ -1,7 +1,7 @@
 // Simulation: roads, cars (queues, junctions), waiting people, rings, weeks. No drawing here.
 import { COLS, ROWS, mulberry } from "./data.js";
 
-export const WEEK_SECONDS = 60;
+export const WEEK_SECONDS = 45;
 export const HPS = (24 * 7) / WEEK_SECONDS; // game hours per real second
 const CAR_SPEED = 2.0; // cells per second
 const GAP = 0.42; // spacing between cars on one road piece (in cells)

@@ -7,7 +7,7 @@ import { Sim } from "./sim.js";
 const canvas = document.getElementById("c");
 R.init(canvas);
 let L, W, H;
-let screen = "start", mode = "real", paused = false;
+let screen = "start", mode = "real", paused = false, fast = false;
 let real = null, realError = false;
 let sim = null, st = null, fx = [], toast = null, tool = "road", tut = null;
 let fakeSeed = Number(localStorage.getItem("roads_seed")) || 1;
@@ -68,6 +68,7 @@ function buildUi() {
     buttons: [
       btn("pause", 6, 3, 40, 40, "", { icon: "pause", flat: true }),
       btn("mute", 50, 3, 40, 40, "", { icon: A.isMuted() ? "mute" : "sound", flat: true }),
+      btn("fast", 94, 3, 40, 40, "", { icon: "fast", flat: true, active: fast }),
       ...defs.map(([id, label], i) => btn(id, W - 10 - w - i * (w + g), y, w, h, label, { icon: id, active: tool === id, count: cnt[id], flat: cnt[id] === 0, off: id === "undo" && !sim?.canUndo, pulse: tut?.step === 3 && id === "erase" })),
     ],
     hint: null,
@@ -87,7 +88,7 @@ function startGame(m) {
   const raw = m === "real" ? real : fakeData(fakeSeed);
   const world = buildWorld(raw, m === "real" ? 1 : fakeSeed);
   sim = new Sim(world, m === "real" ? 1 : fakeSeed);
-  fx = []; toast = null; tool = "road"; paused = false; drag = null; erase = null; ptr = null; lastRoads = sim.inv.roads;
+  fx = []; toast = null; tool = "road"; paused = false; fast = false; drag = null; erase = null; ptr = null; lastRoads = sim.inv.roads;
   tut = localStorage.getItem("roads_tut") === "1" ? null : { step: 0, t: 0 };
   screen = "play";
   st = S.buildStatic(world, L);
@@ -192,6 +193,7 @@ canvas.addEventListener("pointerdown", (e) => {
     if (b.id === "skip") endTut();
     else if (b.id === "pause") paused = true;
     else if (b.id === "mute") A.toggleMute();
+    else if (b.id === "fast") { fast = !fast; say(fast ? "מהירות כפולה" : "מהירות רגילה", 1.2); }
     else if (b.id === "undo") { if (sim.canUndo) { const t = sim.undo(); A.remove(); say(t === "erase" ? "המחיקה בוטלה" : "הכביש בוטל", 1.6); } else A.nope(); return; }
     else if (b.id === "road" || b.id === "erase") { tool = b.id; if (b.id === "erase" && tut?.step === 3) endTut(); }
     else if (b.count > 0) tool = b.id;
@@ -240,7 +242,7 @@ function release(commit) {
 }
 canvas.addEventListener("pointerup", () => release(true));
 canvas.addEventListener("pointercancel", () => release(false));
-window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "play") paused = !paused; });
+window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "play") paused = !paused; if (e.key === "f" && screen === "play") fast = !fast; });
 
 // ---- loop ---------------------------------------------------------------------------------------------------------------
 function handleEvents() {
@@ -273,8 +275,7 @@ function frame(t) {
       cam.z = tg.z < cam.z ? Math.max(tg.z, cam.z * (1 - 0.016 * dt)) : Math.min(tg.z, cam.z * (1 + 0.06 * dt));
     }
     S.applyCamera(L, cam); sim.viewRect = S.viewRect(L);
-    sim.update(dt);
-    handleEvents();
+    for (let i = fast ? 2 : 1; i > 0; i--) { sim.update(dt); handleEvents(); if (screen !== "play") break; }
     if (toast) toast.left -= dt;
     for (const f of fx) f.age += dt;
     fx = fx.filter((f) => f.age < 1.3).slice(-30);
