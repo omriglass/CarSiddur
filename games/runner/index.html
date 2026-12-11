@@ -46,7 +46,9 @@
   .seat.on{background:var(--red);color:#fff}
   .pedal{pointer-events:auto;touch-action:none;flex:none;width:78px;height:78px;border-radius:50%;border:4px solid var(--ink);box-shadow:4px 4px 0 var(--ink);color:#fff;font-size:20px;font-weight:900;text-shadow:2px 2px 0 var(--ink);-webkit-touch-callout:none}
   .pedal.gas{background:var(--red)}.pedal.hop{background:var(--teal);font-size:18px}
-  .pedal.held,.pedal:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink);filter:brightness(1.12)}
+  .pedal{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+  /* held = a steady inner ring, never a movement: moving the button under the finger made it shake on phones */
+  .pedal.held{box-shadow:4px 4px 0 var(--ink),inset 0 0 0 5px rgba(255,255,255,.75);filter:brightness(1.12)}
   #labels{position:fixed;inset:0;pointer-events:none;z-index:2}
   .plabel{position:fixed;transform:translate(-50%,-100%);background:var(--cream);border:3px solid var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:1px 8px;font-size:19px;font-weight:900;line-height:1.15;text-align:center;white-space:nowrap}
   .plabel small{display:block;font-size:16px;font-weight:800}
