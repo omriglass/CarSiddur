@@ -101,6 +101,6 @@ for (const c of cases) {
 }
 const passed = results.filter((r) => r.pass).length;
 console.log(`\n${label}: ${passed}/${results.length} cases fixed`);
-const file = join(out, `${label}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`);
+const file = join(out, `${label}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify({ label, passed, total: results.length, results }, null, 2));
 console.log(file);
