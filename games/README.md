@@ -3,7 +3,9 @@
 Small browser games built from the fleet's real data, for fun. Nothing here is part of the app: no build, no
 dependencies, not linted or tested by the repo (`eslint.config.js` and `vitest.config.ts` ignore `games/`).
 
-- `rhythm/` — "סידור על הכביש": a rhythm game on an LED bus sign. Each note is a real ride of a real day
+- `rhythm/` — "סידור על הכביש": a rhythm game on an LED bus sign. You stand at the gate: the day's siddur is listed in the intro and
+  its rows turn into the notes; a hit sends that car out on time, a miss makes it late, and the result says who was late.
+  "Special days" (busiest, one car's big day…) come from `rhythm/days.js`. Each note is a real ride of a real day
   (departure solid, return hollow, a ride with several riders gold); the day is "bent" into a song (busy hours
   stretched, notes snapped to the beat, fills where the day was quiet). Procedural music, or your own song file.
   Keys D F J K (L S for hard, space in the middle for normal), or tap the lanes. `?auto=1` plays itself.

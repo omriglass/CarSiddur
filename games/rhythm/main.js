@@ -1,8 +1,11 @@
 // "סידור על הכביש" — a rhythm game on a bus destination sign. Every note is a real ride of a real day:
 // a departure (solid), a return home (hollow), a merged ride with several riders (gold, a bell).
+// The player stands at the gate (owner 2026-12-12, "what is the meaning of it being real rides"): the day's siddur
+// turns into the notes, a hit sends that car out on time, a miss makes it late, the result lists who was late.
 import { createLed, text, textWidth, rect, digits, star, button, AMBER, DIM, FAINT, HOT, RED, GREEN } from "./led.js";
 import { buildChart, fakeDay, DIFFICULTY } from "./chart.js";
 import { createAudio, analyzeSong } from "./audio.js";
+import { specialDays } from "./days.js";
 
 const W = 96, H = 200;
 const led = createLed(document.getElementById("sign"), W, H, 2);
@@ -25,7 +28,7 @@ let screen = "title";
 let difficulty = store.get("difficulty", "normal");
 let offsetMs = store.get("offset", 0);
 let menuScroll = 0, menuItems = [];
-let game = null, result = null, busy = null;
+let game = null, result = null, busy = null, special = [];
 const t0 = performance.now();
 const now = () => (performance.now() - t0) / 1000;
 
@@ -33,9 +36,11 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const clock = (min) => `${pad2(Math.floor(min / 60) % 24)}:${pad2(Math.floor(min % 60))}`;
 const dayLabel = (date) => { const d = new Date(date + "T12:00:00Z"); return `${WEEKDAY[d.getUTCDay()]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}`; };
 const dayParts = (date) => { const d = new Date(date + "T12:00:00Z"); return [WEEKDAY[d.getUTCDay()], `${d.getUTCDate()}.${d.getUTCMonth() + 1}`]; };
+const placeName = (r) => (!r.to ? null : r.to === "גבעת חביבה" ? "הגבעה" : r.to);
+const isOut = (n) => n.kind === "dep" || n.kind === "gold";
 const carName = (id) => data.cars.find((c) => c.id === id)?.name ?? "רכב";
 
-fetch("../data/rhythm.json").then((r) => r.json()).then((d) => { data = d; data.days.reverse(); }).catch(() => { data = { cars: [], days: [] }; });
+fetch("../data/rhythm.json").then((r) => r.json()).then((d) => { data = d; data.days.reverse(); special = specialDays(data.days, carName); }).catch(() => { data = { cars: [], days: [] }; });
 
 // ---------- input
 function ensureAudio() { if (!audio) audio = createAudio(); audio.resume(); return audio; }
@@ -142,12 +147,12 @@ function judgeHit(n, j) {
   n.judged = j.name; game.counts[j.name]++;
   game.combo++; game.maxCombo = Math.max(game.maxCombo, game.combo);
   game.score += j.pts * mult() * (n.kind === "gold" ? 2 : 1);
-  game.flash = { label: j.label, at: now(), color: j.name === "perfect" ? HOT : AMBER };
+  game.flash = { label: isOut(n) ? "יצאה בזמן!" : j.label, at: now(), color: isOut(n) || j.name === "perfect" ? HOT : AMBER };
   audio.hit(n.lane, game.chart.lanes, n.kind, j.name);
   if (n.ride && !game.rides.has(n.ride)) { game.rides.add(n.ride); game.people += n.ride.people || 1; }
-  if (n.kind === "dep" || n.kind === "gold") game.sign = { text: `${carName(n.ride.car)} ← ${n.ride.to || "יציאה"}`, parts: [carName(n.ride.car), n.ride.to || "יציאה"], at: now() };
-  if (n.kind === "gold") game.sign = { text: `איחוד! ${n.ride.people} נוסעים · ${n.ride.to || ""}`, at: now(), gold: true };
-  if (n.kind === "ret") game.sign = { text: `${carName(n.ride.car)} חזר/ה הביתה`, at: now() };
+  if (n.kind === "dep" || n.kind === "gold") game.sign = { text: `${carName(n.ride.car)} ← ${placeName(n.ride) || "יצאה"}`, parts: [carName(n.ride.car), placeName(n.ride) || "יצאה"], at: now() };
+  if (n.kind === "gold") game.sign = { text: `${carName(n.ride.car)} · ${n.ride.people} נוסעים`, at: now(), gold: true };
+  if (n.kind === "ret") game.sign = { text: `${carName(n.ride.car)} חזרה`, at: now() };
   if (n.hold) { n.holding = true; game.holds.set(n.lane, n); }
 }
 function press(lane) {
@@ -173,7 +178,8 @@ function release(lane) {
 }
 function missNote(n) {
   n.judged = "miss"; game.counts.miss++; game.combo = 0;
-  game.flash = { label: "פספוס", at: now(), color: RED };
+  game.flash = { label: isOut(n) ? "איחרה!" : "פספוס", at: now(), color: RED };
+  if (isOut(n)) game.sign = { text: `${carName(n.ride.car)} איחרה`, at: now(), late: true };
   audio.miss();
 }
 function update() {
@@ -204,6 +210,7 @@ function finish() {
     day: g.day, song: g.song, score: g.score, stars, acc, counts: g.counts, maxCombo: g.maxCombo, record: record && !g.song,
     rides: real.length, people: real.reduce((n, r) => n + (r.people || 1), 0), merged: real.filter((r) => r.merged).length,
     cars: new Set(real.map((r) => r.car)).size, at: now(),
+    out: g.notes.filter(isOut).length, late: g.notes.filter((n) => isOut(n) && (!n.judged || n.judged === "miss")).map((n) => n.ride),
   };
   audio.stop(); audio.fanfare(stars);
   screen = "result"; game = null;
@@ -283,13 +290,13 @@ function drawTopSign(t) {
   rect(ctx, 0, 0, W, 31, "#000");
   rect(ctx, 0, 30, W, 1, FAINT);
   const min = game.chart.clockAt(t);
-  digits(ctx, clock(min), 3, 3, { color: AMBER });
-  digits(ctx, String(game.score).padStart(7, "0"), W - 3, 3, { color: HOT, align: "right" });
+  digits(ctx, clock(min), 3, 2, { k: 2, color: HOT });
+  digits(ctx, String(game.score), W - 3, 3, { color: AMBER, align: "right" });
   // route board: the last departure, scrolling if long
   const s = game.sign;
   if (s && now() - s.at < 2.4) {
     const tw = textWidth(ctx, s.text, 8);
-    const col = s.gold ? HOT : AMBER;
+    const col = s.late ? RED : s.gold ? HOT : AMBER;
     if (s.parts) {
       // "car ← place" with a drawn arrow (a font arrow is a few dots wide)
       const a = textWidth(ctx, s.parts[0], 8), b = textWidth(ctx, s.parts[1], 8), gap = 13;
@@ -315,11 +322,46 @@ function drawHud(t) {
   // song progress along the bottom
   const p = Math.min(1, Math.max(0, t / game.chart.songLen));
   rect(ctx, 0, H - 2, W, 1, FAINT); rect(ctx, 0, H - 2, W * p, 1, DIM);
-  if (t < game.chart.intro) {
-    const beatsLeft = Math.ceil((game.chart.intro - t) / game.chart.beat);
-    if (beatsLeft <= 4) digits(ctx, beatsLeft, W / 2, 84, { k: 4, align: "center", color: HOT });
-    else { text(ctx, "הקישו כשהאור", W / 2, 86, { size: 7, align: "center" }); text(ctx, "מגיע לקו", W / 2, 96, { size: 7, align: "center" }); }
+  if (t < game.chart.intro) drawIntro(t / game.chart.beat);
+}
+// the car whose ride comes next in each lane, named at the gate
+function drawLaneNames(t) {
+  const { lanes } = game.chart, { w, x0 } = laneGeom(lanes);
+  for (let l = 0; l < lanes; l++) {
+    const n = game.notes.find((m) => m.lane === l && m.ride && !m.judged && m.t > t - 0.15);
+    if (!n || n.t - t > game.chart.look * 2) continue;
+    const name = carName(n.ride.car), near = n.t - t < game.chart.look;
+    let size = 7; while (size > 4.5 && textWidth(ctx, name, size) > w - 1) size -= 0.5;
+    text(ctx, name, x0 + l * w + w / 2, HIT + 20, { size, align: "center", color: near ? HOT : DIM });
   }
+}
+// the intro bars: the day's siddur, row by row; then every row flies to its car's lane and becomes a note
+const ROWS = 7;
+function drawIntro(b) {
+  const { lanes, notes } = game.chart, { w, x0 } = laneGeom(lanes);
+  const outs = notes.filter(isOut).slice(0, ROWS), FLY = 8.5;
+  if (b < FLY + 3) {
+    if (b < FLY) { rect(ctx, 0, 33, W, HIT - 36, "#000"); text(ctx, game.day.fake ? "סידור מומצא" : `הסידור, יום ${dayLabel(game.day.date)}`, W / 2, 45, { size: 8, align: "center", color: HOT }); }
+    outs.forEach((n, i) => {
+      if (b < 0.5 + i * 0.5) return;
+      const y = 60 + i * 12, k = Math.max(0, Math.min(1, (b - FLY - i * 0.25) / 1.2));
+      if (k >= 1) return;
+      if (k === 0) {
+        digits(ctx, clock(n.min), W - 3, y - 6, { color: AMBER, align: "right" });
+        const name = carName(n.ride.car), cw = text(ctx, name, W - 25, y, { size: 8, color: n.kind === "gold" ? HOT : AMBER });
+        const to = placeName(n.ride), room = W - 25 - cw - 5;
+        if (to) { let size = 8; while (size > 5.5 && textWidth(ctx, to, size) > room) size -= 0.5; text(ctx, to, W - 25 - cw - 3, y, { size, color: DIM }); }
+      } else {
+        const e = k * k, far = persp(0.95), tx = projX(x0 + n.lane * w + w / 2, far.s), cx = W / 2 + (tx - W / 2) * e, cy = y - 3 + (far.y - y + 3) * e, bw = (W - 8) * (1 - k) ** 1.5 + 4;
+        rect(ctx, cx - bw / 2, cy - 2, bw, Math.max(1, 5 * (1 - k)), n.kind === "gold" ? HOT : AMBER);
+      }
+    });
+    const more = notes.filter(isOut).length - outs.length;
+    if (b > 4.5 && b < FLY && more > 0) text(ctx, `ועוד ${more} נסיעות`, W / 2, 60 + ROWS * 12 + 4, { size: 7, align: "center", color: DIM });
+  }
+  const left = Math.ceil(16 - b);
+  if (b >= FLY + 2.8) { text(ctx, "הקישו כשהרכב", W / 2, 130, { size: 8, align: "center" }); text(ctx, "מגיע לשער", W / 2, 141, { size: 8, align: "center" }); }
+  if (left <= 4) digits(ctx, Math.max(1, left), W / 2, 88, { k: 4, align: "center", color: HOT });
 }
 
 function drawTitle() {
@@ -334,8 +376,8 @@ function drawTitle() {
   const tw = textWidth(ctx, title, 15);
   const off = (t * 26) % tw;
   for (let k = -1; k <= 1; k++) text(ctx, title, W + off + k * tw, 66, { size: 15, color: HOT });
-  text(ctx, "משחק קצב", W / 2, 88, { size: 8, align: "center", color: DIM });
-  text(ctx, "על נסיעות אמיתיות", W / 2, 98, { size: 8, align: "center", color: DIM });
+  text(ctx, "אתם בשער החניון", W / 2, 88, { size: 8, align: "center", color: AMBER });
+  text(ctx, "הוציאו כל רכב בזמן", W / 2, 98, { size: 8, align: "center", color: AMBER });
   // a little bus driving across
   const bx = W - ((t * 22) % (W + 30));
   rect(ctx, bx, 126, 22, 9, AMBER); rect(ctx, bx + 2, 128, 4, 3, "#000"); rect(ctx, bx + 8, 128, 4, 3, "#000"); rect(ctx, bx + 14, 128, 4, 3, "#000");
@@ -368,9 +410,22 @@ function drawMenu() {
     menuItems.push({ y, h: 14, kind: opts.kind ?? "row", act });
     y += 15;
   };
+  y += 5;
+  if (special.length) { text(ctx, "ימים מיוחדים", W - 4, y + 8, { size: 8, color: HOT }); y += 12; }
+  for (const sp of special) {
+    const best = store.get(`best.${sp.day.date}.${difficulty}`, null);
+    if (y > -24 && y < H + 4) {
+      text(ctx, sp.title, W - 4, y + 9, { size: 8, color: AMBER });
+      text(ctx, `${dayLabel(sp.day.date)} · ${sp.why}`, W - 4, y + 18, { size: 6.5, color: DIM });
+      if (best) for (let i = 0; i < 3; i++) star(ctx, 4 + i * 8, y + 2, 1, i < best.stars ? HOT : FAINT);
+      rect(ctx, 2, y + 21, W - 4, 1, FAINT);
+    }
+    menuItems.push({ y, h: 22, kind: "day", act: () => play(sp.day) }); y += 23;
+  }
+  y += 3;
   row("יום מומצא", null, () => play(fakeDay(Math.floor(Math.random() * 1e6), data.cars)), { hot: true });
   row("שיר משלכם", null, () => fileInput.click(), { hot: true });
-  y += 4;
+  y += 5; text(ctx, "כל הימים", W - 4, y + 8, { size: 8, color: HOT }); y += 12;
   for (const d of data.days) {
     const best = store.get(`best.${d.date}.${difficulty}`, null);
     const sub = best ? (yy) => { for (let i = 0; i < 3; i++) star(ctx, 4 + i * 9, yy + 2, 1, i < best.stars ? HOT : FAINT); } : `${d.rides.length}`;
@@ -413,15 +468,25 @@ function drawResult() {
   digits(ctx, shown, W / 2, 48, { k: 2, align: "center", color: AMBER });
   if (r.record && t > 1.3 && Math.floor(t * 3) % 2 === 0) text(ctx, "שיא חדש!", W / 2, 72, { size: 7, align: "center", color: GREEN });
   let y = 84;
-  const line = (a, b, col = AMBER) => { text(ctx, a, W - 6, y, { size: 8, color: col }); digits(ctx, b, 6, y - 5, { color: col }); y += 10; };
-  line("מושלם", r.counts.perfect, HOT); line("טוב", r.counts.good); line("בסדר", r.counts.ok, DIM); line("פספוס", r.counts.miss, r.counts.miss ? RED : DIM);
-  line("רצף שיא", r.maxCombo);
-  y += 3; rect(ctx, 6, y - 7, W - 12, 1, FAINT); y += 4;
-  if (!r.song) {
-    text(ctx, r.day.fake ? "ביום המומצא:" : "ביום הזה באמת:", W - 6, y, { size: 7, color: DIM }); y += 10;
-    text(ctx, `${r.rides} נסיעות · ${r.people} נוסעים`, W - 6, y, { size: 7, color: DIM }); y += 9;
-    if (r.merged) text(ctx, `${r.merged} נסיעות משותפות`, W - 6, y, { size: 7, color: DIM });
+  if (r.out) { // what it meant: cars that left on time, and who did not
+    text(ctx, "יצאו בזמן", W - 6, y + 2, { size: 9, color: HOT });
+    digits(ctx, r.out - r.late.length, 6, y - 7, { k: 2, color: r.late.length ? AMBER : GREEN }); 
+    text(ctx, `מתוך ${r.out} נסיעות${r.day.fake ? "" : " ביום הזה"}`, W - 6, y + 12, { size: 7, color: DIM });
+    y += 25;
+    if (!r.late.length) text(ctx, "אף רכב לא איחר!", W / 2, y + 4, { size: 8, align: "center", color: GREEN });
+    else {
+      text(ctx, "איחרו:", W - 6, y, { size: 7, color: RED }); y += 10;
+      const show = r.late.length > 4 ? 3 : 4;
+      for (const ride of r.late.slice(0, show)) {
+        digits(ctx, clock(ride.start), W - 6, y - 5, { color: DIM, align: "right" });
+        const str = `${carName(ride.car)}${placeName(ride) ? " ← " + placeName(ride) : ""}`;
+        let size = 7; while (size > 5 && textWidth(ctx, str, size) > W - 34) size -= 0.5;
+        text(ctx, str, W - 28, y, { size, color: AMBER }); y += 10;
+      }
+      if (r.late.length > show) text(ctx, `ועוד ${r.late.length - show}`, W - 6, y, { size: 7, color: DIM });
+    }
   }
+  text(ctx, "רצף שיא", W - 6, H - 40, { size: 7, color: DIM }); digits(ctx, r.maxCombo, 6, H - 45, { color: DIM });
   const tf = (label, cx, cy, color) => text(ctx, label, cx, cy, { size: 8, align: "center", color });
   button(ctx, W / 2 + 2, H - 34, W / 2 - 6, 15, "שוב", true, tf);
   button(ctx, 4, H - 34, W / 2 - 6, 15, "ימים", false, tf);
@@ -435,7 +500,7 @@ function frame() {
     if (screen === "play") update();
     if (game) {
       const t = songNow();
-      drawRoad(t); drawNotes(t); drawTopSign(t); drawHud(t);
+      drawRoad(t); drawNotes(t); drawTopSign(t); drawLaneNames(t); drawHud(t);
       if (screen === "pause") drawPause();
     }
   } else if (screen === "result") drawResult();
