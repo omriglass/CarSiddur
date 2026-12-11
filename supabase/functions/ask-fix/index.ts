@@ -47,6 +47,7 @@ Deno.serve((req: Request) => handleAskFix(req, {
   },
   apiKey: optionalEnv("GEMINI_API_KEY"),
   openRouterKey: optionalEnv("OPENROUTER_API_KEY"),
+  openRouterReasoning: optionalEnv("ASK_FIX_REASONING") || undefined,
   model: optionalEnv("ASK_FIX_MODEL", DEFAULT_MODEL),
   fallbackModel: Deno.env.get("ASK_FIX_FALLBACK_MODEL") ?? DEFAULT_FALLBACK_MODEL,
   fetch,

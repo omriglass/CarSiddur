@@ -4,6 +4,7 @@
  *
  *   node scripts/ai-eval/run.mjs --list-models
  *   node scripts/ai-eval/run.mjs --model <id> [--only <case-id,...>] [--delay <ms>] [--prod]
+ *   node scripts/ai-eval/run.mjs --model openrouter:<id>:free …     a free OpenRouter model (openrouter.mjs; owner 2026-12-11)
  *
  * --prod runs the production turns an admin added to the evaluation set (REQ item 258 f, `/admin/ask`), pulled into the
  * gitignored .ai-eval/prod-cases.json by `node scripts/ai-eval/pull-prod.mjs` (read-only); each carries the context it
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import { normalizeAnswer } from "../../supabase/functions/_shared/askNormalize.ts";
 import { buildGenerateRequest, PROMPT_VERSION } from "../../supabase/functions/_shared/askPrompt.ts";
+import { jsonText, openRouterChat, OPENROUTER_PREFIX } from "./openrouter.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const API = "https://generativelanguage.googleapis.com/v1beta";
@@ -122,9 +124,10 @@ function scoreField(field, expected, actual) {
 
 // ---- run -------------------------------------------------------------------------------------------------
 async function main() {
-  const key = apiKey();
-  if (flag("list-models")) return listModels(key);
   const model = arg("model");
+  const viaOpenRouter = model?.startsWith(OPENROUTER_PREFIX);
+  const key = viaOpenRouter ? null : apiKey();
+  if (flag("list-models")) return listModels(key);
   if (!model) { console.error("--model <id> is required (see --list-models)."); process.exit(2); }
   const delay = Number(arg("delay", "4500"));
   const only = arg("only")?.split(",") ?? null;
@@ -150,8 +153,18 @@ async function main() {
       // the app's own question on the previous card ("what_flex"), as the chat sends it
       if (previousDraft && c.previous.app_ask) previousDraft.ask = c.previous.app_ask;
       const previous = c.previous ? { draft: previousDraft, messages: c.previous.messages ?? [] } : null;
-      const body = await call(`models/${model}:generateContent`, { method: "POST", body: JSON.stringify(buildGenerateRequest(context, c.text, previous)) }, key);
-      const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+      const request = buildGenerateRequest(context, c.text, previous);
+      let text;
+      if (viaOpenRouter) {
+        // the same prompt and schema as the edge function's Gemini call, as a chat with a JSON schema
+        text = jsonText(await openRouterChat({
+          model: model.slice(OPENROUTER_PREFIX.length), system: request.systemInstruction.parts[0].text,
+          user: request.contents[0].parts[0].text, schema: request.generationConfig.responseSchema,
+        }));
+      } else {
+        const body = await call(`models/${model}:generateContent`, { method: "POST", body: JSON.stringify(request) }, key);
+        text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+      }
       raw = JSON.parse(text);
       actual = normalizeAnswer(raw, context, previousDraft);
     } catch (e) {

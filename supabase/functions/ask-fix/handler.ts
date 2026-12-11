@@ -41,6 +41,9 @@ export interface FixDependencies {
   apiKey: string;
   /** OpenRouter's key, for a model named "openrouter:<id>". */
   openRouterKey?: string;
+  /** OpenRouter's reasoning effort ("low" | "medium" | "high"); unset = the model's default. A free thinking model may
+   * think past the two-minute budget on its default. */
+  openRouterReasoning?: string;
   model: string;
   fallbackModel?: string;
   fetch: typeof fetch;
@@ -59,7 +62,7 @@ const MAX_CHECKS = 8;
 const DEADLINE_MS = 110_000;
 const STATUS: Record<string, number> = { not_authorized: 403, ask_not_enabled: 403, week_archived: 409 };
 
-const TOOL_RULES = `TOOL: before answering you may call check_plan with an alternative's steps (the same step objects as in the answer). The app
+export const TOOL_RULES = `TOOL: before answering you may call check_plan with an alternative's steps (the same step objects as in the answer). The app
 runs them on the real week and rolls everything back: it tells you which step would be refused and why (an error code such
 as overlap, seats, detour, needs_large_trunk, turnaround, not_where_the_car_is) and how many requests would still wait.
 Check ALL your alternatives in ONE turn (one check_plan call per alternative, side by side), then fix or drop the refused
@@ -67,7 +70,7 @@ ones and answer — at most one more turn of checks. Then answer with the JSON o
 
 const ANSWER_NOW = "No more checks. Answer now with the JSON object only (the alternatives you checked, or a note).";
 
-const CHECK_PLAN_TOOL = {
+export const CHECK_PLAN_TOOL = {
   name: "check_plan",
   description: "Dry-run one alternative's steps on the real week (nothing is saved). Returns per step ok/error and the waiting count before/after.",
   parameters: { type: "object", properties: { steps: PLAN_RESPONSE_SCHEMA.properties.steps }, required: ["steps"] },
@@ -82,7 +85,7 @@ function failure(code: string, status: number, extra: Record<string, unknown> = 
 
 type Part = { text?: string; thought?: boolean; functionCall?: { name: string; args?: Record<string, unknown> }; [k: string]: unknown };
 type Content = { role: "user" | "model"; parts: Part[] };
-type Failure = { error: string; status?: number };
+type Failure = { error: string; status?: number; detail?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- two providers' response shapes, read defensively with ?.
 type Json = any;
 
@@ -100,17 +103,22 @@ const keyFor = (deps: FixDependencies, model: string) => (providerOf(model) === 
 
 async function post(deps: FixDependencies, url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<{ json: Json } | Failure> {
   let res: Response;
+  const signal = AbortSignal.timeout(Math.max(1_000, timeoutMs));
   try {
     res = await deps.fetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal,
     });
   } catch {
     return { error: "timeout" };
   }
   if (res.status === 429) return { error: "quota", status: 429 };
-  if (!res.ok) return { error: "unavailable", status: res.status };
-  try { return { json: await res.json() }; } catch { return { error: "bad_answer" }; }
+  if (!res.ok) {
+    // the provider's own reason (machine text, no member data), kept in the run's flags
+    const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+    return { error: "unavailable", status: res.status, detail };
+  }
+  // a slow model may still be sending when the time runs out: that is a timeout, not a bad answer
+  try { return { json: await res.json() }; } catch { return { error: signal.aborted ? "timeout" : "bad_answer" }; }
 }
 
 function geminiConversation(deps: FixDependencies, model: string, system: string, user: string): Conversation {
@@ -156,7 +164,10 @@ function openRouterConversation(deps: FixDependencies, model: string, system: st
   const tools = [{ type: "function", function: { ...CHECK_PLAN_TOOL, parameters: jsonSchema(CHECK_PLAN_TOOL.parameters) } }];
   return {
     async ask(closing, timeoutMs) {
-      const body = { model: model.slice("openrouter:".length), messages, tools, tool_choice: closing ? "none" : "auto" };
+      const body = {
+        model: model.slice("openrouter:".length), messages, tools, tool_choice: closing ? "none" : "auto",
+        ...(deps.openRouterReasoning ? { reasoning: { effort: deps.openRouterReasoning } } : {}),
+      };
       const res = await post(deps, OPENROUTER, { Authorization: `Bearer ${deps.openRouterKey ?? ""}`, "X-Title": "carsiddur" }, body, timeoutMs);
       if ("error" in res) return res;
       const choice = res.json?.choices?.[0];
@@ -220,6 +231,7 @@ async function agent(deps: FixDependencies, model: string, jwt: string, departme
     slowest = Math.max(slowest, Date.now() - callStarted);
     if ("error" in turn) {
       flags.push(`model_failed:${model}:${turn.error}${turn.status ? `:${turn.status}` : ""}`);
+      if (turn.detail) flags.push(`model_error:${turn.detail}`);
       return { answer: null, error: turn.error.startsWith("bad_answer") ? "bad_answer" : turn.error };
     }
     if (turn.calls.length === 0 || closing > 2) {

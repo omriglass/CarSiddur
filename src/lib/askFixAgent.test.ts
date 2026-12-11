@@ -130,7 +130,7 @@ describe("ask-fix", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).model).toBe("spare");
     expect(String(fetch.mock.calls[1]![0])).toContain("/spare:generateContent");
-    expect(vi.mocked(deps.logRun).mock.calls[0]![4].flags).toEqual(["model_failed:main:unavailable:503"]);
+    expect(vi.mocked(deps.logRun).mock.calls[0]![4].flags).toEqual(["model_failed:main:unavailable:503", expect.stringMatching(/^model_error:/)]);
   });
 
   it("an unreadable answer from both models is a logged failure", async () => {
