@@ -9,7 +9,7 @@ export function rng(seed) {
 const shuffle = (arr, rand) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
 
-export const LEVELS = { easy: 3, normal: 4, hard: 5 };
+export const LEVELS = { easy: 4, normal: 5, hard: 6 };
 
 /** compass direction from home, Hebrew */
 function direction(home, r) {
@@ -156,7 +156,8 @@ export function makeClues(cs, seed) {
  */
 export function makeCase(day, home, carsAll, level, seed = day.date) {
   let best = null, bestScore = -1;
-  for (let k = 0; k < 16; k++) {
+  const tries = LEVELS[level] >= 6 ? 5 : LEVELS[level] >= 5 ? 9 : 16; // 6 cars: each try is costly (720 matchings)
+  for (let k = 0; k < tries; k++) {
     const cs = buildCase(day, home, carsAll, LEVELS[level], `${seed}:${level}:${k}`);
     const clues = makeClues(cs, `${seed}:${k}`);
     if (!clues || clues.length < Math.max(2, cs.cars.length - 1)) continue;

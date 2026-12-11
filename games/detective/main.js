@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const WEEKDAY = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const dayLabel = (date) => { const d = new Date(date + "T12:00:00Z"); return `יום ${WEEKDAY[d.getUTCDay()]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}`; };
-const LEVEL_LABEL = { easy: ["קל", "3 רכבים"], normal: ["בינוני", "4 רכבים"], hard: ["קשה", "5 רכבים"] };
+const LEVEL_LABEL = { easy: ["קל", "4 רכבים"], normal: ["בינוני", "5 רכבים"], hard: ["קשה", "6 רכבים"] };
 // small line icons (stroke = currentColor)
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
