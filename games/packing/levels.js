@@ -106,12 +106,11 @@ const carOk = (car, c) => (!c.tow || car.towHitch);
 // pick the car(s) for a spec; null when no car takes it
 function levelFromSpec(spec, cars, r, base, opts = {}) {
   const items = makeItems(spec, r);
-  globalThis.__n = (globalThis.__n || 0) + 1;
   if (items.length > 10) return null;
   let cand = cars.filter((car) => carOk(car, spec));
   if (spec.car) { const named = cand.filter((c) => c.name === spec.car); if (named.length) cand = named; }
   const ok = [];
-  for (const car of cand.sort(() => r() - 0.5)) { const sol = solve(car, items); if (sol) { ok.push({ car, sol }); if (ok.length >= 3) break; } }
+  for (const car of cand.sort(() => r() - 0.5)) { const sol = solve(car, items, {}, [], opts.cap || 2500); if (sol) { ok.push({ car, sol }); if (ok.length >= 3) break; } }
   if (!ok.length) return null;
   ok.sort((x, y) => slackOf(x.car, x.sol) - slackOf(y.car, y.sol) || (x.car.name < y.car.name ? -1 : 1));
   const car = opts.loose ? pick(r, ok).car : ok[0].car;
@@ -130,7 +129,7 @@ export function buildLevels(data) {
   const r = rng(20261211);
   const out = [];
   for (const spec of HAND) {
-    const lvl = levelFromSpec(spec, cars, r, { source: isReal(spec) ? "real" : "made", group: "A", merged: false, tier: spec.tier });
+    const lvl = levelFromSpec(spec, cars, r, { source: isReal(spec) ? "real" : "made", group: "A", merged: false, tier: spec.tier }, { cap: 30000 });
     if (lvl) out.push(lvl); else console.warn("hand level dropped", JSON.stringify(spec));
   }
   // combined rules, growing difficulty
@@ -141,22 +140,21 @@ export function buildLevels(data) {
     const spec = genSpec(rg, D);
     if (rulesUsed(spec) < (D > 0.5 ? 2 : 1) || spec.a + (spec.c || 0) + (spec.b || 0) < 3) continue;
     spec.extra = rg() < 0.3;
-    const lvl = levelFromSpec(spec, cars, rg, { source: "made", group: "A", merged: false, tier: 3 });
+    const lvl = levelFromSpec(spec, cars, rg, { source: "made", group: "A", merged: false, tier: 3 }, { loose: true });
     if (!lvl) continue;
-    const cnt = countSolutions(lvl.cars[0], lvl.items.filter((i) => !i.extra), 30);
+    const cnt = countSolutions(lvl.cars[0], lvl.items.filter((i) => !i.extra), 30, 2000);
     if (cnt > (D < 0.5 ? 30 : D < 0.75 ? 14 : 6)) continue;
     out.push(lvl); n++;
   }
-  console.log('phase A tries', globalThis.__n);
   // two rides merged: more people, more equipment
   const rm = rng(5151); n = 0;
   for (let tries = 0; n < 8 && tries < 4000; tries++) {
     const D = 0.55 + (n / 8) * 0.4;
     const spec = genSpec(rm, D);
     if (spec.a + (spec.c || 0) + (spec.b || 0) < 5 || rulesUsed(spec) < 2) continue;
-    const lvl = levelFromSpec(spec, cars, rm, { source: "made", group: "B", merged: true, tier: 4 });
+    const lvl = levelFromSpec(spec, cars, rm, { source: "made", group: "B", merged: true, tier: 4 }, { loose: true });
     if (!lvl) continue;
-    const cnt = countSolutions(lvl.cars[0], lvl.items, 30);
+    const cnt = countSolutions(lvl.cars[0], lvl.items, 30, 2000);
     if (cnt > (D < 0.75 ? 14 : 6)) continue;
     out.push(lvl); n++;
   }
@@ -171,9 +169,9 @@ export function buildLevels(data) {
     const nCars = n < 3 ? 2 : 3;
     const set = []; const pool = [...cars];
     while (set.length < nCars && pool.length) set.push(pool.splice(Math.floor(rc() * pool.length), 1)[0]);
-    const fits = set.filter((car) => solve(car, items));
+    const fits = set.filter((car) => solve(car, items, {}, [], 2500));
     if (fits.length < 1 || fits.length > Math.ceil(nCars / 2) || fits.length === set.length) continue;
-    if (fits.length === 1 && countSolutions(fits[0], items, 30) > 20) continue;
+    if (fits.length === 1 && countSolutions(fits[0], items, 30, 2000) > 20) continue;
     out.push({ source: "made", group: "C", merged: false, tier: 5, spec, items, cars: set, intro: [] }); n++;
   }
   out.forEach((l, i) => { l.num = i + 1; l.id = "L" + (i + 1); });
@@ -194,11 +192,11 @@ export function endlessLevel(n, cars) {
     const set = []; const pool = [...cars];
     const k = chooseMode ? 3 : 4;
     while (set.length < k && pool.length) set.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
-    const fits = set.filter((car) => solve(car, items));
+    const fits = set.filter((car) => solve(car, items, {}, [], 2500));
     if (!fits.length) continue;
     if (chooseMode && fits.length === set.length) continue;
     const best = fits.sort((x, y) => x.total - y.total)[0];
-    if (countSolutions(best, items, 30) > (D < 0.6 ? 30 : 12)) continue;
+    if (countSolutions(best, items, 30, 2000) > (D < 0.6 ? 30 : 12)) continue;
     const lvl = { id: "E" + n, num: n, source: "made", group: "E", merged: false, tier: 6, spec, intro: [], items, cars: chooseMode ? set : [best] };
     if (r() < 0.35) { const w = [...items, extraItem()]; if (solve(best, w)) lvl.items = w; }
     return lvl;

@@ -245,7 +245,7 @@ function search(car, items, fixed, fixedFolded, cap, onFull) {
       const it = order[k];
       const same = k > 0 && sig(order[k - 1]) === sig(it);
       for (let t = same ? lastIdx + 1 : 0; t < tgs[k].length && !stop && nodes <= cap; t++) {
-        const target = tgs[k][t];
+        const target = tgs[k][t]; nodes++;
         if (check(car, ib, pl, folded, it, target)) continue;
         pl[it.id] = it.type === "luggage" ? { ...target, z: stackLevel(car, ib, pl, it, target) } : target;
         rec(k + 1, t);
@@ -259,8 +259,10 @@ function search(car, items, fixed, fixedFolded, cap, onFull) {
 }
 // first solution: { pl, folded:[ids] } or null
 export function solve(car, items, fixed = {}, fixedFolded = [], cap = 8000) {
+  const T0 = performance.now(); if (globalThis.__t) globalThis.__t.ns++;
   let res = null;
   search(car, items, fixed, fixedFolded, cap, (pl, folded) => { res = { pl, folded }; return true; });
+  if (globalThis.__t) globalThis.__t.solve += performance.now() - T0;
   return res;
 }
 // number of distinct full solutions, up to `limit` (difficulty gauge)
