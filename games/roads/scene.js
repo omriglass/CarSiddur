@@ -4,19 +4,45 @@ import { COLS, ROWS } from "./data.js";
 import { REVEAL_EVERY, LIGHT_PERIOD } from "./sim.js";
 
 const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "שבת"];
-export const TOP = 70, BOTTOM = 84;
+export const TOP = 70;
+export let BOTTOM = 84;
+export const setInset = (px) => { BOTTOM = 84 + Math.round(px); };
+export const MAX_Z = 52;
 const { PAL, INK, SOFT, ACCENT, BG } = R;
 const EDGE = "#a9b0b9", SURF = "#d7dbe0", HEDGE = "#cf8a1e", HSURF = "#f6bb4e", GOOD = "#2f9e6b", BAD = "#e63946";
 
 export function layout(W, H) {
   const availH = H - TOP - BOTTOM;
-  const cs = Math.max(22, Math.min(W / COLS, availH / ROWS));
-  return { W, H, cs, x0: (W - COLS * cs) / 2, y0: TOP + (availH - ROWS * cs) / 2 };
+  const fit = Math.max(16, Math.min(W / COLS, availH / ROWS));
+  return { W, H, fit, cs: fit, x0: (W - COLS * fit) / 2, y0: TOP + (availH - ROWS * fit) / 2 };
+}
+// camera: { cx, cy, z } = centre in cell units (cell i spans i..i+1) and pixels per cell
+export function applyCamera(L, cam) {
+  L.cs = cam.z; L.x0 = L.W / 2 - cam.cx * cam.z; L.y0 = (TOP + L.H - BOTTOM) / 2 - cam.cy * cam.z;
+}
+export function viewRect(L) { return { x0: -L.x0 / L.cs, x1: (L.W - L.x0) / L.cs, y0: (TOP - L.y0) / L.cs, y1: (L.H - BOTTOM - L.y0) / L.cs }; }
+// where the camera wants to be: framing the kibbutz, every place shown, and the next one shortly before it appears
+export function cameraTarget(sim, L, curZ) {
+  const w = sim.world, pts = [[w.home.x, w.home.y]];
+  w.dests.forEach((d, i) => { if (sim.active[i]) pts.push([d.x, d.y]); });
+  const nxt = sim.active.indexOf(false);
+  if (nxt >= 0 && sim.armed && sim.time >= sim.nextReveal - 22) pts.push([w.dests[nxt].x, w.dests[nxt].y]);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
+  const vw = L.W, vh = L.H - TOP - BOTTOM, mx = 1.3, my = 2.2;
+  const z = Math.min(MAX_Z, Math.max(L.fit, Math.min(vw / (x1 - x0 + 2 * mx), vh / (y1 - y0 + 2 * my))));
+  let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const zc = curZ ?? z, hw = vw / (2 * zc), hh = vh / (2 * zc);
+  cx = COLS <= 2 * hw ? COLS / 2 : Math.min(COLS - hw, Math.max(hw, cx));
+  cy = ROWS <= 2 * hh ? ROWS / 2 : Math.min(ROWS - hh, Math.max(hh, cy));
+  return { cx, cy, z };
 }
 export const cellX = (L, x) => L.x0 + (x + 0.5) * L.cs;
 export const cellY = (L, x, y) => L.y0 + (y + 0.5) * L.cs;
 const kx = (L, k) => cellX(L, k % COLS), ky = (L, k) => cellY(L, 0, (k / COLS) | 0);
 export function buildStatic() { return {}; }
+const wcache = new Map();
+const mw = (str, fs) => { const k = str + fs; let w = wcache.get(k); if (w === undefined) { w = R.measure(str, fs); wcache.set(k, w); } return w; };
 
 function nightLevel(h) {
   const s = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -26,7 +52,6 @@ function nightLevel(h) {
 // ---- labels: greedy placement (below, above, right, left of the pin) ------------------------------------------------
 function labels(sim, L, st) {
   const n = sim.active.filter(Boolean).length;
-  if (st.lab && st.lab.n === n) return st.lab;
   const cs = L.cs, world = sim.world, out = { n, home: null, d: [], rects: [] };
   const items = [{ id: "home", x: cellX(L, world.home.x), y: cellY(L, 0, world.home.y), name: world.home.name, fs: 15, hw: cs * 1.2, up: cs * 0.6, down: cs * 0.75 + 40 }];
   world.dests.forEach((d, i) => { if (sim.active[i]) items.push({ id: i, x: cellX(L, d.x), y: cellY(L, 0, d.y), name: d.name, fs: d.requests >= 15 ? 14 : 12, hw: cs * 0.5 + 8, up: cs * 0.5 + 16, down: cs * 0.5 + 8 }); });
@@ -35,7 +60,7 @@ function labels(sim, L, st) {
   const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
   items.forEach((it, k) => {
     for (const fs of [it.fs, 12]) {
-      const w = R.measure(it.name, fs) + 4, h = fs + 4;
+      const w = mw(it.name, fs) + 4, h = fs + 4;
       const cands = (it.id === "home" ? [[it.x, it.y - it.up - h / 2], [it.x, it.y + it.down + h / 2]] : [[it.x, it.y + it.down + h / 2], [it.x, it.y - it.up - h / 2]]).concat([[it.x + it.hw + w / 2 + 2, it.y], [it.x - it.hw - w / 2 - 2, it.y]]);
       for (const [cx, cy] of cands) {
         const r = { x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
@@ -45,12 +70,11 @@ function labels(sim, L, st) {
         const res = { x: cx, y: cy, fs }; if (it.id === "home") out.home = res; else out.d[it.id] = res; return;
       }
     }
-    const fs = 12, h = fs + 4, hw = R.measure(it.name, fs) / 2 + 2;
+    const fs = 12, h = fs + 4, hw = mw(it.name, fs) / 2 + 2;
     const res = { x: Math.min(L.W - hw - 2, Math.max(hw + 2, it.x)), y: it.y + it.down + h / 2, fs };
     const r = { x0: res.x - hw, x1: res.x + hw, y0: res.y - h / 2, y1: res.y + h / 2 }; placed.push(r); out.rects.push(r);
     if (it.id === "home") out.home = res; else out.d[it.id] = res;
   });
-  st.lab = out;
   return out;
 }
 const hitRect = (rects, x0, y0, x1, y1) => rects.some((q) => x0 < q.x1 && x1 > q.x0 && y0 < q.y1 && y1 > q.y0);
@@ -94,6 +118,7 @@ export function icon(kind, cx, cy, s, fg = INK) {
     case "hwy": G.strokeStyle = HEDGE; G.lineWidth = s * 0.46; G.beginPath(); G.moveTo(cx - s * 0.5, cy + s * 0.3); G.lineTo(cx + s * 0.5, cy - s * 0.3); G.stroke(); G.strokeStyle = HSURF; G.lineWidth = s * 0.3; G.stroke(); break;
     case "bridge": G.fillStyle = "#cfe3ee"; G.fillRect(cx - s * 0.5, cy - s * 0.4, s, s * 0.8); G.strokeStyle = EDGE; G.lineWidth = s * 0.34; G.beginPath(); G.moveTo(cx - s * 0.6, cy); G.lineTo(cx + s * 0.6, cy); G.stroke(); G.strokeStyle = "#8a6d3b"; G.lineWidth = 2.5; [-0.3, 0.3].forEach((o) => { G.beginPath(); G.moveTo(cx - s * 0.2, cy + o * s); G.lineTo(cx + s * 0.2, cy + o * s); G.stroke(); }); break;
     case "car": drawCar(G, cx, cy, -0.3, PAL[1], s * 1.7); break;
+    case "undo": G.strokeStyle = fg; G.lineWidth = 2.6; G.beginPath(); G.arc(cx + 1, cy + 1, s * 0.34, Math.PI * 1.1, Math.PI * 2.15); G.stroke(); G.fillStyle = fg; G.beginPath(); G.moveTo(cx - s * 0.5, cy - s * 0.05); G.lineTo(cx - s * 0.16, cy - s * 0.12); G.lineTo(cx - s * 0.32, cy + s * 0.22); G.closePath(); G.fill(); break;
     default: break;
   }
   G.restore();
@@ -103,10 +128,14 @@ export function icon(kind, cx, cy, s, fg = INK) {
 export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   const G = R.G, cs = L.cs, world = sim.world;
   if (bare) return;
+  G.save(); G.beginPath(); G.rect(0, TOP, L.W, L.H - TOP - BOTTOM); G.clip();
+  const vr = viewRect(L), vx0 = Math.max(0, Math.floor(vr.x0) - 1), vx1 = Math.min(COLS - 1, Math.ceil(vr.x1)), vy0 = Math.max(0, Math.floor(vr.y0) - 1), vy1 = Math.min(ROWS - 1, Math.ceil(vr.y1));
+  G.fillStyle = "#fbf9f3"; G.fillRect(L.x0, L.y0, COLS * cs, ROWS * cs);
+  G.strokeStyle = SOFT; G.lineWidth = 1.5; G.strokeRect(L.x0, L.y0, COLS * cs, ROWS * cs);
   G.fillStyle = "#d3e6f0";
-  for (const k of world.river) G.fillRect(L.x0 + (k % COLS) * cs - 0.5, L.y0 + ((k / COLS) | 0) * cs - 0.5, cs + 1, cs + 1);
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (world.river.has(y * COLS + x)) G.fillRect(L.x0 + x * cs - 0.5, L.y0 + y * cs - 0.5, cs + 1, cs + 1);
   G.fillStyle = "#e1ddd0";
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!world.river.has(y * COLS + x)) { G.beginPath(); G.arc(cellX(L, x), cellY(L, 0, y), 1.5, 0, 6.28); G.fill(); }
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (!world.river.has(y * COLS + x)) { G.beginPath(); G.arc(cellX(L, x), cellY(L, 0, y), 1.5, 0, 6.28); G.fill(); }
   if (ui.tool === "erase") { G.strokeStyle = "rgba(230,57,70,0.5)"; G.lineWidth = 4; G.strokeRect(L.x0 - 2, L.y0 - 2, COLS * cs + 4, ROWS * cs + 4); }
   // roads
   const all = new Path2D(), fast = new Path2D();
@@ -114,19 +143,15 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   for (const [k, r] of sim.roads) {
     if (r.bridge) { G.fillStyle = "#b99a62"; G.fillRect(L.x0 + (k % COLS) * cs + cs * 0.06, L.y0 + ((k / COLS) | 0) * cs + cs * 0.06, cs * 0.88, cs * 0.88); }
     all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + 0.01, ky(L, k));
-    for (const q of sim.neighbors(k)) {
-      const rq = sim.roads.get(q);
-      if (!sim.isNode(q) || (rq && q < k)) continue;
-      link(all, k, q); if (r.fast && (rq ? rq.fast : false)) link(fast, k, q);
-    }
   }
+  for (const [k, set] of sim.adj) for (const q of set) if (q > k) { link(all, k, q); if (sim.roads.get(k)?.fast && sim.roads.get(q)?.fast) link(fast, k, q); }
   G.strokeStyle = EDGE; G.lineWidth = cs * 0.78; G.stroke(all);
   G.strokeStyle = SURF; G.lineWidth = cs * 0.64; G.stroke(all);
   G.strokeStyle = HEDGE; G.lineWidth = cs * 0.78; G.stroke(fast);
   G.strokeStyle = HSURF; G.lineWidth = cs * 0.64; G.stroke(fast);
   for (const [k, r] of sim.roads) {
     const x = kx(L, k), y = ky(L, k);
-    if (r.fast && sim.neighbors(k).every((q) => !sim.roads.get(q)?.fast)) { G.fillStyle = HSURF; G.beginPath(); G.arc(x, y, cs * 0.32, 0, 6.28); G.fill(); }
+    if (r.fast && [...sim.neighbors(k)].every((q) => !sim.roads.get(q)?.fast)) { G.fillStyle = HSURF; G.beginPath(); G.arc(x, y, cs * 0.32, 0, 6.28); G.fill(); }
     if (r.ctl === "round") {
       G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.52, 0, 6.28); G.fill();
       G.fillStyle = SURF; G.beginPath(); G.arc(x, y, cs * 0.44, 0, 6.28); G.fill();
@@ -225,6 +250,7 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
       R.text(f.text, x, y - cs * 0.4 - a * 26, 15, { color: f.good ? GOOD : BAD, alpha: 1 - a / 0.9, dir: "ltr", halo: true });
     }
   }
+  G.restore();
   // finger: budget pill (draw) / cross (erase)
   if (ui.ptr) {
     const { x, y } = ui.ptr;
@@ -274,7 +300,7 @@ export function drawHud(sim, L, ui) {
 }
 
 export function drawButton(b, ui = {}) {
-  const G = R.G, on = b.active, off = b.flat && b.count === 0;
+  const G = R.G, on = b.active, off = b.off || (b.flat && b.count === 0);
   G.save();
   if (off) G.globalAlpha = 0.45;
   const fg = on ? "#fff" : INK;
@@ -283,7 +309,7 @@ export function drawButton(b, ui = {}) {
   if (b.pulse) { G.strokeStyle = ACCENT; G.lineWidth = 3; G.globalAlpha = 0.5 + 0.5 * Math.sin(performance.now() / 160); G.beginPath(); G.roundRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 10); G.stroke(); G.globalAlpha = off ? 0.45 : 1; }
   const cx = b.x + b.w / 2, cy = b.y + (b.label && b.icon ? b.h * 0.38 : b.h / 2);
   G.strokeStyle = fg; G.fillStyle = fg; G.lineWidth = 2.4;
-  if (["road", "erase", "light", "round", "hwy"].includes(b.icon)) icon(b.icon, cx, cy, 24, fg);
+  if (["road", "erase", "light", "round", "hwy", "undo"].includes(b.icon)) icon(b.icon, cx, cy, 24, fg);
   else if (b.icon === "pause") { G.fillRect(cx - 7, cy - 8, 5, 16); G.fillRect(cx + 2, cy - 8, 5, 16); }
   else if (b.icon === "sound" || b.icon === "mute") {
     G.beginPath(); G.moveTo(cx - 9, cy - 4); G.lineTo(cx - 4, cy - 4); G.lineTo(cx + 2, cy - 9); G.lineTo(cx + 2, cy + 9); G.lineTo(cx - 4, cy + 4); G.lineTo(cx - 9, cy + 4); G.closePath(); G.fill();

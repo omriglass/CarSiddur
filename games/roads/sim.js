@@ -21,6 +21,9 @@ export class Sim {
     this.active = world.dests.map((_, i) => i < 1);
     this.appearAt = world.dests.map(() => -1);
     this.roads = new Map(); // key -> { fast, ctl: null|'light'|'round', bridge, born }
+    this.adj = new Map(); // explicit road links: key -> Set of linked keys (8 directions)
+    this.history = []; // undoable strokes and erases, newest last
+    this.viewRect = null; // set by the camera: places only appear inside it
     this.inv = { roads: 40, bridges: 2, hwy: 0, round: 0, light: 0 };
     this.cap = 2;
     this.q = Array.from({ length: this.N + 1 }, () => []); // waiting at each node: { t, to }
@@ -62,15 +65,28 @@ export class Sim {
   // ---- graph ------------------------------------------------------------------------------------------------
   isNode(k) { return this.roads.has(k) || this.nodeIdx(k) >= 0; }
   cellSpeed(k) { const r = this.roads.get(k); return r && r.fast ? 2 : 1; }
-  neighbors(k) {
+  neighbors(k) { return this.adj.get(k) ?? new Set(); }
+  // the (up to 8) cells around k, on the grid
+  around(k) {
     const x = k % COLS, y = (k / COLS) | 0, out = [];
-    if (x > 0) out.push(k - 1);
-    if (x < COLS - 1) out.push(k + 1);
-    if (y > 0) out.push(k - COLS);
-    if (y < ROWS - 1) out.push(k + COLS);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < COLS && ny < ROWS) out.push(ny * COLS + nx);
+    }
     return out;
   }
-  isJunction(k) { return this.roads.has(k) && this.neighbors(k).filter((q) => this.isNode(q)).length >= 3; }
+  exists(k) { return this.roads.has(k) || this.nodeIdx(k) >= 0; }
+  link(a, b) {
+    if (a === b) return false;
+    if (!this.adj.has(a)) this.adj.set(a, new Set());
+    if (!this.adj.has(b)) this.adj.set(b, new Set());
+    if (this.adj.get(a).has(b)) return false;
+    this.adj.get(a).add(b); this.adj.get(b).add(a); return true;
+  }
+  unlink(a, b) { this.adj.get(a)?.delete(b); this.adj.get(b)?.delete(a); }
+  isDiag(a, b) { return a % COLS !== b % COLS && ((a / COLS) | 0) !== ((b / COLS) | 0); }
+  isJunction(k) { return this.roads.has(k) && this.neighbors(k).size >= 3; }
   dijkstra(from) {
     const n = COLS * ROWS, dist = new Float64Array(n).fill(INF), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
     dist[from] = 0;
@@ -82,7 +98,7 @@ export class Sim {
       for (const v of this.neighbors(u)) {
         if (done[v] || !this.isNode(v)) continue;
         const r = this.roads.get(v);
-        const nd = best + 1 / this.cellSpeed(v) + (r && !r.ctl && this.isJunction(v) ? 0.35 : 0);
+        const nd = best + (this.isDiag(u, v) ? 1.4142 : 1) / this.cellSpeed(v) + (r && !r.ctl && this.isJunction(v) ? 0.35 : 0);
         if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
       }
     }
@@ -113,17 +129,51 @@ export class Sim {
     }
     return { ok, over, left: roads };
   }
-  buildCells(ks) {
-    let n = 0;
-    for (const k of ks) {
+  // Build a drawn stroke: new tiles (budget permitting) and the links between consecutive cells.
+  buildStroke(cells) {
+    const plan = this.plan(cells), over = new Set(plan.over), built = [], links = [];
+    for (const k of plan.ok) {
       const river = this.world.river.has(k);
-      if (this.roads.has(k) || this.inv.roads < 1 || (river && this.inv.bridges < 1)) continue;
       this.inv.roads--; if (river) this.inv.bridges--;
       this.roads.set(k, { fast: false, ctl: null, bridge: river, born: this.time });
-      n++;
+      built.push(k);
     }
-    if (n) this.version++;
+    for (let i = 1; i < cells.length; i++) {
+      const a = cells[i - 1], b = cells[i];
+      if (over.has(a) || over.has(b)) break;
+      if (a !== b && this.exists(a) && this.exists(b) && this.link(a, b)) links.push([a, b]);
+    }
+    if (built.length || links.length) { this.version++; this.history.push({ t: "build", built, links }); if (this.history.length > 40) this.history.shift(); }
+    return built.length;
+  }
+  // erase tiles, remembering them so the erase can be undone
+  eraseCells(ks) {
+    const snap = ks.filter((k) => this.roads.has(k)).map((k) => ({ k, r: { ...this.roads.get(k) }, nb: [...this.neighbors(k)] }));
+    const n = this.removeCells(snap.map((o) => o.k));
+    if (n) { this.history.push({ t: "erase", snap }); if (this.history.length > 40) this.history.shift(); }
     return n;
+  }
+  get canUndo() { return this.history.length > 0; }
+  undo() {
+    const h = this.history.pop();
+    if (!h) return null;
+    if (h.t === "build") {
+      for (const [a, b] of h.links) this.unlink(a, b);
+      this.removeCells(h.built.filter((k) => this.roads.has(k)));
+    } else {
+      for (const { k, r, nb } of h.snap) {
+        if (this.roads.has(k) || this.inv.roads < 1 || (r.bridge && this.inv.bridges < 1)) continue;
+        this.inv.roads--; if (r.bridge) this.inv.bridges--;
+        const keep = { ...r };
+        if (keep.fast) { if (this.inv.hwy > 0) this.inv.hwy--; else keep.fast = false; }
+        if (keep.ctl === "round") { if (this.inv.round > 0) this.inv.round--; else keep.ctl = null; }
+        if (keep.ctl === "light") { if (this.inv.light > 0) this.inv.light--; else keep.ctl = null; }
+        this.roads.set(k, keep);
+      }
+      for (const { k, nb } of h.snap) for (const q of nb) if (this.roads.has(k) && this.exists(q)) this.link(k, q);
+    }
+    this.version++;
+    return h.t;
   }
   removeCells(ks) {
     let n = 0;
@@ -135,6 +185,8 @@ export class Sim {
       if (r.fast) this.inv.hwy++;
       if (r.ctl === "round") this.inv.round++;
       if (r.ctl === "light") this.inv.light++;
+      for (const q of [...this.neighbors(k)]) this.unlink(k, q);
+      this.adj.delete(k);
       this.roads.delete(k); n++;
     }
     if (n) this.version++;
@@ -188,9 +240,14 @@ export class Sim {
     if (this.time >= this.nextReveal) this.reveal();
     if (Math.floor(this.hours / 168) > prevWeek) this.endOfWeek();
   }
+  inView(i) {
+    const v = this.viewRect, d = this.world.dests[i];
+    return !v || (d.x + 0.5 > v.x0 + 0.9 && d.x + 0.5 < v.x1 - 0.9 && d.y + 0.5 > v.y0 + 1.7 && d.y + 0.5 < v.y1 - 1.3);
+  }
   reveal() {
     const nxt = this.active.indexOf(false);
     if (nxt < 0) { this.nextReveal = Infinity; return; }
+    if (this.viewRect && !this.inView(nxt)) return; // the camera is still zooming out toward it
     this.removeCells([this.nodeKey[nxt]]); // a road under the new place is swept away (and refunded)
     this.active[nxt] = true; this.appearAt[nxt] = this.time;
     this.nextReveal = this.time + REVEAL_EVERY;
@@ -284,7 +341,7 @@ export class Sim {
   dumpCargo(c) {
     if (c.cargo) { this.q[c.cargo.from].unshift(...c.cargo.items); c.cargo = null; }
   }
-  axisOf(a, b) { return Math.floor(a / COLS) === Math.floor(b / COLS) ? 0 : 1; }
+  axisOf(a, b) { const dx = Math.abs((a % COLS) - (b % COLS)), dy = Math.abs(((a / COLS) | 0) - ((b / COLS) | 0)); return dy > dx ? 1 : 0; }
   moveCars(dt) {
     const edge = new Map(), occ = new Map(), waiters = new Map();
     const ek = (c, o = 0) => c.path[c.pi + o] * 4096 + c.path[c.pi + o + 1];
@@ -325,7 +382,7 @@ export class Sim {
       if (c.pv !== this.version) {
         c.pv = this.version;
         const rest = c.path.slice(c.pi);
-        const ok = rest.every((k, j) => this.isNode(k) && (j === 0 || this.neighbors(rest[j - 1]).includes(k)));
+        const ok = rest.every((k, j) => this.isNode(k) && (j === 0 || this.neighbors(rest[j - 1]).has(k)));
         if (!ok) {
           const here = c.path[c.pi];
           if (!this.isNode(here)) { this.dumpCargo(c); c.path = null; c.cell = this.homeKey; continue; }
@@ -337,7 +394,7 @@ export class Sim {
       }
       if (c.pi >= c.path.length - 1) { this.arrive(c); continue; }
       const b = c.path[c.pi + 1];
-      let sp = CAR_SPEED * this.cellSpeed(b);
+      let sp = CAR_SPEED * this.cellSpeed(b) / (this.isDiag(c.path[c.pi], b) ? 1.4142 : 1);
       const cellNow = c.path[c.pi + (c.p >= 0.5 ? 1 : 0)];
       if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? 0.8 : ctl === "light" ? 0.9 : 0.55; }
       let np = c.p + dt * sp;

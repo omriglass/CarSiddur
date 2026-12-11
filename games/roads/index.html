@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>סידור כבישים</title>
 <style>
-  html,body{margin:0;height:100%;background:#e9e1cc;overflow:hidden;overscroll-behavior:none}
-  canvas{display:block;width:100vw;height:100vh;touch-action:none;-webkit-user-select:none;user-select:none}
+  html,body{margin:0;height:100%;height:100dvh;background:#e9e1cc;overflow:hidden;overscroll-behavior:none}
+  canvas{display:block;touch-action:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="sa" style="position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden"></div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
