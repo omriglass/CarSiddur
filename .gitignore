@@ -52,3 +52,6 @@ user-guides/
 
 # AI1 evaluation results (member-like phrasings, model answers)
 .ai-eval/
+
+# side-project games (games/README.md): their data comes from the debug copy of production — member data
+games/data/
