@@ -1,6 +1,6 @@
-// Level construction: real fleet + real ride loads from ../data/packing.json when present, else made-up ones.
+// Level construction: real fleet (+ real ride loads for labelling) from ../data/packing.json when present, else made-up.
 // Deterministic (seeded). Every level is verified solvable with the same rules the game uses.
-import { buildCar, solve, byId, slackOf } from "./rules.js";
+import { buildCar, solve, countSolutions, slackOf } from "./rules.js";
 
 export function rng(seed) {
   let s = seed >>> 0;
@@ -31,26 +31,31 @@ export async function loadData() {
 }
 
 const SHAPES = {
-  S1: [[0, 0], [1, 0]], S2: [[0, 0], [1, 0], [0, 1], [1, 1]], L3: [[0, 0], [0, 1], [1, 1]], I3: [[0, 0], [1, 0], [2, 0]],
-  L4: [[0, 0], [0, 1], [0, 2], [1, 2]], T4: [[0, 0], [1, 0], [2, 0], [1, 1]], B1: [[0, 0]],
+  B1: [[0, 0]], S1: [[0, 0], [1, 0]], S2: [[0, 0], [1, 0], [0, 1], [1, 1]], L3: [[0, 0], [0, 1], [1, 1]], I3: [[0, 0], [1, 0], [2, 0]],
+  L4: [[0, 0], [0, 1], [0, 2], [1, 2]], T4: [[0, 0], [1, 0], [2, 0], [1, 1]], I4: [[0, 0], [1, 0], [2, 0], [3, 0]], Z4: [[0, 0], [1, 0], [1, 1], [2, 1]],
+  P5: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]],
 };
-const PIECE_SETS = {
-  1: [["S1"], ["S2"], ["L3"], ["I3"]],
-  2: [["S1", "L3"], ["S2", "I3"], ["S1", "S1"], ["L3", "L3"]],
-  3: [["S1", "L3", "B1"], ["S2", "S1", "L3"], ["I3", "S1", "S1"], ["T4", "S1", "B1"]],
-};
-
 export function makeItems(c, r) {
   const items = [];
-  const nd = Math.min(c.nd || 0, Math.max(0, c.a - 1));
-  for (let i = 0; i < c.a; i++) items.push({ id: "a" + (i + 1), type: "adult", drives: i >= nd });
-  for (let i = 0; i < c.c; i++) items.push({ id: "c" + (i + 1), type: "childSeat" });
-  for (let i = 0; i < c.b; i++) items.push({ id: "b" + (i + 1), type: "booster" });
-  if (c.lug) pick(r, PIECE_SETS[Math.min(3, c.lug)]).forEach((k, i) => items.push({ id: "l" + (i + 1), type: "luggage", cells: SHAPES[k], shape: k, alt: i % 2 }));
+  const nd = c.nd || 0, wide = c.wide || 0, slim = c.slim || 0;
+  for (let i = 0; i < (c.a || 0); i++) {
+    const it = { id: "a" + (i + 1), type: "adult" };
+    if (i < nd) it.drives = false;
+    else if (i < nd + wide) it.build = "wide";
+    else if (i < nd + wide + slim) it.build = "slim";
+    items.push(it);
+  }
+  const kids = [];
+  for (let i = 0; i < (c.c || 0); i++) kids.push({ id: "c" + (i + 1), type: "childSeat" });
+  for (let i = 0; i < (c.b || 0); i++) kids.push({ id: "b" + (i + 1), type: "booster" });
+  kids.forEach((k, i) => { if (i < (c.fussy || 0)) k.fussy = true; items.push(k); });
+  (c.lug || []).forEach((k, i) => {
+    const half = k.startsWith("h:"), key = half ? k.slice(2) : k;
+    items.push({ id: "l" + (i + 1), type: "luggage", cells: SHAPES[key], shape: key, half, alt: i % 2 });
+  });
   if (c.tow) items.push({ id: "t1", type: "tow" });
   return items;
 }
-
 const extraItem = () => ({ id: "x1", type: "adult", drives: true, extra: true });
 
 function carsFrom(data) {
@@ -58,143 +63,146 @@ function carsFrom(data) {
   return (src && src.length ? src : DEFAULT_FLEET).map((d) => buildCar(d));
 }
 
-// the tightest car that takes the ride (smallest leftover), or a random solvable one when `loose`
-function solvableCars(cars, items) {
-  const out = [];
-  for (const car of cars) { const s = solve(car, items); if (s) out.push({ car, sol: s }); }
-  return out;
-}
+// ---- level specs
+const H = (...k) => k.map((x) => "h:" + x);
+const HAND = [
+  // 0: the basics
+  { tier: 0, a: 1, car: "שרק" }, { tier: 0, a: 2, car: "שרק" }, { tier: 0, a: 2, c: 1, car: "שרק", intro: ["kid"] }, { tier: 0, a: 3, b: 1, car: "חושי" },
+  // 1: equipment
+  { tier: 1, a: 1, lug: ["S1"], car: "ריטה", intro: ["rotate"] }, { tier: 1, a: 2, lug: ["L3", "S1"], car: "מריסה" }, { tier: 1, a: 2, c: 1, lug: ["S2", "I3"], car: "ריטה" },
+  { tier: 1, a: 3, lug: ["I4", "L3", "S1"], car: "מריסה" }, { tier: 1, a: 2, lug: ["I4", "I4", "I4", "S1"], car: "ריטה", intro: ["fold"] },
+  { tier: 1, a: 2, lug: H("S1", "S1", "S1", "S1"), car: "שרק", intro: ["stack"] }, { tier: 1, a: 2, lug: ["S2", ...H("L3", "S1", "S1")], car: "ריטה" },
+  // 2: different people
+  { tier: 2, a: 2, wide: 1, car: "שרק", intro: ["wide"] }, { tier: 2, a: 4, wide: 2, car: "שרק" }, { tier: 2, a: 4, c: 1, slim: 1, car: "טוסיה", intro: ["slim"] },
+  { tier: 2, a: 2, c: 1, fussy: 1, car: "שרק", intro: ["fussy"] }, { tier: 2, a: 3, c: 1, car: "ברונו", intro: ["bruno"] }, { tier: 2, a: 2, c: 2, car: "ברונו" },
+  { tier: 2, a: 3, c: 1, fussy: 1, car: "ברונו" },
+];
+const need = (c) => ((c.lug || []).some((k) => !k.startsWith("h:") && k !== "B1") ? "lt" : null);
 
-function makeLevel(base, items, cars, r, opts = {}) {
-  if (items.length > 10) return null;
-  const ok = solvableCars(cars, items);
-  if (!ok.length) return null;
-  let car;
-  if (opts.loose) car = pick(r, ok).car;
-  else { ok.sort((x, y) => slackOf(x.car, x.sol) - slackOf(y.car, y.sol) || (x.car.name < y.car.name ? -1 : 1)); car = ok[0].car; }
-  const lvl = { ...base, items, cars: [car] };
-  if (opts.extra) {
-    const withX = [...items, extraItem()];
-    if (solve(car, withX)) lvl.items = withX;
+function genSpec(r, D) {
+  const tot = 2 + Math.floor(r() * (1 + D * 5));
+  let k = Math.floor(r() * (Math.min(3, tot - 1) + 1) * (0.4 + D * 0.6));
+  const c = { a: Math.max(1, tot - k), c: 0, b: 0 };
+  k = tot - c.a;
+  for (let i = 0; i < k; i++) { if (r() < 0.3) c.b++; else c.c++; }
+  let spare = c.a - 1;
+  if (D > 0.25 && r() < 0.35 + D * 0.3 && spare > 0) { c.wide = 1; spare--; if (D > 0.6 && r() < 0.3 && spare > 0) { c.wide = 2; spare--; } }
+  if (k > 0 && spare > 0 && r() < 0.5) { c.slim = 1; spare--; }
+  if (k > 0 && D > 0.2 && r() < 0.45) c.fussy = 1;
+  if (spare > 0 && r() < 0.25) c.nd = 1;
+  const nl = Math.floor(r() * (2 + D * 4));
+  const keys = Object.keys(SHAPES);
+  c.lug = [];
+  for (let i = 0; i < nl; i++) {
+    const key = D < 0.4 ? pick(r, ["S1", "S2", "L3", "I3"]) : pick(r, keys);
+    c.lug.push(D > 0.3 && r() < 0.35 ? "h:" + key : key);
   }
+  if (r() < 0.12 + D * 0.1) c.tow = true;
+  return c;
+}
+const rulesUsed = (c) => (c.wide ? 1 : 0) + (c.slim ? 1 : 0) + (c.fussy ? 1 : 0) + ((c.lug || []).some((k) => k.startsWith("h:")) ? 1 : 0) + ((c.lug || []).length > 3 ? 1 : 0) + (c.tow ? 1 : 0);
+const carOk = (car, c) => (!c.tow || car.towHitch);
+
+// pick the car(s) for a spec; null when no car takes it
+function levelFromSpec(spec, cars, r, base, opts = {}) {
+  const items = makeItems(spec, r);
+  globalThis.__n = (globalThis.__n || 0) + 1;
+  if (items.length > 10) return null;
+  let cand = cars.filter((car) => carOk(car, spec));
+  if (spec.car) { const named = cand.filter((c) => c.name === spec.car); if (named.length) cand = named; }
+  const ok = [];
+  for (const car of cand.sort(() => r() - 0.5)) { const sol = solve(car, items); if (sol) { ok.push({ car, sol }); if (ok.length >= 3) break; } }
+  if (!ok.length) return null;
+  ok.sort((x, y) => slackOf(x.car, x.sol) - slackOf(y.car, y.sol) || (x.car.name < y.car.name ? -1 : 1));
+  const car = opts.loose ? pick(r, ok).car : ok[0].car;
+  const lvl = { ...base, spec, items, cars: [car], intro: spec.intro || [] };
+  if (spec.extra) { const w = [...items, extraItem()]; if (solve(car, w)) lvl.items = w; }
   return lvl;
 }
 
-const sigOf = (c) => [c.a, c.c, c.b, c.lug, c.tow ? 1 : 0, c.merged ? 1 : 0].join();
-const score = (c) => c.a + 1.6 * (c.c + c.b) + 2 * c.lug + 1.8 * (c.tow ? 1 : 0) + (c.nd || 0) * 1.2 + (c.merged ? 1 : 0);
-
-// made-up single-ride loads: a children, b boosters, lug pieces, tow, nd = adults who do not drive
-const MADE = [
-  { a: 2, c: 0, b: 0, lug: 0 }, { a: 3, c: 0, b: 1, lug: 0 }, { a: 1, c: 0, b: 0, lug: 2, need: "lt" }, { a: 3, c: 0, b: 0, lug: 1, nd: 1, need: "lt" },
-  { a: 2, c: 2, b: 0, lug: 0 }, { a: 2, c: 1, b: 0, lug: 2, need: "lt", extra: true }, { a: 3, c: 1, b: 0, lug: 1, nd: 1, need: "lt", extra: true },
-  { a: 4, c: 0, b: 0, lug: 2, need: "lt" }, { a: 2, c: 0, b: 0, lug: 1, tow: true, need: "tow" }, { a: 3, c: 2, b: 0, lug: 1, need: "lt", extra: true },
-  { a: 4, c: 1, b: 0, lug: 0, extra: true }, { a: 3, c: 2, b: 0, lug: 0, tow: true, need: "tow" }, { a: 5, c: 0, b: 0, lug: 0, nd: 2 },
-  { a: 4, c: 2, b: 0, lug: 0, need: "seven" }, { a: 3, c: 2, b: 0, lug: 2, tow: true, need: "tow" }, { a: 4, c: 1, b: 1, lug: 0, need: "seven", extra: true },
-];
-
-const carFilter = (need) => (car) => !need || (need === "lt" && car.largeTrunk) || (need === "tow" && car.towHitch) || (need === "seven" && car.total >= 7);
+const sigOf = (c) => [c.a, c.c || 0, c.b || 0, (c.lug || []).length ? 1 : 0, c.tow ? 1 : 0].join();
 
 export function buildLevels(data) {
   const cars = carsFrom(data);
-  const r = rng(20261211);
-  const levels = [];
-  const seen = new Set();
   const realRides = data && data.rides ? data.rides : [];
-  const toComp = (x) => ({ a: x.adults, c: x.childSeats, b: x.boosters, lug: Math.min(3, x.luggage), tow: !!x.tow, merged: !!x.merged });
-
-  // --- A: single rides (real shapes + made-up) ordered by difficulty
-  const poolA = [];
-  const realShapes = new Map();
-  for (const x of realRides) {
-    const c = toComp(x);
-    if (c.merged || c.a + c.c + c.b > 6) continue;
-    const k = sigOf(c);
-    if (!realShapes.has(k)) realShapes.set(k, c);
+  const realSet = new Set(realRides.filter((x) => !x.merged).map((x) => [x.adults, x.childSeats, x.boosters, x.luggage > 0 ? 1 : 0, x.tow ? 1 : 0].join()));
+  const isReal = (c) => !c.wide && !c.slim && !c.fussy && !c.nd && !(c.lug || []).some((k) => k.startsWith("h:")) && realSet.has(sigOf(c));
+  const r = rng(20261211);
+  const out = [];
+  for (const spec of HAND) {
+    const lvl = levelFromSpec(spec, cars, r, { source: isReal(spec) ? "real" : "made", group: "A", merged: false, tier: spec.tier });
+    if (lvl) out.push(lvl); else console.warn("hand level dropped", JSON.stringify(spec));
   }
-  for (const c of realShapes.values()) poolA.push({ c, real: true });
-  for (const m of MADE) if (!realShapes.has(sigOf(m))) poolA.push({ c: m, real: false });
-  poolA.sort((x, y) => score(x.c) - score(y.c) || (sigOf(x.c) < sigOf(y.c) ? -1 : 1));
-  if (!realRides.length) poolA.unshift({ c: { a: 1, c: 0, b: 0, lug: 0 }, real: false });
-  for (const p of poolA) {
-    const c = p.c; const k = sigOf(c);
-    if (seen.has(k)) continue;
-    const items = makeItems(c, r);
-    const cand = cars.filter(carFilter(c.need || (c.lug ? "lt" : c.tow ? "tow" : null)));
-    const lvl = makeLevel({ source: p.real ? "real" : "made", group: "A", merged: false }, items, cand, r, { loose: score(c) < 4.5, extra: c.extra || (p.real && score(c) > 5 && r() < 0.5) });
-    if (lvl) { seen.add(k); levels.push(lvl); }
+  // combined rules, growing difficulty
+  const rg = rng(4242);
+  let n = 0;
+  for (let tries = 0; n < 8 && tries < 3000; tries++) {
+    const D = 0.35 + (n / 8) * 0.55;
+    const spec = genSpec(rg, D);
+    if (rulesUsed(spec) < (D > 0.5 ? 2 : 1) || spec.a + (spec.c || 0) + (spec.b || 0) < 3) continue;
+    spec.extra = rg() < 0.3;
+    const lvl = levelFromSpec(spec, cars, rg, { source: "made", group: "A", merged: false, tier: 3 });
+    if (!lvl) continue;
+    const cnt = countSolutions(lvl.cars[0], lvl.items.filter((i) => !i.extra), 30);
+    if (cnt > (D < 0.5 ? 30 : D < 0.75 ? 14 : 6)) continue;
+    out.push(lvl); n++;
   }
-  // tiers by position
-  levels.forEach((l, i) => { l.tier = i < 4 ? 0 : i < 12 ? 1 : 2; });
-  // keep the whole set from growing past ~22 single levels
-  const singles = levels.slice(0, 20);
-
-  // --- B: two rides merged into one car
-  const merged = [];
-  const realMerged = new Map();
-  for (const x of realRides) if (x.merged && x.adults + x.childSeats + x.boosters >= 4) { const c = toComp(x); const k = sigOf(c); if (!realMerged.has(k)) realMerged.set(k, c); }
-  const bSpecs = [];
-  for (const c of [...realMerged.values()].sort((x, y) => score(x) - score(y))) bSpecs.push({ c, real: true });
-  const madeB = [{ a: 4, c: 1, b: 0, lug: 1, need: "lt" }, { a: 4, c: 2, b: 0, lug: 0, need: "seven" }, { a: 5, c: 1, b: 1, lug: 0, need: "seven" }, { a: 3, c: 2, b: 0, lug: 2, need: "lt" },
-    { a: 5, c: 0, b: 0, lug: 3, need: "lt", nd: 1 }, { a: 4, c: 2, b: 0, lug: 1, tow: true, need: "tow" }, { a: 5, c: 2, b: 0, lug: 0, need: "seven", nd: 1 }, { a: 4, c: 1, b: 2, lug: 0, need: "seven" }];
-  for (const c of madeB) bSpecs.push({ c: { ...c, merged: true }, real: false });
-  for (const p of bSpecs) {
-    const c = p.c; const k = "m" + sigOf(c);
-    if (seen.has(k)) continue;
-    const items = makeItems(c, r);
-    const cand = cars.filter(carFilter(c.need || (c.lug ? "lt" : c.tow ? "tow" : null)));
-    const lvl = makeLevel({ source: p.real ? "real" : "made", group: "B", merged: true, tier: 3 }, items, cand, r, { extra: c.a < 5 && r() < 0.4 });
-    if (lvl) { seen.add(k); merged.push(lvl); }
+  console.log('phase A tries', globalThis.__n);
+  // two rides merged: more people, more equipment
+  const rm = rng(5151); n = 0;
+  for (let tries = 0; n < 8 && tries < 4000; tries++) {
+    const D = 0.55 + (n / 8) * 0.4;
+    const spec = genSpec(rm, D);
+    if (spec.a + (spec.c || 0) + (spec.b || 0) < 5 || rulesUsed(spec) < 2) continue;
+    const lvl = levelFromSpec(spec, cars, rm, { source: "made", group: "B", merged: true, tier: 4 });
+    if (!lvl) continue;
+    const cnt = countSolutions(lvl.cars[0], lvl.items, 30);
+    if (cnt > (D < 0.75 ? 14 : 6)) continue;
+    out.push(lvl); n++;
   }
-  merged.sort((x, y) => x.items.length - y.items.length);
-
-  // --- C: which of 2-3 cars takes this ride?
-  const choose = [];
-  const rc = rng(777);
-  for (let tries = 0; choose.length < 9 && tries < 4000; tries++) {
-    const stage = choose.length;
-    const c = { a: 2 + Math.floor(rc() * 3), c: Math.floor(rc() * 3), b: rc() < 0.25 ? 1 : 0, lug: rc() < 0.5 ? 1 + Math.floor(rc() * 2) : 0, tow: rc() < 0.18, nd: rc() < 0.3 ? 1 : 0 };
-    if (stage < 3) { c.c = Math.min(c.c, 1); c.tow = false; }
-    const nCars = stage < 3 ? 2 : 3;
-    const set = [];
-    const pool = [...cars];
+  // which of 2-3 cars takes this ride?
+  const rc = rng(777); n = 0;
+  for (let tries = 0; n < 8 && tries < 6000; tries++) {
+    const D = 0.4 + (n / 8) * 0.5;
+    const spec = genSpec(rc, D);
+    if (spec.a + (spec.c || 0) + (spec.b || 0) < 3 || rulesUsed(spec) < 1) continue;
+    const items = makeItems(spec, rc);
+    if (items.length > 10) continue;
+    const nCars = n < 3 ? 2 : 3;
+    const set = []; const pool = [...cars];
     while (set.length < nCars && pool.length) set.push(pool.splice(Math.floor(rc() * pool.length), 1)[0]);
-    const items = makeItems(c, rc);
     const fits = set.filter((car) => solve(car, items));
     if (fits.length < 1 || fits.length > Math.ceil(nCars / 2) || fits.length === set.length) continue;
-    if (c.a + c.c + c.b < 3 && !c.lug) continue;
-    const k = "c" + sigOf(c) + set.map((x) => x.name).join();
-    if (seen.has(k)) continue; seen.add(k);
-    const lvl = { source: "made", group: "C", merged: false, tier: 4, items, cars: set };
-    if (fits.length && rc() < 0.5) { const w = [...items, extraItem()]; if (solve(fits[0], w) && fits.length === 1) lvl.items = w; }
-    choose.push(lvl);
+    if (fits.length === 1 && countSolutions(fits[0], items, 30) > 20) continue;
+    out.push({ source: "made", group: "C", merged: false, tier: 5, spec, items, cars: set, intro: [] }); n++;
   }
-  choose.sort((x, y) => x.items.length + x.cars.length - (y.items.length + y.cars.length));
-
-  const all = [...singles, ...merged.slice(0, 8), ...choose.slice(0, 8)];
-  all.forEach((l, i) => { l.num = i + 1; l.id = "L" + (i + 1); });
-  return { levels: all, cars };
+  out.forEach((l, i) => { l.num = i + 1; l.id = "L" + (i + 1); });
+  return { levels: out, cars };
 }
 
 // endless: made-up, difficulty grows slowly; deterministic per index
 export function endlessLevel(n, cars) {
   const r = rng(9001 + n * 7919);
-  const g = Math.min(1, n / 20);
-  for (let tries = 0; tries < 400; tries++) {
-    const c = { a: 1 + Math.floor(r() * (2 + g * 4)), c: Math.floor(r() * (1 + g * 2.4)), b: r() < 0.3 + g * 0.2 ? 1 : 0, lug: r() < 0.5 ? 1 + Math.floor(r() * (1 + g * 2)) : 0, tow: r() < 0.1 + g * 0.15, nd: r() < 0.3 ? 1 : 0 };
-    if (c.a + c.c + c.b > 7 || c.a + c.c + c.b < 2) continue;
-    const items = makeItems(c, r);
+  const D = Math.min(0.95, 0.35 + n / 40);
+  for (let tries = 0; tries < 600; tries++) {
+    const spec = genSpec(r, D);
+    const people = spec.a + (spec.c || 0) + (spec.b || 0);
+    if (people < 3 || rulesUsed(spec) < (D > 0.5 ? 2 : 1)) continue;
+    const items = makeItems(spec, r);
+    if (items.length > 10) continue;
     const chooseMode = n % 3 === 2;
-    const set = [];
-    const pool = [...cars];
+    const set = []; const pool = [...cars];
     const k = chooseMode ? 3 : 4;
     while (set.length < k && pool.length) set.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
     const fits = set.filter((car) => solve(car, items));
     if (!fits.length) continue;
     if (chooseMode && fits.length === set.length) continue;
-    const cs = chooseMode ? set : [fits.sort((x, y) => x.total - y.total)[0]];
-    const lvl = { id: "E" + n, num: n, source: "made", group: "E", merged: false, tier: 5, items, cars: cs };
-    if (r() < 0.4) { const w = [...items, extraItem()]; if (solve(fits[0], w)) lvl.items = w; }
+    const best = fits.sort((x, y) => x.total - y.total)[0];
+    if (countSolutions(best, items, 30) > (D < 0.6 ? 30 : 12)) continue;
+    const lvl = { id: "E" + n, num: n, source: "made", group: "E", merged: false, tier: 6, spec, intro: [], items, cars: chooseMode ? set : [best] };
+    if (r() < 0.35) { const w = [...items, extraItem()]; if (solve(best, w)) lvl.items = w; }
     return lvl;
   }
-  return { id: "E" + n, num: n, source: "made", group: "E", tier: 5, merged: false, items: makeItems({ a: 2, c: 0, b: 0, lug: 0 }, r), cars: [cars[0]] };
+  const spec = { a: 2 };
+  return { id: "E" + n, num: n, source: "made", group: "E", tier: 6, merged: false, spec, intro: [], items: makeItems(spec, r), cars: [cars[0]] };
 }

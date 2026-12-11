@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runner data from the LOCAL debug copy (never production), read-only SELECT: every day's rides per car — destination,
-// distance, drive time, start/end (Asia/Jerusalem), adults / kids, stops. NO person names.
+// distance, drive time, start/end (Asia/Jerusalem), adults / kids, stops. First names only (owner approved 2026-12-11).
 //   node games/tools/export-runner.mjs  → games/data/runner.json
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,7 +17,9 @@ const json = psql(`
       (select p->>'place_id' from jsonb_array_elements(row->'route') p where p->>'kind' = 'destination' and p->>'leg' = 'out' limit 1) dest_id,
       (select count(*) from jsonb_array_elements(coalesce(row->'people','[]')) p where p->>'seat_kind' = 'adult') adults,
       (select count(*) from jsonb_array_elements(coalesce(row->'people','[]')) p where p->>'seat_kind' <> 'adult') kids,
-      (select count(*) from jsonb_array_elements(row->'route') p where p->>'kind' = 'stop') stops
+      (select count(*) from jsonb_array_elements(row->'route') p where p->>'kind' = 'stop') stops,
+      (select coalesce(json_agg(split_part(p->>'display_name', ' ', 1) order by ord), '[]'::json) from jsonb_array_elements(coalesce(row->'people','[]')) with ordinality t(p, ord) where nullif(p->>'display_name','') is not null) names,
+      (select coalesce(json_agg(p->>'name' order by (p->>'position')::int), '[]'::json) from jsonb_array_elements(row->'route') p where p->>'kind' = 'stop' and nullif(p->>'name','') is not null) stop_names
     from r join cars c on c.id = (row->>'car_id')::uuid
     where c.type = 'shared' and extract(epoch from (row->>'ends_at')::timestamptz - (row->>'starts_at')::timestamptz) < 16 * 3600
   ),
@@ -34,7 +36,7 @@ const json = psql(`
         'car', car, 'dest', dest, 'km', km, 'mins', mins,
         'start', round(extract(epoch from (s at time zone 'Asia/Jerusalem')::time) / 60),
         'end', round(extract(epoch from (e at time zone 'Asia/Jerusalem')::time) / 60),
-        'adults', adults, 'kids', kids, 'stops', stops) order by s)) z
+        'adults', adults, 'kids', kids, 'stops', stops, 'names', names, 'stopNames', stop_names) order by s)) z
       from y group by ride_day having count(distinct car) >= 2) q)
   );`);
 writeFileSync(path.join(out, "runner.json"), json);

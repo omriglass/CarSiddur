@@ -105,16 +105,22 @@ export function addFigure(P, tf, type, st, opt = {}) {
     P.box(tf, -0.35, -0.05, 0.1, 0.08, 0.5, 0.3, style); P.box(tf, 0.35, -0.05, 0.1, 0.08, 0.5, 0.3, style);
     z0 = 0.1; k = 0.74;
   } else if (type === "booster") { P.box(tf, 0, 0, 0, 0.7, 0.66, 0.2, S.paper === style ? S.grey : style); z0 = 0.2; k = 0.8; }
-  else if (type === "adult") k = 1;
   const f = (p) => tf([p[0] * k, p[1] * k, z0 + p[2] * k]);
-  P.box(f, 0, 0.26, 0, 0.5, 0.46, 0.16, style);
-  P.box(f, 0, -0.06, 0.1, 0.64, 0.36, 0.52, style);
-  P.sphere(f, [0, -0.04, 0.8], child ? 0.2 : 0.19 * 1, style);
+  const w = opt.build === "wide" ? 1.5 : opt.build === "slim" ? 0.66 : 1;
+  P.box(f, 0, 0.26, 0, 0.5 * w, 0.46, 0.16, style);
+  P.box(f, 0, -0.06, 0.1, 0.64 * w, 0.36, 0.52, style);
+  P.sphere(f, [0, -0.04, 0.8], child ? 0.2 : opt.build === "wide" ? 0.21 : opt.build === "slim" ? 0.17 : 0.19, style);
+  if (opt.build === "slim") P.line(f, [[-0.1, -0.2, 0.66], [0.1, -0.2, 0.66]], { lw: 2, bias: 0.3 }); // narrow shoulders
+  if (opt.build === "wide") P.line(f, [[-0.3, -0.24, 0.5], [0.3, -0.24, 0.5]], { lw: 2, bias: 0.3 }); // belt
+  if (opt.fussy) { // a few tear drops
+    P.line(f, [[-0.26, -0.1, 0.9], [-0.32, -0.1, 0.7]], { lw: 3, bias: 0.4, stroke: ACCENT });
+    P.line(f, [[0.26, -0.1, 0.9], [0.32, -0.1, 0.7]], { lw: 3, bias: 0.4, stroke: ACCENT });
+  }
 }
 export function addLuggage(P, tf, item, rot, style, o = {}) {
   const cells = rotCellsLocal(item.cells, rot);
   const set = new Set(cells.map((c) => c.join(",")));
-  const c = 0.68, h = o.h ?? 0.44;
+  const c = 0.68, h = o.h ?? (item.half ? 0.22 : 0.44);
   const first = cells[0];
   for (const [x, y] of cells) {
     const skip = [];
@@ -124,8 +130,9 @@ export function addLuggage(P, tf, item, rot, style, o = {}) {
     if (set.has(x + "," + (y - 1))) skip.push([0, -1, 0]);
     P.box(tf, (x + 0.5) * c, (y + 0.5) * c, 0, c - 0.03, c - 0.03, h, style, { skip, bias: 0.001 * (x + y) });
   }
-  // handle and a strap so it reads as a bag
-  P.box(tf, (first[0] + 0.5) * c, (first[1] + 0.5) * c, h, 0.3, 0.08, 0.1, style, { lw: 1.4, bias: 0.2 });
+  if (item.half) { // flat box: a diagonal tape line instead of a handle
+    P.line(tf, [[(first[0] + 0.2) * c, (first[1] + 0.25) * c, h + 0.005], [(first[0] + 0.8) * c, (first[1] + 0.75) * c, h + 0.005]], { lw: 2, bias: 0.3 });
+  } else P.box(tf, (first[0] + 0.5) * c, (first[1] + 0.5) * c, h, 0.3, 0.08, 0.1, style, { lw: 1.4, bias: 0.2 });
 }
 function rotCellsLocal(cells, rot) {
   let c = cells.map((p) => [...p]);

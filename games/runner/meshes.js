@@ -94,6 +94,46 @@ export function buildMeshes(R) {
   M.fence = up((() => { const mb = new MB(); mb.box(0, 0, 0, 0.07, 1.0, 0.07, PAL.trunk); mb.box(2, 0, 0, 0.07, 1.0, 0.07, PAL.trunk); mb.box(1, 0.55, 0, 1.05, 0.08, 0.04, rgb(0xb89a70)); mb.box(1, 0.85, 0, 1.05, 0.08, 0.04, rgb(0xb89a70)); return mb; })());
   M.rockS = up(new MB().sphere(0, 0.3, 0, 0.7, 0.4, 0.6, PAL.rock, 6, 3));
   M.sunflower = up((() => { const mb = new MB(); mb.cyl(0, 0.6, 0, 0.04, 1.2, PAL.oliveDark, "y", 0.04, 4); mb.cyl(0, 1.3, 0.06, 0.34, 0.08, PAL.yellow, "z", 0.34, 8); mb.cyl(0, 1.3, 0.1, 0.17, 0.08, rgb(0x5a3a22), "z", 0.17, 7); return mb; })());
+
+  // ---- set pieces ----
+  M.ramp = up((() => {
+    const mb = new MB(), W = 3.0, hi = 0.95, a = [-W, 0.02, 1.8], b = [W, 0.02, 1.8], c = [W, hi, -1.8], d = [-W, hi, -1.8], ctr = [0, 0.4, 0];
+    mb.quad(a, b, c, d, rgb(0xc58a3a), ctr);
+    mb.quad([-W, 0.02, -1.8], [W, 0.02, -1.8], c, d, rgb(0x8a5a2a), ctr);
+    mb.tri(a, d, [-W, 0.02, -1.8], rgb(0x8a5a2a), ctr); mb.tri(b, c, [W, 0.02, -1.8], rgb(0x8a5a2a), ctr);
+    for (let i = 0; i < 5; i++) { const t0 = 0.1 + i * 0.18, y0 = 0.02 + (hi - 0.02) * t0, z0 = 1.8 - 3.6 * t0, t1 = t0 + 0.09, y1 = 0.02 + (hi - 0.02) * t1 + 0.02, z1 = 1.8 - 3.6 * t1; mb.quad([-W, y0 + 0.02, z0], [W, y0 + 0.02, z0], [W, y1, z1], [-W, y1, z1], i % 2 ? PAL.cream : PAL.red, ctr); }
+    return mb;
+  })());
+  M.pit = up((() => { const mb = new MB(); mb.flat(0, 0.06, 0, 3.25, 7, rgb(0x34231e)); mb.flat(0, 0.065, 0, 2.9, 6.4, rgb(0x170e0c)); for (let i = -3; i <= 3; i++) { mb.flat(i * 0.9, 0.067, 6.9, 0.35, 0.18, rgb(0x34231e)); mb.flat(i * 0.9 + 0.4, 0.067, -6.9, 0.35, 0.18, rgb(0x34231e)); } return mb; })());
+  M.warnPost = up((() => { const mb = new MB(); mb.box(0, 0, 0, 0.1, 1.2, 0.1, PAL.cream); mb.box(0, 0.7, 0, 0.14, 0.2, 0.12, PAL.red); mb.box(0, 1.0, 0, 0.14, 0.2, 0.12, PAL.yellow); return mb; })());
+  M.laneBlock = up((() => { const mb = new MB(); mb.box(0, 0, 0, 0.95, 0.95, 1.9, rgb(0xd9d2c4), 0.8, 1.9); mb.box(0, 0.95, 0, 0.8, 0.1, 1.9, PAL.red, 0.8, 1.9); for (let i = 0; i < 4; i++) mb.box(0, 0.4, -1.5 + i, 0.97, 0.3, 0.22, i % 2 ? PAL.orange : PAL.red, 0.97, 0.22); return mb; })());
+  M.rail = up((() => { const mb = new MB(); for (const z of [-1.9, 0, 1.9]) mb.box(0, 0, z, 0.1, 1.1, 0.1, rgb(0x6e6e72)); mb.box(0, 0.95, 0, 0.08, 0.1, 2.0, rgb(0xb8b8bc)); mb.box(0, 0.5, 0, 0.06, 0.08, 2.0, rgb(0xb8b8bc)); return mb; })());
+  M.deck = up(new MB().flat(0, 0.04, 0, 3.25, 2.0, rgb(0x8f8a84)));
+  M.grid = up((() => { const mb = new MB(); mb.flat(0, 0.05, 0, 3.25, 4, rgb(0x2a2224)); for (let i = 0; i < 9; i++) mb.flat(0, 0.07, -3.6 + i * 0.9, 3.1, 0.2, i % 2 ? rgb(0xd9d2c4) : rgb(0xa8a8ac)); return mb; })());
+  M.roundabout = up((() => {
+    const mb = new MB(); mb.ring(0, 0.045, 0, 3.2, 8.6, PAL.asphalt, 28); mb.ring(0, 0.05, 0, 8.3, 8.6, PAL.white, 28); mb.ring(0, 0.05, 0, 3.2, 3.5, PAL.white, 28);
+    mb.disc(0, 0.06, 0, 3.1, 3.1, rgb(0x9aa043), 14); mb.ring(0, 0.065, 0, 2.8, 3.2, PAL.cream, 14);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.2832; mb.flat(Math.cos(a) * 5.9, 0.052, Math.sin(a) * 5.9, 0.12, 0.7, PAL.white); }
+    return mb;
+  })());
+  // ---- animals ----
+  M.birdBody = up(new MB().sphere(0, 0, 0, 0.2, 0.17, 0.32, rgb(0x2f2a33), 6, 4).sphere(0, 0.06, -0.3, 0.12, 0.12, 0.12, rgb(0x2f2a33), 5, 3).box(0, 0.03, -0.42, 0.04, 0.04, 0.1, PAL.yellow));
+  M.wingR = up(new MB().box(0.4, 0, 0, 0.4, 0.04, 0.2, rgb(0x4a4352), 0.28, 0.1));
+  M.wingL = up(new MB().box(-0.4, 0, 0, 0.4, 0.04, 0.2, rgb(0x4a4352), 0.28, 0.1));
+  M.hen = up((() => { const mb = new MB(); mb.sphere(0, 0.4, 0.05, 0.3, 0.27, 0.34, rgb(0xf6f0e0), 7, 4); mb.sphere(0, 0.72, -0.25, 0.14, 0.17, 0.14, rgb(0xf6f0e0), 6, 4); mb.box(0, 0.86, -0.25, 0.04, 0.12, 0.1, PAL.red); mb.box(0, 0.7, -0.42, 0.05, 0.05, 0.08, PAL.yellow); mb.sphere(0, 0.5, 0.38, 0.12, 0.2, 0.1, rgb(0xd9a45a), 5, 3); mb.cyl(-0.1, 0.1, 0, 0.03, 0.2, PAL.yellow, "y", 0.03, 4); mb.cyl(0.1, 0.1, 0, 0.03, 0.2, PAL.yellow, "y", 0.03, 4); return mb; })());
+  M.dog = up((() => { const mb = new MB(), c = rgb(0x8a5a34); mb.sphere(0, 0.55, 0.1, 0.28, 0.27, 0.55, c, 7, 4); mb.sphere(0, 0.82, -0.55, 0.22, 0.22, 0.24, c, 6, 4); mb.box(0, 0.76, -0.82, 0.1, 0.1, 0.12, rgb(0x2a1a14)); mb.box(-0.16, 0.9, -0.5, 0.06, 0.2, 0.08, rgb(0x5a3a22)); mb.box(0.16, 0.9, -0.5, 0.06, 0.2, 0.08, rgb(0x5a3a22)); mb.cyl(0, 0.8, 0.68, 0.05, 0.4, c, "z", 0.03, 4); for (const [x, z] of [[-0.15, -0.3], [0.15, -0.3], [-0.15, 0.5], [0.15, 0.5]]) mb.cyl(x, 0.2, z, 0.06, 0.4, c, "y", 0.05, 4); return mb; })());
+  const camelMB = (c, big) => {
+    const mb = new MB(), d = mul(c, 0.7), k = big ? 1 : 0.62;
+    mb.sphere(0, 1.8 * k, 0.2, 0.62 * k, 0.7 * k, 1.3 * k, c, 8, 5);
+    if (big) { mb.sphere(0, 2.65, 0.3, 0.4, 0.5, 0.5, c, 6, 4); }
+    mb.box(0, 2.0 * k, -0.9 * k, 0.2 * k, 1.2 * k, 0.2 * k, c, 0.14 * k, 0.16 * k, -0.4 * k);
+    mb.sphere(0, (3.3 * (big ? 1 : 0.8)) * k, -1.5 * k, 0.26 * k, 0.26 * k, 0.4 * k, c, 6, 4);
+    mb.box(-0.16 * k, 3.5 * k, -1.45 * k, 0.05 * k, 0.3 * k * (big ? 0.5 : 2.2), 0.06 * k, d);
+    mb.box(0.16 * k, 3.5 * k, -1.45 * k, 0.05 * k, 0.3 * k * (big ? 0.5 : 2.2), 0.06 * k, d);
+    for (const [x, z] of [[-0.35, -0.8], [0.35, -0.8], [-0.35, 1.0], [0.35, 1.0]]) mb.cyl(x * k, 0.6 * k, z * k, 0.11 * k, 1.2 * k, d, "y", 0.08 * k, 5);
+    return mb;
+  };
+  M.camel = up(camelMB(rgb(0xc9965a), true)); M.donkey = up(camelMB(rgb(0x9a948c), false));
   M.puff = up(new MB().sphere(0, 0, 0, 1, 0.8, 1, rgb(0xe8cfa6), 6, 3));
   M.gate = (() => {
     const mb = new MB();

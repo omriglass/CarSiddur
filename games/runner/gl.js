@@ -76,7 +76,7 @@ export class MB {
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aHull; attribute vec3 aCol; attribute vec2 aUV;
-uniform mat4 uProj, uView; uniform vec3 uOff; uniform vec3 uScale; uniform float uYaw, uRoll, uHull, uCarZ; uniform vec2 uBend; uniform vec3 uCam;
+uniform mat4 uProj, uView; uniform vec3 uOff; uniform vec3 uScale; uniform float uYaw, uRoll, uHull, uCarZ, uDir; uniform vec2 uBend; uniform vec3 uCam;
 uniform float uFogN, uFogF;
 varying vec3 vN; varying vec3 vCol; varying float vFog; varying vec2 vUV;
 vec3 xf(vec3 p){
@@ -92,7 +92,7 @@ void main(){
   vec3 w = xf(aPos);
   float dist = length(w - uCam);
   if (uHull > 0.0) w += nx(aHull) * uHull * (0.55 + dist * 0.07);
-  float d = max(0.0, uCarZ - w.z);
+  float d = max(0.0, (w.z - uCarZ) * uDir);
   w.x += uBend.x * d * d; w.y -= uBend.y * d * d;
   vec4 v = uView * vec4(w, 1.0);
   gl_Position = uProj * v;
@@ -166,7 +166,7 @@ export function createRenderer(canvas) {
   if (!gl) throw new Error("no webgl");
   const prog = compile(gl, VS, FS), sky = compile(gl, SKY_VS, SKY_FS);
   const A = { pos: gl.getAttribLocation(prog, "aPos"), nrm: gl.getAttribLocation(prog, "aNrm"), hull: gl.getAttribLocation(prog, "aHull"), col: gl.getAttribLocation(prog, "aCol"), uv: gl.getAttribLocation(prog, "aUV") };
-  const U = {}; for (const n of ["uProj", "uView", "uOff", "uScale", "uYaw", "uRoll", "uHull", "uCarZ", "uBend", "uCam", "uFogN", "uFogF", "uLight", "uFogCol", "uTint", "uShadeTone", "uDot", "uPass", "uAlpha", "uFlash", "uTex", "uUseTex"]) U[n] = gl.getUniformLocation(prog, n);
+  const U = {}; for (const n of ["uProj", "uView", "uOff", "uScale", "uYaw", "uRoll", "uHull", "uCarZ", "uDir", "uBend", "uCam", "uFogN", "uFogF", "uLight", "uFogCol", "uTint", "uShadeTone", "uDot", "uPass", "uAlpha", "uFlash", "uTex", "uUseTex"]) U[n] = gl.getUniformLocation(prog, n);
   const SU = {}; for (const n of ["uHorizon", "uAspect", "uSunX", "uSunY", "uTop", "uMid", "uLow", "uSun", "uDot"]) SU[n] = gl.getUniformLocation(sky, n);
   const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const skyA = gl.getAttribLocation(sky, "aP");
@@ -202,7 +202,7 @@ export function createRenderer(canvas) {
     return R.upload(mb);
   };
   R.begin = (cam, env) => {
-    const { pos, target, fov, bend, carZ } = cam;
+    const { pos, target, fov, bend, carZ } = cam; const dir = cam.dir ?? -1;
     R.camPos = pos;
     gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const asp = R.width / R.height;
@@ -225,10 +225,19 @@ export function createRenderer(canvas) {
     gl.useProgram(prog);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniformMatrix4fv(U.uProj, false, proj); gl.uniformMatrix4fv(U.uView, false, view);
-    gl.uniform3fv(U.uCam, pos); gl.uniform1f(U.uCarZ, carZ); gl.uniform2fv(U.uBend, bend);
+    gl.uniform3fv(U.uCam, pos); gl.uniform1f(U.uCarZ, carZ); gl.uniform1f(U.uDir, dir); R.proj = proj; R.viewM = view; R.bend = bend; R.carZ = carZ; R.dir = dir; gl.uniform2fv(U.uBend, bend);
     gl.uniform3fv(U.uLight, frame.light); gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uShadeTone, env.shade);
     gl.uniform1f(U.uFogN, env.fogN); gl.uniform1f(U.uFogF, env.fogF); gl.uniform1f(U.uDot, 5.5 * R.dpr); gl.uniform1i(U.uTex, 0);
     R.lastMesh = null; R.calls = 0;
+  };
+  /** world point -> CSS pixels (same road bend as the shader); null if behind the camera */
+  R.project = (p) => {
+    let [x, y, z] = p; const d = Math.max(0, (z - R.carZ) * R.dir); x += R.bend[0] * d * d; y -= R.bend[1] * d * d;
+    const v = R.viewM, q = R.proj, c = [0, 0, 0, 0];
+    const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = v[2] * x + v[6] * y + v[10] * z + v[14], vw = 1;
+    const cx = q[0] * vx, cy = q[5] * vy, cw = -vz; if (cw <= 0.1) return null;
+    const k = R.canvas.clientWidth / R.width * R.dpr;
+    return { x: (cx / cw * 0.5 + 0.5) * R.canvas.clientWidth, y: (1 - (cy / cw * 0.5 + 0.5)) * R.canvas.clientHeight };
   };
   const bindMesh = (m) => {
     if (R.lastMesh === m) return; R.lastMesh = m;
@@ -253,7 +262,7 @@ export function createRenderer(canvas) {
   };
   R.drawTex = (m, tex, o = {}) => {
     bindMesh(m); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0); gl.uniform3f(U.uScale, 1, 1, 1);
+    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0); gl.uniform3f(U.uScale, o.s || 1, o.s || 1, o.s || 1);
     gl.uniform1f(U.uYaw, o.yaw || 0); gl.uniform1f(U.uRoll, 0); gl.uniform3f(U.uTint, 1, 1, 1);
     gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uFlash, 0); gl.uniform1f(U.uUseTex, 1); gl.uniform1f(U.uPass, 0); gl.uniform1f(U.uHull, 0);
     gl.drawArrays(gl.TRIANGLES, 0, m.count); gl.uniform1f(U.uUseTex, 0); R.calls++;

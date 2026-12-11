@@ -3,6 +3,25 @@ const WD = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 export const dayLabel = (date) => { const [y, m, d] = date.split("-").map(Number); const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); return `יום ${WD[w]} ${d}.${m}`; };
 export const hhmm = (min) => { min = Math.round(min); return String(Math.floor(min / 60) % 24).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); };
 
+const COMMON = ["נועם", "דנה", "יובל", "מאיה", "איתי", "שירה", "עומר", "תמר", "גל", "רוני", "אורי", "ליאור", "נטע", "דור", "הילה", "אסף", "מיכל", "עידו", "רותם", "שקד"];
+const STOPS = ["תחנת הדלק", "צומת מגידו", "הכניסה למושב", "הקניון", "התחנה המרכזית", "בית החולים"];
+const hashStr = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** riders (first names, the driver excluded: that is the player) and the stops where some of them get off */
+function planRide(r, i, key) {
+  let seed = hashStr(key + r.dest) % 2147483647 || 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const real = (r.names || []).slice(1).filter(Boolean), driver = (r.names || [])[0] || null;
+  const want = [2, 3, 5, 6, 7][Math.min(i, 4)], total = Math.max(1, Math.min(8, Math.max(real.length, want)));
+  const riders = real.slice(0, 8);
+  const pool = COMMON.filter((n) => !riders.includes(n) && n !== driver);
+  while (riders.length < total) riders.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0] || "אורח");
+  let m = total > 4 ? Math.ceil((total - 4) / 3) : 0;
+  const realStops = [...new Set((r.stopNames || []).filter((x) => x && x !== "גבעת חביבה" && x !== r.dest))];
+  m = Math.min(Math.max(m, Math.min(realStops.length, 2)), total - 1);
+  const stations = realStops.slice(0, m); const sp = STOPS.filter((x) => !stations.includes(x));
+  while (stations.length < m) stations.push(sp.splice(Math.floor(rnd() * sp.length), 1)[0]);
+  return { riders, stations, driver };
+}
+
 function chainsFrom(days) {
   const out = [];
   for (const day of days) {
@@ -13,9 +32,9 @@ function chainsFrom(days) {
     if (!best) continue;
     const rides = best.rides.slice(0, 5).map((r, i, a) => ({
       dest: r.dest, km: r.km ?? Math.round((r.mins || 20) * 0.8), mins: r.mins || 20, start: r.start, end: r.end,
-      people: Math.max(1, Math.min(4, (r.adults || 0) + (r.kids || 0))), kids: Math.min(r.kids || 0, 3), stops: r.stops || 0,
-      nextStart: i + 1 < a.length ? a[i + 1].start : null,
+      nextStart: i + 1 < a.length ? a[i + 1].start : null, ...planRide(r, i, day.date + best.car),
     }));
+    for (const rd of rides) rd.people = rd.riders.length;
     out.push({ key: `${day.date}|${best.car}`, date: day.date, car: best.car, carIdx: 0, rides });
   }
   return out;
