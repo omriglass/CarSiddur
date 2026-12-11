@@ -1,7 +1,7 @@
 :root{--bg:#060605;--hous:#0d0d0b;--tile:#2a2927;--tile2:#201f1d;--ink:#efe2b4;--dim:#7d7557;--amber:#ffa800;--line:#000;
---font:"Bahnschrift Condensed","Roboto Condensed","Arial Narrow","Liberation Sans Narrow","DejaVu Sans Condensed","Noto Sans Hebrew",monospace}
+--sans:system-ui,"Noto Sans Hebrew","Segoe UI",Arial,sans-serif;--mono:"Bahnschrift Condensed","Roboto Condensed","Arial Narrow","Liberation Sans Narrow","DejaVu Sans Condensed","Noto Sans Hebrew",monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #app{height:100dvh;max-width:480px;margin:0 auto;background:var(--hous);border-inline:2px solid #000;position:relative}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
 .hidden{display:none!important}
@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .plate .flap-line.big .tile{color:var(--amber)}
 .plate #t-sub,.plate #r-sub{--fs:15px;margin-top:6px}
 /* keys */
-.key{font:600 17px var(--font);color:var(--ink);background:#2c2b28;border:0;border-bottom:4px solid #000;border-inline:1px solid #111;padding:0 10px;min-height:52px;cursor:pointer;border-radius:0}
+.key{font:700 17px var(--sans);color:var(--ink);background:#2c2b28;border:0;border-bottom:4px solid #000;border-inline:1px solid #111;padding:0 10px;min-height:52px;cursor:pointer;border-radius:0}
 .key:active{transform:translateY(3px);border-bottom-width:1px}
 .key.amber{color:#120d00;background:var(--amber)}
 .key.sm{min-height:36px;font-size:14px;padding:0 10px}
@@ -153,3 +153,60 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .real{--fs:14px;display:flex;justify-content:center;color:var(--dim);margin-bottom:8px}
 .rrow>span.winner .tile,.rrow>span.winner .tile .h{background:var(--amber)}
 .rrow>span.winner .tile .h.bot{background:#e89a00}
+
+/* v4: plain readable Hebrew; flaps only for numbers/titles */
+.plain{font-weight:700;letter-spacing:0;color:var(--ink);font-size:15px;line-height:1.3;--fs:15px}
+.plain.flap,.flap-line.plain{display:block}
+.how{color:#cfc596;font-size:15px}
+.row .r-n{font-size:15px;color:#cfc596;font-weight:600}
+.row .r-day.plain{font-size:17px;color:var(--amber)}
+.plate #t-sub{font-size:17px;color:#cfc596}
+.topbar #g-day.plain{font-size:16px;text-align:center}
+.side .lab.hi{font-size:16px;color:var(--amber)}
+.cap{font-size:12px;color:#b9ae85;font-weight:600}
+.card{padding:8px 10px 11px}
+.card .src{font-size:13px;color:#b9ae85;font-weight:600;margin-bottom:2px}
+.card .dest{font-size:25px;line-height:1.15;color:#fff3c8}
+.card-sub .flap-line{--fs:17px}
+#c-ppl{font-size:15px;display:inline-block}
+#c-tag{font-size:15px;color:#120d00;background:var(--amber);padding:0 8px;display:inline-block}
+#c-tag:empty{display:none}
+.next .tiny,.next .plain{font-size:12px;color:#b9ae85;font-weight:600}
+.next{width:36%}
+.status{font-size:16px;color:var(--amber);min-height:22px;display:block;text-align:center;font-weight:700}
+.rrow>span.plain{font-size:16px;display:block;color:var(--ink)}
+.rrow.hd>span.plain{font-size:15px;color:#b9ae85;text-align:center}
+.rrow>span.winner.plain,.rrow.hd>span.winner.plain{color:#120d00;background:var(--amber);text-align:center;margin:-8px 0;padding:8px 0}
+.rrow>span.plain:first-child{text-align:start}
+.real{font-size:15px;color:#cfc596;display:block;text-align:center}
+.plate #r-sub{font-size:16px;color:#cfc596}
+.howto .hint{font-size:17px;color:var(--amber);text-align:center;display:block}
+.howto li span{font-size:19px}
+/* ride blocks */
+.ride .lbl.plain{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;padding:2px 3px;color:#fff3c8;line-height:1.15}
+.ride .lbl{display:block}
+.hrs{white-space:pre;font-size:11px;line-height:1.15;color:#d8cda0;font-weight:600}
+/* fits / dims / merge */
+.bv-col.dim::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:6;pointer-events:none}
+.bv-car.dim{opacity:.4}
+.bv-col.fit{outline:2px solid var(--amber);outline-offset:-2px;z-index:1}
+.bv-car.merge{background:var(--amber)}.bv-car.merge span{color:#120d00}
+.ride.mergeable{outline:2px solid var(--amber);outline-offset:-2px;z-index:7}
+.mbadge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--amber);color:#120d00;font-weight:800;font-size:13px;padding:2px 5px;white-space:nowrap;z-index:8;animation:badge .7s ease-in-out infinite alternate}
+@keyframes badge{from{transform:translate(-50%,-50%) scale(1)}to{transform:translate(-50%,-50%) scale(1.18)}}
+.ghost{display:flex;align-items:center;justify-content:center;color:var(--amber);font-weight:800;font-size:14px;white-space:nowrap}
+.ghost.merge{color:#120d00}
+.toast{position:absolute;left:12px;right:12px;top:34%;z-index:40;background:var(--amber);color:#120d00;font-size:18px;font-weight:800;padding:12px 14px;text-align:center;white-space:pre-line;line-height:1.35;pointer-events:none;border-bottom:4px solid #000}
+.toast.pop{animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+.controls{direction:ltr}
+.controls .sm2{direction:rtl}
+
+.tile,.h{font-family:var(--mono)}
+.plain,.status,.ride,.bv-car,.ghost,.mbadge,.toast,.how,.hrs{font-family:var(--sans)}
+.bv-head{height:30px}
+.bv-car span{writing-mode:horizontal-tb;transform:none;font-size:12.5px;font-weight:700;text-align:center;line-height:1}
+.bv-car.fits::after{left:20%;right:20%;height:3px}
+.ride .lbl.plain{white-space:normal;overflow:hidden;text-overflow:clip;font-size:12px;line-height:1.2;padding:2px 3px;word-break:keep-all;overflow-wrap:normal;font-weight:700}
+.rrow>span.winner .tile::after{display:none}
+.rrow>span.winner .tile .h.top{border-bottom:0}

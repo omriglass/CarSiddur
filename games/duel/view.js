@@ -1,6 +1,5 @@
 // BoardView: draws a Board as car columns x time rows (time flows down). Hit testing is by column only.
 import { START, END, ROWS, fmt } from "./engine.js";
-import { flip } from "./flap.js";
 const pct = (m) => ((m - START) / (END - START)) * 100;
 export class BoardView {
   constructor(root, board, { mini = false, onColumn = null } = {}) {
@@ -25,7 +24,9 @@ export class BoardView {
       if (onColumn) c.addEventListener("pointerdown", (e) => { e.preventDefault(); onColumn(i); });
     });
     this.body.append(lines, cols);
+    this.fitHeads = () => { if (!mini) for (const h of this.heads) { const s = h.firstChild; s.style.fontSize = ""; if (s.scrollWidth > h.clientWidth - 2) s.style.fontSize = "11px"; } };
     if (mini) root.append(this.body); else root.append(this.head, this.body);
+    requestAnimationFrame(() => this.fitHeads());
   }
   sync() {
     const seen = new Set();
@@ -41,16 +42,15 @@ export class BoardView {
         el.style.top = pct(r.dep) + "%"; el.style.height = pct(r.ret) - pct(r.dep) + "%";
         el.classList.toggle("merged", (r.merged || 1) > 1);
         if (!this.mini) {
-          const dur = r.ret - r.dep;
-          const w = this.cols[c].clientWidth - 8, cap = Math.max(0, Math.floor(w / (11 * 0.74 + 1)));
-          const full = r.isGarage ? "מוסך" : r.dest, first = full.split(" ")[0];
-          const label = full.length <= cap ? full : first.length <= cap ? first : "";
-          const hrs = el.offsetHeight >= 36 && w >= 34 ? fmt(r.dep) : "";
-          const key = label + "|" + hrs;
+          const dur = r.ret - r.dep, H = el.offsetHeight;
+          const full = r.isGarage ? "מוסך" : r.dest;
+          const key = full + "|" + H + "|" + r.dep + "|" + r.ret;
           if (el._key !== key) {
-            el._key = key; flip(el._lbl, label, { delay: 300 });
+            el._key = key;
+            const label = this.fitLabel(el._lbl, full, H >= 44 ? 2 : 1);
             if (!el._hrs) { el._hrs = document.createElement("div"); el._hrs.className = "hrs"; el.append(el._hrs); }
-            el._hrs.textContent = hrs;
+            const room = H - (label ? el._lbl.offsetHeight : 0);
+            el._hrs.textContent = r.isGarage ? "" : room >= 30 ? fmt(r.dep) + "\n" + fmt(r.ret) : room >= 16 ? fmt(r.dep) : "";
           }
           el.classList.toggle("short", dur <= 30);
         }
@@ -58,14 +58,35 @@ export class BoardView {
     });
     for (const [id, el] of this.els) if (!seen.has(id)) { el.remove(); this.els.delete(id); }
   }
+  fitLabel(lbl, full, maxLines) {
+    const first = full.split(" ")[0];
+    for (const text of full === first ? [full] : [full, first]) {
+      for (const fs of [12, 11, 10]) {
+        lbl.style.fontSize = fs + "px"; lbl.textContent = text;
+        const lines = Math.round((lbl.scrollHeight - 4) / (fs * 1.2));
+        if (lbl.scrollWidth <= lbl.clientWidth && lines <= maxLines) return text;
+      }
+    }
+    lbl.textContent = ""; return "";
+  }
+  setMergeTargets(ids) {
+    for (const [id, el] of this.els) {
+      const on = ids.has(id); el.classList.toggle("mergeable", on);
+      if (on && !el._b) { el._b = document.createElement("div"); el._b.className = "mbadge"; el._b.textContent = "איחוד ✓"; el.append(el._b); }
+      if (!on && el._b) { el._b.remove(); el._b = null; }
+    }
+  }
   setGhost(col, dep, ret, ok, merge) {
     if (!this.ghost) { this.ghost = document.createElement("div"); this.ghost.className = "ghost"; }
     this.cols[col].append(this.ghost);
     this.ghost.style.top = pct(dep) + "%"; this.ghost.style.height = pct(ret) - pct(dep) + "%";
-    this.ghost.className = "ghost " + (ok ? (merge ? "merge" : "ok") : "bad");
+    this.ghost.className = "ghost " + (ok ? (merge ? "merge" : "ok") : "bad"); this.ghost.textContent = merge ? "איחוד ✓" : "";
   }
   hideGhost() { this.ghost && this.ghost.remove(); }
-  mark(fits) { this.heads.forEach((h, i) => h.classList.toggle("fits", !!fits[i])); this.cols.forEach((c, i) => c.classList.toggle("dim", fits[i] === false)); }
+  mark(fits, merges = []) {
+    this.heads.forEach((h, i) => { h.classList.toggle("fits", !!fits[i]); h.classList.toggle("merge", !!merges[i]); h.classList.toggle("dim", fits[i] === false); });
+    this.cols.forEach((c, i) => { c.classList.toggle("dim", fits[i] === false); c.classList.toggle("fit", !!fits[i]); });
+  }
   select(i) { this.cols.forEach((c, k) => c.classList.toggle("sel", k === i)); this.heads.forEach((c, k) => c.classList.toggle("sel", k === i)); }
   shake(i) { const c = this.cols[i]; c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake"); }
 }

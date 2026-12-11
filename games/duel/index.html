@@ -12,17 +12,18 @@
   <section id="s-title" class="screen">
     <header class="plate">
       <div id="t-name" class="flap-line big"></div>
-      <div id="t-sub" class="flap-line"></div>
+      <div id="t-sub" class="flap-line plain"></div>
     </header>
     <div class="how">
-      <p>בקשות נוסעים מגיעות אחת אחת. לחצו על עמודת רכב כדי לשבץ — הבקשה נשארת בשעות שלה.</p>
-      <p>שיבוץ צמוד או איחוד לאותו יעד שולחים לבוט בקשה דחופה או מוסך. מי שרשימת ההמתנה שלו עולה על הגדרה — מפסיד.</p>
+      <p>בקשות נסיעה אמיתיות מגיעות אחת אחת. לחצו על עמודת רכב כדי לשבץ.</p>
+      <p>איחוד או שיבוץ צמוד שולחים לבוט בקשה דחופה או מוסך. רשימת המתנה מעל 5 — מפסידים.</p>
     </div>
     <div class="levels" id="levels"></div>
     <div id="days" class="days"></div>
   </section>
 
   <section id="s-game" class="screen hidden">
+    <div id="toast" class="toast hidden"></div>
     <div class="topbar">
       <button id="g-quit" class="key sm" aria-label="יציאה">יציאה</button>
       <div id="g-day" class="flap-line"></div>
@@ -30,25 +31,26 @@
     </div>
     <div class="botrow">
       <div id="bot-view" class="botview"></div>
-      <div class="side"><div class="flap-line lab hi" id="bot-lab"></div><div class="cap">נוסעים</div><div class="flap-line num" id="bot-people"></div><div class="cap">המתנה</div><div class="meter" id="bot-wait"></div></div>
+      <div class="side"><div class="flap-line lab hi plain" id="bot-lab"></div><div class="cap">נוסעים</div><div class="flap-line num" id="bot-people"></div><div class="cap">המתנה</div><div class="meter" id="bot-wait"></div></div>
     </div>
     <div class="card" id="card">
       <div class="card-main">
-        <div class="flap-line dest" id="c-dest"></div>
-        <div class="card-sub"><span class="flap-line" id="c-time" dir="ltr"></span><span class="flap-line" id="c-ppl"></span><span class="flap-line tag" id="c-tag"></span></div>
+        <div class="plain src" id="c-src"></div>
+        <div class="flap-line dest plain" id="c-dest"></div>
+        <div class="card-sub"><span class="flap-line" id="c-time" dir="ltr"></span><span class="flap-line plain" id="c-ppl"></span><span class="flap-line tag plain" id="c-tag"></span></div>
       </div>
-      <div class="next"><div class="flap-line tiny" id="n-lab"></div><div class="flap-line tiny" id="n-1"></div><div class="flap-line tiny" id="n-2"></div></div>
+      <div class="next"><div class="flap-line tiny plain" id="n-lab"></div><div class="flap-line tiny plain" id="n-1"></div><div class="flap-line tiny plain" id="n-2"></div></div>
       <div class="timer"><b id="timer-bar"></b></div>
     </div>
-    <div class="status flap-line" id="status"></div>
+    <div class="status flap-line plain" id="status"></div>
     <div class="mine">
       <div id="my-view" class="myview"></div>
-      <div class="side right"><div class="flap-line lab hi" id="my-lab"></div><div class="cap">נוסעים</div><div class="flap-line num" id="my-people"></div><div class="cap">המתנה</div><div class="meter" id="my-wait"></div></div>
+      <div class="side right"><div class="flap-line lab hi plain" id="my-lab"></div><div class="cap">נוסעים</div><div class="flap-line num" id="my-people"></div><div class="cap">המתנה</div><div class="meter" id="my-wait"></div></div>
     </div>
     <div class="controls">
-      <button class="key" id="b-left">‹</button>
+      <button class="key" id="b-left" aria-label="שמאלה">‹</button>
       <button class="key amber wide" id="b-drop">שבץ</button>
-      <button class="key" id="b-right">›</button>
+      <button class="key" id="b-right" aria-label="ימינה">›</button>
       <button class="key sm2" id="b-m30">חצי שעה קודם</button>
       <button class="key sm2" id="b-p30">חצי שעה אחר כך</button>
       <button class="key sm2" id="b-wait">להמתנה</button>
@@ -62,13 +64,13 @@
       <li><b>2</b><span id="h-2"></span></li>
       <li><b>3</b><span id="h-3"></span></li>
     </ol>
-    <div class="flap-line hint" id="h-go"></div>
+    <div class="flap-line hint plain" id="h-go"></div>
   </div>
   <section id="s-result" class="screen hidden">
-    <header class="plate"><div id="r-head" class="flap-line big"></div><div id="r-sub" class="flap-line"></div></header>
+    <header class="plate"><div id="r-head" class="flap-line big"></div><div id="r-sub" class="flap-line plain"></div></header>
     <div id="r-table" class="rtable"></div>
     <div class="rboards"><div><div class="cap">אתם</div><div id="rb-me" class="rb"></div></div><div><div class="cap">הבוט</div><div id="rb-bot" class="rb"></div></div></div>
-    <div id="r-real" class="flap-line real"></div>
+    <div id="r-real" class="flap-line real plain"></div>
     <div class="rbtns"><button class="key amber" id="r-again">שוב</button><button class="key" id="r-days">יום אחר</button></div>
   </section>
 </main>

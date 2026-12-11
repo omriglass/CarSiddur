@@ -25,8 +25,9 @@ function renderLevels() {
 function row(left, mid, right, spec) {
   const b = document.createElement("button"); b.className = "row";
   const a = document.createElement("span"); const m = document.createElement("span"); const c = document.createElement("span");
-  b.append(a, m, c); flip(a, left, { instant: true }); flip(m, mid, { instant: true }); flip(c, right, { instant: true, dir: "ltr" });
-  a.className = "r-day"; m.className = "r-n"; c.className = "r-best";
+  b.append(a, m, c);
+  a.className = "r-day" + (spec.fake ? " plain" : ""); m.className = "r-n plain"; c.className = "r-best";
+  flip(a, left, { instant: true }); flip(m, mid, { instant: true }); flip(c, right, { instant: true, dir: "ltr" });
   b.onclick = () => { snd.unlock(); start(spec); };
   return b;
 }
@@ -37,7 +38,7 @@ function renderDays() {
   for (const d of days()) {
     const { wd, dm } = dayLabel(d.date);
     const bst = best[bestKey(d.date)];
-    box.append(row(`${wd} ${rv(dm)}`, `${rv(d.requests.length)} בקשות`, bst ? `${bst.people}${bst.won ? "*" : ""}` : "", { date: d.date }));
+    box.append(row(`${wd} ${rv(dm)}`, `${d.requests.length} בקשות`, bst ? `${bst.people}${bst.won ? "*" : ""}` : "", { date: d.date }));
   }
 }
 function start(spec) {
@@ -47,15 +48,15 @@ function start(spec) {
   const first = !localStorage.getItem("duel.seen");
   game = new Game(day, level, onEnd, first);
   if (first) howto(game);
-  if (spec.fake) flip($("g-day"), "יום מומצא");
-  else { const l = dayLabel(spec.date); flip($("g-day"), `${l.wd} ${rv(l.dm)}`); }
+  if (spec.fake) { $("g-day").classList.add("plain"); flip($("g-day"), "יום מומצא"); }
+  else { const l = dayLabel(spec.date); $("g-day").classList.remove("plain"); flip($("g-day"), `${l.wd} ${rv(l.dm)}`); }
 }
 function howto(g) {
   const o = $("howto"); o.classList.remove("hidden");
   flip($("h-title"), "איך משחקים", { delay: 500 });
-  const L = ["בקשה חדשה מגיעה — בחרו לאיזה רכב לשבץ אותה (לחצו על העמודה)", "שיבוץ צמוד או איחוד ליעד זהה שולח לבוט בקשה דחופה או מוסך", "אל תתנו לרשימת ההמתנה לעלות על 5 — ומי שהסיע יותר נוסעים מנצח"];
+  const L = ["לחצו על עמודת רכב כדי לשבץ את הבקשה. השעות קבועות.", "איחוד (אותו יעד, אותן שעות, באותו רכב) או שיבוץ צמוד — שולחים לבוט בקשה דחופה או מוסך.", "יותר מ-5 בהמתנה — מפסידים. בסוף היום מי שהסיע יותר נוסעים מנצח."];
   L.forEach((s, i) => { $("h-" + (i + 1)).textContent = s; });
-  flip($("h-go"), "לחצו כדי להתחיל", { delay: 800 });
+  flip($("h-go"), "לחצו כדי להתחיל");
   const go = () => { o.classList.add("hidden"); localStorage.setItem("duel.seen", "1"); g.paused = false; g.last = performance.now(); o.removeEventListener("pointerdown", go); };
   setTimeout(() => o.addEventListener("pointerdown", go), 400);
 }
@@ -72,12 +73,12 @@ function onEnd(r) {
   const rows = [["", "אתם", "בוט"], ["נסיעות", r.me.rides, r.bot.rides], ["נוסעים", r.me.people, r.bot.people], ["איחודים", r.me.merges, r.bot.merges], ["התקפות", r.me.sent, r.bot.sent], ["בהמתנה", r.me.wait, r.bot.wait]];
   rows.forEach((x, i) => {
     const d = document.createElement("div"); d.className = "rrow" + (i === 0 ? " hd" : "");
-    x.forEach((v, j) => { const s = document.createElement("span"); d.append(s); if (r.result !== "draw" && j === (r.result === "win" ? 1 : 2)) s.classList.add("winner"); flip(s, String(v), { dir: j ? "ltr" : "rtl", delay: 600 + i * 120 }); });
+    x.forEach((v, j) => { const s = document.createElement("span"); d.append(s); if (i === 0 || j === 0) s.classList.add("plain"); if (r.result !== "draw" && j === (r.result === "win" ? 1 : 2)) s.classList.add("winner"); flip(s, String(v), { dir: j ? "ltr" : "rtl", delay: 600 + i * 120 }); });
     t.append(d);
   });
   for (const [id, side] of [["rb-me", r.me], ["rb-bot", r.bot]]) { const v = new BoardView($(id), side.board, { mini: true }); v.sync(); v.root.querySelectorAll(".land").forEach((el) => el.classList.remove("land")); }
   const rl = r.day.real;
-  flip($("r-real"), rl ? `בפועל: ${rv(rl.placed)} מתוך ${rv(rl.total)} בקשות שובצו` : "", { delay: 1200 });
+  flip($("r-real"), rl ? `בסידור האמיתי: ${rl.placed} מתוך ${rl.total} בקשות שובצו` : "", { delay: 1200 });
 }
 $("r-again").onclick = () => { snd.unlock(); start(lastSpec.fake ? { fake: true, seed: 1 + Math.floor(Math.random() * 9999) } : lastSpec); };
 $("r-days").onclick = () => { show("s-title"); renderDays(); };

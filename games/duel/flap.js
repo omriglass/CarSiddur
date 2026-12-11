@@ -22,16 +22,17 @@ function step(t, ch, done) {
   const ft = half("top ft", o);
   top.firstChild.textContent = ch;
   t.append(ft); click();
-  ft.animate([{ transform: "rotateX(0)" }, { transform: "rotateX(-90deg)" }], { duration: 40, easing: "ease-in", fill: "forwards" }).onfinish = () => {
+  ft.animate([{ transform: "rotateX(0)" }, { transform: "rotateX(-90deg)" }], { duration: 35, easing: "ease-in", fill: "forwards" }).onfinish = () => {
     ft.remove();
     const fb = half("bot fb", ch); t.append(fb);
-    fb.animate([{ transform: "rotateX(90deg)" }, { transform: "rotateX(0)" }], { duration: 50, easing: "ease-out", fill: "forwards" }).onfinish = () => {
+    fb.animate([{ transform: "rotateX(90deg)" }, { transform: "rotateX(0)" }], { duration: 45, easing: "ease-out", fill: "forwards" }).onfinish = () => {
       bot.firstChild.textContent = ch; fb.remove(); t.dataset.c = ch; t.classList.toggle("sp", ch === " "); done && done();
     };
   };
 }
 export function flip(el, text, opt = {}) {
   text = String(text);
+  if (el.classList.contains("plain")) { if (el._text !== text) { el._text = text; el.textContent = text; } return; }
   const tiles = el._tiles || (el._tiles = []);
   el.classList.add("flap");
   if (opt.dir) el.dir = opt.dir; else if (!el.dir) el.dir = "rtl";
@@ -40,13 +41,13 @@ export function flip(el, text, opt = {}) {
   while (tiles.length < text.length) { const t = makeTile(" "); el.appendChild(t); tiles.push(t); }
   while (tiles.length > text.length) tiles.pop().remove();
   const instant = opt.instant || active > 90;
-  const maxDelay = opt.delay ?? 260;
+  const maxDelay = Math.min(opt.delay ?? 80, 100);
   [...text].forEach((ch, i) => {
     const t = tiles[i];
     if (t.dataset.c === ch) return;
     if (instant) { setNow(t, ch); return; }
     const token = (t._tok = (t._tok || 0) + 1);
-    const cycles = opt.cycles ?? 2 + Math.floor(Math.random() * 3);
+    const cycles = opt.cycles ?? Math.floor(Math.random() * 2);
     let n = 0; active++;
     const next = () => {
       if (t._tok !== token) { active--; return; }
