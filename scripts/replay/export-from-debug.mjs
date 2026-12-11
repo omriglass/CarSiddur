@@ -44,11 +44,13 @@ const have = psql(`select count(*) from public.weeks where department_id = '${ar
 if (Number(have) === 0) fail(`the debug copy has no weeks of ${args.dept} up to ${args.week} — load every week: npm run debug -- load --all`);
 
 const template = readFileSync(path.join(ROOT, "scripts/replay/export-week.sql"), "utf8");
+const paramsBlock = /with params as \(\s*select\s*'[^']*'::uuid as dept,\s*date '[^']*' as week\s*\)/;
+// tested by match, not by "the text changed": the template's own defaults may be the very week asked for
+if (!paramsBlock.test(template)) fail("could not find the params block in export-week.sql");
 const filled = template.replace(
-  /with params as \(\s*select\s*'[^']*'::uuid as dept,\s*date '[^']*' as week\s*\)/,
+  paramsBlock,
   `with params as (\n  select\n    '${args.dept}'::uuid as dept,\n    date '${args.week}' as week\n)`,
 );
-if (filled === template) fail("could not find the params block in export-week.sql");
 const json = psql(`select coalesce(json_agg(x), '[]') from (\n${filled.replace(/;\s*$/, "")}\n) x;`).trim();
 const rows = JSON.parse(json);
 const out = path.resolve(args.out ?? path.join(ROOT, ".replay", "data", `${args.dept}-${args.week}.json`));
