@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9c9a6">
+<title>מי לקח את טוסיה?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <button class="icon" id="back" aria-label="תפריט">☰</button>
+    <div class="case-title"><b id="caseName">מי לקח את טוסיה?</b><span id="caseSub"></span></div>
+    <button class="icon" id="hintBtn" aria-label="רמז">?</button>
+  </header>
+
+  <section class="stage">
+    <canvas id="lot"></canvas>
+    <div class="tilt top"></div><div class="tilt bottom"></div>
+    <div class="stage-note" id="stageNote">בחרו רכב</div>
+  </section>
+
+  <main id="play">
+    <h2 class="sec">ראיות</h2>
+    <ol class="clues" id="clues"></ol>
+    <h2 class="sec">דף הסידור <small>שמות הרכבים נמחקו בקפה</small></h2>
+    <div class="page" id="page"></div>
+    <button class="close-case" id="solve" disabled>סגירת התיק</button>
+  </main>
+
+  <div class="sheet" id="menu" hidden>
+    <div class="sheet-card">
+      <h1>מי לקח את טוסיה?</h1>
+      <p class="lead">דף הסידור של אחד הימים נשפך עליו קפה, ושמות הרכבים נמחקו. לפי הראיות מהחניה — החזירו כל רכב לנסיעה שלו.</p>
+      <div class="levels" id="levels"></div>
+      <button class="big" id="realCase">תיק מיום אמיתי</button>
+      <button class="big alt" id="fakeCase">תיק מומצא</button>
+      <p class="progress" id="progress"></p>
+      <button class="link" id="howBtn">איך משחקים?</button>
+    </div>
+  </div>
+
+  <div class="sheet" id="how" hidden>
+    <div class="sheet-card">
+      <h1>איך משחקים</h1>
+      <ol class="how">
+        <li>בוחרים רכב בחניה (או למטה בדף).</li>
+        <li>לוחצים על הנסיעה שלו בדף הסידור. ✗ מסמן "לא הנסיעה הזאת".</li>
+        <li>הראיות מספיקות — בדיוק פתרון אחד. כשכל הרכבים במקום: סוגרים את התיק.</li>
+      </ol>
+      <button class="big" id="howOk">הבנתי</button>
+    </div>
+  </div>
+
+  <div class="sheet" id="done" hidden>
+    <div class="sheet-card">
+      <h1 id="doneTitle">התיק נסגר!</h1>
+      <div class="stars" id="stars"></div>
+      <p class="lead" id="doneText"></p>
+      <div class="real" id="realBox"></div>
+      <button class="big" id="nextCase">תיק הבא</button>
+      <button class="link" id="toMenu">לתפריט</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
