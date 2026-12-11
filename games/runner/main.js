@@ -47,14 +47,14 @@ function genLevel(ride, key, ri) {
     }
   }
   riders.forEach((rd) => { if (rd.drop < 0) rd.drop = m; });
-  sPos.forEach((s, k) => { add({ t: "station", s, k, name: ride.stations[k] }); occ.push({ s, r: 42 }); });
+  sPos.forEach((s, k) => { add({ t: "station", s, k, name: ride.stations[k] }); occ.push({ s, r: 30 }); });
   let lastLane = 1;
   for (let z = 0; z <= m; z++) {
     const lo = z === 0 ? 80 : sPos[z - 1] + 38, hi = z === m ? half - 55 : sPos[z] - 42, zr = riders.filter((rd) => rd.zone === z);
     zr.forEach((rd, i) => {
       const s = lo + ((hi - lo) * (i + 0.5)) / zr.length + (rnd() - 0.5) * 8;
       let lane = Math.floor(rnd() * 3); if (lane === lastLane) lane = (lane + 1 + Math.floor(rnd() * 2)) % 3; lastLane = lane;
-      add({ t: "person", s, lane, rider: rd }); occ.push({ s, r: 20 });
+      add({ t: "person", s, lane, rider: rd }); occ.push({ s, r: 14 });
     });
   }
   // set pieces, a few more of them (and new kinds) as the day's rides go on
@@ -62,12 +62,12 @@ function genLevel(ride, key, ri) {
   const pieces = (from, to, n) => {
     for (let i = 0; i < n; i++) {
       const kind = kinds[Math.floor(rnd() * kinds.length)], len = kind === "gap" ? 20 : kind === "grid" ? 8 : 24;
-      for (let tries = 0; tries < 12; tries++) {
-        const s = from + (to - from) * ((i + 0.3 + rnd() * 0.4) / n);
-        if (!free(s, len / 2 + 30)) continue;
+      for (let tries = 0; tries < 40; tries++) {
+        const s = from + (to - from) * (tries < 3 ? (i + 0.3 + rnd() * 0.4) / n : rnd());
+        if (!free(s, len / 2 + 14)) continue;
         const sign = { bridge: "גשר צר: נתיב אחד פתוח", works: "עבודות בכביש: נתיב אחד פתוח", gap: "בור בכביש! רמפה וקפיצה", grid: "סורג בקר: משחררים את הגז" }[kind];
         add(kind === "gap" ? { t: "gap", s, sign } : kind === "grid" ? { t: "grid", s, len, sign } : { t: "corridor", v: kind, s, len, open: Math.floor(rnd() * 3), sign });
-        occ.push({ s, r: len / 2 + 6 }); occ.push({ s: s + len / 2, r: len / 2 + 18 }); break;
+        occ.push({ s: s + len / 2, r: len / 2 + 10 }); break;
       }
     }
   };
@@ -126,7 +126,7 @@ function startRun(ci, ri) {
   setMode("run");
   $("hTitle").textContent = "← " + ride.dest;
   buildSeatsHud();
-  toast(ride.driver ? `${ride.driver} נוהג/ת, ${ride.riders.length} נוסעים/ות מחכים` : `${ride.riders.length} נוסעים/ות מחכים בדרך`, 2400);
+  toast(ride.driver ? `${ride.driver} נוהג/ת · ${ride.riders.length} מחכים` : `${ride.riders.length} מחכים בדרך`, 2400);
   updateMuteBtn();
 }
 function buildSeatsHud() { $("hSeats").innerHTML = Array.from({ length: SEATS }, () => '<span class="seat">—</span>').join(""); }
@@ -436,7 +436,7 @@ function drawScene(r, idleS) {
           break; }
         case "birds": {
           for (let i = 0; i < 6; i++) { const bx = it.x + [-1.1, 0, 1.1, -0.55, 0.55, 0][i], bz = [0, -0.6, 0.1, 0.7, -1.0, 1.1][i] * 1.2, fl = Math.sin(G.t * 14 + i * 1.7) * 0.7, face = it.vx > 0 ? -Math.PI / 2 : Math.PI / 2;
-            const o = { x: X(bx), y: 1.25 + Math.sin(G.t * 3 + i) * 0.1, z: wz(r, legNow, it.s - bz), s: g * 1.15, yaw: face + yawL, outlineFar: 90 };
+            const o = { x: X(bx), y: 1.5 + Math.sin(G.t * 3 + i) * 0.1, z: wz(r, legNow, it.s - bz), s: g * 1.9, yaw: face + yawL, outlineFar: 90 };
             R.draw(M.birdBody, o); R.draw(M.wingR, { ...o, roll: fl }); R.draw(M.wingL, { ...o, roll: -fl });
             R.draw(M.blob, { x: X(bx), z: wz(r, legNow, it.s - bz), sx: 0.4, sz: 0.5, outline: false, alpha: 0.25 }); }
           break; }

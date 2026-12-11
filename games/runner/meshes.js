@@ -117,9 +117,9 @@ export function buildMeshes(R) {
     return mb;
   })());
   // ---- animals ----
-  M.birdBody = up(new MB().sphere(0, 0, 0, 0.2, 0.17, 0.32, rgb(0x2f2a33), 6, 4).sphere(0, 0.06, -0.3, 0.12, 0.12, 0.12, rgb(0x2f2a33), 5, 3).box(0, 0.03, -0.42, 0.04, 0.04, 0.1, PAL.yellow));
-  M.wingR = up(new MB().box(0.4, 0, 0, 0.4, 0.04, 0.2, rgb(0x4a4352), 0.28, 0.1));
-  M.wingL = up(new MB().box(-0.4, 0, 0, 0.4, 0.04, 0.2, rgb(0x4a4352), 0.28, 0.1));
+  M.birdBody = up(new MB().sphere(0, 0, 0, 0.2, 0.17, 0.32, rgb(0xf4f0e6), 6, 4).sphere(0, 0.06, -0.3, 0.12, 0.12, 0.12, rgb(0xf4f0e6), 5, 3).box(0, 0.03, -0.42, 0.04, 0.04, 0.1, PAL.yellow));
+  M.wingR = up(new MB().box(0.4, 0, 0, 0.45, 0.05, 0.22, rgb(0xcfc8b8), 0.28, 0.1));
+  M.wingL = up(new MB().box(-0.4, 0, 0, 0.45, 0.05, 0.22, rgb(0xcfc8b8), 0.28, 0.1));
   M.hen = up((() => { const mb = new MB(); mb.sphere(0, 0.4, 0.05, 0.3, 0.27, 0.34, rgb(0xf6f0e0), 7, 4); mb.sphere(0, 0.72, -0.25, 0.14, 0.17, 0.14, rgb(0xf6f0e0), 6, 4); mb.box(0, 0.86, -0.25, 0.04, 0.12, 0.1, PAL.red); mb.box(0, 0.7, -0.42, 0.05, 0.05, 0.08, PAL.yellow); mb.sphere(0, 0.5, 0.38, 0.12, 0.2, 0.1, rgb(0xd9a45a), 5, 3); mb.cyl(-0.1, 0.1, 0, 0.03, 0.2, PAL.yellow, "y", 0.03, 4); mb.cyl(0.1, 0.1, 0, 0.03, 0.2, PAL.yellow, "y", 0.03, 4); return mb; })());
   M.dog = up((() => { const mb = new MB(), c = rgb(0x8a5a34); mb.sphere(0, 0.55, 0.1, 0.28, 0.27, 0.55, c, 7, 4); mb.sphere(0, 0.82, -0.55, 0.22, 0.22, 0.24, c, 6, 4); mb.box(0, 0.76, -0.82, 0.1, 0.1, 0.12, rgb(0x2a1a14)); mb.box(-0.16, 0.9, -0.5, 0.06, 0.2, 0.08, rgb(0x5a3a22)); mb.box(0.16, 0.9, -0.5, 0.06, 0.2, 0.08, rgb(0x5a3a22)); mb.cyl(0, 0.8, 0.68, 0.05, 0.4, c, "z", 0.03, 4); for (const [x, z] of [[-0.15, -0.3], [0.15, -0.3], [-0.15, 0.5], [0.15, 0.5]]) mb.cyl(x, 0.2, z, 0.06, 0.4, c, "y", 0.05, 4); return mb; })());
   const camelMB = (c, big) => {

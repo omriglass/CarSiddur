@@ -17,7 +17,7 @@
   .chip{background:var(--cream);border:3px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);font-weight:800;font-size:18px;
     display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:40px;line-height:1.1}
   /* HUD */
-  #hud{position:fixed;inset:0;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px}
+  #hud{z-index:3;position:fixed;inset:0;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px}
   #hud .top{display:flex;align-items:center;gap:8px}
   #hud .ib{pointer-events:auto;width:46px;height:46px;border-radius:14px;background:var(--cream);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);font-size:20px;font-weight:900;display:grid;place-items:center}
   #hud .ib:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
@@ -35,14 +35,22 @@
   #toast span{display:inline-block;background:var(--cream);border:4px solid var(--ink);border-radius:18px;box-shadow:4px 4px 0 var(--ink);padding:10px 18px;font-size:24px;font-weight:900;line-height:1.2;animation:pop .25s ease-out}
   #toast.warn span{background:var(--red);color:#fff}
   @keyframes pop{from{transform:scale(.6);opacity:0}}
-  #hud .bottom{margin-top:auto;display:flex;gap:10px;align-items:stretch}
-  #hSeats{flex:0 0 auto}
-  .seat{width:24px;height:30px;border:3px solid var(--ink);border-radius:12px 12px 6px 6px;background:#e9dcc0}
-  .seat.on{background:var(--red)}
-  #hFuel{flex:1;min-width:0}
+  #hud .bottom{margin-top:auto;display:flex;gap:8px;align-items:flex-end}
+  .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  #hFuel{min-height:34px;padding:2px 10px}
   #hFuel .bar{flex:1;height:16px;border:3px solid var(--ink);border-radius:8px;background:#e9dcc0;overflow:hidden}
   #hFuel .bar i{display:block;height:100%;background:var(--teal);width:100%;transform-origin:right}
   #hFuel.low .bar i{background:var(--red)}
+  #hSeats{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .seat{border:3px solid var(--ink);border-radius:10px;background:#e9dcc0;color:#8a7a6a;font-size:16px;font-weight:900;text-align:center;line-height:1.2;padding:3px 2px;min-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:2px 2px 0 var(--ink)}
+  .seat.on{background:var(--red);color:#fff}
+  .pedal{pointer-events:auto;touch-action:none;flex:none;width:78px;height:78px;border-radius:50%;border:4px solid var(--ink);box-shadow:4px 4px 0 var(--ink);color:#fff;font-size:20px;font-weight:900;text-shadow:2px 2px 0 var(--ink);-webkit-touch-callout:none}
+  .pedal.gas{background:var(--red)}.pedal.hop{background:var(--teal);font-size:18px}
+  .pedal.held,.pedal:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink);filter:brightness(1.12)}
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:2}
+  .plabel{position:fixed;transform:translate(-50%,-100%);background:var(--cream);border:3px solid var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:1px 8px;font-size:19px;font-weight:900;line-height:1.15;text-align:center;white-space:nowrap}
+  .plabel small{display:block;font-size:16px;font-weight:800}
+  .plabel.stop{background:var(--yel)}
   /* screens */
   .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow:hidden}
   .logo{margin:0;font-size:46px;line-height:1;font-weight:900;color:var(--cream);text-align:center;-webkit-text-stroke:0;paint-order:stroke fill;-webkit-text-stroke:9px var(--ink);text-shadow:5px 5px 0 var(--ink);transform:rotate(-2deg);margin-top:4px}
@@ -87,6 +95,7 @@
 <body>
 <canvas id="gl"></canvas>
 
+<div id="labels" class="hidden"></div>
 <div id="hud" class="hidden">
   <div class="top">
     <div class="chip" id="hTimer"><span class="bang">!</span><span id="hTime">0:00</span></div>
@@ -97,8 +106,12 @@
   <div class="track" id="track"><i id="trFill"></i><em id="trFlag">⚑</em><b id="trCar"></b></div>
   <div id="toast"></div>
   <div class="bottom">
-    <div class="chip" id="hSeats"></div>
-    <div class="chip" id="hFuel"><span>דלק</span><div class="bar"><i id="fuelFill"></i></div></div>
+    <button class="pedal gas" id="bGas" aria-label="גז"><span>גז</span></button>
+    <div class="mid">
+      <div class="chip" id="hFuel"><span>דלק</span><div class="bar"><i id="fuelFill"></i></div></div>
+      <div id="hSeats"></div>
+    </div>
+    <button class="pedal hop" id="bHop" aria-label="קפיצה"><span>קפיצה</span></button>
   </div>
 </div>
 
