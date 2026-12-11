@@ -5,7 +5,7 @@ import { buildChart, fakeDay, DIFFICULTY } from "./chart.js";
 import { createAudio, analyzeSong } from "./audio.js";
 
 const W = 96, H = 200;
-const led = createLed(document.getElementById("sign"), W, H);
+const led = createLed(document.getElementById("sign"), W, H, 2);
 const { ctx } = led;
 const params = new URLSearchParams(location.search);
 const AUTO = params.has("auto");
@@ -145,7 +145,7 @@ function judgeHit(n, j) {
   game.flash = { label: j.label, at: now(), color: j.name === "perfect" ? HOT : AMBER };
   audio.hit(n.lane, game.chart.lanes, n.kind, j.name);
   if (n.ride && !game.rides.has(n.ride)) { game.rides.add(n.ride); game.people += n.ride.people || 1; }
-  if (n.kind === "dep" || n.kind === "gold") game.sign = { text: `${carName(n.ride.car)} ← ${n.ride.to || "יציאה"}`, at: now() };
+  if (n.kind === "dep" || n.kind === "gold") game.sign = { text: `${carName(n.ride.car)} ← ${n.ride.to || "יציאה"}`, parts: [carName(n.ride.car), n.ride.to || "יציאה"], at: now() };
   if (n.kind === "gold") game.sign = { text: `איחוד! ${n.ride.people} נוסעים · ${n.ride.to || ""}`, at: now(), gold: true };
   if (n.kind === "ret") game.sign = { text: `${carName(n.ride.car)} חזר/ה הביתה`, at: now() };
   if (n.hold) { n.holding = true; game.holds.set(n.lane, n); }
@@ -290,7 +290,17 @@ function drawTopSign(t) {
   if (s && now() - s.at < 2.4) {
     const tw = textWidth(ctx, s.text, 8);
     const col = s.gold ? HOT : AMBER;
-    if (tw <= W - 4) text(ctx, s.text, W / 2, 24, { size: 8, align: "center", color: col });
+    if (s.parts) {
+      // "car ← place" with a drawn arrow (a font arrow is a few dots wide)
+      const a = textWidth(ctx, s.parts[0], 8), b = textWidth(ctx, s.parts[1], 8), gap = 13;
+      if (a + b + gap <= W - 4) {
+        const right = W / 2 + (a + b + gap) / 2;
+        text(ctx, s.parts[0], right, 24, { size: 8, color: AMBER });
+        const ax = right - a - gap + 2;
+        rect(ctx, ax, 20, 9, 1, DIM); rect(ctx, ax + 1, 19, 1, 3, DIM); rect(ctx, ax + 2, 18, 1, 5, DIM); rect(ctx, ax + 3, 17, 1, 7, DIM);
+        text(ctx, s.parts[1], right - a - gap, 24, { size: 8, color: HOT });
+      } else { const off = ((now() - s.at) * 28) % (tw + W); text(ctx, s.text, W + tw - off, 24, { size: 8, color: col }); }
+    } else if (tw <= W - 4) text(ctx, s.text, W / 2, 24, { size: 8, align: "center", color: col });
     else { const off = ((now() - s.at) * 28) % (tw + W); text(ctx, s.text, W + tw - off, 24, { size: 8, color: col }); }
   } else {
     const label = game.song ? `שיר: ${game.song.name}` : game.day.fake ? "יום מומצא" : `${dayLabel(game.day.date)} · ${DIFF_LABEL[difficulty]}`;

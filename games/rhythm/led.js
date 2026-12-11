@@ -19,10 +19,13 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`;
 
-export function createLed(canvas, W, H) {
+let S = 1; // LEDs per game unit: the game draws in W×H units, text is rendered at the full LED resolution
+export function createLed(canvas, W, H, scale = 1) {
+  S = scale;
   const lo = document.createElement("canvas");
-  lo.width = W; lo.height = H;
+  lo.width = W * S; lo.height = H * S;
   const ctx = lo.getContext("2d", { willReadFrequently: false });
+  ctx.scale(S, S); ctx.imageSmoothingEnabled = false;
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false });
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram();
@@ -32,7 +35,7 @@ export function createLed(canvas, W, H) {
   const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  gl.uniform2f(gl.getUniformLocation(prog, "res"), W, H);
+  gl.uniform2f(gl.getUniformLocation(prog, "res"), W * S, H * S);
 
   function resize() {
     const dpr = Math.min(2, devicePixelRatio || 1);
@@ -63,6 +66,7 @@ export const AMBER = "#ffae1a", DIM = "#7a4e0c", FAINT = "#3a2405", HOT = "#fff1
 const glyphCache = new Map();
 const FONT = (size, bold) => `${bold ? "700 " : ""}${size}px "Noto Sans Hebrew", "Arial Hebrew", "Arial", system-ui, sans-serif`;
 function glyphs(str, size, color, bold) {
+  size = size * S;
   const key = `${str}|${size}|${color}|${bold}`;
   let g = glyphCache.get(key);
   if (g) return g;
@@ -90,11 +94,12 @@ function glyphs(str, size, color, bold) {
 export function text(ctx, str, x, y, { size = 8, color = AMBER, align = "right", bold = true } = {}) {
   if (!str) return 0;
   const g = glyphs(String(str), size, color, bold);
-  const left = align === "right" ? x - g.w : align === "center" ? x - g.w / 2 : x;
-  ctx.drawImage(g.c, Math.round(left), Math.round(y - g.base));
-  return g.w;
+  const w = g.w / S;
+  const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+  ctx.drawImage(g.c, Math.round(left * S) / S, Math.round((y - g.base / S) * S) / S, w, g.c.height / S);
+  return w;
 }
-export function textWidth(ctx, str, size = 8, bold = true) { return glyphs(String(str), size, "#ffffff", bold).w; }
+export function textWidth(ctx, str, size = 8, bold = true) { return glyphs(String(str), size, "#ffffff", bold).w / S; }
 export function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); }
 
 // a 3×5 pixel font for digits and a few signs: numbers on a sign must be crisp, a Hebrew font at 8 px is not
