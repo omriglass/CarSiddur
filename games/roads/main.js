@@ -1,7 +1,7 @@
 import * as R from "./render.js";
 import * as S from "./scene.js";
 import * as A from "./audio.js";
-import { loadReal, fakeData, buildWorld, COLS, ROWS } from "./data.js";
+import { loadReal, fakeData, buildWorld, COLS, ROWS, TYPES } from "./data.js";
 import { Sim } from "./sim.js";
 
 const canvas = document.getElementById("c");
@@ -40,13 +40,13 @@ function buildUi() {
   if (screen === "start") {
     ui = {
       subtitle: "מבוסס על נסיעות אמיתיות של קיבוץ נבו",
-      lines: ["גוררים אצבע כדי לסלול כביש מהבית אל המקום.", "המכוניות נוסעות לבד ומסיעות את הממתינים.", "אל תתנו לטבעת של אף מקום להתמלא!"],
-      linesY: 566,
+      lines: ["גוררים אצבע מהכניסה הקטנה של הבית אל הכניסה של המקום", "הרכבים יוצאים לבד למקום הקרוב מהסוג שצריכים, וחוזרים", "אל תתנו לטבעת של אף בית או מקום להתמלא!"],
+      linesY: H < 700 ? 404 : 496,
       best: "שיא: " + best("real") + "   |   דמיוני: " + best("fake"),
       buttons: [
-        btn("real", bx, 360, bw, 62, realError ? "אין נתוני אמת" : "שחקו עם נתוני הקיבוץ", { active: true }),
-        btn("fake", bx, 436, bw - 74, 62, "מפה דמיונית " + fakeSeed),
-        btn("seed", bx + bw - 62, 436, 62, 62, "זרע אחר", { icon: "round" }),
+        btn("real", bx, H < 700 ? 252 : 322, bw, 56, realError ? "אין נתוני אמת" : "שחקו עם נתוני הקיבוץ", { active: true }),
+        btn("fake", bx, H < 700 ? 316 : 392, bw - 74, 52, "מפה דמיונית " + fakeSeed),
+        btn("seed", bx + bw - 62, H < 700 ? 316 : 392, 62, 52, "זרע אחר", { icon: "round" }),
       ],
     };
     return;
@@ -56,7 +56,7 @@ function buildUi() {
     ui = {
       bestLine: "השיא שלכם: " + best(mode),
       factLine: sim.world.fake ? "ערים בדויות, נסיעות אמיתיות בלב" : "בפועל נרשמו " + sim.world.totalRequests + " בקשות בפיילוט",
-      buttons: [btn("again", x + 16, 130 + 290, (w - 48) / 2, 52, "שוב"), btn("menu", x + 32 + (w - 48) / 2, 130 + 290, (w - 48) / 2, 52, "תפריט")],
+      buttons: [btn("again", x + 16, 110 + 342, (w - 48) / 2, 52, "שוב"), btn("menu", x + 32 + (w - 48) / 2, 110 + 342, (w - 48) / 2, 52, "תפריט")],
     };
     return;
   }
@@ -74,11 +74,11 @@ function buildUi() {
     hint: null,
     toast: toast && toast.left > 0 ? toast.text : null,
   };
-  if (sim && !tut && !sim.armed) ui.hint = "גררו אצבע מהבית אל " + sim.world.dests[0].name;
+  if (sim && !tut && !sim.armed) ui.hint = "גררו אצבע מהכניסה של הבית אל הכניסה של " + sim.B[sim.world.start[1]].name;
   if (tut && screen === "play") ui.buttons.push(btn("skip", W / 2 - 40, S.TOP + 54, 80, 30, "דלג", { flat: true }));
   if (screen === "upgrade") {
     const cw = Math.min(W - 40, 330);
-    cards = sim.pending.map((opt, i) => ({ opt, x: (W - cw) / 2, y: 170 + i * 210, w: cw, h: 190 }));
+    cards = sim.pendingCards.map((opt, i) => ({ opt, x: (W - cw) / 2, y: 170 + i * 210, w: cw, h: 190 }));
   }
 }
 
@@ -99,6 +99,10 @@ function endTut() { tut = null; localStorage.setItem("roads_tut", "1"); }
 
 // ---- input --------------------------------------------------------------------------------------------------------------
 const hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+const footAt = (px, py, pad = 0.3) => { // the active building under a point (a little generous), or -1
+  const cx = (px - L.x0) / L.cs, cy = (py - L.y0) / L.cs;
+  return sim.B.findIndex((b, i) => sim.active[i] && cx > b.x - pad && cx < b.x + b.w + pad && cy > b.y - pad && cy < b.y + b.h + pad);
+};
 const dist = (k, px, py) => Math.hypot(S.cellX(L, k % COLS) - px, S.cellY(L, 0, (k / COLS) | 0) - py);
 const cellAt = (px, py) => {
   const x = Math.min(COLS - 1, Math.max(0, Math.floor((px - L.x0) / L.cs))), y = Math.min(ROWS - 1, Math.max(0, Math.floor((py - L.y0) / L.cs)));
@@ -108,6 +112,8 @@ const inMap = (px, py) => py > S.TOP && py < H - S.BOTTOM;
 // nearest road tile or place to the finger, within maxD pixels
 function nearestAnchor(px, py, maxD) {
   let bestK = null, bd = maxD;
+  const bi = footAt(px, py, 0.45); // touching a building means its nearest entrance
+  if (bi >= 0) { for (const p of sim.B[bi].ports) { const d = dist(p.k, px, py); if (d < bd + L.cs * 1.2 && (bestK === null || d < bd)) { bd = d; bestK = p.k; } } if (bestK !== null) return bestK; }
   const c = cellAt(px, py);
   for (const k of [c, ...sim.around(c)]) { if (!sim.exists(k)) continue; const d = dist(k, px, py); if (d < bd) { bd = d; bestK = k; } }
   return bestK;
@@ -130,15 +136,26 @@ function roadNear(px, py, wantJunction = false, maxD = L.cs * 0.95) {
 const DIAG_BONUS = 0.15, KEEP_BONUS = 0.2, STEP_AT = 0.7;
 function advance(fx, fy) {
   const cells = drag.cells;
+  let bi = footAt(fx, fy, 0.25);
+  if (bi >= 0 && bi === sim.portOwner.get(cells[0])) bi = -1; // the building the stroke started from is no target
   for (let i = 0; i < 16; i++) {
-    const head = cells[cells.length - 1], prev = cells[cells.length - 2], dH = dist(head, fx, fy);
-    if (prev !== undefined) { const dP = dist(prev, fx, fy); if (dP < dH && dP < 0.5 * L.cs) { cells.pop(); continue; } }
+    const head = cells[cells.length - 1], prev = cells[cells.length - 2];
+    if (cells.length > 1 && sim.isPort(head)) break; // a stroke ends at an entrance: nothing drives through a place
+    let tx = fx, ty = fy;
+    if (bi >= 0) { // the finger is on a building: aim for its nearest entrance, and join it once beside it
+      const ports = sim.B[bi].ports.filter((p) => !cells.includes(p.k)).sort((a, b) => dist(a.k, fx, fy) - dist(b.k, fx, fy));
+      const pp = ports.find((p) => sim.around(head).includes(p.k));
+      if (pp && cells.length > 0) { cells.push(pp.k); break; }
+      if (ports[0]) { tx = S.cellX(L, ports[0].k % COLS); ty = S.cellY(L, 0, (ports[0].k / COLS) | 0); }
+    }
+    const dH = Math.hypot(S.cellX(L, head % COLS) - tx, S.cellY(L, 0, (head / COLS) | 0) - ty);
+    if (prev !== undefined) { const dP = Math.hypot(S.cellX(L, prev % COLS) - tx, S.cellY(L, 0, (prev / COLS) | 0) - ty); if (dP < dH && dP < 0.5 * L.cs && bi < 0) { cells.pop(); continue; } }
     if (dH < 0.45 * L.cs) break;
     const hx = head % COLS, hy = (head / COLS) | 0, px0 = prev === undefined ? 0 : hx - (prev % COLS), py0 = prev === undefined ? 0 : hy - ((prev / COLS) | 0);
-    const ox = S.cellX(L, hx), oy = S.cellY(L, 0, hy), bearing = Math.atan2(fy - oy, fx - ox);
+    const ox = S.cellX(L, hx), oy = S.cellY(L, 0, hy), bearing = Math.atan2(ty - oy, tx - ox);
     let best = -1, bd = Infinity;
     for (const q of sim.around(head)) {
-      const di = sim.keyToNode.get(q); if (di !== undefined && di !== sim.HOME && !sim.active[di]) continue;
+      if (sim.footOwner.has(q) || sim.isPort(q)) continue; // entrances are joined only by touching their building
       if (cells.includes(q)) continue; // never loop back over the stroke (pop handles going back)
       const qx = (q % COLS) - hx, qy = ((q / COLS) | 0) - hy;
       let diff = Math.abs(bearing - Math.atan2(qy, qx)); if (diff > Math.PI) diff = 2 * Math.PI - diff;
@@ -147,14 +164,14 @@ function advance(fx, fy) {
     }
     if (best < 0) break;
     const sx = S.cellX(L, best % COLS) - ox, sy = S.cellY(L, 0, (best / COLS) | 0) - oy; // the step on screen
-    if (((fx - ox) * sx + (fy - oy) * sy) / Math.hypot(sx, sy) < STEP_AT * Math.hypot(sx, sy)) break;
+    if (((tx - ox) * sx + (ty - oy) * sy) / Math.hypot(sx, sy) < STEP_AT * Math.hypot(sx, sy)) break;
     cells.push(best);
   }
   drag.plan = sim.plan(cells);
 }
 function eraseAlong(a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (L.cs * 0.3)));
-  for (let i = 1; i <= n; i++) { const k = roadNear(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, false, L.cs * 0.62); if (k !== null) erase.add(k); }
+  for (let i = 1; i <= n; i++) { const k = roadNear(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, false, L.cs * 0.62); if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
 }
 function applyTokenTool(px, py) {
   const kind = tool;
@@ -205,8 +222,8 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (!inMap(x, y)) return;
   held = true; ptr = { x, y };
-  if (tool === "road") { const k = nearestAnchor(x, y, L.cs * 1.05) ?? cellAt(x, y); drag = { cells: [k], plan: null }; drag.plan = sim.plan(drag.cells); }
-  else if (tool === "erase") { erase = new Set(); const k = roadNear(x, y); if (k !== null) erase.add(k); }
+  if (tool === "road") { const k = nearestAnchor(x, y, L.cs * 1.05) ?? cellAt(x, y); if (sim.footOwner.has(k)) { held = false; return; } drag = { cells: [k], plan: null }; drag.plan = sim.plan(drag.cells); }
+  else if (tool === "erase") { erase = new Set(); const k = roadNear(x, y); if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
   else applyTokenTool(x, y);
 });
 canvas.addEventListener("pointermove", (e) => {
@@ -223,7 +240,7 @@ function release(commit) {
   if (screen === "play" && commit) {
     if (drag && drag.cells.length >= 2) { // a tap (no drag) never builds anything
       const head = drag.cells[drag.cells.length - 1];
-      if (ptr && !sim.exists(head)) { // finishing next to a place or road joins it
+      if (ptr && !sim.exists(head) && !sim.isPort(head)) { // finishing next to a road or an entrance joins it
         const a = nearestAnchor(ptr.x, ptr.y, L.cs * 0.95);
         if (a !== null && a !== head && sim.around(head).includes(a)) { drag.cells.push(a); drag.plan = sim.plan(drag.cells); }
       }
@@ -250,7 +267,7 @@ window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "pla
 function handleEvents() {
   for (const e of sim.events.splice(0)) {
     if (e.type === "deliver") { fx.push({ type: "deliver", x: e.x, y: e.y, n: e.n, age: 0 }); A.pluck(); }
-    else if (e.type === "newDest") { const d = sim.world.dests[e.i]; say("מקום חדש: " + d.name, 4); fx.push({ type: "ring", x: d.x, y: d.y, age: 0 }); A.newDest(); }
+    else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "בית חדש: " : "מקום חדש: ") + d.name, 4); fx.push({ type: "ring", x: d.x + d.w / 2 - 0.5, y: d.y + d.h / 2 - 0.5, age: 0 }); A.newDest(); }
     else if (e.type === "armed") { if (tut && tut.step === 0) { tut.step = 1; tut.t = 0; } A.pluck(); }
     else if (e.type === "warn") A.warn();
     else if (e.type === "over") {
@@ -259,7 +276,7 @@ function handleEvents() {
       screen = "over"; buildUi();
     }
   }
-  if (sim.pending && screen === "play") { screen = "upgrade"; drag = null; erase = null; held = false; ptr = null; buildUi(); }
+  if (sim.pendingCards && screen === "play") { screen = "upgrade"; drag = null; erase = null; held = false; ptr = null; buildUi(); }
 }
 
 let last = performance.now();
@@ -314,9 +331,10 @@ window.__roads = {
   get sim() { return sim; }, get layout() { return L; }, get screen() { return screen; },
   start: (m) => startGame(m),
   cell: (x, y) => ({ x: S.cellX(L, x), y: S.cellY(L, 0, y) }),
-  choose: (i) => { sim.choose(sim.pending[i]); screen = "play"; buildUi(); },
+  choose: (i) => { sim.choose(sim.pendingCards[i]); screen = "play"; buildUi(); },
   skipTut: () => endTut(),
   setTool: (t) => { tool = t; },
   get ui() { return ui; }, get cam() { return cam; }, get drag() { return drag; },
+  ff: (sec) => { for (let t = 0; t < sec && screen === "play"; t += 0.05) { sim.update(0.05); handleEvents(); if (sim.pendingCards) break; } },
   snapCamera: () => { sim.viewRect = null; cam = S.cameraTarget(sim, L); S.applyCamera(L, cam); },
 };
