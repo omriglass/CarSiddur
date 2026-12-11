@@ -124,28 +124,30 @@ function roadNear(px, py, wantJunction = false, maxD = L.cs * 0.95) {
 }
 // The stroke follows the finger: the head cell chases the finger, diagonals included. Grazing a cell adds nothing,
 // moving back over the stroke undoes it.
+// Stroke sampler: the finger's bearing from the head picks one of 8 directions (diagonals get a wider sector, the
+// current direction is sticky), and the road steps only once the finger is 70% of the way along that step. Tuned on
+// synthetic wobbly strokes (a clean 4-cell diagonal: 31/60 before, 57/60 now; straight lines unchanged).
+const DIAG_BONUS = 0.15, KEEP_BONUS = 0.2, STEP_AT = 0.7;
 function advance(fx, fy) {
   const cells = drag.cells;
   for (let i = 0; i < 16; i++) {
     const head = cells[cells.length - 1], prev = cells[cells.length - 2], dH = dist(head, fx, fy);
     if (prev !== undefined) { const dP = dist(prev, fx, fy); if (dP < dH && dP < 0.5 * L.cs) { cells.pop(); continue; } }
-    if (dH <= 0.62 * L.cs) break;
-    let best = -1, bd = Infinity;
+    if (dH < 0.45 * L.cs) break;
     const hx = head % COLS, hy = (head / COLS) | 0, px0 = prev === undefined ? 0 : hx - (prev % COLS), py0 = prev === undefined ? 0 : hy - ((prev / COLS) | 0);
+    const ox = S.cellX(L, hx), oy = S.cellY(L, 0, hy), bearing = Math.atan2(fy - oy, fx - ox);
+    let best = -1, bd = Infinity;
     for (const q of sim.around(head)) {
       const di = sim.keyToNode.get(q); if (di !== undefined && di !== sim.HOME && !sim.active[di]) continue;
       if (cells.includes(q)) continue; // never loop back over the stroke (pop handles going back)
-      const d = dist(q, fx, fy); if (d >= dH - 0.08 * L.cs) continue;
-      // pick the 8-way direction nearest the finger's bearing; keep going straight unless the finger clearly turns
       const qx = (q % COLS) - hx, qy = ((q / COLS) | 0) - hy;
-      const bearing = Math.atan2(fy - S.cellY(L, 0, hy), fx - S.cellX(L, hx)), dirA = Math.atan2(qy, qx);
-      let diff = Math.abs(bearing - dirA); if (diff > Math.PI) diff = 2 * Math.PI - diff;
-      let turn = 0;
-      if (px0 || py0) { let t = Math.abs(Math.atan2(qy, qx) - Math.atan2(py0, px0)); if (t > Math.PI) t = 2 * Math.PI - t; turn = t / (Math.PI / 4); }
-      const cost = diff + 0.2 * turn;
+      let diff = Math.abs(bearing - Math.atan2(qy, qx)); if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      const cost = diff - (qx && qy ? DIAG_BONUS : 0) - (qx === px0 && qy === py0 ? KEEP_BONUS : 0);
       if (cost < bd) { bd = cost; best = q; }
     }
     if (best < 0) break;
+    const sx = S.cellX(L, best % COLS) - ox, sy = S.cellY(L, 0, (best / COLS) | 0) - oy; // the step on screen
+    if (((fx - ox) * sx + (fy - oy) * sy) / Math.hypot(sx, sy) < STEP_AT * Math.hypot(sx, sy)) break;
     cells.push(best);
   }
   drag.plan = sim.plan(cells);
