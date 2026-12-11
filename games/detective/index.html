@@ -23,7 +23,7 @@
   <main id="play">
     <h2 class="sec">ראיות <small>(נגיעה מסמנת שהשתמשתם)</small></h2>
     <ol class="clues" id="clues"></ol>
-    <h2 class="sec">דף הסידור <small>— שמות הרכבים נמחקו בקפה</small></h2>
+    <h2 class="sec">דף הסידור <small>— השמות נמחקו בקפה</small></h2>
     <div class="page" id="page"></div>
     <button class="close-case" id="solve" disabled>סגירת התיק</button>
   </main>
@@ -31,7 +31,7 @@
   <div class="sheet" id="menu" hidden>
     <div class="sheet-card">
       <h1>מי לקח את טוסיה?</h1>
-      <p class="lead">דף הסידור של אחד הימים נשפך עליו קפה, ושמות הרכבים נמחקו. לפי הראיות מהחניה — החזירו כל רכב לנסיעה שלו.</p>
+      <p class="lead">על דף הסידור של אחד הימים נשפך קפה, והשמות נמחקו. לפי הראיות — החזירו כל רכב, וכל מי שנסע, לנסיעה שלו.</p>
       <div class="levels" id="levels"></div>
       <button class="big" id="realCase">תיק מיום אמיתי</button>
       <button class="big alt" id="fakeCase">תיק מומצא</button>
@@ -44,7 +44,7 @@
     <div class="sheet-card">
       <h1>איך משחקים</h1>
       <ol class="how">
-        <li>בוחרים רכב בחניה (או למטה בדף).</li>
+        <li>בוחרים רכב או אדם בחניה (או שם בתוך ראיה).</li>
         <li>לוחצים על הנסיעה שלו בדף הסידור. ✗ מסמן "לא הנסיעה הזאת".</li>
         <li>לראיות יש בדיוק פתרון אחד. כשכל הרכבים במקום — סוגרים את התיק. <b>יש ניסיון אחד בלבד.</b></li>
       </ol>
@@ -70,6 +70,7 @@
       <div class="confirm-row"><button class="big" id="confirmYes">כן, לסגור</button><button class="big alt" id="confirmNo">עוד רגע</button></div>
     </div>
   </div>
+  <div class="loading" id="loading" hidden><div><span class="spin"></span>פותחים את התיק…</div></div>
   <div class="stamp" id="stamp" hidden><span id="stampText">נפתר!</span></div>
   <div class="toast" id="toast" hidden></div>
   <script type="module" src="main.js"></script>

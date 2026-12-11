@@ -96,3 +96,21 @@ main { flex: 0 1 auto; padding: 2px 8px 8px; overflow-y: auto; min-height: 0; }
   .case-title span { display: none; }
   .sec { display: none; } .clues { margin-bottom: 6px; } .stage { min-height: 76px; }
 }
+
+.clue b.who { padding: 0 5px; border-radius: 7px; font-weight: 800; color: var(--ink); background: #fff; box-shadow: inset 0 0 0 2px var(--c); }
+.who-chip { min-width: 64px; height: 32px; border-radius: 16px; font-weight: 800; background: #fff; border: 2.5px solid var(--c); color: var(--ink); padding: 0 10px; }
+.slot .empty.person { border-radius: 16px; }
+.ride .meta .known { font-weight: 700; color: var(--ink); }
+.loading { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; background: rgba(251,244,232,.7); font-weight: 800; font-size: 18px; }
+.loading[hidden] { display: none; }
+.loading div { display: flex; gap: 10px; align-items: center; background: #fff; padding: 14px 20px; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #e6d6bf; border-top-color: var(--clay); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 380px) { .slot .car-chip, .slot .empty, .who-chip { min-width: 56px; padding: 0 6px; font-size: 14px; } }
+
+/* two layers (cars + people): narrower slots so a ride stays on two lines */
+.slot { gap: 4px; }
+.pp .slot .car-chip, .pp .slot .empty, .pp .who-chip { min-width: 54px; padding: 0 6px; font-size: 14px; }
+.pp .x { width: 28px; }
+.pp .ride .hours { font-size: 14px; }
+.stage { min-height: 120px !important; }

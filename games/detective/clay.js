@@ -8,6 +8,8 @@ export const CAR_COLORS = {
 };
 const FALLBACK = ["#d9653b", "#2f9c95", "#e8b23a", "#9b7bc7", "#e77a8f", "#5b9bd5", "#7cc49a", "#8a9a3c"];
 export const carColor = (name, i = 0) => CAR_COLORS[name] ?? FALLBACK[i % FALLBACK.length];
+const PEOPLE = ["#c0507a", "#3f7cc2", "#d08a1f", "#4b9a6a", "#8a5cc7", "#c4553a", "#2f8f9c", "#7a6a3a"];
+export const personColor = (i) => PEOPLE[i % PEOPLE.length];
 
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16);
@@ -18,7 +20,7 @@ const shade = (hex, f) => {
 export function createDiorama(canvas) {
   const ctx = canvas.getContext("2d");
   let W = 0, H = 0, dpr = 1, scale = 30, ox = 0, oy = 0;
-  let cars = [], selected = null, marked = new Set(), boil = 0, departing = null;
+  let cars = [], people = [], selected = null, marked = new Set(), boil = 0, departing = null;
   const hit = [];
   // a fingerprint-y clay texture, tiled
   const tex = document.createElement("canvas"); tex.width = tex.height = 96;
@@ -84,7 +86,25 @@ export function createDiorama(canvas) {
     // stick
     const [sx0, sy0] = iso(x + 0.8, y + 0.45, z + 0.7);
     ctx.strokeStyle = "#7a5a40"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(px, py + scale * 0.32); ctx.stroke();
-    hit.push({ id: c.id, x: px - tw / 2 - 10, y: py - scale * 0.5, w: tw + 20, h: (sy0 - py) + scale * 1.6 });
+    hit.push({ id: c.id, kind: "car", x: px - tw / 2 - 10, y: py - scale * 0.5, w: tw + 20, h: (sy0 - py) + scale * 1.6 });
+  }
+  // a plasticine person: a rounded body, a head, a name tag
+  function person(pp, x, y, lift) {
+    const col = pp.color, z = lift;
+    shadow(x - 0.25, y - 0.25, 0.5, 0.5, 0.25);
+    box(x - 0.17, y - 0.12, z, 0.34, 0.24, 0.55, col, 8);
+    blob(x, y, z + 0.78, 0.2, "#f1c9a5");
+    const [px, py] = iso(x, y, z + 1.32);
+    ctx.font = `700 ${Math.round(scale * 0.38)}px system-ui, "Noto Sans Hebrew", Arial, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "rtl";
+    const tw = ctx.measureText(pp.name).width + 12, th = scale * 0.56;
+    const on = pp.id === selected;
+    ctx.fillStyle = on ? "#2b2118" : "#fff8ec"; roundRect(px - tw / 2, py - th / 2, tw, th, th / 2); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
+    ctx.fillStyle = on ? "#fff8ec" : "#2b2118"; ctx.fillText(pp.name, px + j(), py + 1 + j());
+    if (marked.has(pp.id)) { ctx.fillStyle = "#e8b23a"; ctx.beginPath(); ctx.arc(px + tw / 2, py - th / 2, scale * 0.14, 0, 7); ctx.fill(); }
+    const [fx, fy] = iso(x, y, z);
+    hit.push({ id: pp.id, kind: "person", x: px - tw / 2 - 8, y: py - th, w: tw + 16, h: fy - py + th + 6 });
   }
   function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
@@ -135,16 +155,25 @@ export function createDiorama(canvas) {
       }
       return { c, x, y, lift, gone };
     });
-    pos.filter((q) => !q.gone).sort((a, b) => a.x + a.y - (b.x + b.y)).forEach((q) => car(q.c, q.x, q.y, q.lift));
+    const items = pos.filter((q) => !q.gone).map((q) => ({ d: q.x + q.y, draw: () => car(q.c, q.x, q.y, q.lift) }));
+    // people stand in the lane in front of the cars; when the case is solved they hop
+    people.forEach((pp, i) => {
+      const x = 1.6 + i * ((n * 1.3 - 0.6) / Math.max(1, people.length - 1 || 1)), y = 3.05;
+      let lift = pp.id === selected ? 0.3 + Math.abs(Math.sin(t * 4)) * 0.1 : 0;
+      if (departing) lift = Math.abs(Math.sin((t - departing.t0) * 6 + i)) * 0.35 * Math.max(0, 1 - (t - departing.t0) / 4);
+      items.push({ d: x + y, draw: () => person(pp, x, y, lift) });
+    });
+    items.sort((a, b) => a.d - b.d).forEach((it) => it.draw());
   }
   function frame(t) { draw(t / 1000); requestAnimationFrame(frame); }
   resize(); new ResizeObserver(resize).observe(canvas); requestAnimationFrame(frame);
   return {
-    setCars(list) { cars = list.map((name, i) => ({ id: name, name, color: carColor(name, i) })); },
+    setCars(list) { cars = list.map((name, i) => ({ id: name, name, color: carColor(name, i) })); departing = null; },
+    setPeople(list) { people = list.map((name, i) => ({ id: name, name, color: personColor(i) })); },
     select(id) { selected = id; },
     mark(ids) { marked = new Set(ids); },
     depart(ids) { departing = new Set(ids); departing.t0 = performance.now() / 1000; },
-    carAt(clientX, clientY) { const r = canvas.getBoundingClientRect(); const x = clientX - r.left, y = clientY - r.top; for (let i = hit.length - 1; i >= 0; i--) { const h = hit[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h.id; } return null; },
+    carAt(clientX, clientY) { const r = canvas.getBoundingClientRect(); const x = clientX - r.left, y = clientY - r.top; for (let i = hit.length - 1; i >= 0; i--) { const h = hit[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; },
     resize,
   };
 }

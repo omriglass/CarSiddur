@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Detective data from the LOCAL debug copy (never production), read-only: every day's rides per car — the
-// destination (name, distance, drive time, position), hours, adults / child seats, a shared ride — no names.
+// destination (name, distance, drive time, position), hours, adults / child seats, a shared ride, and the
+// driver's first name (the owner chose real names for the people mode, 2026-12-11 — local data only, gitignored).
 //   node games/tools/export-detective.mjs  → games/data/detective.json (gitignored)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const json = psql(`
       (select count(*) from jsonb_array_elements(coalesce(row->'people','[]')) p where p->>'seat_kind' = 'adult') adults,
       (select count(*) from jsonb_array_elements(coalesce(row->'people','[]')) p where p->>'seat_kind' <> 'adult') kids,
       jsonb_array_length(coalesce(row->'served','[]')) served,
+      split_part(coalesce(row->>'driver_name', ''), ' ', 1) driver,
       (select count(*) from jsonb_array_elements(row->'route') p where p->>'kind' = 'stop') stops
     from r join cars c on c.id = (row->>'car_id')::uuid
     where c.type = 'shared' and extract(epoch from (row->>'ends_at')::timestamptz - (row->>'starts_at')::timestamptz) < 16 * 3600
@@ -35,7 +37,7 @@ const json = psql(`
         'car', car, 'dest', dest, 'km', km, 'mins', mins, 'lat', lat, 'lng', lng,
         'start', extract(epoch from (s at time zone 'Asia/Jerusalem')::time) / 60,
         'end', extract(epoch from (e at time zone 'Asia/Jerusalem')::time) / 60,
-        'adults', adults, 'kids', kids, 'shared', served > 1, 'stops', stops) order by s)) z
+        'adults', adults, 'kids', kids, 'who', nullif(driver, ''), 'shared', served > 1, 'stops', stops) order by s)) z
       from y group by ride_day having count(distinct car) >= 3) q)
   );`);
 writeFileSync(path.join(out, "detective.json"), json);
