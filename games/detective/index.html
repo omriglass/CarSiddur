@@ -21,9 +21,9 @@
   </section>
 
   <main id="play">
-    <h2 class="sec">ראיות</h2>
+    <h2 class="sec">ראיות <small>(נגיעה מסמנת שהשתמשתם)</small></h2>
     <ol class="clues" id="clues"></ol>
-    <h2 class="sec">דף הסידור <small>שמות הרכבים נמחקו בקפה</small></h2>
+    <h2 class="sec">דף הסידור <small>— שמות הרכבים נמחקו בקפה</small></h2>
     <div class="page" id="page"></div>
     <button class="close-case" id="solve" disabled>סגירת התיק</button>
   </main>
@@ -46,7 +46,7 @@
       <ol class="how">
         <li>בוחרים רכב בחניה (או למטה בדף).</li>
         <li>לוחצים על הנסיעה שלו בדף הסידור. ✗ מסמן "לא הנסיעה הזאת".</li>
-        <li>הראיות מספיקות — בדיוק פתרון אחד. כשכל הרכבים במקום: סוגרים את התיק.</li>
+        <li>לראיות יש בדיוק פתרון אחד. כשכל הרכבים במקום — סוגרים את התיק. <b>יש ניסיון אחד בלבד.</b></li>
       </ol>
       <button class="big" id="howOk">הבנתי</button>
     </div>
@@ -63,6 +63,14 @@
     </div>
   </div>
 
+  <div class="sheet" id="confirm" hidden>
+    <div class="sheet-card">
+      <h1>לסגור את התיק?</h1>
+      <p class="lead">יש ניסיון אחד בלבד. אם משהו לא במקום — התיק של היום הזה נסגר בלי פתרון.</p>
+      <div class="confirm-row"><button class="big" id="confirmYes">כן, לסגור</button><button class="big alt" id="confirmNo">עוד רגע</button></div>
+    </div>
+  </div>
+  <div class="stamp" id="stamp" hidden><span id="stampText">נפתר!</span></div>
   <div class="toast" id="toast" hidden></div>
   <script type="module" src="main.js"></script>
 </body>

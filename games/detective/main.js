@@ -32,17 +32,19 @@ fetch("../data/detective.json").then((r) => r.json()).then((d) => { data = d; sh
 function showMenu() {
   $("levels").innerHTML = Object.keys(LEVELS).map((l) => `<button data-l="${l}" class="${l === level ? "on" : ""}">${LEVEL_LABEL[l][0]}<small>${LEVEL_LABEL[l][1]}</small></button>`).join("");
   const solved = store.get("solved", {});
-  const n = data.days.filter((d) => solved[`${d.date}:${level}`]).length;
-  $("progress").textContent = data.days.length ? `פתרתם ${n} מתוך ${data.days.length} ימים אמיתיים ברמה הזאת` : "";
-  $("realCase").disabled = !data.days.length;
+  const won = data.days.filter((d) => solved[`${d.date}:${level}`] > 0).length;
+  const lost = data.days.filter((d) => solved[`${d.date}:${level}`] === -1).length;
+  const left = data.days.length - won - lost;
+  $("progress").textContent = data.days.length ? `ברמה הזאת: ${won} נפתרו · ${lost} נכשלו · ${left} ימים נשארו` : "";
+  $("realCase").disabled = !left;
   $("menu").hidden = false;
 }
 $("levels").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; level = b.dataset.l; store.set("level", level); showMenu(); });
 $("realCase").onclick = () => {
   const solved = store.get("solved", {});
-  const open = data.days.filter((d) => !solved[`${d.date}:${level}`]);
-  const pool = open.length ? open : data.days;
-  start(pool[Math.floor(Math.random() * pool.length)]);
+  const open = data.days.filter((d) => solved[`${d.date}:${level}`] == null);
+  if (!open.length) return toast("כל הימים האמיתיים ברמה הזאת שוחקו — נסו רמה אחרת או תיק מומצא", 2600);
+  start(open[Math.floor(Math.random() * open.length)]);
 };
 $("fakeCase").onclick = () => {
   const places = [...new Map(data.days.flatMap((d) => d.rides).map((r) => [r.dest, r])).values()];
@@ -87,8 +89,8 @@ function render() {
     const slot = c ? `<button class="car-chip" data-unplace="${esc(c)}" style="background:${carColor(c, cs.cars.indexOf(c))}">${esc(c)}</button>`
       : `<button class="empty ${selected ? "target" : ""}" data-place="${r.id}">${selected ? "כאן?" : "?"}</button>`;
     const cross = (crossed[r.id] ?? []).filter((n) => n !== c).map((n) => `<i>${esc(n)}</i>`).join("");
-    return `<div class="ride" data-r="${r.id}"><div class="what"><div class="dest">${esc(r.dest)}</div>
-      <div class="meta"><span class="hours">${hhmm(r.start)}–${hhmm(r.end)}</span>${r.km ? `<span>${Math.round(r.km)} ק״מ מהבית</span>` : ""}<span>${people}</span></div>
+    return `<div class="ride" data-r="${r.id}"><div class="what"><div class="top"><span class="dest">${esc(r.dest)}</span><span class="hours">${hhmm(r.start)}–${hhmm(r.end)}</span></div>
+      <div class="meta">${r.km ? `<span>${Math.round(r.km)} ק״מ מהבית</span>` : ""}<span>${people}</span></div>
       ${cross ? `<div class="crossed">${cross}</div>` : ""}</div><div class="slot">${x}${slot}</div></div>`;
   }).join("");
   const left = cs.cars.filter((c) => placed[c] == null);
@@ -124,26 +126,34 @@ function place(car, rideId) {
   render();
 }
 
-$("solve").onclick = () => {
+$("solve").onclick = () => { $("confirm").hidden = false; };
+$("confirmNo").onclick = () => { $("confirm").hidden = true; };
+$("confirmYes").onclick = () => {
+  $("confirm").hidden = true;
   const wrong = cs.cars.filter((c) => placed[c] !== cs.truth[c]);
-  if (wrong.length) {
-    mistakes++;
-    toast(wrong.length === 1 ? "רכב אחד לא במקום. בדקו שוב את הראיות" : `${wrong.length} רכבים לא במקום. בדקו שוב את הראיות`, 2600);
-    document.querySelectorAll(".ride").forEach((row) => row.classList.remove("wrong"));
-    return;
-  }
-  lot.depart(cs.cars);
-  const stars = Math.max(1, 3 - mistakes - hints);
-  if (!cs.fake) { const s = store.get("solved", {}); s[`${cs.date}:${level}`] = Math.max(stars, s[`${cs.date}:${level}`] ?? 0); store.set("solved", s); }
+  const ok = wrong.length === 0;
+  const stars = ok ? Math.max(1, 3 - hints) : 0;
+  // one chance: a real day is used up either way
+  if (!cs.fake) { const s = store.get("solved", {}); s[`${cs.date}:${level}`] = ok ? stars : -1; store.set("solved", s); }
+  selected = null; lot.select(null);
+  $("stageNote").textContent = ok ? "הרכבים יוצאים לדרך…" : "התיק נסגר";
+  $("solve").disabled = true;
+  if (ok) lot.depart(cs.cars);
+  setTimeout(() => { $("stamp").className = ok ? "stamp" : "stamp fail"; $("stampText").textContent = ok ? "נפתר!" : "לא נפתר"; $("stamp").hidden = false; }, ok ? 900 : 200);
   setTimeout(() => {
-    $("doneTitle").textContent = "התיק נסגר!";
+    $("stamp").hidden = true;
+    $("doneTitle").textContent = ok ? "התיק נסגר!" : "התיק נסגר בלי פתרון";
     $("stars").innerHTML = [0, 1, 2].map((i) => `<span class="${i < stars ? "" : "off"}">★</span>`).join("");
-    $("doneText").textContent = mistakes || hints ? `${mistakes ? `${mistakes} ניסיונות שגויים` : ""}${mistakes && hints ? " · " : ""}${hints ? `${hints} רמזים` : ""}` : "בלי טעויות ובלי רמזים!";
+    $("doneText").textContent = ok ? (hints ? `${hints} ${hints > 1 ? "רמזים" : "רמז"}` : "בלי רמזים!") : `${wrong.length === 1 ? "רכב אחד" : `${wrong.length} רכבים`} לא היו במקום. היום הזה נסגר.`;
     $("realBox").innerHTML = (cs.fake ? `<b>תיק מומצא</b>` : `<b>כך זה היה באמת, ${esc(dayLabel(cs.date))}:</b>`) +
-      [...cs.rides].map((r) => { const c = cs.cars.find((n) => cs.truth[n] === r.id); return `<div><span>${carChip(c)} ← ${esc(r.dest)}</span><span class="hours">${hhmm(r.start)}–${hhmm(r.end)}</span></div>`; }).join("") +
+      [...cs.rides].map((r) => {
+        const c = cs.cars.find((n) => cs.truth[n] === r.id);
+        const mine = cs.cars.find((n) => placed[n] === r.id);
+        return `<div><span>${carChip(c)} ← ${esc(r.dest)}${mine && mine !== c ? ` <span class="bad">(אצלכם: ${esc(mine)})</span>` : ""}</span><span class="hours">${hhmm(r.start)}–${hhmm(r.end)}</span></div>`;
+      }).join("") +
       (cs.rides.some((r) => r.fake) ? `<div><small>חלק מהנסיעות הומצאו כדי שיהיה תיק</small></div>` : "");
     $("done").hidden = false;
-  }, 1400);
+  }, ok ? 3600 : 1600);
 };
 
 $("hintBtn").onclick = () => {

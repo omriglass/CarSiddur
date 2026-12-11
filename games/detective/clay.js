@@ -109,7 +109,8 @@ export function createDiorama(canvas) {
     shadow(-0.1, 3.5, 1.1, 1.1);
     box(-0.1, 3.5, 0, 1.0, 1.0, 1.0, "#e9e1d0", 6);
     box(-0.2, 3.4, 1.0, 1.2, 1.2, 0.14, "#c4553a", 6);
-    const [bx1, by1] = iso(1.0, 3.6, 0.55), [bx2, by2] = iso(3.4, 3.6, 0.55);
+    const lift0 = departing ? Math.min(1, Math.max(0, (t - departing.t0) / 0.5)) : 0, ang = lift0 * 1.35;
+    const [bx1, by1] = iso(1.0, 3.6, 0.55), [bx2, by2] = iso(1.0 + 2.4 * Math.cos(ang), 3.6, 0.55 + 2.4 * Math.sin(ang));
     ctx.strokeStyle = "#f4efe4"; ctx.lineWidth = scale * 0.14; ctx.beginPath(); ctx.moveTo(bx1, by1); ctx.lineTo(bx2, by2); ctx.stroke();
     ctx.strokeStyle = "#c4553a"; ctx.setLineDash([scale * 0.22, scale * 0.22]); ctx.beginPath(); ctx.moveTo(bx1, by1); ctx.lineTo(bx2, by2); ctx.stroke(); ctx.setLineDash([]);
     // trees
@@ -118,17 +119,26 @@ export function createDiorama(canvas) {
       box(tx - 0.08, ty - 0.08, 0, 0.16, 0.16, 0.7, "#8a5a3a", 3);
       blob(tx, ty, 1.15, 0.5, "#5f9a55"); blob(tx + 0.25, ty - 0.1, 1.45, 0.33, "#71ad62");
     }
-    // cars, back row to front
-    cars.forEach((c, i) => {
-      const x = 1.28 + i * 1.3, y = 0.5;
-      let lift = c.id === selected ? 0.35 + Math.abs(Math.sin(t * 4)) * 0.12 : 0;
-      // solved: every car hops, one after the other
-      if (departing && departing.has(c.id)) lift = Math.abs(Math.sin((t - departing.t0) * 7 + i * 0.7)) * 0.45 * Math.max(0, 1 - (t - departing.t0) / 4);
-      car(c, x, y, lift);
+    // cars: parked, or (solved) driving out one after the other — forward into the lane, along it, out the gate
+    const pos = cars.map((c, i) => {
+      let x = 1.28 + i * 1.3, y = 0.5, lift = c.id === selected ? 0.35 + Math.abs(Math.sin(t * 4)) * 0.12 : 0, gone = false;
+      if (departing && departing.has(c.id)) {
+        lift = 0;
+        const p = (t - departing.t0 - 0.5 - (cars.length - 1 - i) * 0.45) / 1.8;
+        const e = (u) => u * u * (3 - 2 * u);
+        if (p > 0) {
+          const gx = 1.6;
+          if (p < 0.3) y = 0.5 + e(p / 0.3) * 2.1;
+          else if (p < 0.6) { y = 2.6; x = x + (gx - x) * e((p - 0.3) / 0.3); }
+          else { x = gx; y = 2.6 + ((p - 0.6) / 0.4) ** 2 * 9; gone = p > 1; }
+        }
+      }
+      return { c, x, y, lift, gone };
     });
+    pos.filter((q) => !q.gone).sort((a, b) => a.x + a.y - (b.x + b.y)).forEach((q) => car(q.c, q.x, q.y, q.lift));
   }
   function frame(t) { draw(t / 1000); requestAnimationFrame(frame); }
-  resize(); addEventListener("resize", resize); requestAnimationFrame(frame);
+  resize(); new ResizeObserver(resize).observe(canvas); requestAnimationFrame(frame);
   return {
     setCars(list) { cars = list.map((name, i) => ({ id: name, name, color: carColor(name, i) })); },
     select(id) { selected = id; },
