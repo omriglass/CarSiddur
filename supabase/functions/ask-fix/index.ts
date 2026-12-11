@@ -5,7 +5,8 @@ import type { PlanRawWeek } from "../_shared/askPlan.ts";
 import { FixError, handleAskFix, type FixDryRun } from "./handler.ts";
 
 /** AI3's model (REQ item 288 f, owner 2026-12-10): a stronger model than the chat's, on its own free-tier quota.
- * ASK_FIX_MODEL / ASK_FIX_FALLBACK_MODEL override ("" turns the fallback off). */
+ * ASK_FIX_MODEL / ASK_FIX_FALLBACK_MODEL override ("" turns the fallback off); "openrouter:<model id>" runs on OpenRouter
+ * with OPENROUTER_API_KEY (owner 2026-12-11). */
 const DEFAULT_MODEL = "gemini-3.8-flash";
 const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash";
 const CODES = ["not_authorized", "ask_not_enabled", "week_archived"];
@@ -45,6 +46,7 @@ Deno.serve((req: Request) => handleAskFix(req, {
     return data as string;
   },
   apiKey: optionalEnv("GEMINI_API_KEY"),
+  openRouterKey: optionalEnv("OPENROUTER_API_KEY"),
   model: optionalEnv("ASK_FIX_MODEL", DEFAULT_MODEL),
   fallbackModel: Deno.env.get("ASK_FIX_FALLBACK_MODEL") ?? DEFAULT_FALLBACK_MODEL,
   fetch,

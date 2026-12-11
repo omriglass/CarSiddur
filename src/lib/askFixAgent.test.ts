@@ -150,4 +150,34 @@ describe("ask-fix", () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: { code: "ask_not_enabled" } });
   });
+
+  it("runs on OpenRouter for an openrouter: model: tool call, tool result by id, then the answer", async () => {
+    const orCall = Response.json({ choices: [{ finish_reason: "tool_calls", message: { role: "assistant", content: null,
+      tool_calls: [{ id: "t1", type: "function", function: { name: "check_plan", arguments: JSON.stringify({ steps: [{ op: "place_waiting", request: "q2", car: "c2" }] }) } }] } }] });
+    const orText = Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(answer) } }] });
+    const fetch = vi.fn().mockResolvedValueOnce(orCall).mockResolvedValueOnce(orText);
+    const deps = setup({ fetch, model: "openrouter:vendor/model", openRouterKey: "or-key", apiKey: "" });
+    const res = await handleAskFix(request(), deps);
+    expect(res.status).toBe(200);
+    expect((await res.json()).answer).toEqual(answer);
+    const [url, init] = fetch.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer or-key");
+    const first = JSON.parse(init.body as string);
+    expect(first.model).toBe("vendor/model");
+    expect(first.tool_choice).toBe("auto");
+    expect(JSON.stringify(first.tools)).not.toContain("nullable");
+    const second = JSON.parse((fetch.mock.calls[1]![1] as RequestInit).body as string);
+    expect(second.messages[2]).toMatchObject({ role: "assistant", tool_calls: [expect.objectContaining({ id: "t1" })] });
+    expect(second.messages[3]).toMatchObject({ role: "tool", tool_call_id: "t1" });
+    expect(JSON.parse(second.messages[3].content)).toMatchObject({ ok: true, waiting_after: 0 });
+  });
+
+  it("an OpenRouter model without its key is not configured; a Gemini fallback without a Gemini key is skipped", async () => {
+    expect((await handleAskFix(request(), setup({ model: "openrouter:x/y" }))).status).toBe(503);
+    const fetch = vi.fn().mockImplementation(async () => new Response("", { status: 429 }));
+    const deps = setup({ fetch, model: "openrouter:x/y", openRouterKey: "k", apiKey: "", fallbackModel: "gemini-x" });
+    expect((await handleAskFix(request(), deps)).status).toBe(503);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

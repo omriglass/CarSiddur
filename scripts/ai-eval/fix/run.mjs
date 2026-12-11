@@ -7,7 +7,8 @@
  *   node --experimental-strip-types scripts/ai-eval/fix/run.mjs --api <url> --anon <key> --dept <id> --week <date>
  *        --email <sadran> --password <pw> --out <dir> [--label <model name>] [--only a,b]
  *
- * The model is whatever the served function uses (`ASK_FIX_MODEL` / `ASK_FIX_FALLBACK_MODEL` in its env file). Each case
+ * The model is whatever the served function uses (`ASK_FIX_MODEL` / `ASK_FIX_FALLBACK_MODEL` in its env file;
+ * `openrouter:<model id>` with `OPENROUTER_API_KEY` runs on OpenRouter). Each case
  * costs 1–4 model calls of that model's daily quota — count before running (memory: ai-eval-quota). A disposable stack
  * only: the week must be the showcase week (`qa:showcase --data scripts/qa/ai3-crowded-data.json`, then autofill).
  */

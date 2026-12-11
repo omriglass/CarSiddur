@@ -37,7 +37,10 @@ export interface FixDependencies {
   dryRun: (jwt: string, departmentId: string, weekStart: string, steps: Record<string, unknown>[]) => Promise<FixDryRun>;
   /** `ask_fix_log` as the Sadran; returns the run id. */
   logRun: (jwt: string, departmentId: string, weekStart: string, problem: string, run: FixRunLog) => Promise<string>;
+  /** Gemini's key. */
   apiKey: string;
+  /** OpenRouter's key, for a model named "openrouter:<id>". */
+  openRouterKey?: string;
   model: string;
   fallbackModel?: string;
   fetch: typeof fetch;
@@ -79,15 +82,27 @@ function failure(code: string, status: number, extra: Record<string, unknown> = 
 
 type Part = { text?: string; thought?: boolean; functionCall?: { name: string; args?: Record<string, unknown> }; [k: string]: unknown };
 type Content = { role: "user" | "model"; parts: Part[] };
-type CallResult = { content: Content; finish?: string } | { error: string; status?: number };
+type Failure = { error: string; status?: number };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- two providers' response shapes, read defensively with ?.
+type Json = any;
 
-async function callModel(deps: FixDependencies, model: string, body: unknown, timeoutMs: number): Promise<CallResult> {
+/** One model turn, whichever provider: the tool calls it asked for, and its text. */
+interface Turn { calls: { id: string; name: string; args: Record<string, unknown> | undefined }[]; text: string; shape: string }
+/** A conversation with one model: `ask` sends what is pending, `reply` queues the tool results (and a note). */
+interface Conversation {
+  ask(closing: boolean, timeoutMs: number): Promise<Turn | Failure>;
+  reply(results: { id: string; name: string; out: Record<string, unknown> }[], note?: string): void;
+}
+
+/** "openrouter:<model id>" runs on OpenRouter (owner 2026-12-11: cheaper and free models); anything else is a Gemini model. */
+export const providerOf = (model: string): "openrouter" | "gemini" => (model.startsWith("openrouter:") ? "openrouter" : "gemini");
+const keyFor = (deps: FixDependencies, model: string) => (providerOf(model) === "openrouter" ? deps.openRouterKey ?? "" : deps.apiKey);
+
+async function post(deps: FixDependencies, url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<{ json: Json } | Failure> {
   let res: Response;
   try {
-    res = await deps.fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": deps.apiKey },
-      body: JSON.stringify(body),
+    res = await deps.fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
       signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
     });
   } catch {
@@ -95,15 +110,72 @@ async function callModel(deps: FixDependencies, model: string, body: unknown, ti
   }
   if (res.status === 429) return { error: "quota", status: 429 };
   if (!res.ok) return { error: "unavailable", status: res.status };
-  try {
-    const json = await res.json();
-    const candidate = json?.candidates?.[0];
-    const content = candidate?.content;
-    if (!content || !Array.isArray(content.parts)) return { error: `bad_answer:${candidate?.finishReason ?? json?.promptFeedback?.blockReason ?? "empty"}` };
-    return { content: { role: "model", parts: content.parts }, finish: candidate?.finishReason };
-  } catch {
-    return { error: "bad_answer" };
-  }
+  try { return { json: await res.json() }; } catch { return { error: "bad_answer" }; }
+}
+
+function geminiConversation(deps: FixDependencies, model: string, system: string, user: string): Conversation {
+  const contents: Content[] = [{ role: "user", parts: [{ text: user }] }];
+  const base = { systemInstruction: { parts: [{ text: system }] }, tools: [{ functionDeclarations: [CHECK_PLAN_TOOL] }] };
+  return {
+    async ask(closing, timeoutMs) {
+      const body = { ...base, contents, ...(closing ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) };
+      const res = await post(deps, `${GEMINI}/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": deps.apiKey }, body, timeoutMs);
+      if ("error" in res) return res;
+      const candidate = res.json?.candidates?.[0];
+      const content = candidate?.content;
+      if (!content || !Array.isArray(content.parts)) return { error: `bad_answer:${candidate?.finishReason ?? res.json?.promptFeedback?.blockReason ?? "empty"}` };
+      const parts = content.parts as Part[];
+      // Gemini 3 needs its own parts back verbatim (thought signatures) in the next turn
+      contents.push({ role: "model", parts });
+      return {
+        calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: String(i), name: p.functionCall!.name, args: p.functionCall!.args })),
+        text: parts.filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join(""),
+        shape: `${candidate?.finishReason ?? ""}:${parts.map((p) => (p.functionCall ? "call" : p.thought ? "thought" : "text")).join("+")}`,
+      };
+    },
+    reply(results, note) {
+      const parts: Part[] = results.map((r) => ({ functionResponse: { name: r.name, response: r.out } }));
+      if (note) parts.push({ text: note });
+      contents.push({ role: "user", parts });
+    },
+  };
+}
+
+/** Gemini's schema dialect → plain JSON Schema (drops `nullable`, which OpenAI-style tool schemas do not know). */
+function jsonSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(jsonSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  return Object.fromEntries(Object.entries(schema).filter(([k]) => k !== "nullable").map(([k, v]) => [k, jsonSchema(v)]));
+}
+
+const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
+
+function openRouterConversation(deps: FixDependencies, model: string, system: string, user: string): Conversation {
+  type Message = { role: string; content?: string | null; tool_calls?: unknown[]; tool_call_id?: string; [k: string]: unknown };
+  const messages: Message[] = [{ role: "system", content: system }, { role: "user", content: user }];
+  const tools = [{ type: "function", function: { ...CHECK_PLAN_TOOL, parameters: jsonSchema(CHECK_PLAN_TOOL.parameters) } }];
+  return {
+    async ask(closing, timeoutMs) {
+      const body = { model: model.slice("openrouter:".length), messages, tools, tool_choice: closing ? "none" : "auto" };
+      const res = await post(deps, OPENROUTER, { Authorization: `Bearer ${deps.openRouterKey ?? ""}`, "X-Title": "carsiddur" }, body, timeoutMs);
+      if ("error" in res) return res;
+      const choice = res.json?.choices?.[0];
+      const message = choice?.message as Message | undefined;
+      if (!message) return { error: `bad_answer:${res.json?.error?.code ?? choice?.finish_reason ?? "empty"}` };
+      messages.push({ role: "assistant", content: message.content ?? "", ...(message.tool_calls ? { tool_calls: message.tool_calls } : {}) });
+      const calls = ((message.tool_calls ?? []) as { id: string; function?: { name?: string; arguments?: string } }[]).map((c) => {
+        let args: Record<string, unknown> | undefined;
+        try { args = JSON.parse(c.function?.arguments ?? "{}"); } catch { args = undefined; }
+        return { id: c.id, name: c.function?.name ?? "", args };
+      });
+      const text = typeof message.content === "string" ? message.content : "";
+      return { calls, text, shape: `${choice?.finish_reason ?? ""}:${calls.length ? "call" : ""}${text ? "+text" : ""}` };
+    },
+    reply(results, note) {
+      for (const r of results) messages.push({ role: "tool", tool_call_id: r.id, content: JSON.stringify(r.out) });
+      if (note) messages.push({ role: "user", content: note });
+    },
+  };
 }
 
 /** What the model hears back from one check: refs only, machine codes only. */
@@ -128,11 +200,10 @@ async function runCheck(deps: FixDependencies, jwt: string, departmentId: string
 async function agent(deps: FixDependencies, model: string, jwt: string, departmentId: string, weekStart: string,
   context: PlanContext, refs: PlanRefs, userText: string, deadline: number, toolCalls: unknown[], flags: string[]):
   Promise<{ answer: unknown | null; error: string | null; unread?: string }> {
-  const contents: Content[] = [{ role: "user", parts: [{ text: userText }] }];
-  const base = {
-    systemInstruction: { parts: [{ text: `${FIX_RULES}\n\n${TOOL_RULES}` }] },
-    tools: [{ functionDeclarations: [CHECK_PLAN_TOOL] }],
-  };
+  const system = `${FIX_RULES}\n\n${TOOL_RULES}`;
+  const chat = providerOf(model) === "openrouter"
+    ? openRouterConversation(deps, model, system, userText)
+    : geminiConversation(deps, model, system, userText);
   let checks = toolCalls.length;
   let slowest = 0;
   // closing: the model was told to answer now; it may still ask for a check (Gemini does not always honour mode NONE) —
@@ -145,28 +216,22 @@ async function agent(deps: FixDependencies, model: string, jwt: string, departme
     // (a thinking model takes ~30 s a turn; the answer must still fit)
     if (!closing && (round >= MAX_ROUNDS || checks >= MAX_CHECKS || (round > 0 && remaining < 2.2 * slowest))) closing = 1;
     const callStarted = Date.now();
-    const body = { ...base, contents, ...(closing ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) };
-    const result = await callModel(deps, model, body, remaining - 2_000);
+    const turn = await chat.ask(closing > 0, remaining - 2_000);
     slowest = Math.max(slowest, Date.now() - callStarted);
-    if ("error" in result) {
-      flags.push(`model_failed:${model}:${result.error}${result.status ? `:${result.status}` : ""}`);
-      return { answer: null, error: result.error };
+    if ("error" in turn) {
+      flags.push(`model_failed:${model}:${turn.error}${turn.status ? `:${turn.status}` : ""}`);
+      return { answer: null, error: turn.error.startsWith("bad_answer") ? "bad_answer" : turn.error };
     }
-    // Gemini 3 needs its own parts back verbatim (thought signatures) in the next turn
-    contents.push(result.content);
-    const calls = result.content.parts.filter((p) => p.functionCall);
-    if (calls.length === 0 || closing > 2) {
-      const text = result.content.parts.filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("");
+    if (turn.calls.length === 0 || closing > 2) {
       try {
-        return { answer: parsePlanAnswer(text), error: null };
+        return { answer: parsePlanAnswer(turn.text), error: null };
       } catch {
-        flags.push(`bad_answer:${model}:${result.finish ?? ""}:${result.content.parts.map((p) => (p.functionCall ? "call" : p.thought ? "thought" : "text")).join("+")}`);
-        return { answer: null, error: "bad_answer", unread: text.slice(0, 4000) };
+        flags.push(`bad_answer:${model}:${turn.shape}`);
+        return { answer: null, error: "bad_answer", unread: turn.text.slice(0, 4000) };
       }
     }
-    const responses: Part[] = [];
-    for (const part of calls) {
-      const call = part.functionCall!;
+    const results: { id: string; name: string; out: Record<string, unknown> }[] = [];
+    for (const call of turn.calls) {
       let out: Record<string, unknown>;
       if (call.name !== "check_plan") out = { ok: false, error: "unknown_tool" };
       else if (closing || checks >= MAX_CHECKS) out = { ok: false, error: "no_more_checks" };
@@ -175,13 +240,10 @@ async function agent(deps: FixDependencies, model: string, jwt: string, departme
         out = await runCheck(deps, jwt, departmentId, weekStart, call.args, context, refs);
         toolCalls.push({ model, round, args: call.args ?? null, result: out });
       }
-      responses.push({ functionResponse: { name: call.name, response: out } });
+      results.push({ id: call.id, name: call.name, out });
     }
-    if (closing) {
-      closing++;
-      responses.push({ text: ANSWER_NOW });
-    }
-    contents.push({ role: "user", parts: responses });
+    if (closing) closing++;
+    chat.reply(results, closing ? ANSWER_NOW : undefined);
   }
   return { answer: null, error: "timeout" };
 }
@@ -202,7 +264,7 @@ export async function handleAskFix(req: Request, deps: FixDependencies): Promise
     || !problem || problem.length > 2000) {
     return failure("invalid_request", 400);
   }
-  if (!deps.apiKey) return failure("ask_not_configured", 503);
+  if (!keyFor(deps, deps.model)) return failure("ask_not_configured", 503);
 
   let raw: PlanRawWeek;
   try {
@@ -222,7 +284,7 @@ export async function handleAskFix(req: Request, deps: FixDependencies): Promise
   let model = deps.model;
   let run = await agent(deps, model, jwt, departmentId, weekStart, context, refs, userText, deadline, toolCalls, flags);
   const fallback = deps.fallbackModel;
-  if (run.answer === null && fallback && fallback !== deps.model && run.error !== "timeout" && deadline - Date.now() > 20_000) {
+  if (run.answer === null && fallback && fallback !== deps.model && keyFor(deps, fallback) && run.error !== "timeout" && deadline - Date.now() > 20_000) {
     model = fallback;
     run = await agent(deps, model, jwt, departmentId, weekStart, context, refs, userText, deadline, toolCalls, flags);
   }
