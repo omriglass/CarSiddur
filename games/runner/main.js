@@ -27,9 +27,12 @@ let R, M, TILES;
 const G = { mode: "menu", chains: [], ci: 0, run: null, idleS: 0, t: 0, scale: 1, fixedScale: /[?&]q=1/.test(location.search), seenTut: store.get("tutorial", false), real: false, gas: false, keyGas: false, camH: 0, boost: 0 };
 
 // ---------------------------------------------------------------- level
+const V0 = 11.5, RAMP = 0.7, LIMIT_F = [1.02, 0.96, 0.89, 0.85, 0.83];
+/** base speed along the ride: calm start, steadily faster, a small step at each stop, the destination and the U-turn */
+function baseSpeed(prog, stepK) { return V0 * (1 + RAMP * prog + stepK); }
 function genLevel(ride, key, ri) {
   const rnd = rngFrom(strHash(key + ride.dest) + Math.round(ride.km * 13));
-  const T = clamp(44 + Math.sqrt(ride.km) * 4.2, 48, 80), half = Math.round((T * 19.5) / 2), L = 2 * half - 10;
+  const T = clamp(44 + Math.sqrt(ride.km) * 4.2, 48, 80), half = Math.round((T * 15) / 2), L = 2 * half - 10;
   const level = ri + G.boost, items = [], occ = [];
   const add = (it) => { it.leg = it.s > half ? 1 : 0; items.push(it); return it; };
   const free = (s, r) => !occ.some((o) => Math.abs(o.s - s) < o.r + r);
@@ -89,7 +92,7 @@ function genLevel(ride, key, ri) {
       case "dog": walker("dog", { x: side * 6, vx: -side * 3.4, trig: 42, hw: 0.55, dl: 0.9, low: true }); break;
       case "donkey": walker("donkey", { vx: (rnd() > 0.5 ? 1 : -1) * 0.9, trig: 90, hw: 0.8, dl: 1.2, low: false }); break;
       case "camel": walker("camel", { vx: (rnd() > 0.5 ? 1 : -1) * 0.8, trig: 90, hw: 1.0, dl: 1.5, low: false }); break;
-      case "birds": add({ t: "birds", s, x: side * 9, vx: -side * 5.5, trig: 62, hw: 1.5, dl: 1.2, ph: rnd() * 6 }); break;
+      case "birds": add({ t: "birds", s, x: side * 9, vx: -side * 5.5, trig: 62, hw: 1.9, dl: 1.6, ph: rnd() * 6 }); break;
       default: add({ t: "pothole", s, lane, low: true, hw: 0.95, dl: 1.0 });
     }
   };
@@ -100,7 +103,10 @@ function genLevel(ride, key, ri) {
   run(75, half - 45, 44, 31); run(half + 45, L - 55, 38, 27);
   for (let s = 140; s < L - 60; s += L / 6) { let ss = s + (rnd() - 0.5) * 30; if (Math.abs(ss - half) < 40) ss += 60; for (let k = 0; k < 6 && !free(ss, 12); k++) ss += 14; add({ t: "can", s: ss, lane: Math.floor(rnd() * 3) }); occ.push({ s: ss, r: 8 }); }
   items.sort((a, b) => a.s - b.s);
-  return { T, L, half, items, riders, m, limit: Math.round((L / 18) * 0.96 + 3) };
+  // the timer: the time a run WITHOUT gas needs (stops, destination and U-turn steps included), times a factor that tightens ride by ride
+  let t0 = 6.4, stepK = 0;
+  for (let s = 0; s < L; s += 2) { if (sPos.some((p) => Math.abs(p - s) < 1)) stepK += 0.03; if (Math.abs(s - half) < 1) stepK += 0.08; t0 += 2 / baseSpeed(s / L, stepK); }
+  return { T, L, half, items, riders, m, t0, limit: Math.round(t0 * LIMIT_F[Math.min(level, 4)] - 2.6 * riders.length) };
 }
 
 // ---------------------------------------------------------------- world mapping
@@ -119,7 +125,7 @@ function startRun(ci, ri) {
   G.run = {
     ci, ri, ch, ride, ...lv, s: 0, x: 0, lane: 1, y: 0, vy: 0, speedMul: 0.2, gasV: 0, speed: 0, fuel: 100, time: 0, timeLeft: lv.limit, seats: Array(SEATS).fill(null),
     picked: 0, delivered: 0, crashes: 0, inv: 0, shake: 0, phase: "out", phaseT: 0, dusk: 0, done: false, over: 0, puffs: [], puffT: 0, flights: [], exits: [], bob: 0,
-    tickAt: 99, fuelWarned: false, dir: -1, bendK: 1, hudKey: "", warned: {},
+    tickAt: 99, fuelWarned: false, stepK: 0, combo: 0, comboBest: 0, bonus: 0, dropQ: [], late: false, dir: -1, bendK: 1, hudKey: "", warned: {},
   };
   for (const it of G.run.items) { it.done = false; it.hit = false; it.fly = 0; it.active = false; it.age = 0; }
   G.camH = 0; G.gas = false;
@@ -143,12 +149,13 @@ const gasOn = () => G.gas || G.keyGas || G.botGas;
 
 function bot(r) {
   const cost = [0, 0, 0]; let grid = false, rampNear = false;
+  const mode = G.botMode || "gas", LA = mode === "decent" ? clamp(r.speed * 0.9, 12, 38) : 38;
   for (const it of r.items) {
     const ds = it.s - r.s; if (it.leg !== (r.phase === "back" ? 1 : 0)) continue;
     if (it.t === "grid" && ds > -2 && ds < it.len + 24) grid = true;
     if (it.t === "gap" && ds > -3 && ds < 40) rampNear = true;
-    if (ds < -1 || ds > 38 || it.done || it.hit) continue;
-    const w = 1.2 - ds / 38;
+    if (ds < -1 || ds > LA || it.done || it.hit) continue;
+    const w = 1.2 - ds / LA;
     if (it.t === "person") cost[it.lane] -= 8 * w; else if (it.t === "can") cost[it.lane] -= 1.5 * w;
     else if (it.t === "station" || it.t === "gap" || it.t === "grid") continue;
     else if (it.t === "corridor") { for (let l = 0; l < 3; l++) if (l !== it.open) cost[l] += 20; }
@@ -159,16 +166,22 @@ function bot(r) {
   let best = r.lane, bc = 1e9;
   for (let l = 0; l < 3; l++) { const c = cost[l] + Math.abs(l - r.lane) * 0.8; if (c < bc) { bc = c; best = l; } }
   if (best !== r.lane && Math.abs(r.x - laneX(r.lane)) < 0.3) setLane(Math.sign(best - r.lane));
-  G.botGas = (!grid && r.fuel > 30) || rampNear;
+  G.botGas = mode === "none" ? rampNear && false : mode === "decent" ? (!grid && r.fuel > 30 && Math.floor(r.time / 4) % 2 === 0) || rampNear : (!grid && r.fuel > 30) || rampNear;
   for (const it of r.items) { const ds = it.s - r.s; if (it.leg !== (r.phase === "back" ? 1 : 0)) continue; if ((it.low || it.t === "birds" || it.t === "walker" && it.low) && !it.hit && ds > 3 && ds < 8.5 && r.y < 0.05 && (it.lane === r.lane || it.t === "walker" || it.t === "birds")) hop(); }
 }
 
+const HAZ = new Set(["pothole", "cones", "barrier", "sheep", "tractor", "walker", "birds", "bale"]);
+function timePop(r, sec, label) {
+  r.timeLeft += sec; r.bonus += sec;
+  const d = document.createElement("div"); d.className = "tpop"; d.dir = "ltr"; d.textContent = "+" + sec + (label ? " " + label : ""); $("hud").appendChild(d); setTimeout(() => d.remove(), 1300);
+}
 function crash(r, why) {
-  r.crashes++; r.inv = 1.3; r.shake = 0.4; r.speedMul = 0.35; A.sfx.crash();
+  r.crashes++; r.combo = 0; r.inv = 1.3; r.shake = 0.4; r.speedMul = 0.35; A.sfx.crash();
   toast(why || ["אאוץ׳!", "קראש!", "הופה!"][r.crashes % 3], 900, true);
 }
 function dropOff(r, rd, atS, name) {
   const idx = r.seats.indexOf(rd); if (idx < 0) return; r.seats[idx] = null; rd.delivered = true; r.delivered++;
+  timePop(r, 1);
   r.exits.push({ rd, t: 0, s: atS, leg: r.phase === "arrive" ? 0 : r.dir > 0 ? 1 : 0, fromX: r.x });
   A.sfx.drop();
 }
@@ -179,7 +192,7 @@ function update(dt) {
   if (G.auto) bot(r);
   r.gasV += ((gasOn() && r.fuel > 0 && r.phase !== "arrive" && r.phase !== "turn" ? 1 : 0) - r.gasV) * Math.min(1, dt * 4);
   const prog = clamp(r.s / r.L, 0, 1), leg = r.phase === "back" || r.phase === "done" ? 1 : 0;
-  let base = (14.5 + 7 * prog) * (1 + 0.38 * r.gasV);
+  let base = baseSpeed(prog, r.stepK) * (1 + 0.38 * r.gasV);
   if (r.fuel <= 0) base *= 0.5;
   const target = r.phase === "done" ? 0 : 1;
   r.speedMul += (target - r.speedMul) * Math.min(1, dt * (r.phase === "done" ? 2.5 : 1.7));
@@ -189,16 +202,17 @@ function update(dt) {
   if (r.phase === "out" || r.phase === "back" || r.phase === "done") {
     r.speed = base * r.speedMul; r.s += r.speed * dt;
     if (r.phase !== "done") {
-      r.fuel = Math.max(0, r.fuel - dt * (100 / ((r.L / 18) * 1.15)) * (1 + 1.3 * r.gasV));
+      r.fuel = Math.max(0, r.fuel - dt * (100 / (r.t0 * 1.2)) * (1 + 1.3 * r.gasV));
       r.timeLeft -= dt;
       if (r.fuel <= 0 && !r.fuelWarned) { r.fuelWarned = true; toast("נגמר הדלק! מחפשים ג׳ריקן", 1800, true); }
       if (r.timeLeft < 10 && r.timeLeft > 0 && Math.floor(r.timeLeft) !== r.tickAt) { r.tickAt = Math.floor(r.timeLeft); A.sfx.tick(); }
     }
   } else { r.timeLeft -= dt; }
   r.bob += dt * r.speed * 0.9;
+  if (r.timeLeft <= 0 && r.phase !== "done") { r.timeLeft = 0; r.late = true; r.phase = "done"; r.phaseT = 0; r.leaving = []; finishRun(); }
   // phases: the destination, the roundabout U-turn, the way back
   if (r.phase === "out" && r.s >= r.half) {
-    r.phase = "arrive"; r.phaseT = 0; r.lane = 1; r.s0 = r.s; r.dropN = 0; A.sfx.arrive();
+    r.phase = "arrive"; r.stepK += 0.04; r.phaseT = 0; r.lane = 1; r.s0 = r.s; r.dropN = 0; A.sfx.arrive();
     const gone = r.seats.filter(Boolean); toast(`הגעתם: ${r.ride.dest}`, 2400); r.leaving = gone.slice();
   }
   if (r.phase === "arrive") {
@@ -209,7 +223,7 @@ function update(dt) {
     if (r.phaseT > 2.4 && !r.leaving.length || r.phaseT > 3.4) { r.phase = "turn"; r.phaseT = 0; r.x = 0; toast("פרסה במעגל התנועה!", 1500); }
   } else if (r.phase === "turn") {
     r.phaseT += dt; r.dusk = 1; r.speed = 9;
-    if (r.phaseT >= TURN_T) { r.phase = "back"; r.dir = 1; r.speedMul = 0.3; r.phaseT = 0; r.bendK = 0; toast("עכשיו חזרה הביתה! בזמן!", 2000); }
+    if (r.phaseT >= TURN_T) { r.phase = "back"; r.stepK += 0.04; r.dir = 1; r.speedMul = 0.3; r.phaseT = 0; r.bendK = 0; toast("עכשיו חזרה הביתה! בזמן!", 2000); }
   } else if (r.phase === "back") { r.dusk = 1; r.bendK = Math.min(1, r.bendK + dt / 2); }
   if (r.phase === "back" && r.s >= r.L) { r.phase = "done"; r.phaseT = 0; finishRun(); }
   if (r.phase === "done") { r.phaseT += dt; r.over += dt; if (r.over > 1.8 && G.mode === "run") showResult(); }
@@ -227,6 +241,10 @@ function update(dt) {
       if (it.active) { it.x += it.vx * dt; if (it.kind === "camel" || it.kind === "donkey") { if (it.x > 2.6) it.vx = -Math.abs(it.vx); if (it.x < -2.6) it.vx = Math.abs(it.vx); } }
     } else if (it.t === "birds") { if (ds < it.trig) it.active = true; if (it.active) it.x += it.vx * dt; }
     if (it.fly > 0) it.fly += dt;
+    if (live && !it.passed && ds < -2.5) {
+      it.passed = true;
+      if (!it.hit && HAZ.has(it.t)) { const lat = it.t === "walker" || it.t === "birds" ? it.x : it.t === "bale" ? it.lat : laneX(it.lane ?? 1); if (Math.abs(r.x - lat) < 3.0) { r.combo++; r.comboBest = Math.max(r.comboBest, r.combo); if (r.combo % 4 === 0) { timePop(r, 1, "קומבו"); A.sfx.fuel(); } } }
+    }
     if (!live || r.phase === "done") continue;
     if (!it.warned && it.sign && ds < 75 && ds > 20) { it.warned = true; toast(it.sign, 2600, true); }
     if (it.done) continue;
@@ -236,14 +254,14 @@ function update(dt) {
         if (ds < 4 && ds > -4 && dx < 1.5 && Math.abs(ds) < 2.2) {
           const idx = r.seats.indexOf(null);
           if (idx < 0) { if (!it.warnedFull) { it.warnedFull = true; toast("הרכב מלא! מחכים לתחנה", 1400, true); } break; }
-          it.done = true; it.pt = 0; it.fromX = r.x; r.seats[idx] = it.rider; it.rider.boarded = true; r.picked++; r.flights.push(it);
+          it.done = true; it.pt = 0; it.fromX = r.x; r.seats[idx] = it.rider; it.rider.boarded = true; r.picked++; r.flights.push(it); timePop(r, 2);
           A.sfx.pick(); toast(`${it.rider.name} עולה! יורד/ת ב${it.rider.drop >= r.m ? r.ride.dest : r.ride.stations[it.rider.drop]}`, 1700);
         }
         break;
       case "station":
         if (r.s >= it.s) {
           it.done = true; const out = r.seats.filter((rd) => rd && rd.drop === it.k);
-          if (out.length) { out.forEach((rd, i) => setTimeout(() => G.run === r && dropOff(r, rd, it.s, it.name), i * 250)); toast(`ירדו: ${out.map((rd) => rd.name).join(", ")}`, 1900); }
+          if (out.length) { out.forEach((rd, i) => r.dropQ.push({ at: r.time + i * 0.25, rd, s: it.s, name: it.name })); r.stepK += 0.03; toast(`ירדו: ${out.map((rd) => rd.name).join(", ")}`, 1900); }
           else toast(`תחנה: ${it.name}`, 1000);
         }
         break;
@@ -276,18 +294,19 @@ function update(dt) {
         }
     }
   }
+  while (r.dropQ.length && r.dropQ[0].at <= r.time) { const q = r.dropQ.shift(); dropOff(r, q.rd, q.s, q.name); }
   for (const f of r.flights) { f.pt += dt / 0.3; if (f.pt >= 1 && !f.landed) { f.landed = true; f.rider.landed = true; f.rider.popT = 0; } }
   for (const e of r.exits) e.t += dt;
   for (const rd of r.riders) if (rd.popT !== undefined) rd.popT += dt;
   r.puffT -= dt; if (r.puffT <= 0 && r.speed > 6 && r.y < 0.05 && r.phase !== "turn") { r.puffT = 0.07; for (const sx of [-0.9, 0.9]) r.puffs.push({ lx: sx, age: 0, ...carLocal(r, sx, 1.9) }); }
   r.puffs = r.puffs.filter((p) => (p.age += dt) < 0.5);
-  A.engineSet(r.speed * (1 + 0.1 * r.gasV), true);
+  A.engineSet(r.speed * (1 + 0.1 * r.gasV) * 1.25, true);
   updateHud();
 }
 
 function finishRun() {
   const r = G.run; r.done = true;
-  const onTime = r.timeLeft >= 0, all = r.delivered >= r.riders.length, clean = r.crashes === 0;
+  const onTime = !r.late, all = r.delivered >= r.riders.length, clean = r.crashes === 0;
   r.stars = [all, onTime, clean]; const n = r.stars.filter(Boolean).length;
   r.score = Math.max(0, r.delivered * 250 + Math.round(r.fuel) * 2 + Math.max(0, Math.round(r.timeLeft)) * 10 + n * 300 - r.crashes * 60);
   (n >= 2 ? A.sfx.win : A.sfx.fail)();
@@ -302,8 +321,8 @@ function finishRun() {
 const fmt = (t) => { const a = Math.abs(Math.ceil(t)); return Math.floor(a / 60) + ":" + String(a % 60).padStart(2, "0"); };
 function updateHud() {
   const r = G.run; if (!r) return;
-  const tm = $("hTimer"); $("hTime").textContent = (r.timeLeft < 0 ? "+" : "") + fmt(r.timeLeft);
-  tm.className = "chip" + (r.timeLeft < 0 ? " late" : r.timeLeft < 10 ? " warn" : "");
+  const tm = $("hTimer"); $("hTime").textContent = fmt(r.timeLeft);
+  tm.className = "chip" + (r.timeLeft < 10 ? " warn" : "");
   const p = clamp(r.s / r.L, 0, 1);
   $("trFill").style.width = p * 100 + "%"; $("trCar").style.right = p * 100 + "%"; $("trFlag").style.right = (r.half / r.L) * 100 + "%";
   $("fuelFill").style.transform = `scaleX(${r.fuel / 100})`; $("hFuel").classList.toggle("low", r.fuel < 25);
@@ -339,11 +358,13 @@ const labelPool = [];
 function setLabels(list) {
   const box = $("labels");
   while (labelPool.length < list.length) { const d = document.createElement("div"); d.className = "plabel"; box.appendChild(d); labelPool.push(d); }
+  const placed = [];
+  for (const l of [...list].sort((a, b) => b.y - a.y)) { l.px = clamp(l.x, 60, innerWidth - 60); l.py = clamp(l.y, 120, innerHeight - 120); for (let k = 0; k < 4 && placed.some((p) => Math.abs(p.px - l.px) < 130 && Math.abs(p.py - l.py) < 52); k++) l.py -= 54; placed.push(l); }
   labelPool.forEach((d, i) => {
     const l = list[i]; if (!l) { d.style.display = "none"; return; }
     if (d._k !== l.html) { d.innerHTML = l.html; d._k = l.html; }
     d.className = "plabel" + (l.cls ? " " + l.cls : ""); d.style.display = "block";
-    d.style.left = clamp(l.x, 60, innerWidth - 60) + "px"; d.style.top = clamp(l.y, 120, innerHeight - 120) + "px";
+    d.style.left = l.px + "px"; d.style.top = Math.max(100, l.py) + "px";
   });
 }
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -359,7 +380,7 @@ function drawScene(r, idleS) {
   // chase camera, smoothly following the car's heading (it swings round the roundabout)
   let dh = h - G.camH; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); G.camH += dh * Math.min(1, G.dt * (r && r.phase === "turn" ? 6 : 8)); const hc = G.camH;
   const fx = Math.sin(hc), fz = -Math.cos(hc), rx = Math.cos(hc), rz = Math.sin(hc);
-  const vfov = clamp(2 * Math.atan(0.74 * (asp < 1 ? 1 : 0.8)), 1.0, 1.4);
+  const spN = r ? clamp((r.speed - 10) / 18, 0, 1) : 0, vfov = clamp(2 * Math.atan(0.74 * (asp < 1 ? 1 : 0.8)), 1.0, 1.4) + 0.14 * spN;
   const D = clamp(5.8 / (Math.tan(vfov / 2) * Math.min(asp, 1.2)), 9, 15), y = r ? r.y : 0;
   const sh = r && r.shake > 0 ? (Math.random() - 0.5) * r.shake * 0.9 : 0;
   const p0x = cx - rx * lat, p0z = cz - rz * lat;
@@ -435,8 +456,8 @@ function drawScene(r, idleS) {
           if (ds < 80 && !it.done && !it.hit && (it.kind === "camel" || it.kind === "donkey" || (run))) { /* readable by animation */ }
           break; }
         case "birds": {
-          for (let i = 0; i < 6; i++) { const bx = it.x + [-1.1, 0, 1.1, -0.55, 0.55, 0][i], bz = [0, -0.6, 0.1, 0.7, -1.0, 1.1][i] * 1.2, fl = Math.sin(G.t * 14 + i * 1.7) * 0.7, face = it.vx > 0 ? -Math.PI / 2 : Math.PI / 2;
-            const o = { x: X(bx), y: 1.5 + Math.sin(G.t * 3 + i) * 0.1, z: wz(r, legNow, it.s - bz), s: g * 1.9, yaw: face + yawL, outlineFar: 90 };
+          for (let i = 0; i < 6; i++) { const bx = it.x + [-2.0, 0, 2.0, -1.0, 1.0, 0][i], bz = [0, -1.6, 0.2, 1.8, -3.0, 3.2][i], fl = Math.sin(G.t * 14 + i * 1.7) * 0.7, face = it.vx > 0 ? -Math.PI / 2 : Math.PI / 2;
+            const o = { x: X(bx), y: 1.9 + Math.sin(G.t * 3 + i) * 0.1, z: wz(r, legNow, it.s - bz), s: g * 2.8, hull: 0.028, yaw: face + yawL, outlineFar: 120 };
             R.draw(M.birdBody, o); R.draw(M.wingR, { ...o, roll: fl }); R.draw(M.wingL, { ...o, roll: -fl });
             R.draw(M.blob, { x: X(bx), z: wz(r, legNow, it.s - bz), sx: 0.4, sz: 0.5, outline: false, alpha: 0.25 }); }
           break; }
@@ -486,6 +507,21 @@ function drawScene(r, idleS) {
   } else setLabels([]);
 }
 
+// ---------------------------------------------------------------- speed lines
+const fx = $("fx"), fxc = fx.getContext("2d"), STREAKS = Array.from({ length: 34 }, (_, i) => ({ a: (i / 34) * Math.PI * 2 + hash(i, 4), p: hash(i, 5), l: 0.5 + hash(i, 6) }));
+function drawFx(sp) {
+  const w = fx.clientWidth, h = fx.clientHeight; if (fx.width !== w || fx.height !== h) { fx.width = w; fx.height = h; }
+  fxc.clearRect(0, 0, w, h); if (sp < 0.12) return;
+  const cx = w / 2, cy = h * 0.46, diag = Math.hypot(w, h) / 2;
+  fxc.lineCap = "round";
+  for (const s of STREAKS) {
+    s.p = (s.p + (0.5 + sp * 2.2) * G.dt) % 1; const r0 = diag * (0.55 + 0.5 * s.p * s.p), r1 = r0 + diag * 0.2 * s.l * (0.5 + sp);
+    const ca = Math.cos(s.a), sa = Math.sin(s.a); if (Math.abs(ca) < 0.2) continue;
+    fxc.strokeStyle = `rgba(255,248,225,${Math.min(0.95, 1.1 * sp * (0.4 + s.p))})`; fxc.lineWidth = 3 + sp * 4;
+    fxc.beginPath(); fxc.moveTo(cx + ca * r0, cy + sa * r0 * 0.8); fxc.lineTo(cx + ca * r1, cy + sa * r1 * 0.8); fxc.stroke();
+  }
+}
+
 // ---------------------------------------------------------------- loop
 let last = 0, fpsAcc = 0, fpsN = 0;
 function frame(now) {
@@ -494,9 +530,9 @@ function frame(now) {
   if (!R) return;
   G.t += dtRaw;
   const ts = G.timeScale || 1;
-  if (G.mode === "run") { for (let k = 0; k < ts; k++) update(dtRaw); drawScene(G.run, 0); }
+  if (G.mode === "run") { for (let k = 0; k < ts; k++) update(dtRaw); drawScene(G.run, 0); drawFx(G.run.phase === "turn" || G.run.phase === "arrive" ? 0 : clamp((G.run.speed - 13) / 14, 0, 1)); }
   else {
-    if (G.mode !== "pause") G.idleS += dtRaw * 11;
+    drawFx(0); if (G.mode !== "pause") G.idleS += dtRaw * 11;
     A.engineSet(0, false);
     const show = (G.mode === "pause" || G.mode === "result") && G.run;
     drawScene(show ? G.run : null, G.idleS);
@@ -555,11 +591,11 @@ function showTutorial(done) {
 function showResult() {
   const r = G.run; if (G.mode === "result") return; setMode("result");
   const n = r.stars.filter(Boolean).length, ch = r.ch, hasNext = r.ri + 1 < ch.rides.length;
-  const lateTxt = r.timeLeft >= 0 ? `חזרתם בזמן · נשארו <span dir="ltr">${fmt(r.timeLeft)}</span>` : `איחרתם ב-<span dir="ltr">${fmt(r.timeLeft)}</span>`;
+  const lateTxt = !r.late ? `חזרתם בזמן · נשארו <span dir="ltr">${fmt(r.timeLeft)}</span>` : `הזמן נגמר לפני שהגעתם הביתה`;
   const nextRide = hasNext ? ch.rides[r.ri + 1] : null;
   const note = nextRide ? `הרכב ${ch.car} מחכה לנסיעה הבאה: ${nextRide.dest}` : `זו הייתה הנסיעה האחרונה של ${ch.car} ביום הזה`;
   const missed = r.riders.filter((rd) => !rd.delivered).map((rd) => rd.name);
-  $("resPanel").innerHTML = `<h2>${n === 3 ? "מושלם!" : n === 0 ? "הגעתם, בקושי" : "הגעתם הביתה!"}</h2>
+  $("resPanel").innerHTML = `<h2>${r.late ? "איחרתם!" : n === 3 ? "מושלם!" : n === 0 ? "הגעתם, בקושי" : "הגעתם הביתה!"}</h2>
     <div class="score" style="font-size:40px;color:#c98a00;-webkit-text-stroke:1.5px #1b1214">${stars(n)}</div>
     <div class="crit ${r.stars[0] ? "ok" : ""}"><span class="s">★</span><span>${r.stars[0] ? `כולם הגיעו ליעד שלהם (${r.riders.length})` : `לא הגיעו: ${esc(missed.join(", "))}`}</span></div>
     <div class="crit ${r.stars[1] ? "ok" : ""}"><span class="s">★</span><span>${lateTxt}</span></div>
@@ -631,6 +667,8 @@ window.__runner = {
   start: (ci = G.ci, ri = 0, boost = 0) => { G.ci = ci; G.boost = boost; G.seenTut = true; startRun(ci, ri); },
   swipe: (d) => setLane(d), hop, set auto(v) { G.auto = v; G.botGas = false; }, set speed(v) { G.timeScale = v; },
   skipTutorial: () => { G.seenTut = true; store.set("tutorial", true); },
+  set botMode(v) { G.botMode = v; },
+  sim: (ci, ri, mode, boost = 0) => { G.ci = ci; G.boost = boost; G.seenTut = true; startRun(ci, ri); const r = G.run; G.auto = true; G.botMode = mode; const dtt = 1 / 30; let n = 0; while (r.phase !== "done" && n++ < 30 * 400) update(dtt); G.auto = false; G.botGas = false; return { late: r.late, left: +r.timeLeft.toFixed(1), limit: r.limit, t0: Math.round(r.t0), crashes: r.crashes, delivered: r.delivered, riders: r.riders.length, bonus: r.bonus, t: +r.time.toFixed(1), combo: r.comboBest }; },
   warp: (s) => { const r = G.run; if (r) r.s = s; },
   snap: () => { const r = G.run; return r && { s: Math.round(r.s), L: r.L, phase: r.phase, delivered: r.delivered, picked: r.picked, riders: r.riders.length, crashes: r.crashes, timeLeft: +r.timeLeft.toFixed(1), fuel: Math.round(r.fuel), seats: r.seats.map((x) => x ? x.name : "-").join(",") }; },
   calls: () => R.calls, resize,
