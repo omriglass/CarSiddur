@@ -13,6 +13,8 @@ let sim = null, st = null, fx = [], toast = null, tool = "road", tut = null;
 let fakeSeed = Number(localStorage.getItem("roads_seed")) || 1;
 let ui = { buttons: [] }, cards = [], overAt = 0;
 let ptr = null, drag = null, erase = null, held = false, lastRoads = 0, pulse = 0, pulseGood = true;
+let lookAt = 0;
+const fingers = new Map(); // looking around: pointer id -> { x, y }
 let cam = { cx: 6.5, cy: 11.5, z: 40 };
 
 const best = (m) => Number(localStorage.getItem("roads_best_" + m)) || 0;
@@ -56,8 +58,13 @@ function buildUi() {
     ui = {
       bestLine: "השיא שלכם: " + best(mode),
       factLine: sim.world.fake ? "ערים בדויות, נסיעות אמיתיות בלב" : "בפועל נרשמו " + sim.world.totalRequests + " בקשות בפיילוט",
-      buttons: [btn("again", x + 16, 110 + 342, (w - 48) / 2, 52, "שוב"), btn("menu", x + 32 + (w - 48) / 2, 110 + 342, (w - 48) / 2, 52, "תפריט")],
+      buttons: [btn("again", x + 16, 110 + 342, (w - 48) / 2, 52, "שוב"), btn("menu", x + 32 + (w - 48) / 2, 110 + 342, (w - 48) / 2, 52, "תפריט"), btn("look", x + 16, 110 + 406, w - 32, 52, "להסתכל על המפה")],
     };
+    return;
+  }
+  if (screen === "look") { // after losing: the frozen map, free to pan and zoom
+    const w = (Math.min(W - 20, 340) - 10) / 2, x = W / 2 - w - 5, y = H - S.BOTTOM + 26;
+    ui = { buttons: [btn("again", x, y, w, 50, "שוב"), btn("back", x + w + 10, y, w, 50, "לתוצאה")], toast: performance.now() - lookAt < 3500 ? "גוררים כדי לזוז, צובטים כדי להתקרב" : null };
     return;
   }
   const g = 5, w = Math.min(54, Math.floor((W - 20 - 5 * g) / 6)), h = 54, y = H - S.BOTTOM + 24;
@@ -198,7 +205,15 @@ canvas.addEventListener("pointerdown", (e) => {
     if (performance.now() - overAt < 700) return;
     const b = ui.buttons.find((b) => hit(b, x, y));
     if (b?.id === "again") startGame(mode);
+    if (b?.id === "look") { screen = "look"; lookAt = performance.now(); fingers.clear(); buildUi(); }
     if (b?.id === "menu") { screen = "start"; sim = null; buildUi(); }
+    return;
+  }
+  if (screen === "look") {
+    const b = ui.buttons.find((b) => hit(b, x, y));
+    if (b?.id === "again") startGame(mode);
+    else if (b?.id === "back") { screen = "over"; buildUi(); }
+    else if (inMap(x, y)) fingers.set(e.pointerId, { x, y });
     return;
   }
   if (screen === "upgrade") {
@@ -226,7 +241,28 @@ canvas.addEventListener("pointerdown", (e) => {
   else if (tool === "erase") { erase = new Set(); const k = roadNear(x, y); if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
   else applyTokenTool(x, y);
 });
+// zoom by f around a screen point, and keep the map within reach
+function lookZoom(f, px, py) {
+  const z = Math.min(110, Math.max(L.fit * 0.55, cam.z * f)), mx = (px - L.x0) / L.cs, my = (py - L.y0) / L.cs;
+  cam.cx = mx + (cam.cx - mx) * (cam.z / z); cam.cy = my + (cam.cy - my) * (cam.z / z); cam.z = z;
+  lookMove(0, 0);
+}
+function lookMove(dx, dy) {
+  cam.cx = Math.min(COLS + 1, Math.max(-1, cam.cx - dx / cam.z)); cam.cy = Math.min(ROWS + 1, Math.max(-1, cam.cy - dy / cam.z));
+  S.applyCamera(L, cam);
+}
+canvas.addEventListener("wheel", (e) => { if (screen === "look") { e.preventDefault(); lookZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); } }, { passive: false });
 canvas.addEventListener("pointermove", (e) => {
+  if (screen === "look" && fingers.has(e.pointerId)) {
+    const was = fingers.get(e.pointerId), now = { x: e.clientX, y: e.clientY }, other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    fingers.set(e.pointerId, now);
+    if (!other) lookMove(now.x - was.x, now.y - was.y);
+    else {
+      lookMove((now.x - was.x) / 2, (now.y - was.y) / 2);
+      lookZoom(Math.hypot(now.x - other.x, now.y - other.y) / Math.max(20, Math.hypot(was.x - other.x, was.y - other.y)), (now.x + other.x) / 2, (now.y + other.y) / 2);
+    }
+    return;
+  }
   if (!held || screen !== "play" || paused) return;
   for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
     const np = { x: ev.clientX, y: ev.clientY };
@@ -259,8 +295,8 @@ function release(commit) {
   }
   drag = null; erase = null; ptr = null; held = false;
 }
-canvas.addEventListener("pointerup", () => release(true));
-canvas.addEventListener("pointercancel", () => release(false));
+canvas.addEventListener("pointerup", (e) => { fingers.delete(e.pointerId); release(true); });
+canvas.addEventListener("pointercancel", (e) => { fingers.delete(e.pointerId); release(false); });
 window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "play") paused = !paused; if (e.key === "f" && screen === "play") fast = !fast; });
 
 // ---- loop ---------------------------------------------------------------------------------------------------------------
@@ -306,11 +342,11 @@ function frame(t) {
       else if (tut.step === 3 && tut.t > 9) endTut();
     }
   }
-  if (sim && (screen === "play" || screen === "upgrade")) { buildUi(); }
+  if (sim && (screen === "play" || screen === "upgrade" || screen === "look")) { buildUi(); }
   R.begin();
   if (screen === "start") S.drawStart(L, ui, now);
   else {
-    S.drawMap(sim, L, st, fx, now, ui, screen === "upgrade" || screen === "over" || paused);
+    S.drawMap(sim, L, st, fx, now, ui, screen === "upgrade" || paused);
     S.drawHud(sim, L, screen === "over" ? { ...ui, buttons: [] } : screen === "upgrade" ? { ...ui, noToast: true, buttons: ui.buttons.filter((b) => !["skip"].includes(b.id)) } : ui);
     if (tut && screen === "play") S.drawTutorial(sim, L, tut, now);
     if (screen === "upgrade") S.drawUpgrade(sim, L, cards, now);

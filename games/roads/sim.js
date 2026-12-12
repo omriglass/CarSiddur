@@ -13,6 +13,17 @@ export const REVEAL_FIRST = 28, REVEAL_EVERY = 30, LIGHT_PERIOD = 3.5, GRACE = 3
 export const HOME_CAP = 3; // trips waiting at home beyond this start the ring
 export const RATE = 0.019; // trips per game hour per home weight and kind share (before the weekly ramp)
 
+// A roundabout is driven anticlockwise (right-hand traffic). For the cell path[i]: the angle where the car joins the ring,
+// how far round it goes (radians, the angle decreases on screen), and how far from the middle the cell's ends are.
+export const RING_R = 0.42, LANE = 0.15;
+export function ringArc(path, i) {
+  const x = path[i] % COLS, y = (path[i] / COLS) | 0, d = (k) => [(k % COLS) - x, ((k / COLS) | 0) - y];
+  const a = d(path[i - 1]), b = d(path[i + 1]), r0 = Math.hypot(...a) / 2, r1 = Math.hypot(...b) / 2;
+  const from = Math.atan2(a[1], a[0]) - Math.atan(LANE / r0), to = Math.atan2(b[1], b[0]) + Math.atan(LANE / r1);
+  return { from, sweep: mod2pi(from - to), r0: Math.hypot(r0, LANE), r1: Math.hypot(r1, LANE) };
+}
+const mod2pi = (v) => ((v % 6.283185) + 6.283185) % 6.283185;
+
 class Heap {
   constructor() { this.a = []; }
   push(d, k) { const a = this.a; a.push([d, k]); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
@@ -346,6 +357,21 @@ export class Sim {
   newCar(home, type, pax, path, phase, dest) {
     return { id: this.serial++, home, type, pax, dest, phase, path, pi: 0, p: 0, grant: -1, grantAxis: 0, wstart: 0, waitJ: -1, blocked: 0, free: 0, stuck: 0, still: 0, ang: 0, leftAt: this.time, wait: 0.15, pv: this.version, hold: false };
   }
+  ringIndex(c, J) { const i = c.path[c.pi] === J ? c.pi : c.pi + 1; return c.path[i] === J && i > 0 && i < c.path.length - 1 ? i : -1; }
+  ringSpeed(c, J) { const i = this.ringIndex(c, J); return i < 0 ? 0.8 : Math.min(0.9, 1.1 / Math.max(1, ringArc(c.path, i).sweep * RING_R)); } // a longer way round takes longer
+  // give way to whoever is already going round and is about to pass, or has just passed, this way in
+  ringClear(w, J, here) {
+    const i = this.ringIndex(w, J);
+    if (i < 0) return true;
+    const me = ringArc(w.path, i).from;
+    return here.every((o) => {
+      const j = this.ringIndex(o, J);
+      if (j < 0) return true;
+      const r = ringArc(o.path, j), t = Math.min(1, Math.max(0, o.pi + o.p - (j - 0.5))), at = r.from - r.sweep * t;
+      const before = mod2pi(at - me), after = mod2pi(me - at);
+      return !(before < 1.3 && r.sweep * (1 - t) > before - 0.3) && !(after < 0.9);
+    });
+  }
   canEnter(i) { return this.inside[i].length < this.slotsOf(i); }
   carDone(c) { c.gone = true; }
   requeue(c) { if (c.phase === "out") this.pending[c.home].push({ t: this.time, type: c.type, pax: c.pax }); this.carDone(c); }
@@ -413,7 +439,7 @@ export class Sim {
       for (const w of order) {
         const ax = this.axisOf(w.path[w.pi], J);
         let ok;
-        if (ctl === "round") ok = taken < 3;
+        if (ctl === "round") ok = taken < 3 && this.ringClear(w, J, here);
         else if (ctl === "light") ok = ax === green && taken < 3 && here.every((o) => o.grantAxis === ax);
         else ok = taken === 0;
         if (ok && w.p > 0.25) { w.grant = J; w.grantAxis = ax; taken++; here.push(w); }
@@ -442,7 +468,7 @@ export class Sim {
       const b = c.path[c.pi + 1], lastEdge = c.pi === c.path.length - 2;
       let sp = CAR_SPEED * this.cellSpeed(b) / (this.isDiag(c.path[c.pi], b) ? 1.4142 : 1);
       const cellNow = c.path[c.pi + (c.p >= 0.5 ? 1 : 0)];
-      if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? 0.8 : ctl === "light" ? 0.9 : 0.55; }
+      if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? this.ringSpeed(c, cellNow) : ctl === "light" ? 0.9 : 0.55; }
       let np = c.p + dt * sp;
       if (c.free > 0) c.free -= dt;
       else {

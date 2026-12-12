@@ -80,6 +80,12 @@ export function buildWorld(raw, seed = 1) {
     for (let yy = lo; yy <= hi; yy++) river.add(yy * COLS + x);
     prevY = y;
   }
+  // the same wadi, going on beyond the playable map (only drawn)
+  const yAt = (x) => Math.round(y0 + 1.5 * Math.sin(x * 0.6 + ph)), riverOut = new Set();
+  for (const [from, step] of [[-1, -1], [COLS, 1]]) for (let n = 0, x = from; n < 60; n++, x += step) {
+    const a = yAt(x), b = yAt(x - step);
+    for (let y = Math.min(a, b); y <= Math.max(a, b); y++) riverOut.add((y + 200) * 1000 + x + 200);
+  }
   const foot = new Set(), used = new Set(); // cells that are footprints / ports, for spacing
   const blocked = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS || river.has(y * COLS + x);
   const buildings = [];
@@ -175,5 +181,5 @@ export function buildWorld(raw, seed = 1) {
   pattern.forEach((t) => { const id = t === "H" ? ids.H.shift() : take(t.split(":")[0], t.endsWith(":u")); if (id != null) order.push(id); });
   pool.forEach((d) => order.push(d.id));
   const first = order.shift();
-  return { cols: COLS, rows: ROWS, buildings, homes: homes.map((h) => h.id), start: [homes[0].id, first], order, river, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: homes[0].x, y: homes[0].y, name: homes[0].name } };
+  return { cols: COLS, rows: ROWS, buildings, homes: homes.map((h) => h.id), start: [homes[0].id, first], order, river, riverOut, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: homes[0].x, y: homes[0].y, name: homes[0].name } };
 }

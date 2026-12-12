@@ -2,6 +2,7 @@
 import * as R from "./render.js";
 import { COLS, ROWS, TYPES } from "./data.js";
 import { REVEAL_EVERY } from "./sim.js";
+import { ringArc, RING_R, LANE } from "./sim.js";
 
 const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "שבת"];
 export const TOP = 70;
@@ -89,19 +90,25 @@ function labels(sim, L) {
 const hitRect = (rects, x0, y0, x1, y1) => rects.some((q) => x0 < q.x1 && x1 > q.x0 && y0 < q.y1 && y1 > q.y0);
 
 // ---- car pose: smooth curve through the cells, in the right-hand lane ---------------------------------------------------
-export function carPose(L, c) {
-  const path = c.path, n = path.length, s = c.pi + c.p, i = Math.max(0, Math.min(n - 1, Math.round(s))), u = s - (i - 0.5);
+export function carPose(L, c, ctlAt) {
+  const path = c.path, n = path.length, s = c.pi + c.p, round = (i) => i > 0 && i < n - 1 && ctlAt?.(path[i]) === "round";
   const P = (j) => [kx(L, path[j]), ky(L, path[j])];
-  const C = P(i);
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const A = i > 0 ? mid(P(i - 1), C) : [2 * C[0] - (P(1)[0] + C[0]) / 2, 2 * C[1] - (P(1)[1] + C[1]) / 2];
-  const B = i < n - 1 ? mid(C, P(i + 1)) : [2 * C[0] - A[0], 2 * C[1] - A[1]];
-  const t = Math.min(1, Math.max(0, u)), q = 1 - t;
-  let x = q * q * A[0] + 2 * q * t * C[0] + t * t * B[0], y = q * q * A[1] + 2 * q * t * C[1] + t * t * B[1];
-  const dx = 2 * q * (C[0] - A[0]) + 2 * t * (B[0] - C[0]), dy = 2 * q * (C[1] - A[1]) + 2 * t * (B[1] - C[1]);
-  const len = Math.hypot(dx, dy) || 1;
-  x += (-dy / len) * L.cs * 0.15; y += (dx / len) * L.cs * 0.15;
-  return { x, y, ang: Math.atan2(dy, dx) };
+  const at = (v) => {
+    const i = Math.max(0, Math.min(n - 1, Math.round(v))), t = Math.min(1, Math.max(0, v - (i - 0.5))), q = 1 - t, C = P(i);
+    if (round(i)) { // round the island
+      const r = ringArc(path, i), th = r.from - r.sweep * t, e = (2 * t - 1) ** 4, R0 = (RING_R + ((t < 0.5 ? r.r0 : r.r1) - RING_R) * e) * L.cs;
+      return { x: C[0] + Math.cos(th) * R0, y: C[1] + Math.sin(th) * R0, ang: 0 };
+    }
+    const A = i > 0 ? mid(P(i - 1), C) : [2 * C[0] - (P(1)[0] + C[0]) / 2, 2 * C[1] - (P(1)[1] + C[1]) / 2];
+    const B = i < n - 1 ? mid(C, P(i + 1)) : [2 * C[0] - A[0], 2 * C[1] - A[1]];
+    const x = q * q * A[0] + 2 * q * t * C[0] + t * t * B[0], y = q * q * A[1] + 2 * q * t * C[1] + t * t * B[1];
+    const dx = 2 * q * (C[0] - A[0]) + 2 * t * (B[0] - C[0]), dy = 2 * q * (C[1] - A[1]) + 2 * t * (B[1] - C[1]), len = Math.hypot(dx, dy) || 1;
+    return { x: x + (-dy / len) * L.cs * LANE, y: y + (dx / len) * L.cs * LANE, ang: Math.atan2(dy, dx) };
+  };
+  const p = at(s);
+  if (round(Math.round(s)) || round(Math.round(s + 0.12)) || round(Math.round(s - 0.12))) { const u = at(s - 0.12), v = at(s + 0.12); p.ang = Math.atan2(v.y - u.y, v.x - u.x); }
+  return p;
 }
 function drawCar(G, x, y, ang, color, cs, n = 0) {
   const len = cs * 0.56, wid = cs * 0.32;
@@ -243,25 +250,32 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   const G = R.G, cs = L.cs, world = sim.world;
   if (bare) return;
   G.save(); G.beginPath(); G.rect(0, TOP, L.W, L.H - TOP - BOTTOM); G.clip();
-  const vr = viewRect(L), vx0 = Math.max(0, Math.floor(vr.x0) - 1), vx1 = Math.min(COLS - 1, Math.ceil(vr.x1)), vy0 = Math.max(0, Math.floor(vr.y0) - 1), vy1 = Math.min(ROWS - 1, Math.ceil(vr.y1));
-  G.fillStyle = GRASS; G.fillRect(L.x0, L.y0, COLS * cs, ROWS * cs);
+  const vr = viewRect(L), vx0 = Math.floor(vr.x0) - 1, vx1 = Math.ceil(vr.x1), vy0 = Math.floor(vr.y0) - 1, vy1 = Math.ceil(vr.y1);
+  const inside = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS, wet = (x, y) => (inside(x, y) ? world.river.has(y * COLS + x) : world.riverOut.has((y + 200) * 1000 + x + 200));
+  G.fillStyle = GRASS; G.fillRect(0, TOP, L.W, L.H - TOP - BOTTOM); // the land has no edge
   G.strokeStyle = TUFT; G.lineWidth = Math.max(1.2, cs * 0.04); G.lineCap = "round";
   G.beginPath();
   for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
-    if (world.river.has(y * COLS + x)) continue;
+    if (wet(x, y)) continue;
     for (let n = 0; n < 2; n++) if (hash(x, y, n) < 0.55) { const tx = L.x0 + (x + 0.15 + 0.7 * hash(x, y, n + 5)) * cs, ty = L.y0 + (y + 0.2 + 0.65 * hash(x, y, n + 9)) * cs, s = cs * 0.09; G.moveTo(tx - s, ty); G.lineTo(tx - s * 0.3, ty - s * 1.6); G.moveTo(tx, ty); G.lineTo(tx, ty - s * 2); G.moveTo(tx + s, ty); G.lineTo(tx + s * 0.3, ty - s * 1.6); }
   }
   G.stroke();
-  G.strokeStyle = SOFT; G.lineWidth = 2; G.strokeRect(L.x0, L.y0, COLS * cs, ROWS * cs);
   // the wadi with sandy banks
   const rv = [];
-  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (world.river.has(y * COLS + x)) rv.push([x, y]);
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (wet(x, y)) rv.push([x, y]);
   G.fillStyle = SAND; for (const [x, y] of rv) { G.beginPath(); G.roundRect(L.x0 + x * cs - cs * 0.13, L.y0 + y * cs - cs * 0.13, cs * 1.26, cs * 1.26, cs * 0.3); G.fill(); }
   G.fillStyle = WATER; for (const [x, y] of rv) { G.beginPath(); G.roundRect(L.x0 + x * cs - 0.5, L.y0 + y * cs - 0.5, cs + 1, cs + 1, cs * 0.18); G.fill(); }
   G.strokeStyle = WATER2; G.lineWidth = Math.max(1.4, cs * 0.05); G.beginPath();
   for (const [x, y] of rv) if (hash(x, y, 3) < 0.7) { const tx = L.x0 + (x + 0.5) * cs, ty = L.y0 + (y + 0.3 + 0.4 * hash(x, y, 4)) * cs; G.moveTo(tx - cs * 0.22, ty); G.quadraticCurveTo(tx - cs * 0.11, ty - cs * 0.1, tx, ty); G.quadraticCurveTo(tx + cs * 0.11, ty + cs * 0.1, tx + cs * 0.22, ty); }
   G.stroke();
-  if (ui.tool === "erase") { G.strokeStyle = "rgba(230,57,70,0.5)"; G.lineWidth = 4; G.strokeRect(L.x0 - 2, L.y0 - 2, COLS * cs + 4, ROWS * cs + 4); }
+  if (ui.tool === "erase") { G.strokeStyle = "rgba(230,57,70,0.5)"; G.lineWidth = 4; G.strokeRect(2, TOP + 2, L.W - 4, L.H - TOP - BOTTOM - 4); }
+  // groves beyond the part you can build on
+  for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) if (!inside(x, y) && hash(x, y, 21) < 0.3 && ![-1, 0, 1].some((d) => wet(x, y + d) || wet(x + d, y))) {
+    const r = cs * (0.24 + 0.16 * hash(x, y, 22)), tx = L.x0 + (x + 0.5) * cs, ty = L.y0 + (y + 0.5) * cs;
+    G.fillStyle = "rgba(60,80,40,0.16)"; G.beginPath(); G.arc(tx + r * 0.2, ty + r * 0.3, r, 0, 6.28); G.fill();
+    G.fillStyle = hash(x, y, 23) < 0.5 ? "#a9c98a" : "#9bbf80"; G.beginPath(); G.arc(tx, ty, r, 0, 6.28); G.fill();
+    G.fillStyle = "rgba(255,255,255,0.2)"; G.beginPath(); G.arc(tx - r * 0.28, ty - r * 0.3, r * 0.45, 0, 6.28); G.fill();
+  }
   // roads, including the driveway stubs up to the building edge
   const all = new Path2D(), fast = new Path2D();
   const link = (path, a, b) => { path.moveTo(kx(L, a), ky(L, a)); path.lineTo(kx(L, b), ky(L, b)); };
@@ -281,9 +295,10 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
     const x = kx(L, k), y = ky(L, k);
     if (r.fast && r.port === undefined && [...sim.neighbors(k)].every((q) => !sim.roads.get(q)?.fast)) { G.fillStyle = HSURF; G.beginPath(); G.arc(x, y, cs * 0.32, 0, 6.28); G.fill(); }
     if (r.ctl === "round") {
-      G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.52, 0, 6.28); G.fill();
-      G.fillStyle = SURF; G.beginPath(); G.arc(x, y, cs * 0.44, 0, 6.28); G.fill();
-      G.fillStyle = "#8fcf9f"; G.beginPath(); G.arc(x, y, cs * 0.16, 0, 6.28); G.fill();
+      G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.66, 0, 6.28); G.fill();
+      G.fillStyle = SURF; G.beginPath(); G.arc(x, y, cs * 0.6, 0, 6.28); G.fill();
+      G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.25, 0, 6.28); G.fill();
+      G.fillStyle = "#8fcf9f"; G.beginPath(); G.arc(x, y, cs * 0.21, 0, 6.28); G.fill();
     } else if (r.ctl === "light") {
       const g = sim.lightGreen(), bx = x + cs * 0.3, by = y - cs * 0.46;
       for (const n of sim.neighbors(k)) { // a stop line on every way in, in the colour its cars see
@@ -347,7 +362,7 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   // cars
   sim.cars.forEach((c) => {
     if (!c.path || c.pi >= c.path.length - 1) return;
-    const pz = carPose(L, c);
+    const pz = carPose(L, c, (k) => sim.roads.get(k)?.ctl);
     drawCar(G, pz.x, pz.y, pz.ang, c.phase === "out" ? TCOL[c.type] : "#6d7682", cs);
   });
   // contacts that do not connect: a road beside a building without its entrance
@@ -358,7 +373,8 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   }
   if (ui.drag) ui.drag.contactHead = marks.some((m) => m.head);
   const nl = nightLevel(sim.hour);
-  if (nl > 0.02) { G.fillStyle = `rgba(20,30,70,${(nl * 0.22).toFixed(3)})`; G.fillRect(L.x0 - 6, L.y0 - 6, COLS * cs + 12, ROWS * cs + 12); }
+  if (nl > 0.02) { G.fillStyle = `rgba(20,30,70,${(nl * 0.22).toFixed(3)})`; G.fillRect(0, TOP, L.W, L.H - TOP - BOTTOM); }
+  if (sim.over) { const b = sim.B[sim.over.i], rr = (Math.max(b.w, b.h) * 0.75 + 0.12 * Math.sin(now * 5)) * cs; G.strokeStyle = BAD; G.lineWidth = 5; G.beginPath(); G.arc(L.x0 + (b.x + b.w / 2) * cs, L.y0 + (b.y + b.h / 2) * cs, rr, 0, 6.28); G.stroke(); } // where it broke
   for (const f of fx) {
     const a = f.age, x = cellX(L, f.x), y = cellY(L, 0, f.y);
     if (f.type === "deliver" && a < 0.7) {
@@ -511,7 +527,7 @@ export function drawStart(L, ui, now) {
 export function drawOver(sim, L, ui) {
   const { W } = L;
   const w = Math.min(W - 30, 340), x = W / 2 - w / 2, y = 110, b = sim.B[sim.over.i];
-  R.rrect(x, y, w, 412, 12, "#fff", INK, 2);
+  R.rrect(x, y, w, 474, 12, "#fff", INK, 2);
   R.text("הכביש נסתם", W / 2, y + 48, 32);
   const msg = b.kind === "home" ? "הנוסעים ב" + b.name + " חיכו יותר מדי" : "התור אל " + b.name + " עלה על גדותיו";
   wrap(msg, w - 30, 16, "500").forEach((s, i) => R.text(s, W / 2, y + 88 + i * 22, 16, { weight: "500" }));
