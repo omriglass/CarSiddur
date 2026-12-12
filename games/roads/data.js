@@ -1,12 +1,13 @@
 // Data -> world. Real data comes from ../data/roads.json (tools/export-roads.mjs); a seeded fake set also exists.
 // The world has HOMES (where trips start and end) and DESTINATIONS of four kinds. Every building is a rectangle that
 // is entered only through a short driveway cell (a "port").
-export const COLS = 14, ROWS = 26;
+export const COLS = 16, ROWS = 30;
 export const TYPES = [
   { id: "city", name: "עיר וים", color: "#2456b8" },
   { id: "health", name: "בריאות", color: "#e35d9c" },
   { id: "train", name: "רכבת", color: "#e9a11b" },
-  { id: "other", name: "אחר", color: "#1f8a5f" },
+  { id: "other", name: "יישובים", color: "#1f8a5f" },
+  { id: "sea", name: "חוף הים", color: "#74c4ee" },
 ];
 
 export function mulberry(a) {
@@ -26,12 +27,14 @@ export async function loadReal() {
 
 // the fleet, as in the packing game
 const CARS = ["ברונו", "חושי", "טוסיה", "מישל", "מריסה", "סילביה", "ריטה", "שרק", "נחמן", "סוזי", "דפני", "אוטויינר"];
+const HOUSE_WT = 0.12; // how many trips a small house makes, next to the main home's 1
 const PRE = ["כפר", "נחל", "עין", "תל", "גבעת", "רמת", "מעלה", "בית"];
 const POST = ["זית", "תמר", "שקד", "אלון", "דקל", "רימון", "חרוב", "צאלון", "גפן", "אורן", "שיקמה", "דובדבן"];
 
 // kind of each real destination; unique ones are named landmarks with a richer look
-const KIND = { "חיפה": ["city", 1], "תל אביב": ["city", 1], "חדרה": ["city"], "נתניה": ["city"], "חוף הכרמל": ["city"], "הרצליה": ["city"], "רעננה": ["city"], "רמת גן": ["city"], "אשדוד": ["city"], "ירושלים": ["city"], "נהריה": ["city"], "חריש": ["other"], "בנימינה": ["other"], "פרדס חנה": ["other"], "כפר גליקסון": ["other"], "צומת כרכור": ["other"] };
-const HOMES = ["גבעת חביבה", "עין שמר", "להבות חביבה", "מצר"];
+const KIND = { "חיפה": ["city", 1], "תל אביב": ["city", 1], "חדרה": ["sea"], "נתניה": ["sea"], "חוף הכרמל": ["sea"], "הרצליה": ["sea"], "רעננה": ["city"], "רמת גן": ["city"], "אשדוד": ["city"], "ירושלים": ["city"], "נהריה": ["city"], "חריש": ["other"], "בנימינה": ["other"], "פרדס חנה": ["other"], "כפר גליקסון": ["other"], "צומת כרכור": ["other"] };
+const HOMES = ["גבעת חביבה", "עין שמר", "גן שמואל", "מענית", "להבות חביבה", "מצר", "ברקאי"];
+const TOWN_TYPES = ["other", "sea", "train", "city", "health", "other"]; // the colour of each small town, in order of appearance
 const USE = ["חריש", "בנימינה", "פרדס חנה", "כפר גליקסון", "חיפה", "תל אביב", "חדרה", "חוף הכרמל"]; // real places that become destinations
 
 export function fakeData(seed) {
@@ -48,11 +51,11 @@ export function fakeData(seed) {
   };
   const dests = [
     mk(nm(), "other", 0, 4 + rnd() * 6), mk(nm(), "other", 0, 6 + rnd() * 8), mk(nm(), "other", 0, 8 + rnd() * 10), mk(nm(), "other", 0, 10 + rnd() * 10),
-    mk(nm(), "city", 0, 14 + rnd() * 10), mk(nm(), "city", 0, 18 + rnd() * 20), mk("העיר הגדולה", "city", 1, 40 + rnd() * 30), mk("עיר החוף", "city", 1, 30 + rnd() * 30),
+    mk(nm(), "city", 0, 14 + rnd() * 10), mk(nm(), "sea", 0, 18 + rnd() * 20), mk("העיר הגדולה", "city", 1, 40 + rnd() * 30), mk("עיר החוף", "sea", 1, 30 + rnd() * 30),
     mk("מרפאה", "health", 0, 8 + rnd() * 8), mk("בית החולים", "health", 1, 20 + rnd() * 20),
     mk("תחנה", "train", 0, 8 + rnd() * 8), mk("תחנה מרכזית", "train", 1, 25 + rnd() * 20),
   ];
-  return { fake: true, home: { name: "הקיבוץ", lat: 32.45, lng: 35.02 }, homes: [nm(), nm(), nm()], destinations: dests };
+  return { fake: true, home: { name: "הקיבוץ", lat: 32.45, lng: 35.02 }, homes: [nm(), nm(), nm(), nm(), nm(), nm()], destinations: dests };
 }
 
 const norm = (a) => { const m = a.reduce((s, v) => s + v, 0) / a.length || 1; return a.map((v) => v / m); };
@@ -66,6 +69,10 @@ function realDestinations(raw) {
   return [...out, mk("בנימינה", "מרפאה", "health", 0, 0.01, 0.01, 0.4), mk("חיפה", "בית החולים", "health", 1, -0.3, -0.06, 0.5), mk("חיפה", "תחנת הרכבת", "train", 1, 0.004, 0.012, 0.6), mk("בנימינה", "תחנת בנימינה", "train", 0, 0.004, 0.004, 0.3)].filter(Boolean);
 }
 
+// where a cell is, in cell units. Keys from COLS * ROWS up are points of an overpass, placed by the simulation.
+export const AIR = new Map();
+export const cx = (k) => (k < COLS * ROWS ? k % COLS : AIR.get(k)?.x ?? 0), cy = (k) => (k < COLS * ROWS ? (k / COLS) | 0 : AIR.get(k)?.y ?? 0);
+
 // Place everything on the cell grid. Distances are compressed with a sqrt so far cities still fit.
 export function buildWorld(raw, seed = 1) {
   const rnd = mulberry(seed * 31 + 5);
@@ -73,7 +80,7 @@ export function buildWorld(raw, seed = 1) {
   const homeNames = raw.fake ? [raw.home.name, ...raw.homes] : HOMES;
   const globalH = norm(raw.hours ?? new Array(24).fill(1).map((_, h) => 1 + Math.exp(-((h - 9) ** 2) / 8) + Math.exp(-((h - 16) ** 2) / 8)));
   const globalD = norm(raw.dows ?? [10, 9, 9, 9, 10, 4, 3]);
-  const ctr = { x: 7, y: 12 };
+  const ctr = { x: 8, y: 14 };
   // the wadi: a 4-connected meandering barrier south of the kibbutz
   const river = new Set(), ph = rnd() * 6, y0 = ctr.y + 3;
   let prevY = null;
@@ -136,27 +143,40 @@ export function buildWorld(raw, seed = 1) {
       b.id = buildings.length; buildings.push(b);
       return b;
     }
-    throw new Error("no room for " + b.name);
+    return null; // a full map: this one is left out
   };
   // homes first (fixed spots), the main one in the middle
-  const homeTargets = [[7, 12], [11, 8], [2, 9], [10, 21]];
-  const typeTotals = [0, 0, 0, 0];
+  const homeTargets = [[8, 14], [13, 10], [3, 10], [13, 22], [4, 22], [8, 7], [8, 27]];
+  const typeTotals = TYPES.map(() => 0);
   dd.forEach((d) => { typeTotals[TYPES.findIndex((t) => t.id === d.kind)] += d.requests; });
   const shareTot = typeTotals.reduce((a, b) => a + b, 0) || 1;
-  const homes = homeNames.slice(0, 4).map((name, i) => {
-    const mix = typeTotals.map((v) => (0.5 * v) / shareTot + 0.5 / 4).map((v) => v * (0.55 + rnd() * 0.9));
-    const ms = mix.reduce((a, b) => a + b, 0);
-    // every home but the first has one colour and sends people only to places of that colour; the first sends everywhere
-    const only = i === 0 ? -1 : TYPES.findIndex((t) => t.id === ["other", "city", "health"][i - 1]);
-    return addBuilding({ kind: "home", name, w: 2, h: i === 0 ? 2 : 1, wt: i === 0 ? 1 : 0.65 + rnd() * 0.3, type: only, mix: mix.map((v, t) => (only < 0 ? v / ms : t === only ? 1 : 0)), idx: i }, homeTargets[i][0], homeTargets[i][1], i === 0 ? 2 : 1);
-  });
+  const mix = typeTotals.map((v) => (0.5 * v) / shareTot + 0.5 / TYPES.length).map((v) => v * (0.55 + rnd() * 0.9)), ms = mix.reduce((a, b) => a + b, 0);
+  const main = addBuilding({ kind: "home", name: homeNames[0], type: -1, w: 2, h: 2, wt: 1, mix: mix.map((v) => v / ms) }, homeTargets[0][0], homeTargets[0][1], 2);
+  // small towns: a block of 3 x 3 cells that fills with 4-7 one-cell houses of one colour, starting from one of them
+  const towns = homeNames.slice(1).map((name, n) => {
+    const type = TYPES.findIndex((t) => t.id === TOWN_TYPES[n]), [tx, ty] = homeTargets[n + 1], spots = [];
+    for (let y = 1; y < ROWS - 3; y++) for (let x = 1; x < COLS - 3; x++) if (fits(x, y, 3, 3)) spots.push({ x, y, d: Math.hypot(x + 1.5 - tx, y + 1.5 - ty) });
+    if (!spots.length) return null;
+    const { x, y } = spots.sort((p, q) => p.d - q.d)[0], block = { x0: x, y0: y, x1: x + 3, y1: y + 3 };
+    const cells = []; // the middle stays empty: that is the town's little square
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { used.add((y + j) * COLS + x + i); if (i !== 1 || j !== 1) cells.push({ x: x + i, y: y + j, r: rnd() }); }
+    for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) foot.add((y + j) * COLS + x + i);
+    const at = cells.splice(Math.floor(rnd() * cells.length), 1)[0], count = 4 + Math.floor(rnd() * 4);
+    cells.sort((p, q) => Math.hypot(p.x - at.x, p.y - at.y) + p.r - Math.hypot(q.x - at.x, q.y - at.y) - q.r);
+    return [at, ...cells.slice(0, count - 1)].map((c, h) => {
+      const b = { kind: "home", house: true, first: h === 0, town: n, name, type, block, x: c.x, y: c.y, w: 1, h: 1, wt: HOUSE_WT, mix: TYPES.map((_, t) => (t === type ? 1 : 0)), id: buildings.length };
+      b.ports = [{ k: c.y * COLS + c.x, x: c.x, y: c.y, side: "c" }]; // the house cell itself is the entrance; its one road leaves in any of 8 directions
+      buildings.push(b);
+      return b;
+    });
+  }).filter(Boolean);
   // destinations in order of closeness, placed by direction x sqrt(distance)
   const rel = dd.map((d) => {
     const dy = -(d.lat - raw.home.lat) * 111, dx = (d.lng - raw.home.lng) * 111 * Math.cos((raw.home.lat * Math.PI) / 180);
     const km = Math.max(1, Math.hypot(dx, dy)), r = Math.sqrt(km);
     return { d, vx: (dx / km) * r, vy: (dy / km) * r, km };
   });
-  const sx = 5.6 / Math.max(2, ...rel.map((v) => Math.abs(v.vx))), sy = 11.5 / Math.max(2, ...rel.map((v) => Math.abs(v.vy)));
+  const sx = 6.8 / Math.max(2, ...rel.map((v) => Math.abs(v.vx))), sy = 13.5 / Math.max(2, ...rel.map((v) => Math.abs(v.vy)));
   const placeOrder = [...rel].sort((a, b) => (b.d.unique ? 1 : 0) - (a.d.unique ? 1 : 0) || a.km - b.km); // landmarks get their spots first
   const T = (id) => TYPES.findIndex((t) => t.id === id);
   const globalMean = (arr) => arr.reduce((s, v) => s + v, 0) / arr.length;
@@ -172,18 +192,18 @@ export function buildWorld(raw, seed = 1) {
     const ownD = norm(d.dows.some((v) => v > 0) ? d.dows : globalD);
     b.df = ownD.map((v, k) => Math.max(0.3, 0.5 * v + 0.5 * globalD[k]));
     return addBuilding(b, ctr.x + vx, ctr.y + vy, big || i % 3 === 0 ? 2 : 1);
-  });
+  }).filter(Boolean);
   // demand shape per kind: the mean of its destinations' hourly / weekday profiles
   const typeHf = TYPES.map((_, t) => { const ds = dests.filter((d) => d.type === t); return ds.length ? norm(Array.from({ length: 24 }, (_, h) => globalMean(ds.map((d) => d.hf[h])))) : globalH; });
   const typeDf = TYPES.map((_, t) => { const ds = dests.filter((d) => d.type === t); return ds.length ? norm(Array.from({ length: 7 }, (_, k) => globalMean(ds.map((d) => d.df[k])))) : globalD; });
   // reveal order: first the kibbutz and its nearest ordinary place, then a rhythm of new kinds, homes and landmarks
-  const ids = { H: homes.slice(1).map((h) => h.id) };
+  const ids = { H: towns.map((t) => t[0].id) };
   const pool = [...dests].sort((a, b) => a.km - b.km);
-  const take = (type, unique) => { const i = pool.findIndex((d) => d.type === T(type) && !!d.unique === !!unique); return i < 0 ? null : pool.splice(i, 1)[0].id; };
-  const pattern = ["other", "health", "H", "city", "other", "train", "H", "city:u", "H", "other", "train:u", "health:u", "city:u", "city", "other", "train", "health"];
+  const take = (type, unique) => { let i = pool.findIndex((d) => d.type === T(type) && !!d.unique === !!unique); if (i < 0) i = pool.findIndex((d) => d.type === T(type)); return i < 0 ? null : pool.splice(i, 1)[0].id; };
+  const pattern = ["other", "health", "H", "sea", "other", "H", "train", "H", "city:u", "H", "health:u", "H", "sea", "train:u", "H", "city:u"];
   const order = [];
   pattern.forEach((t) => { const id = t === "H" ? ids.H.shift() : take(t.split(":")[0], t.endsWith(":u")); if (id != null) order.push(id); });
   pool.forEach((d) => order.push(d.id));
   const first = order.shift();
-  return { cols: COLS, rows: ROWS, buildings, homes: homes.map((h) => h.id), start: [homes[0].id, first], order, river, riverOut, carNames: CARS, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: homes[0].x, y: homes[0].y, name: homes[0].name } };
+  return { cols: COLS, rows: ROWS, buildings, homes: [main.id, ...towns.flat().map((h) => h.id)], start: [main.id, first], order, fill: towns.map((t) => t.slice(1).map((h) => h.id)), river, riverOut, carNames: CARS, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: main.x, y: main.y, name: main.name } };
 }

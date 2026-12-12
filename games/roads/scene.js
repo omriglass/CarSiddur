@@ -1,6 +1,6 @@
 // Everything that is drawn: flat, minimal. Map, roads, buildings, cars, HUD, screens.
 import * as R from "./render.js";
-import { COLS, ROWS, TYPES } from "./data.js";
+import { COLS, ROWS, TYPES, cx as keyX, cy as keyY } from "./data.js";
 import { REVEAL_EVERY } from "./sim.js";
 import { ringArc, RING_R, LANE } from "./sim.js";
 
@@ -28,6 +28,7 @@ export function applyCamera(L, cam) {
 export function viewRect(L) { return { x0: -L.x0 / L.cs, x1: (L.W - L.x0) / L.cs, y0: (TOP - L.y0) / L.cs, y1: (L.H - BOTTOM - L.y0) / L.cs }; }
 // the cells a building really covers: footprint plus its driveway cells
 export function bbox(b) {
+  if (b.house) return { x0: Math.min(b.x, b.block.x0), x1: Math.max(b.x + 1, b.block.x1), y0: Math.min(b.y, b.block.y0), y1: Math.max(b.y + 1, b.block.y1) }; // room for the whole town
   return { x0: Math.min(b.x, ...b.ports.map((p) => p.x)), x1: Math.max(b.x + b.w, ...b.ports.map((p) => p.x + 1)), y0: Math.min(b.y, ...b.ports.map((p) => p.y)), y1: Math.max(b.y + b.h, ...b.ports.map((p) => p.y + 1)) };
 }
 // where the camera wants to be: framing every building shown, and the next one shortly before it appears
@@ -48,7 +49,7 @@ export function cameraTarget(sim, L, curZ) {
 }
 export const cellX = (L, x) => L.x0 + (x + 0.5) * L.cs;
 export const cellY = (L, x, y) => L.y0 + (y + 0.5) * L.cs;
-const kx = (L, k) => cellX(L, k % COLS), ky = (L, k) => cellY(L, 0, (k / COLS) | 0);
+const kx = (L, k) => cellX(L, keyX(k)), ky = (L, k) => cellY(L, 0, keyY(k));
 export function buildStatic() { return {}; }
 const wcache = new Map();
 const mw = (str, fs, wt) => { const k = str + fs + wt; let w = wcache.get(k); if (w === undefined) { w = R.measure(str, fs, wt); wcache.set(k, w); } return w; };
@@ -64,8 +65,13 @@ function labels(sim, L) {
   const cs = L.cs, out = { b: [], rects: [] }, items = [];
   sim.B.forEach((b, i) => {
     if (!sim.active[i]) return;
-    const bb = bbox(b);
-    items.push({ i, b, x: L.x0 + ((b.x + b.w / 2)) * cs, r: { x0: L.x0 + bb.x0 * cs, x1: L.x0 + bb.x1 * cs + (b.kind === "home" ? cs * 0.45 : 0), y0: L.y0 + bb.y0 * cs, y1: L.y0 + bb.y1 * cs }, fs: b.unique ? 16 : b.kind === "home" ? 15 : 14 });
+    let bb = bbox(b);
+    if (b.house) { // a town has one label, on its first house, clear of all its houses
+      const own = sim.B.filter((o, j) => sim.active[j] && o.house && o.town === b.town);
+      if (!b.first) return;
+      bb = { x0: Math.min(...own.map((o) => o.x)), x1: Math.max(...own.map((o) => o.x + 1)), y0: Math.min(...own.map((o) => o.y)), y1: Math.max(...own.map((o) => o.y + 1)) };
+    }
+    items.push({ i, b, x: L.x0 + (b.house ? (bb.x0 + bb.x1) / 2 : b.x + b.w / 2) * cs, r: { x0: L.x0 + bb.x0 * cs, x1: L.x0 + bb.x1 * cs + (b.kind === "home" && !b.house ? cs * 0.45 : 0), y0: L.y0 + bb.y0 * cs, y1: L.y0 + bb.y1 * cs }, fs: b.unique ? 16 : b.house ? 13 : b.kind === "home" ? 15 : 14 });
   });
   const pins = items.map((it) => it.r);
   const placed = [];
@@ -141,6 +147,9 @@ function glyph(t, cx, cy, s, col, unique = false) {
     G.beginPath(); G.roundRect(cx - s * 0.32, cy - s * 0.42, s * 0.64, s * 0.72, s * 0.14); G.fill();
     G.fillStyle = "#fff"; G.fillRect(cx - s * 0.22, cy - s * 0.3, s * 0.44, s * 0.24); G.beginPath(); G.arc(cx - s * 0.16, cy + s * 0.12, s * 0.06, 0, 6.28); G.arc(cx + s * 0.16, cy + s * 0.12, s * 0.06, 0, 6.28); G.fill();
     G.strokeStyle = col; G.lineWidth = Math.max(1.5, s * 0.07); G.beginPath(); G.moveTo(cx - s * 0.4, cy + s * 0.46); G.lineTo(cx + s * 0.4, cy + s * 0.46); G.stroke();
+  } else if (t === 4) { // the sea: a sun over two waves
+    G.beginPath(); G.arc(cx, cy - s * 0.2, s * 0.22, 0, 6.28); G.fill(); G.lineWidth = Math.max(1.8, s * 0.1);
+    for (const o of [0.16, 0.4]) { G.beginPath(); G.moveTo(cx - s / 2, cy + s * o); G.quadraticCurveTo(cx - s / 4, cy + s * (o - 0.16), cx, cy + s * o); G.quadraticCurveTo(cx + s / 4, cy + s * (o + 0.16), cx + s / 2, cy + s * o); G.stroke(); }
   } else { // tree
     G.beginPath(); G.arc(cx, cy - s * 0.12, s * 0.34, 0, 6.28); G.fill(); G.arc(cx - s * 0.2, cy + s * 0.04, s * 0.22, 0, 6.28); G.fill(); G.beginPath(); G.arc(cx + s * 0.2, cy + s * 0.04, s * 0.22, 0, 6.28); G.fill();
     G.fillRect(cx - s * 0.06, cy + s * 0.1, s * 0.12, s * 0.34);
@@ -186,7 +195,7 @@ function contactOf(sim, L, k) {
   const x = k % COLS, y = (k / COLS) | 0, out = [];
   if (sim.isPort(k)) return out;
   sim.B.forEach((b, i) => {
-    if (!sim.active[i]) return;
+    if (!sim.active[i] || b.house) return;
     const inX = x >= b.x && x < b.x + b.w, inY = y >= b.y && y < b.y + b.h;
     if (inX && y === b.y - 1) out.push({ i, px: cellX(L, x), py: L.y0 + b.y * L.cs });
     else if (inX && y === b.y + b.h) out.push({ i, px: cellX(L, x), py: L.y0 + (b.y + b.h) * L.cs });
@@ -202,14 +211,22 @@ function drawBuilding(sim, L, i, now) {
   G.save();
   if (grow < 1) { const s = 0.5 + 0.55 * Math.sin(grow * 1.5708); G.translate(x0 + w / 2, y0 + h / 2); G.scale(s, s); G.translate(-(x0 + w / 2), -(y0 + h / 2)); G.globalAlpha = Math.min(1, grow * 2); }
   const bx = x0 + m, by = y0 + m, bw = w - 2 * m, bh = h - 2 * m, rr = cs * 0.14;
-  G.save(); G.shadowColor = "rgba(45,55,30,0.30)"; G.shadowBlur = cs * 0.26; G.shadowOffsetY = cs * 0.1; G.fillStyle = "#fff"; G.beginPath(); G.roundRect(bx, by, bw, bh, rr); G.fill(); G.restore();
+  if (!b.house) { G.save(); G.shadowColor = "rgba(45,55,30,0.30)"; G.shadowBlur = cs * 0.26; G.shadowOffsetY = cs * 0.1; G.fillStyle = "#fff"; G.beginPath(); G.roundRect(bx, by, bw, bh, rr); G.fill(); G.restore(); }
+  if (b.house) { // a small house: walls, a gable roof in the town's colour, a door
+    const c = homeCol(b), ax = bx + bw / 2;
+    G.fillStyle = HOMEBODY; G.beginPath(); G.roundRect(bx + bw * 0.06, by + bh * 0.4, bw * 0.88, bh * 0.58, 2); G.fill();
+    G.fillStyle = c; G.beginPath(); G.moveTo(bx - bw * 0.04, by + bh * 0.55); G.lineTo(ax, by - bh * 0.04); G.lineTo(bx + bw * 1.04, by + bh * 0.55); G.closePath(); G.fill();
+    G.fillStyle = "rgba(0,0,0,0.12)"; G.beginPath(); G.moveTo(ax, by - bh * 0.04); G.lineTo(bx + bw * 1.04, by + bh * 0.55); G.lineTo(ax, by + bh * 0.55); G.closePath(); G.fill();
+    G.fillStyle = "#6b5a49"; G.fillRect(ax - bw * 0.1, by + bh * 0.68, bw * 0.2, bh * 0.3);
+    G.restore(); return;
+  }
   if (b.kind === "home") {
     G.fillStyle = HOMEBODY; G.beginPath(); G.roundRect(bx, by, bw, bh, rr); G.fill();
     const rh = bh * (b.h === 1 ? 0.58 : 0.5);
     G.fillStyle = homeCol(b); G.beginPath(); G.roundRect(bx - m * 0.4, by - m * 0.3, bw + m * 0.8, rh, rr); G.fill();
     if (b.type < 0) { // sends everywhere: all four colours on the roof
       G.fillStyle = "#fff"; G.fillRect(bx + bw * 0.06, by + rh * 0.12, bw * 0.88, rh * 0.36);
-      TCOL.forEach((c, j) => { G.fillStyle = c; G.fillRect(bx + bw * (0.08 + j * 0.213), by + rh * 0.17, bw * 0.2, rh * 0.26); });
+      TCOL.forEach((c, j) => { G.fillStyle = c; G.fillRect(bx + bw * (0.08 + j * 0.17), by + rh * 0.17, bw * 0.155, rh * 0.26); });
     } else { G.fillStyle = "rgba(255,255,255,0.18)"; G.fillRect(bx + bw * 0.04, by + rh * 0.18, bw * 0.92, rh * 0.14); } // roof tile line
     G.fillStyle = "rgba(0,0,0,0.16)"; G.fillRect(bx + bw * 0.04, by + rh * 0.62, bw * 0.92, rh * 0.1);
     G.fillStyle = "#8a4a33"; G.fillRect(bx + bw * 0.78, by - m * 0.9, cs * 0.16, cs * 0.26); // chimney
@@ -241,6 +258,7 @@ function drawBuilding(sim, L, i, now) {
   // the driveway threshold(s): a colour strip across the doorway
   const tc = b.kind === "home" ? homeCol(b) : TCOL[b.type];
   for (const p of b.ports) {
+    if (p.side === "c") continue;
     const px = cellX(L, p.x), py = cellY(L, 0, p.y), t = cs * 0.09, ww = cs * 0.5;
     G.fillStyle = tc;
     if (p.side === "n") G.fillRect(px - ww / 2, py + cs / 2 - t, ww, t * 1.6);
@@ -250,6 +268,17 @@ function drawBuilding(sim, L, i, now) {
   }
 }
 
+function drawOvers(sim, L) {
+  const G = R.G, cs = L.cs;
+  for (const o of sim.overs.values()) {
+    const pts = [o.a, ...o.nodes, o.b].map((k) => [kx(L, k), ky(L, k)]), line = (dx, dy) => { G.beginPath(); pts.forEach(([x, y], i) => (i ? G.lineTo(x + dx, y + dy) : G.moveTo(x + dx, y + dy))); };
+    G.lineJoin = "round"; G.lineCap = "round";
+    line(cs * 0.12, cs * 0.3); G.strokeStyle = "rgba(40,50,30,0.2)"; G.lineWidth = cs * 0.74; G.stroke();
+    line(0, 0); G.strokeStyle = HEDGE; G.lineWidth = cs * 0.8; G.stroke(); G.strokeStyle = HSURF; G.lineWidth = cs * 0.62; G.stroke();
+    G.strokeStyle = "rgba(255,255,255,0.8)"; G.lineWidth = Math.max(1, cs * 0.04); G.setLineDash([cs * 0.2, cs * 0.2]); G.stroke(); G.setLineDash([]);
+    for (const [x, y] of [pts[0], pts[pts.length - 1]]) { G.fillStyle = HEDGE; G.beginPath(); G.arc(x, y, cs * 0.3, 0, 6.28); G.fill(); G.fillStyle = "#fff"; G.beginPath(); G.arc(x, y, cs * 0.15, 0, 6.28); G.fill(); }
+  }
+}
 export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   const G = R.G, cs = L.cs, world = sim.world;
   if (bare) return;
@@ -281,23 +310,21 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
     G.fillStyle = "rgba(255,255,255,0.2)"; G.beginPath(); G.arc(tx - r * 0.28, ty - r * 0.3, r * 0.45, 0, 6.28); G.fill();
   }
   // roads, including the driveway stubs up to the building edge
-  const all = new Path2D(), fast = new Path2D();
+  const all = new Path2D();
   const link = (path, a, b) => { path.moveTo(kx(L, a), ky(L, a)); path.lineTo(kx(L, b), ky(L, b)); };
   for (const [k, r] of sim.roads) {
+    if (r.air) continue;
     if (r.bridge) { G.fillStyle = "#b99a62"; G.fillRect(L.x0 + (k % COLS) * cs + cs * 0.06, L.y0 + ((k / COLS) | 0) * cs + cs * 0.06, cs * 0.88, cs * 0.88); }
     all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + 0.01, ky(L, k));
     if (r.port !== undefined) { const side = sim.B[r.port].ports.find((p) => p.k === k)?.side, d = { n: [0, 0.5], s: [0, -0.5], w: [0.5, 0], e: [-0.5, 0] }[side]; if (d) { all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + d[0] * cs, ky(L, k) + d[1] * cs); } }
   }
-  for (const [k, set] of sim.adj) for (const q of set) if (q > k) { link(all, k, q); if (sim.roads.get(k)?.fast && sim.roads.get(q)?.fast) link(fast, k, q); }
+  for (const [k, set] of sim.adj) for (const q of set) if (q > k && q < COLS * ROWS) link(all, k, q);
   G.strokeStyle = EDGE; G.lineWidth = cs * 0.78; G.stroke(all);
   G.strokeStyle = SURF; G.lineWidth = cs * 0.64; G.stroke(all);
-  G.strokeStyle = HEDGE; G.lineWidth = cs * 0.78; G.stroke(fast);
-  G.strokeStyle = HSURF; G.lineWidth = cs * 0.64; G.stroke(fast);
   // dashed centre line on every link
   G.save(); G.strokeStyle = "rgba(255,255,255,0.75)"; G.lineWidth = Math.max(1, cs * 0.035); G.setLineDash([cs * 0.16, cs * 0.2]); G.stroke(all); G.restore();
   for (const [k, r] of sim.roads) {
     const x = kx(L, k), y = ky(L, k);
-    if (r.fast && r.port === undefined && [...sim.neighbors(k)].every((q) => !sim.roads.get(q)?.fast)) { G.fillStyle = HSURF; G.beginPath(); G.arc(x, y, cs * 0.32, 0, 6.28); G.fill(); }
     if (r.ctl === "round") {
       G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.66, 0, 6.28); G.fill();
       G.fillStyle = SURF; G.beginPath(); G.arc(x, y, cs * 0.6, 0, 6.28); G.fill();
@@ -350,28 +377,35 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
     const b = sim.B[i], l = lab.b[i];
     if (l) { R.rrect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h, l.h / 2, "rgba(251,250,244,0.93)", null); R.text(b.name, l.x, l.y + 0.5, l.fs, { color: INK }); }
     const bx = L.x0 + (b.x + b.w) * cs - cs * 0.06, by = L.y0 + b.y * cs + cs * 0.06;
-    const count = b.kind === "home" ? sim.pending[i].length : sim.queueLen[i], ring = sim.ring[i];
+    const ring = sim.ring[i], waiting = b.kind === "home" ? sim.pending[i].length : sim.queueLen[i], count = b.house && waiting < 2 ? 0 : waiting;
     if (count > 0 || ring > 0) {
-      const r = Math.max(12, cs * 0.3), danger = ring > 0;
+      const r = b.house ? Math.max(9, cs * 0.26) : Math.max(12, cs * 0.3), danger = ring > 0;
       G.fillStyle = "#fff"; G.beginPath(); G.arc(bx, by, r + 1, 0, 6.28); G.fill();
       G.strokeStyle = SOFT; G.lineWidth = 3.5; G.beginPath(); G.arc(bx, by, r - 1, 0, 6.28); G.stroke();
       if (danger) { const blink = ring > 0.6 && Math.floor(now * 5) % 2 === 0; G.strokeStyle = blink ? "#9d0208" : ACCENT; G.lineWidth = 4.5; G.lineCap = "butt"; G.beginPath(); G.arc(bx, by, r - 1, -Math.PI / 2, -Math.PI / 2 + ring * 6.2832); G.stroke(); G.lineCap = "round"; }
-      R.text(String(count), bx, by + 1, r > 14 ? 15 : 13, { dir: "ltr", color: danger ? ACCENT : INK });
+      R.text(String(count), bx, by + 1, b.house ? 11 : r > 14 ? 15 : 13, { dir: "ltr", color: danger ? ACCENT : INK });
     }
-    if (b.kind === "home" && sim.pending[i].length) { // what the waiting people want: one chip each, down the right side
+    if (b.kind === "home" && !b.house && sim.pending[i].length) { // what the waiting people want: one chip each, down the right side
       const shown = sim.pending[i].slice(0, 6).map((it) => it.type), rr = Math.max(3.8, cs * 0.09), x = L.x0 + (b.x + b.w) * cs + rr + 3, y0 = L.y0 + b.y * cs + Math.max(12, cs * 0.3) + rr + 6;
       shown.forEach((t, j) => { G.fillStyle = "#fff"; G.beginPath(); G.arc(x, y0 + j * rr * 2.7, rr + 1.8, 0, 6.28); G.fill(); G.fillStyle = TCOL[t]; G.beginPath(); G.arc(x, y0 + j * rr * 2.7, rr, 0, 6.28); G.fill(); });
     }
   }
   // cars
   const names = [];
-  sim.cars.forEach((c) => {
+  const inAir = (c) => c.path && c.path[Math.min(c.path.length - 1, Math.round(c.pi + c.p))] >= COLS * ROWS;
+  let decks = false;
+  [...sim.cars].sort((a, b) => inAir(a) - inAir(b)).forEach((c) => {
     if (!c.path || c.pi >= c.path.length - 1) return;
+    if (!decks && inAir(c)) { drawOvers(sim, L); decks = true; } // the overpasses lie above the cars on the ground
     const pz = carPose(L, c, (k) => sim.roads.get(k)?.ctl);
     drawCar(G, pz.x, pz.y, pz.ang, c.phase === "out" ? TCOL[c.type] : "#6d7682", cs);
     const ph = (sim.time + c.id * 5.3) % 15; // now and then a car shows its name
     if (c.name && ph < 4) names.push({ n: c.name, x: pz.x, y: pz.y - cs * 0.5, a: Math.min(1, ph * 3, (4 - ph) * 3) });
   });
+  if (!decks) drawOvers(sim, L);
+  if (ui.over) { // the overpass being dragged
+    const { a, x, y, ok } = ui.over; G.strokeStyle = ok ? "rgba(47,158,107,0.7)" : "rgba(230,57,70,0.6)"; G.lineWidth = cs * 0.5; G.setLineDash([cs * 0.5, cs * 0.6]); G.beginPath(); G.moveTo(kx(L, a), ky(L, a)); G.lineTo(x, y); G.stroke(); G.setLineDash([]);
+  }
   const put = [];
   for (const q of names) {
     const w = mw(q.n, 12, "700") / 2 + 6;
@@ -568,7 +602,7 @@ export function drawTutorial(sim, L, tut, now) {
   const G = R.G, { W } = L, hb = sim.B[sim.world.homes[0]], db = sim.B[sim.world.start[1]];
   const hp = hb.ports[0], dp = db.ports[0];
   const hx = cellX(L, hp.x), hy = cellY(L, 0, hp.y), dx = cellX(L, dp.x), dy = cellY(L, 0, dp.y);
-  const texts = ["גררו אצבע מהכניסה הקטנה של הבית אל הכניסה של " + db.name + ". כביש שנוגע רק בצד לא מתחבר", "רכב יוצא! כל בית שולח רק למקומות בצבע שלו, ורק מ" + hb.name + " נוסעים לכל הצבעים", "אל תתנו לטבעת האדומה להתמלא. היא מתמלאת כשנוסעים מחכים יותר מדי", "טעות? בחרו במחק וגעו בכביש כדי למחוק"];
+  const texts = ["גררו אצבע מהכניסה הקטנה של הבית אל הכניסה של " + db.name + ". בית קטן מסובבים בגרירה ממנו לכל כיוון", "רכב יוצא! כל בית שולח רק למקומות בצבע שלו, ורק מ" + hb.name + " נוסעים לכל הצבעים", "אל תתנו לטבעת האדומה להתמלא. היא מתמלאת כשנוסעים מחכים יותר מדי", "טעות? בחרו במחק וגעו בכביש כדי למחוק"];
   const w = Math.min(W - 24, 350), lines = wrap(texts[tut.step], w - 24, 15), h = 14 + lines.length * 20, y0 = TOP + 8;
   R.rrect(W / 2 - w / 2, y0, w, h, 8, "#fff", INK, 1.5);
   lines.forEach((s, i) => R.text(s, W / 2, y0 + 17 + i * 20, 15));

@@ -1,7 +1,7 @@
 // Simulation: homes send cars to the nearest place of the kind they need and back, over roads the player draws.
 // Cars queue, give way at junctions, wait for a free spot at a place. Demand that cannot be served fills a ring.
 // No drawing here.
-import { COLS, ROWS, mulberry, TYPES } from "./data.js";
+import { COLS, ROWS, mulberry, TYPES, AIR, cx, cy } from "./data.js";
 
 export const WEEK_SECONDS = 45;
 export const HPS = (24 * 7) / WEEK_SECONDS; // game hours per real second
@@ -9,15 +9,15 @@ const CAR_SPEED = 2.0; // cells per second
 const GAP = 0.45; // spacing between cars on one road piece (in cells)
 const INF = 1e9;
 export const key = (x, y) => y * COLS + x;
-export const REVEAL_FIRST = 28, REVEAL_EVERY = 30, LIGHT_PERIOD = 3.5, GRACE = 30;
-export const HOME_CAP = 3; // trips waiting at home beyond this start the ring
+export const REVEAL_FIRST = 28, REVEAL_EVERY = 25, FILL_EVERY = 8, LIGHT_PERIOD = 3.5, GRACE = 30;
+export const HOUSE_CAP = 2, HOME_CAP = 3; // trips waiting at home beyond this start the ring
 export const RATE = 0.019; // trips per game hour per home weight and kind share (before the weekly ramp)
 
 // A roundabout is driven anticlockwise (right-hand traffic). For the cell path[i]: the angle where the car joins the ring,
 // how far round it goes (radians, the angle decreases on screen), and how far from the middle the cell's ends are.
 export const RING_R = 0.42, LANE = 0.15;
 export function ringArc(path, i) {
-  const x = path[i] % COLS, y = (path[i] / COLS) | 0, d = (k) => [(k % COLS) - x, ((k / COLS) | 0) - y];
+  const x = cx(path[i]), y = cy(path[i]), d = (k) => [cx(k) - x, cy(k) - y];
   const a = d(path[i - 1]), b = d(path[i + 1]), r0 = Math.hypot(...a) / 2, r1 = Math.hypot(...b) / 2;
   const from = Math.atan2(a[1], a[0]) - Math.atan(LANE / r0), to = Math.atan2(b[1], b[0]) + Math.atan(LANE / r1);
   return { from, sweep: mod2pi(from - to), r0: Math.hypot(r0, LANE), r1: Math.hypot(r1, LANE) };
@@ -51,6 +51,7 @@ export class Sim {
     this.viewRect = null; // set by the camera: buildings only appear inside it
     this.inv = { roads: 32, bridges: 2, hwy: 0, round: 0, light: 0 };
     this.slotBonus = 0;
+    AIR.clear(); this.overs = new Map(); this.airId = COLS * ROWS; // overpasses: id -> { a, b, nodes }
     this.lights = new Map(); // junction cell -> { axis, since, clearing }
     this.cars = [];
     this.time = 0; this.hours = 8; this.weekIndex = 0;
@@ -58,6 +59,7 @@ export class Sim {
     this.version = 0; this.dc = new Map(); this.dcv = -1;
     this.over = null; this.pending_ = null; this.events = [];
     this.armed = false; this.armedAt = 0; this.armCheck = 0;
+    this.fill = world.fill.map((l) => [...l]); this.nextFill = 0;
     this.noRoom = 0; this.fullAt = Infinity;
     this.revIdx = 0; this.nextReveal = Infinity;
     this.serial = 0; this.firstDelivery = false;
@@ -118,18 +120,20 @@ export class Sim {
     if (a === b) return false;
     if (!this.adj.has(a)) this.adj.set(a, new Set());
     if (!this.adj.has(b)) this.adj.set(b, new Set());
-    if (this.adj.get(a).has(b)) return false;
+    if (this.adj.get(a).has(b) || (this.isHouse(a) && this.isHouse(b))) return false;
+    for (const h of [a, b]) if (this.isHouse(h)) for (const q of [...this.adj.get(h)]) this.unlink(h, q); // a house has one way out: the new one replaces it
     this.adj.get(a).add(b); this.adj.get(b).add(a); return true;
   }
   unlink(a, b) { this.adj.get(a)?.delete(b); this.adj.get(b)?.delete(a); }
-  isDiag(a, b) { return a % COLS !== b % COLS && ((a / COLS) | 0) !== ((b / COLS) | 0); }
+  stepLen(a, b) { return Math.hypot(cx(a) - cx(b), cy(a) - cy(b)); }
+  isHouse(k) { const p = this.portOwner.get(k); return p !== undefined && !!this.B[p].house; }
   isJunction(k) { const r = this.roads.get(k); return !!r && this.neighbors(k).size >= 3; }
   // shortest times from some source cells. Cars may drive past an entrance (its cell is an ordinary piece of road), never through a building.
   dijkstra(srcs) {
     const ck = srcs.join(",");
     if (this.dcv !== this.version) { this.dc.clear(); this.dcv = this.version; }
     const hit = this.dc.get(ck); if (hit) return hit;
-    const n = COLS * ROWS, dist = new Float64Array(n).fill(INF), prev = new Int32Array(n).fill(-1), heap = new Heap(), src = new Set(srcs);
+    const n = this.airId, dist = new Float64Array(n).fill(INF), prev = new Int32Array(n).fill(-1), heap = new Heap(), src = new Set(srcs);
     for (const s of srcs) { dist[s] = 0; heap.push(0, s); }
     while (heap.size) {
       const [d, u] = heap.pop();
@@ -137,7 +141,7 @@ export class Sim {
       for (const v of this.neighbors(u)) {
         if (!this.isNode(v)) continue;
         const r = this.roads.get(v);
-        const nd = d + (this.isDiag(u, v) ? 1.4142 : 1) / this.cellSpeed(v) + (!r.ctl && this.isJunction(v) ? 0.35 : 0) + (r.port !== undefined ? 0.6 : 0); // past an entrance only when it saves something
+        const nd = d + this.stepLen(u, v) / this.cellSpeed(v) + (!r.ctl && this.isJunction(v) ? 0.35 : 0) + (r.port !== undefined ? 0.6 : 0); // past an entrance only when it saves something
         if (nd < dist[v]) { dist[v] = nd; prev[v] = u; heap.push(nd, v); }
       }
     }
@@ -181,7 +185,7 @@ export class Sim {
     return { ok, over, left: roads };
   }
   buildStroke(cells) {
-    const plan = this.plan(cells), over = new Set(plan.over), built = [], links = [];
+    const plan = this.plan(cells), over = new Set(plan.over), built = [], links = [], turned = [];
     for (const k of plan.ok) {
       const river = this.world.river.has(k);
       this.inv.roads--; if (river) this.inv.bridges--;
@@ -191,16 +195,19 @@ export class Sim {
     for (let i = 1; i < cells.length; i++) {
       const a = cells[i - 1], b = cells[i];
       if (over.has(a) || over.has(b)) break;
+      for (const h of [a, b]) if (this.isHouse(h) && !this.neighbors(a).has(b)) for (const q of this.neighbors(h)) turned.push([h, q]);
       if (a !== b && this.exists(a) && this.exists(b) && this.link(a, b)) links.push([a, b]);
     }
-    if (built.length || links.length) { this.version++; this.history.push({ t: "build", built, links }); if (this.history.length > 40) this.history.shift(); }
+    if (built.length || links.length) { this.version++; this.history.push({ t: "build", built, links, turned }); if (this.history.length > 40) this.history.shift(); }
     return built.length;
   }
   eraseCells(ks) {
+    const overs = [...this.overs].filter(([, o]) => ks.some((k) => k === o.a || k === o.b || o.nodes.includes(k))).map(([id, o]) => ({ id, a: o.a, b: o.b }));
+    overs.forEach((o) => this.removeOver(o.id));
     const snap = ks.filter((k) => this.roads.has(k) && !this.roads.get(k).fixed).map((k) => ({ k, r: { ...this.roads.get(k) }, nb: [...this.neighbors(k)] }));
     const n = this.removeCells(snap.map((o) => o.k));
-    if (n) { this.history.push({ t: "erase", snap }); if (this.history.length > 40) this.history.shift(); }
-    return n;
+    if (n || overs.length) { this.history.push({ t: "erase", snap, overs }); if (this.history.length > 40) this.history.shift(); }
+    return n + overs.length;
   }
   get canUndo() { return this.history.length > 0; }
   undo() {
@@ -209,17 +216,20 @@ export class Sim {
     if (h.t === "build") {
       for (const [a, b] of h.links) this.unlink(a, b);
       this.removeCells(h.built.filter((k) => this.roads.has(k)));
+      for (const [a, b] of h.turned) if (this.exists(a) && this.exists(b)) this.link(a, b);
+    } else if (h.t === "over") {
+      this.removeOver(h.id); this.removeCells(h.built.filter((k) => this.roads.has(k)));
     } else {
       for (const { k, r } of h.snap) {
         if (this.roads.has(k) || this.footOwner.has(k) || this.inv.roads < 1 || (r.bridge && this.inv.bridges < 1)) continue;
         this.inv.roads--; if (r.bridge) this.inv.bridges--;
         const keep = { ...r };
-        if (keep.fast) { if (this.inv.hwy > 0) this.inv.hwy--; else keep.fast = false; }
         if (keep.ctl === "round") { if (this.inv.round > 0) this.inv.round--; else keep.ctl = null; }
         if (keep.ctl === "light") { if (this.inv.light > 0) this.inv.light--; else keep.ctl = null; }
         this.roads.set(k, keep);
       }
-      for (const { k, nb } of h.snap) for (const q of nb) if (this.roads.has(k) && this.exists(q)) this.link(k, q);
+      for (const { k, nb } of h.snap) for (const q of nb) if (q < COLS * ROWS && this.roads.has(k) && this.exists(q) && !(this.isHouse(q) && this.neighbors(q).size)) this.link(k, q);
+      for (const o of h.overs) this.buildOver(o.a, o.b, false);
     }
     this.version++;
     return h.t;
@@ -231,7 +241,7 @@ export class Sim {
       if (!r || r.fixed) continue;
       this.inv.roads++;
       if (r.bridge) this.inv.bridges++;
-      if (r.fast) this.inv.hwy++;
+      for (const [id, o] of [...this.overs]) if (o.a === k || o.b === k) this.removeOver(id);
       if (r.ctl === "round") this.inv.round++;
       if (r.ctl === "light") this.inv.light++;
       for (const q of [...this.neighbors(k)]) this.unlink(k, q);
@@ -241,7 +251,37 @@ export class Sim {
     if (n) this.version++;
     return n;
   }
-  setFast(k) { const r = this.roads.get(k); if (!r || r.fast || r.port !== undefined || this.inv.hwy < 1) return false; r.fast = true; this.inv.hwy--; this.version++; return true; }
+  // ---- overpass: a fast road from any cell to any cell, over everything in between
+  overPlan(a, b) {
+    if (a === b || this.inv.hwy < 1) return null;
+    const len = this.stepLen(a, b), need = [a, b].filter((k) => !this.roads.has(k));
+    if (len < 2 || need.length > this.inv.roads || [a, b].some((k) => this.isHouse(k) || (!this.roads.has(k) && (this.footOwner.has(k) || this.world.river.has(k))))) return null;
+    if ([...this.overs.values()].some((o) => (o.a === a && o.b === b) || (o.a === b && o.b === a))) return null;
+    return { need, len };
+  }
+  buildOver(a, b, remember = true) {
+    const plan = this.overPlan(a, b);
+    if (!plan) return false;
+    for (const k of plan.need) { this.inv.roads--; this.roads.set(k, { fast: false, ctl: null, bridge: false, born: this.time }); }
+    this.inv.hwy--;
+    const n = Math.max(1, Math.round(plan.len) - 1), id = this.airId, nodes = [], dx = cx(b) - cx(a), dy = cy(b) - cy(a);
+    for (let i = 1; i <= n; i++) { // points about a cell apart on a slight curve
+      const t = i / (n + 1), bow = Math.sin(t * Math.PI) * Math.min(0.9, plan.len * 0.07), k = this.airId++;
+      AIR.set(k, { x: cx(a) + dx * t - (dy / plan.len) * bow, y: cy(a) + dy * t + (dx / plan.len) * bow });
+      this.roads.set(k, { fast: true, ctl: null, bridge: false, born: this.time, fixed: true, air: id }); nodes.push(k);
+    }
+    [a, ...nodes, b].reduce((p, q) => (this.link(p, q), q));
+    this.overs.set(id, { a, b, nodes }); this.version++;
+    if (remember) { this.history.push({ t: "over", id, built: plan.need }); if (this.history.length > 40) this.history.shift(); }
+    return true;
+  }
+  removeOver(id) {
+    const o = this.overs.get(id);
+    if (!o) return;
+    this.overs.delete(id);
+    for (const k of o.nodes) { for (const q of [...this.neighbors(k)]) this.unlink(k, q); this.adj.delete(k); this.roads.delete(k); }
+    this.inv.hwy++; this.version++;
+  }
   setCtl(k, kind) {
     const r = this.roads.get(k), tok = kind === "round" ? "round" : "light";
     if (!r || !this.isJunction(k) || r.port !== undefined || r.ctl || this.inv[tok] < 1) return false;
@@ -253,7 +293,7 @@ export class Sim {
     const pool = [];
     pool.push({ id: "light", icon: "light", title: "רמזור", sub: "+2", desc: "בירוק עוברים בלי להאט. מתחלף כשמחכים מהצד השני", apply: () => { this.inv.light += 2; } });
     pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+1", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 1; } });
-    pool.push({ id: "hwy", icon: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
+    pool.push({ id: "hwy", icon: "hwy", title: "כביש עילי", sub: "+1", desc: "גוררים מנקודה לנקודה, מעל הכול. מהיר פי שניים", apply: () => { this.inv.hwy += 1; } });
     pool.push({ id: "bridge", icon: "bridge", title: "גשר", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
     pool.push({ id: "roads", icon: "road", title: "עוד כביש", sub: "+12 משבצות", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 12; } });
     if (this.slotBonus < 2) pool.push({ id: "park", icon: "park", title: "חניה נוספת", sub: "+1 בכל מקום", desc: "יותר רכבים נכנסים בו־זמנית", apply: () => { this.slotBonus++; } });
@@ -285,6 +325,7 @@ export class Sim {
     this.moveCars(dt);
     this.updateRings(dt);
     if (this.time >= this.nextReveal) this.reveal();
+    if (this.time >= this.nextFill) this.fillTowns();
     if (Math.floor(this.hours / 168) > prevWeek) this.endOfWeek();
   }
   inView(i) {
@@ -298,22 +339,34 @@ export class Sim {
     const b = this.B[i], river = this.world.river;
     const x0 = b.x + dx, y0 = b.y + dy, moved = dx !== 0 || dy !== 0;
     if (x0 < 1 || y0 < 1 || x0 + b.w > COLS - 1 || y0 + b.h > ROWS - 1) return false;
-    const cells = b.ports.map((p) => [p.x + dx, p.y + dy]);
+    const cells = b.house ? [] : b.ports.map((p) => [p.x + dx, p.y + dy]);
     if (cells.some(([x, y]) => x < 1 || y < 1 || x > COLS - 2 || y > ROWS - 2)) return false;
     for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) cells.push([x0 + x, y0 + y]);
     if (cells.some(([x, y]) => this.roads.has(key(x, y)) || river.has(key(x, y)))) return false;
-    return !moved || !this.B.some((o, j) => j !== i && cells.some(([x, y]) =>
+    return !moved || !this.B.some((o, j) => j !== i && !(b.house && o.town === b.town && (o.x !== x0 || o.y !== y0)) && cells.some(([x, y]) =>
       (x >= o.x - 1 && x <= o.x + o.w && y >= o.y - 1 && y <= o.y + o.h) || o.ports.some((p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1)));
   }
-  moveOffRoads(i) {
+  moveOffRoads(i, far = 7) {
     const b = this.B[i], spots = [];
-    for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) if (dx || dy) spots.push([dx, dy, dx * dx + dy * dy]);
+    for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) if (dx || dy) spots.push([dx, dy, dx * dx + dy * dy]);
     spots.sort((p, q) => p[2] - q[2]);
     const s = spots.find(([dx, dy]) => this.spotFree(i, dx, dy));
     if (!s) return false;
     b.x += s[0]; b.y += s[1];
     b.ports = b.ports.map((p) => ({ ...p, x: p.x + s[0], y: p.y + s[1], k: key(p.x + s[0], p.y + s[1]) }));
     return true;
+  }
+  // the towns fill up: one more house next to its neighbours every few seconds
+  fillTowns() {
+    this.nextFill = this.time + FILL_EVERY;
+    const open = this.fill.map((l, t) => ({ l, t })).filter(({ l }) => l.length && this.B.some((b, i) => this.active[i] && b.house && b.town === this.B[l[0]].town));
+    if (!open.length) return;
+    const { l } = open[Math.floor(this.rng() * open.length)], i = l[0];
+    if (this.spotFree(i, 0, 0) || this.moveOffRoads(i, 3)) {
+      if (this.viewRect && !this.inView(i)) return;
+      this.activate(i); this.inv.roads += 1; this.events.push({ type: "house", i });
+    }
+    l.shift();
   }
   nextBuilding() { return this.world.order[this.revIdx] ?? -1; }
   reveal() {
@@ -356,7 +409,7 @@ export class Sim {
     const fill = this.weekIndex === 0 ? 38 : 28;
     this.B.forEach((b, i) => {
       if (!this.active[i]) return;
-      const bad = b.kind === "home" ? this.pending[i].length > HOME_CAP : this.queueLen[i] >= 2;
+      const bad = b.kind === "home" ? this.pending[i].length > (b.house ? HOUSE_CAP : HOME_CAP) : this.queueLen[i] >= 2;
       if (bad && this.time > GRACE) {
         const before = this.ring[i];
         this.ring[i] = Math.min(1, before + dt / fill);
@@ -367,7 +420,7 @@ export class Sim {
   }
 
   // ---- cars -------------------------------------------------------------------------------------------------
-  axisOf(a, b) { const dx = Math.abs((a % COLS) - (b % COLS)), dy = Math.abs(((a / COLS) | 0) - ((b / COLS) | 0)); return dy > dx ? 1 : 0; }
+  axisOf(a, b) { const dx = Math.abs(cx(a) - cx(b)), dy = Math.abs(cy(a) - cy(b)); return dy > dx ? 1 : 0; }
   // a name from the fleet that no car on the map has now (none left: a car without a name)
   freeName() {
     const all = this.world.carNames ?? [], used = new Set(this.cars.map((c) => c.name));
@@ -446,12 +499,12 @@ export class Sim {
       list.sort((a, b) => a.wstart - b.wstart || a.id - b.id);
       const ctl = this.roads.get(J)?.ctl, here = occ.get(J) ?? [];
       let taken = here.length;
-      const green = ctl === "light" ? this.runLight(J, list, here) : 0, jx = J % COLS, jy = (J / COLS) | 0;
+      const green = ctl === "light" ? this.runLight(J, list, here) : 0, jx = cx(J), jy = cy(J);
       let order = list;
       if (!ctl) {
         const right = (w, x) => { // is x coming from w's right-hand side?
           const a = w.path[w.pi], b = x.path[x.pi];
-          const hx = jx - (a % COLS), hy = jy - ((a / COLS) | 0), vx = (b % COLS) - jx, vy = ((b / COLS) | 0) - jy;
+          const hx = jx - cx(a), hy = jy - cy(a), vx = cx(b) - jx, vy = cy(b) - jy;
           const l = Math.hypot(hx, hy) * Math.hypot(vx, vy) || 1;
           return (-hy * vx + hx * vy) / l > 0.5;
         };
@@ -488,7 +541,7 @@ export class Sim {
       }
       if (c.pi >= c.path.length - 1) { this.arrive(c); continue; }
       const b = c.path[c.pi + 1], lastEdge = c.pi === c.path.length - 2;
-      let sp = CAR_SPEED * this.cellSpeed(b) / (this.isDiag(c.path[c.pi], b) ? 1.4142 : 1);
+      let sp = CAR_SPEED * this.cellSpeed(b) / this.stepLen(c.path[c.pi], b);
       const cellNow = c.path[c.pi + (c.p >= 0.5 ? 1 : 0)];
       if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? this.ringSpeed(c, cellNow) : ctl === "light" ? 1 : 0.55; }
       let np = c.p + dt * sp;
@@ -508,7 +561,7 @@ export class Sim {
       c.hold = lastEdge && c.phase === "out" && c.p >= 0.8 && !this.canEnter(c.dest);
       if (c.phase === "out" && c.still > 0.8 && c.pi >= c.path.length - 4) qlen[c.dest]++;
       const a = c.path[c.pi];
-      c.ang = Math.atan2(((b / COLS) | 0) - ((a / COLS) | 0), (b % COLS) - (a % COLS));
+      c.ang = Math.atan2(cy(b) - cy(a), cx(b) - cx(a));
       while (c.p >= 1) {
         if (c.pi >= c.path.length - 2) { if (!this.arrive(c)) c.p = 0.86; break; }
         c.p -= 1; c.pi++;

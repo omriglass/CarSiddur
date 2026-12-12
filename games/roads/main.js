@@ -1,7 +1,7 @@
 import * as R from "./render.js";
 import * as S from "./scene.js";
 import * as A from "./audio.js";
-import { loadReal, fakeData, buildWorld, COLS, ROWS, TYPES } from "./data.js";
+import { loadReal, fakeData, buildWorld, COLS, ROWS, TYPES, cx as keyX, cy as keyY } from "./data.js";
 import { Sim } from "./sim.js";
 
 const canvas = document.getElementById("c");
@@ -13,7 +13,7 @@ let sim = null, st = null, fx = [], toast = null, tool = "road", tut = null;
 let fakeSeed = Number(localStorage.getItem("roads_seed")) || 1;
 let ui = { buttons: [] }, cards = [], overAt = 0;
 let ptr = null, drag = null, erase = null, held = false, lastRoads = 0, pulse = 0, pulseGood = true;
-let lookAt = 0;
+let lookAt = 0, over = null;
 const fingers = new Map(); // looking around: pointer id -> { x, y }
 let cam = { cx: 6.5, cy: 11.5, z: 40 };
 
@@ -42,7 +42,7 @@ function buildUi() {
   if (screen === "start") {
     ui = {
       subtitle: "מבוסס על נסיעות אמיתיות של קיבוץ נבו",
-      lines: ["גוררים אצבע מהכניסה הקטנה של הבית אל הכניסה של המקום", "כל בית שולח רק למקומות בצבע שלו, והבית הראשי לכולם", "אל תתנו לטבעת של אף בית או מקום להתמלא!"],
+      lines: ["גוררים אצבע מהכניסה הקטנה של הבית אל הכניסה של המקום", "כל יישוב שולח רק למקומות בצבע שלו, והבית הראשי לכולם", "אל תתנו לטבעת של אף בית או מקום להתמלא!"],
       linesY: H < 700 ? 404 : 496,
       best: "שיא: " + best("real") + "   |   דמיוני: " + best("fake"),
       buttons: [
@@ -68,10 +68,10 @@ function buildUi() {
     return;
   }
   const g = 5, w = Math.min(54, Math.floor((W - 20 - 5 * g) / 6)), h = 54, y = H - S.BOTTOM + 24;
-  const defs = [["road", "כביש"], ["erase", "מחק"], ["light", "רמזור"], ["round", "כיכר"], ["hwy", "מהיר"], ["undo", "בטל"]];
+  const defs = [["road", "כביש"], ["erase", "מחק"], ["light", "רמזור"], ["round", "כיכר"], ["hwy", "עילי"], ["undo", "בטל"]];
   const cnt = { light: sim?.inv.light, round: sim?.inv.round, hwy: sim?.inv.hwy };
   ui = {
-    tool, ptr, drag, erase, pulse, pulseGood,
+    tool, ptr, drag, erase, over, pulse, pulseGood,
     buttons: [
       btn("pause", 6, 3, 40, 40, "", { icon: "pause", flat: true }),
       btn("mute", 50, 3, 40, 40, "", { icon: A.isMuted() ? "mute" : "sound", flat: true }),
@@ -108,9 +108,9 @@ function endTut() { tut = null; localStorage.setItem("roads_tut", "1"); }
 const hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 const footAt = (px, py, pad = 0.3) => { // the active building under a point (a little generous), or -1
   const cx = (px - L.x0) / L.cs, cy = (py - L.y0) / L.cs;
-  return sim.B.findIndex((b, i) => sim.active[i] && cx > b.x - pad && cx < b.x + b.w + pad && cy > b.y - pad && cy < b.y + b.h + pad);
+  return sim.B.findIndex((b, i, _a, q = b.house ? -0.02 : pad) => sim.active[i] && cx > b.x - q && cx < b.x + b.w + q && cy > b.y - q && cy < b.y + b.h + q);
 };
-const dist = (k, px, py) => Math.hypot(S.cellX(L, k % COLS) - px, S.cellY(L, 0, (k / COLS) | 0) - py);
+const dist = (k, px, py) => Math.hypot(S.cellX(L, keyX(k)) - px, S.cellY(L, 0, keyY(k)) - py);
 const cellAt = (px, py) => {
   const x = Math.min(COLS - 1, Math.max(0, Math.floor((px - L.x0) / L.cs))), y = Math.min(ROWS - 1, Math.max(0, Math.floor((py - L.y0) / L.cs)));
   return y * COLS + x;
@@ -147,6 +147,7 @@ function advance(fx, fy) {
   if (bi >= 0 && bi === sim.portOwner.get(cells[0])) bi = -1; // the building the stroke started from is no target
   for (let i = 0; i < 16; i++) {
     const head = cells[cells.length - 1], prev = cells[cells.length - 2];
+    if (cells.length > 1 && sim.isHouse(head) && dist(head, fx, fy) > 0.75 * L.cs) { cells.pop(); bi = -1; continue; } // only passing over a house
     if (cells.length > 1 && sim.isPort(head)) break; // a stroke ends at an entrance (a new one may go on from it)
     let tx = fx, ty = fy;
     if (bi >= 0) { // the finger is on a building: aim for its nearest entrance, and join it once beside it
@@ -176,13 +177,17 @@ function advance(fx, fy) {
   }
   drag.plan = sim.plan(cells);
 }
+// the overpass under the finger (it lies on top, so it goes first): one of its points, or null
+function deckAt(px, py) {
+  for (const o of sim.overs.values()) for (const k of o.nodes) if (dist(k, px, py) < L.cs * 0.55) return k;
+  return null;
+}
 function eraseAlong(a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (L.cs * 0.3)));
-  for (let i = 1; i <= n; i++) { const k = roadNear(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, false, L.cs * 0.62); if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
+  for (let i = 1; i <= n; i++) { const k = roadNear(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, false, L.cs * 0.62), o = deckAt(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n); if (o !== null) erase.add(o); else if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
 }
 function applyTokenTool(px, py) {
   const kind = tool;
-  if (kind === "hwy") { const k = roadNear(px, py); if (k !== null && sim.setFast(k)) { A.pluck(); fx.push({ type: "pop", x: k % COLS, y: (k / COLS) | 0, age: 0 }); } if (sim.inv.hwy < 1) tool = "road"; return; }
   const k = roadNear(px, py, true);
   if (k === null) { say("אפשר רק בצומת — איפה ששלושה כבישים נפגשים"); A.nope(); return; }
   if (sim.setCtl(k, kind === "round" ? "round" : "light")) { A.pluck(); fx.push({ type: "pop", x: k % COLS, y: (k / COLS) | 0, age: 0 }); }
@@ -237,8 +242,9 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (!inMap(x, y)) return;
   held = true; ptr = { x, y };
-  if (tool === "road") { const k = nearestAnchor(x, y, L.cs * 1.05) ?? cellAt(x, y); if (sim.footOwner.has(k)) { held = false; return; } drag = { cells: [k], plan: null }; drag.plan = sim.plan(drag.cells); }
-  else if (tool === "erase") { erase = new Set(); const k = roadNear(x, y); if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
+  if (tool === "road") { const k = nearestAnchor(x, y, L.cs * 1.05) ?? cellAt(x, y); if (sim.footOwner.has(k) && !sim.isHouse(k)) { held = false; return; } drag = { cells: [k], plan: null }; drag.plan = sim.plan(drag.cells); }
+  else if (tool === "erase") { erase = new Set(); const k = roadNear(x, y), o = deckAt(x, y); if (o !== null) erase.add(o); else if (k !== null && !sim.roads.get(k).fixed) erase.add(k); }
+  else if (tool === "hwy") { const a = nearestAnchor(x, y, L.cs * 1.05) ?? cellAt(x, y); over = { a: sim.isHouse(a) ? cellAt(x, y) : a, b: null, x, y, ok: false }; }
   else applyTokenTool(x, y);
 });
 // zoom by f around a screen point, and keep the map within reach
@@ -268,11 +274,20 @@ canvas.addEventListener("pointermove", (e) => {
     const np = { x: ev.clientX, y: ev.clientY };
     if (drag) advance(np.x, np.y);
     else if (erase) eraseAlong(ptr, np);
-    else if (tool === "hwy") applyTokenTool(np.x, np.y);
+    else if (over) over = overTo(np.x, np.y);
     ptr = np;
   }
 });
+function overTo(x, y) { // the far end of the overpass: the nearest road, entrance or empty cell
+  const n = nearestAnchor(x, y, L.cs * 0.95), b = n !== null && n < COLS * ROWS ? n : cellAt(x, y);
+  return { a: over.a, b, x: S.cellX(L, keyX(b)), y: S.cellY(L, 0, keyY(b)), ok: !!sim.overPlan(over.a, b) };
+}
 function release(commit) {
+  if (screen === "play" && commit && over && over.b !== null) {
+    if (sim.buildOver(over.a, over.b)) { A.build(6); for (const k of [over.a, over.b]) fx.push({ type: "pop", x: keyX(k), y: keyY(k), age: 0 }); if (sim.inv.hwy < 1) tool = "road"; }
+    else { say(sim.stepLen(over.a, over.b) < 2 ? "גוררים מנקודה אחת לאחרת, רחוקה יותר" : "שני הקצוות צריכים להיות על כביש או על אדמה פנויה"); A.nope(); }
+  }
+  over = null;
   if (screen === "play" && commit) {
     if (drag && drag.cells.length >= 2) { // a tap (no drag) never builds anything
       const head = drag.cells[drag.cells.length - 1];
@@ -287,10 +302,11 @@ function release(commit) {
       if (over) { say(river && sim.inv.bridges < 1 ? "כדי לחצות את הנחל צריך גשר" : "נגמר תקציב הכבישים — מחקו כביש או בטלו"); if (!n) A.nope(); }
     }
     if (erase && erase.size) {
-      const ks = [...erase], n = sim.eraseCells(ks);
-      ks.forEach((k) => fx.push({ type: "poof", x: k % COLS, y: (k / COLS) | 0, age: 0 }));
+      const ks = [...erase], at = new Map(ks.map((k) => [k, [keyX(k), keyY(k)]])), hwy0 = sim.inv.hwy, n = sim.eraseCells(ks);
+      if (sim.inv.hwy > hwy0) { A.remove(); say("הכביש העילי חזר", 1.6); }
+      ks.forEach((k) => fx.push({ type: "poof", x: at.get(k)[0], y: at.get(k)[1], age: 0 }));
       const m = ks[Math.floor(ks.length / 2)];
-      if (n) { fx.push({ type: "float", x: m % COLS, y: (m / COLS) | 0, text: "+" + n, good: true, age: 0 }); A.remove(); }
+      if (n && sim.inv.hwy === hwy0) { fx.push({ type: "float", x: m % COLS, y: (m / COLS) | 0, text: "+" + n, good: true, age: 0 }); A.remove(); }
     }
   }
   drag = null; erase = null; ptr = null; held = false;
@@ -303,8 +319,9 @@ window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "pla
 function handleEvents() {
   for (const e of sim.events.splice(0)) {
     if (e.type === "deliver") { fx.push({ type: "deliver", x: e.x, y: e.y, n: e.n, age: 0 }); A.pluck(); }
-    else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "בית חדש: " : "מקום חדש: ") + d.name, 2.5, S.cellY(L, 0, d.y) < L.H / 2); // on the half of the map where the new place is not
+    else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "יישוב חדש: " : "מקום חדש: ") + d.name, 2.5, S.cellY(L, 0, d.y) < L.H / 2); // on the half of the map where the new place is not
       fx.push({ type: "ring", x: d.x + d.w / 2 - 0.5, y: d.y + d.h / 2 - 0.5, age: 0 }); A.newDest(); }
+    else if (e.type === "house") { const d = sim.B[e.i]; fx.push({ type: "pop", x: d.x, y: d.y, age: 0 }); }
     else if (e.type === "full") say("כל המקומות נפתחו. מעכשיו הביקוש רק עולה!", 4);
     else if (e.type === "armed") { if (tut && tut.step === 0) { tut.step = 1; tut.t = 0; } A.pluck(); }
     else if (e.type === "warn") A.warn();
