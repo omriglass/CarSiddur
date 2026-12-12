@@ -1,0 +1,270 @@
+# Kart racer — requirements and design (draft 3, 2026-12-12)
+
+Status: **draft, nothing built.** Folder when built: `games/kart/`, served at `/extras/kart/`. Working title only;
+the name is open. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
+
+**Decided by the owner (2026-12-12):** WebRTC, but single-player first with a simulation ready for multiplayer (D1);
+each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); play-mat look (D8); the cars must
+resemble the real cars' make and model (§5.1),
+built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7).
+
+## 1. What it is
+
+A short arcade race between the eight shared cars of the fleet. Each car has its own stats, taken from its real
+record. Power-ups lie on the track. Up to eight people race each other from their own phones; bots fill the empty
+places, so it is also a full single-player game.
+
+## 2. Requirements
+
+| # | Requirement |
+|---|---|
+| K1 | Playable from a link, no install and no sign-in, on an iPhone or Android phone and on a computer |
+| K2 | 8 cars per race, each fleet car at most once; people pick, bots take the rest |
+| K3 | A race takes 2–3 minutes (3 laps); from opening the link to driving alone takes under 20 seconds |
+| K4 | Multiplayer for 2–8 people: one opens a room, the others join by link, QR or a 4-character code |
+| K5 | Your own car reacts at once, however bad the network is |
+| K6 | Someone who drops out becomes a bot and can return to the same car; the race never stops for them |
+| K7 | Wild: the order can flip until the last bend. Good driving helps, but is no guarantee |
+| K8 | No personal data: players are shown by their car's name; nothing is stored on a server after the race |
+| K9 | Free tiers only, and no load on the app's Supabase project. If the game breaks or runs out of quota, the app does not notice |
+| K10 | 60 frames/s on a mid-range phone, never below 30; resolution drops by itself before frame rate does |
+| K11 | Hebrew, large and legible. Own look, names and items, not those of an existing kart game |
+| K12 | Each car is recognisable as the real one (body shape, proportions, lights, colour) as a toy version. No maker logos, no licence plates |
+
+Not in scope: accounts, ranking tables, matchmaking with strangers, anti-cheat beyond sanity limits, voice.
+
+## 3. Multiplayer
+
+### D1 — How do the phones talk to each other?
+
+Bluetooth is out: iOS Safari has no Web Bluetooth, and the API connects a browser to a *device*, not to another
+browser. A local Wi-Fi server is out too: a page served over https may not open a plain `ws://` connection to a LAN
+address, and a browser cannot listen for connections.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Relay**: WebSocket to a Cloudflare Durable Object, one per room | Works on every network, also home ↔ mobile data. One connection per phone. The room is a natural referee | Every message leaves the house and returns. The room probably runs in Europe, so I guess 60–120 ms phone to phone (**not measured**). TCP: one lost packet delays those behind it |
+| B. WebRTC data channels, phone to phone | Same Wi-Fi: usually a few ms. Can drop old packets instead of waiting | Still needs a server to introduce the phones. Fails where guest Wi-Fi isolates devices or on some mobile networks, so it needs A as a fallback anyway. 8 phones = a 28-link mesh or one host phone |
+| C. Supabase Realtime | Already there | Free limit is 100 messages/s for the whole project; one race needs more. It would compete with the app's live updates. **Rejected (K9)** |
+
+Both sit behind one small `Transport` interface (`send`, `onMessage`, `rtt`).
+
+**Decided: WebRTC (B), after single-player.** What follows from it:
+
+- A small Cloudflare room is still needed: it introduces the phones to each other, then stays connected as the
+  referee (start, item boxes, finish), a few messages a second.
+- **Mesh**, each phone to each other phone: 7 links per phone, ~105 small messages/s. The alternative, one host phone
+  for everyone, stops for all when that phone gets a call.
+- Two data channels per link: position (unordered, never resent) and events (reliable).
+- A pair that cannot connect within ~4 s sends through the room instead. Only that pair pays the delay.
+- Different networks need a public STUN server, which sees IP addresses but no game data. No TURN server: the room does that job.
+
+**Does the fallback fit the free tier?** Worst case, everyone through the room: 8 phones × 15 messages/s = 120/s. Cloudflare bills 20 incoming messages as 1 request and
+outgoing ones not at all: about 1,080 requests for a 3-minute race, against 100,000 a day = **about 90 full races a
+day**. Duration: 128 MB × 240 s = 30 GB-s a race against 13,000 a day, so requests are the limit.
+
+**Isolation.** A separate Worker (`carsiddur-games`) with its own deploy. The app's Worker stays assets-only. The
+`/extras/*` policy in `public/_headers` gets that one `wss://` host in `connect-src`.
+
+### D2 — Who decides what really happened?
+
+| Option | For | Against |
+|---|---|---|
+| **A. Each phone owns its car**, the room referees shared things (**Rec**) | No input lag at all (K5). Small: send position, draw the others ~100 ms in the past | Two phones can disagree about a bump. Cheating is trivial |
+| B. The server simulates everything; phones predict and get corrected | One truth, fair bumps, no cheating | The simulation runs in the Durable Object for the whole race; prediction and correction are the hardest part of game networking; corrections show as jerks |
+| C. Deterministic rollback, only inputs are sent | Best for contact-heavy games; tiny messages | Needs bit-identical maths on Safari and Chrome (`Math.sin` may differ), so fixed-point everything; re-simulating 8 cars several frames on a weak phone |
+
+Friends in one room do not need anti-cheat, and a kart race is mostly about your own line. With A, the room alone
+decides: the start time, who got an item box first, finishing order, and who takes over a dropped car.
+
+### D3 (open) — Whose view counts when an item hits?
+
+With D2-A, on your screen the others are slightly in the past.
+
+- **Victim decides (Rec):** you are hit only if it hit you on *your* screen. Dodging always works. Sometimes a shot
+  that looked good passes through.
+- Shooter decides: what you aimed at, you hit. Sometimes you are hit after you dodged.
+
+Same rule for car-to-car bumps: each phone pushes only its own car, and sends the other an impulse.
+
+### Decided unless you object
+
+- Simulation at a fixed 60 steps/s, drawing interpolated; state sent 15 times/s in a binary message of ~20 bytes; the
+  room bundles all cars into one message. Clock offset from repeated pings, so all start on the same instant.
+- Bots are simulated by one phone, picked by the room. Their state is public, so any phone can take over.
+- Room: expires 10 minutes after the last person leaves; limits on message size and rate, 8 people, our origin only.
+- The simulation is a pure module (no DOM, no clock), so thousands of bot races can run in Node for balancing.
+- A fake network (`?lag=120&jitter=40&loss=2`) makes multiplayer testable on one computer.
+
+## 4. Driving
+
+### D4 — One phone each, or one big screen?
+
+| Option | For | Against |
+|---|---|---|
+| **A. Each on their own phone, held sideways (Rec)** | See far ahead and into bends; two thumbs; can play from anywhere | The road needs room, so labels must be few |
+| B. Own phone, upright, as the other games | Consistent; one hand | Narrow view: neighbours and bends are off screen |
+| C. One TV or laptop shows the race, phones are controllers | Best party; no car syncing | Needs a big screen; *your* steering now takes the network trip, so it needs WebRTC from day one; split screen for 8 is tiny |
+
+**Decided: own phone, and a TV as well** (phase 2 or 3). Phones are held sideways. The TV joins the same room as one more member. What it shows is D11.
+
+iPhones cannot be rotated by a web page, and many people lock rotation. So the game draws itself sideways inside an
+upright page when needed, and turns the touch input to match.
+
+### D11 — What does the TV do?
+
+- **Shared show (Rec):** everyone drives on their own phone; the TV shows a live camera that follows the action, the whole
+  rug from above, and the standings. It only listens, so it cannot slow anyone down.
+- Split screen: the TV shows each player's view and the phones are controllers. Up to 4 players; steering takes the
+  Wi-Fi trip.
+- Whole rug: one fixed view from above for everyone, phones are controllers. No split, but a different game (tiny cars,
+  other tracks and steering).
+
+**Controls:** gas is automatic. Left thumb slides to steer. Right thumb: hold = drift (releasing after a long enough drift
+gives a short boost), a second button uses the item. Keyboard: arrows, space, X. No tilt (iOS asks permission, and
+it is imprecise).
+
+### D5 — How does the track work inside?
+
+- **A. Closed curve with a width, car moves freely in 2D (Rec):** the curve gives progress, height and wrong-way detection
+  cheaply. Shortcuts are separate curve pieces that rejoin. Own arcade physics, ~300 lines.
+- B. A physics engine (Rapier, cannon-es): real jumps and collisions, but +0.2–1.5 MB, hard to tune to feel "arcade",
+  and more to keep in step over the network.
+- C. Car locked to lanes on a curve: easiest to sync, but that is the runner game again.
+
+## 5. Cars
+
+Four stats, 1–5, **12 points each car**, so no car is simply better. Sources: ride count and average ride length (local
+copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
+
+| Car | Speed | Acceleration | Handling | Weight | Why | Button (D6) |
+|---|---|---|---|---|---|---|
+| ברונו | 2 | 4 | 4 | 2 | Most rides of all (132) | **עוד נסיעה**: a new random item on the spot |
+| שרק | 3 | 5 | 3 | 1 | Shortest average ride (5.3 h) | **זינוק**: a short dash, also from standstill |
+| חושי | 3 | 3 | 4 | 2 | Built-in child seat | **כיסא בטיחות**: 1.5 s in which a hit bounces back at the sender |
+| ריטה | 3 | 3 | 3 | 3 | Average in everything; large trunk | **תא מטען**: swallows the next item that would hit it, and keeps it to use |
+| סילביה | 4 | 3 | 3 | 2 | Long rides (7.0 h) | **בקרת שיוט**: 3 s of perfect steering at top speed |
+| מריסה | 5 | 2 | 2 | 3 | Longest average ride (7.2 h), diesel | **קיצור דרך**: 3 s without slowing down off the road |
+| טוסיה | 4 | 2 | 2 | 4 | Diesel, roof rack, tow hitch | **וו גרירה**: hooks the car ahead and slings past it |
+| מישל | 3 | 2 | 2 | 5 | 7 seats | **שבעה נוסעים**: 2 s as a giant that shoves everyone aside |
+
+### 5.1 Real cars as toy models
+
+Known from the app's data: only מריסה (Renault Mégane Grand Coupé). **Missing: make, model, approximate year and
+colour of ברונו, חושי, טוסיה, מישל, סילביה, ריטה and שרק**, and מריסה's year and colour.
+
+### D12 — How are the models made?
+
+| Option | For | Against |
+|---|---|---|
+| **A. A car generator in code (Rec)** | Each car is ~60 numbers: side outline, width seen from above, windows, wheels, lamps. All cars share one toy style; a few KB in total; no new dependency | Soft compound curves are only approximate. The generator itself is new work |
+| B. Blender, driven by scripts | Real subdivision surfaces and bevels; you could also edit by hand | Blender on this computer, binary files in the repo, and a model loader (then Three.js makes sense, D9-B) |
+| C. Ready-made models from the web | Most realistic | Mixed styles and licences, heavy files, and exact models (Israeli trims) may not exist |
+| D. AI, photo to 3D | Fast first result | Blobby meshes that need cleaning; mostly paid or uploads photos to a service |
+
+**The tool for A:** a workbench page, `games/kart/tools/garage.html`, not published. It lays the model over a side, front and rear
+reference picture with adjustable transparency, and shows it turning at race size. What makes a car recognisable, in
+order: side outline, window shape, wheel size and position, lamps and grille, colour. Lamps and grille are drawn onto
+the body as a texture. References stay local in `.debug/` and are never published.
+
+**Test before doing all eight:** build מריסה first. If you don't recognise it without being told, switch to B.
+
+### D6 — Stats only, or a trait for each car?
+
+**Decided: a special button per car** (proposals in the table). To keep eight abilities affordable:
+
+- All are built from five shared parts: change speed, set a timed state (shield, giant, off-road), push another car,
+  give an item, steer for you. The network only knows these parts, not eight abilities.
+- One charge bar, filled by drifting and slowly by itself: about one use per lap. Good drivers get it more often.
+- The button has the car's own icon; the car-choice screen shows the ability as a short looping demo.
+- Right thumb therefore has three things: drift, item, special. Check on a small phone in M2.
+
+Bot races in Node check balance: every car should win 9–16% of the time (even = 12.5%).
+
+## 6. Items
+
+Random box; the further back you are, the stronger the item. Ideas, all from the fleet's world:
+
+| Item | Effect |
+|---|---|
+| דלק | Short boost |
+| חגורת בטיחות | Blocks the next hit |
+| בור בכביש | Dropped behind; whoever drives in loses speed |
+| מצלמת מהירות | Placed on the track; flashes and slows whoever passes too fast (you can brake) |
+| בוץ על השמשה | Splatters the screen of those ahead for 3 s |
+| פקק | Slow tractor appears ahead of the leader |
+| החלפת רכבים | Swap places with the car ahead. Rare, only from the back half |
+
+### D7 — How cruel?
+
+**Decided: wild.** A hit costs about 1.5 s with 1 s of protection after it; the back half gets much stronger items; on
+the last lap boxes refill twice as fast. Against bots this can feel unfair, so bots never gang up: at most one aims at
+you at a time. All these numbers sit in one config object.
+
+## 7. Look
+
+### D8 — Which look?
+
+The existing games took: LED sign, split-flap board, assembly manual, comic cel-shading, clay, minimal map.
+
+- **A. Play mat (Rec):** toy cars on a children's road rug of the area. Roads, fields and place names are woven into a
+  flat, fuzzy rug; blocks, cushions and table legs stand on it. Cheap to draw, since the ground is mostly one texture,
+  and unlike everything we have.
+- B. Night: dark road, headlights, glowing signs. Striking and cheap, but tracks look alike and hazards are harder to see.
+- C. Early-3D console: chunky polygons, low-resolution textures. Most "racing", most texture work.
+
+### D9 — Renderer (follows D12: generator → A, Blender → B)
+
+- **A. Extend our own WebGL code from the runner (Rec):** ~270 lines, proven on phones, everything is built in code anyway.
+  Missing: pitch on slopes, batching of scenery, soft shadows under cars.
+- B. Three.js, a copy kept in the repo: shadows, matrices and model loading for free; ~170 KB compressed and the first
+  dependency. Better if we ever want real 3D models made in Blender.
+
+## 8. Tracks
+
+Invented circuits named after real, frequent destinations, not real road shapes (those are mostly straight).
+
+1. **גבעת חביבה** — short, easy: paths, the dining hall, sprinklers.
+2. **חריש** — roundabouts everywhere, going through them either way round.
+3. **חיפה** — climbs and hairpins with a fast descent.
+4. **תל אביב** — narrow streets, parked cars, traffic.
+
+**D10 — first version:** one track polished until driving feels good, the other three later
+(**Rec**; the owner chose single-player before multiplayer).
+
+## 9. Order of work
+
+| Step | Result | Question it answers |
+|---|---|---|
+| M1 | One track, plain shapes, one car against a ghost | Is driving fun without items? **Stop here until yes** |
+| M1b | The garage tool and one real car | Do you recognise it? (D12) |
+| M2 | Eight cars, stats, bots, items | Balance, in Node and by hand |
+| M3 | The look, all eight models, sound, menus. **First release, single-player** | 60 frames/s on your phone |
+| M4 | Multiplayer: room, WebRTC, fallback, dropping out and returning | Real delay, 4+ real phones |
+| M5 | The TV | D11 |
+| M6 | Three more tracks, a cup of four races | Can move earlier |
+
+From M1 on, the simulation takes only inputs and other cars' states, and a second, fake-networked player runs in the tests, so
+M4 adds a transport and does not rewrite the game.
+
+Roughly: M1 is like one of our larger games; the whole is about three or four of them. M4 needs a Cloudflare deploy
+of the new Worker, which is yours to approve.
+
+## 10. Risks
+
+1. **Feel.** No document settles it; M1 is for tuning with your thumbs.
+2. **Delay** of the fallback is a guess until M4.
+3. **iOS:** sound only after a touch, no real full screen on iPhone, and links opened inside WhatsApp may run in a limited browser.
+4. **Abuse:** a public relay can have its quota burnt. Only the game would stop until midnight UTC.
+
+Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/),
+[Supabase Realtime limits](https://supabase.com/docs/guides/realtime/limits),
+[Web Bluetooth support](https://caniuse.com/web-bluetooth),
+[mDNS in WebRTC](https://datatracker.ietf.org/doc/html/draft-ietf-mmusic-mdns-ice-candidates).
+
+## 11. Still open
+
+1. The seven missing car models, and all colours (§5.1). Blocks M1b only.
+2. D3, whose view counts for a hit. Matters from M4; going with "victim decides" unless the owner objects.
+3. Names: the game, the abilities and the items are proposals.
+4. D5 (track as a curve), D9 (own WebGL code), D10 (one track first): going with the recommendations unless the owner objects.
