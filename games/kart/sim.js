@@ -20,16 +20,16 @@ export const FEEL = {
   wallKeep: 0.82, // speed kept in a head-on bump is lower; this is for a glancing one
 };
 
-/** Stats 1–5 → multipliers, 12 points each; 3 is neutral. Colours: hushi and marisa are real, the rest are placeholders. */
+/** Stats 1–5 → multipliers, 12 points each; 3 is neutral. color = the real car's; accent = ours, because five are white. */
 export const CARS = [
-  { id: "bruno", name: "ברונו", color: 0x2f6fc4, speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
-  { id: "shrek", name: "שרק", color: 0x6aa83a, speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
-  { id: "hushi", name: "חושי", color: 0x4a4e54, speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "rita", name: "ריטה", color: 0xd8433b, speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
-  { id: "silvia", name: "סילביה", color: 0x7a4fa3, speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
-  { id: "marisa", name: "מריסה", color: 0xc3c7cb, speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "tosia", name: "טוסיה", color: 0xe8e2d2, speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
-  { id: "michel", name: "מישל", color: 0x2a9d8f, speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
+  { id: "bruno", name: "ברונו", color: 0xf4f3ee, accent: 0x2f6fc4, speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
+  { id: "shrek", name: "שרק", color: 0xf4f3ee, accent: 0x57a639, speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
+  { id: "hushi", name: "חושי", color: 0x4a4e54, accent: 0xf0b429, speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "rita", name: "ריטה", color: 0x868b91, accent: 0xd8433b, speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
+  { id: "silvia", name: "סילביה", color: 0xf4f3ee, accent: 0x8a4fc0, speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
+  { id: "marisa", name: "מריסה", color: 0xc3c7cb, accent: 0xf06a9a, speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "tosia", name: "טוסיה", color: 0xf4f3ee, accent: 0xf07f2e, speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
+  { id: "michel", name: "מישל", color: 0xf4f3ee, accent: 0x1fa39a, speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
 ];
 const mul = (v, per) => 1 + (v - 3) * per;
 

@@ -155,9 +155,21 @@ copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
 ### 5.1 Real cars as toy models
 
-Models and fuels are from the owner (2026-12-12). Colours: מריסה light grey, חושי dark grey. **Still missing:** the other six colours, the approximate year (the body
-shape of the Mazda 2, Focus, Combo and 2008 changed a lot between generations), the exact Chery model, and whether its
-roof really opens. The other colours in the game are placeholders until then. Seven different bodies are needed, not eight.
+Models, fuels and colours are from the owner (2026-12-12); all cars are from 2022–2026, so the latest body shapes.
+
+| Car | Model | Real colour | Accent (ours) |
+|---|---|---|---|
+| ברונו | Mazda 2 | white | blue |
+| שרק | Peugeot 2008 | white | green |
+| סילביה | Renault Arkana | white | purple |
+| טוסיה | Opel Combo | white | orange |
+| מישל | Chery Tiggo 8, plug-in hybrid | white | teal |
+| מריסה | Renault Mégane Grand Coupé | light grey | pink |
+| ריטה | Ford Focus estate | medium grey | red |
+| חושי | Renault Mégane Grand Coupé | dark grey | yellow |
+
+Five white cars and three greys look the same at speed, so the body keeps its real colour and each car also gets an **accent
+colour**: roof panel, bonnet stripe, map dot, name tag and boost flame. Seven bodies are needed, not eight.
 
 ### D12 — How are the models made?
 
@@ -236,7 +248,7 @@ Proposed details, to tune in M2:
 - One blue can, "אוריאה", on the whole track at a time. It moves to another spot after it is taken. Petrol cars drive through it.
 - Smoke builds up in steps: light puffs as a warning, then a thick trail. **Speed is never affected.**
 - The driver sees a thin haze at the edges of the screen, never over the next bend. Cars right behind get the thick
-  cloud, so a smoking car is also harder to overtake.
+  cloud, so a smoking car is also harder to overtake (decided: a consolation, and skipping urea on purpose is allowed).
 - Seen from afar: a tall dark column over the car, above houses and trees, and a smoke mark on everyone's map.
 - A smoking car is visible to מישל's rocket from further away.
 - Network: one more timed state ("smoking", two levels). Smoke itself is drawn by each phone and never sent.
@@ -305,8 +317,7 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 ## 11. Still open
 
-1. Six car colours, years, and which Chery (§5.1). Blocks the models only.
-2. Names: the game, the abilities and the items are proposals.
+1. Names: the game, the abilities and the items are proposals.
 
 ## 12. Log
 

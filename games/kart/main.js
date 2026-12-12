@@ -112,13 +112,14 @@ function camera(dt, c, snap = 0) {
   const x = c.x - Math.sin(K.a) * CAM.dist, z = c.z - Math.cos(K.a) * CAM.dist;
   return { pos: [x + (Math.random() - 0.5) * sh, CAM.height + (Math.random() - 0.5) * sh, z], target: [c.x + Math.sin(K.a) * CAM.ahead, 1.2, c.z + Math.cos(K.a) * CAM.ahead], fov: K.fov };
 }
+const hex = (c) => "#" + c.toString(16).padStart(6, "0");
 const SIN = Math.sin, COS = Math.cos;
 function drawCar(c, spec, o = {}) {
   const hop = c.hop ? SIN((0.22 - c.hop) / 0.22 * Math.PI) * 0.55 : 0, yaw = c.th - (c.drift || 0) * 0.28, roll = (c.st || 0) * (c.drift ? 0.1 : 0.05), tint = rgb(spec.color), a = o.alpha ?? 1;
   const at = (lx, y, lz) => ({ x: c.x + lx * COS(yaw) + lz * SIN(yaw), y, z: c.z - lx * SIN(yaw) + lz * COS(yaw) });
   if (!o.ghost) R.draw(M.shadow, { x: c.x, y: 0.06, z: c.z, yaw, alpha: 0.32, outline: false, gloss: 0, s: 1 - hop * 0.2 });
   const opt = { x: c.x, y: hop, z: c.z, yaw, roll, alpha: a, outline: !o.ghost, hull: 0.03, outlineFar: 70 };
-  R.draw(M.body, { ...opt, tint }); R.draw(M.trim, { ...opt, outline: false });
+  R.draw(M.body, { ...opt, tint }); R.draw(M.trim, { ...opt, outline: false }); R.draw(M.accent, { ...opt, outline: false, tint: rgb(spec.accent) });
   if (!o.ghost) for (const [lx, lz] of [[-0.95, 1.25], [0.95, 1.25], [-0.95, -1.25], [0.95, -1.25]]) R.draw(M.wheel, { ...at(lx, 0.44 + hop, lz), yaw: yaw - (lz > 0 ? (c.st || 0) * 0.45 : 0), hull: 0.025 });
 }
 function draw(dt) {
@@ -142,7 +143,7 @@ function drawMap() {
   mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); mc.closePath(); mc.lineJoin = "round";
   mc.lineWidth = 15; mc.strokeStyle = "#2a2320"; mc.stroke(); mc.lineWidth = 9; mc.strokeStyle = "#fffaf0"; mc.stroke();
   const dot = (o, col, r) => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 3; mc.strokeStyle = "#2a2320"; mc.stroke(); };
-  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, "#" + G.me.spec.color.toString(16).padStart(6, "0"), 11);
+  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, hex(G.me.spec.accent), 11);
 }
 function hud() {
   const c = G.me; $("lap").textContent = `הקפה ${Math.min(Math.max(1, c.lap), T.laps)} מתוך ${T.laps}`; $("time").textContent = fmt(c.t); $("speed").textContent = Math.round(c.v * 3.6);
@@ -168,7 +169,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) A.mot
 
 // ---------- menu ----------
 function menu() { setMode("menu"); $("mute").textContent = A.isMuted() ? "סאונד כבוי" : "סאונד פועל"; $("how").textContent = touch ? "הגז אוטומטי. שמאל: גוררים כדי לפנות. ימין: מחזיקים בפנייה להחלקה, ומשחררים לדחיפה." : "חיצים לפנייה, רווח בפנייה להחלקה ושחרור לדחיפה. הגז אוטומטי."; }
-$("cars").innerHTML = CARS.map((c, i) => `<button data-i="${i}"><span class="n"><i style="background:#${c.color.toString(16).padStart(6, "0")}"></i>${c.name}</span><span class="b">${[["מהירות", c.speed], ["תאוצה", c.accel], ["פניות", c.handling], ["משקל", c.weight]].map(([n, v]) => `${n}<u style="--w:${v * 20}%"></u>`).join("")}</span></button>`).join("");
+$("cars").innerHTML = CARS.map((c, i) => `<button data-i="${i}"><span class="n"><i style="background:linear-gradient(${hex(c.accent)} 45%,${hex(c.color)} 45%)"></i>${c.name}</span><span class="b">${[["מהירות", c.speed], ["תאוצה", c.accel], ["פניות", c.handling], ["משקל", c.weight]].map(([n, v]) => `${n}<u style="--w:${v * 20}%"></u>`).join("")}</span></button>`).join("");
 const mark = () => [...$("cars").children].forEach((b, i) => b.classList.toggle("sel", i === G.car));
 $("cars").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { G.car = +b.dataset.i; mark(); } }); mark();
 $("go").onclick = start; $("again").onclick = start; $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
