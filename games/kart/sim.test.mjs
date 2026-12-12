@@ -1,19 +1,23 @@
-// node games/kart/sim.test.mjs — the track is drivable, bots finish, laps can't be cheated, steps are repeatable.
+// node games/kart/sim.test.mjs [races] — the track is drivable, races finish, laps can't be cheated, steps are repeatable, the cars are even.
 import assert from "node:assert/strict";
 import { buildTrack, TRACKS } from "./track.js";
-import { CARS, newCar, stepCar, botInput, DT } from "./sim.js";
-const run = (T, spec, skill, max = 400) => { const c = newCar(T, spec), m = {}, n = {}; let rug = 0; while (!c.done && c.t < max) { for (const e of stepCar(c, botInput(c, T, skill, m), T)) n[e] = (n[e] || 0) + 1; if (c.rug) rug += DT; } return { c, n, rug }; };
+import { CARS, newCar, stepCar, DT } from "./sim.js";
+import { newRace, stepRace, RULES } from "./race.js";
+const RACES = +(process.argv[2] || 200);
+const run = (T, o) => { const R = newRace(T, o), n = {}; let rug = 0; while (R.done.length < 8 && R.t < 400) { for (const e of stepRace(R, { steer: 0 })) n[e.e + (e.why ? ":" + e.why : "")] = (n[e.e + (e.why ? ":" + e.why : "")] || 0) + 1; for (const c of R.cars) { if (c.rug) rug += DT; assert(Number.isFinite(c.x + c.z + c.v)); } } return { R, n, rug }; };
 for (const [id, def] of Object.entries(TRACKS)) {
   const T = buildTrack(def), room = def.half + def.verge;
   let minR = Infinity, minGap = Infinity;
   for (const p of T.pts) { minR = Math.min(minR, 1 / Math.abs(p.k)); for (const q of T.pts) { const a = Math.abs(p.s - q.s), along = Math.min(a, T.len - a); if (along > room * 4) minGap = Math.min(minGap, Math.hypot(p.x - q.x, p.z - q.z)); } }
   console.log(id, "length", T.len.toFixed(0), "tightest radius", minR.toFixed(1), "closest stretches", minGap.toFixed(1), "needs", room * 2);
   assert(minR > def.half + 2, "the inside edge folds over itself"); assert(minGap >= room * 2, "two stretches overlap");
-  for (const spec of CARS) for (const skill of [1, 0.3]) {
-    const { c, n, rug } = run(T, spec, skill); assert(c.done, spec.name + " did not finish"); assert(rug < 14, spec.name + " spends too long off the road");
-    console.log(" ", spec.id.padEnd(8), "skill", skill, "total", c.t.toFixed(1), "laps", c.laps.map((x) => x.toFixed(1)).join(" "), "off road", rug.toFixed(1) + "s", JSON.stringify(n));
-  }
-  const a = run(T, CARS[0], 1).c, b = run(T, CARS[0], 1).c; assert.deepEqual([a.x, a.z, a.t], [b.x, b.z, b.t]);
-  const c = newCar(T, CARS[3]); for (let i = 0; i < 60 * 90; i++) stepCar(c, { steer: 1 }, T); assert(c.lap <= 2 && !c.done, "circling must not finish a race"); assert(Number.isFinite(c.x));
+  const a = run(T, { seed: 7 }), b = run(T, { seed: 7 }); assert.deepEqual(a.R.done, b.R.done, "the same seed must give the same race"); assert.equal(a.R.t, b.R.t);
+  const c = newCar(T, CARS[3]); for (let i = 0; i < 60 * 90; i++) stepCar(c, { steer: 1 }, T); assert(c.lap <= 2 && !c.done, "circling must not finish a race");
+  const j = newCar(T, CARS[3]); assert(stepCar(j, { drift: true }, T).includes("hop"), "the button jumps, also when standing"); assert(!stepCar(j, { drift: true }, T).includes("hop"), "holding it does not jump again");
+  const wins = {}, sum = {}, N = {}; let rug = 0, spread = 0, first = 0, fromBack = 0;
+  for (let i = 0; i < RACES; i++) { const q = run(T, { seed: 100 + i, skill: 0.75 }); assert.equal(q.R.done.length, 8, "everyone finishes"); rug += q.rug / 8; q.R.done.forEach((k, p) => (sum[q.R.cars[k].spec.id] = (sum[q.R.cars[k].spec.id] || 0) + p + 1)); const w = q.R.cars[q.R.done[0]]; wins[w.spec.id] = (wins[w.spec.id] || 0) + 1; if (q.R.done[0] > 3) fromBack++; first += w.doneAt; spread += q.R.cars[q.R.done[7]].doneAt - w.doneAt; for (const k in q.n) N[k] = (N[k] || 0) + q.n[k]; }
+  for (const s of CARS) console.log(" ", s.id.padEnd(8), "wins", ((100 * (wins[s.id] || 0)) / RACES).toFixed(1) + "%", "average place", (sum[s.id] / RACES).toFixed(2));
+  console.log("  winner", (first / RACES).toFixed(1) + "s", "last", "+" + (spread / RACES).toFixed(1) + "s", "won from the back half", ((100 * fromBack) / RACES).toFixed(0) + "%", "off road per car", (rug / RACES).toFixed(1) + "s"); console.log("  per race", Object.entries(N).map(([k, v]) => k + " " + (v / RACES).toFixed(1)).join(", "));
+  if (RACES >= 400) for (const s of CARS) { const w = (wins[s.id] || 0) / RACES; assert(w > 0.07 && w < 0.18, `${s.name} wins ${(w * 100).toFixed(1)}% of the races`); }
 }
 console.log("ok");

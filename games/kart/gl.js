@@ -1,5 +1,5 @@
-// Tiny WebGL renderer, grown from the runner's (games/runner/gl.js): low-poly meshes built in code, soft toy shading,
-// a woven-rug pattern on the ground, optional outlines, fog. No dependencies.
+// Tiny WebGL renderer, grown from the runner's (games/runner/gl.js). Meshes and pictures are made in code; the road, the fields
+// and the sky are computed per pixel from one noise picture, so that nothing repeats visibly. No dependencies.
 export const rgb = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -74,32 +74,25 @@ export class MB {
   wall(cx, cy, cz, w, h, col) { return this.quad([cx - w, cy - h, cz], [cx + w, cy - h, cz], [cx + w, cy + h, cz], [cx - w, cy + h, cz], col, null, [0, 0, 1]); }
 }
 
+/** What a mesh is made of; picks the branch in the shader. */
+export const MAT = { plain: 0, paint: 2, road: 3, field: 4, leaf: 5, built: 6, shade: 7, glow: 8 };
+export const SUN = norm([-0.55, 0.62, 0.5]);
+
 const VS = `
-attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aHull; attribute vec3 aCol; attribute vec2 aUV;
-uniform mat4 uProj, uView; uniform vec3 uOff; uniform vec3 uScale; uniform float uYaw, uRoll, uPitch, uHull; uniform vec2 uWave; uniform vec3 uCam;
-uniform float uFogN, uFogF;
-varying vec3 vN; varying vec3 vCol; varying float vFog; varying vec2 vUV; varying vec3 vW;
-vec3 xf(vec3 p){
-  p *= uScale;
+attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aOff; attribute vec3 aCol; attribute vec2 aUV;
+uniform mat4 uProj, uView; uniform vec3 uOff, uScale, uCam, uRight; uniform float uYaw, uRoll, uPitch, uMat, uFogF; uniform vec2 uWave;
+varying vec3 vN, vCol, vW; varying float vFog, vDist; varying vec2 vUV;
+vec3 turn(vec3 p){
   float cp = cos(uPitch), sp = sin(uPitch); p = vec3(p.x, p.y*cp - p.z*sp, p.y*sp + p.z*cp);
   float cr = cos(uRoll), sr = sin(uRoll); p = vec3(p.x*cr - p.y*sr, p.x*sr + p.y*cr, p.z);
-  float c = cos(uYaw), s = sin(uYaw); return vec3(p.x*c + p.z*s, p.y, -p.x*s + p.z*c) + uOff;
-}
-vec3 nx(vec3 n){
-  float cp = cos(uPitch), sp = sin(uPitch); n = vec3(n.x, n.y*cp - n.z*sp, n.y*sp + n.z*cp);
-  float cr = cos(uRoll), sr = sin(uRoll); n = vec3(n.x*cr - n.y*sr, n.x*sr + n.y*cr, n.z);
-  float c = cos(uYaw), s = sin(uYaw); return vec3(n.x*c + n.z*s, n.y, -n.x*s + n.z*c);
+  float c = cos(uYaw), s = sin(uYaw); return vec3(p.x*c + p.z*s, p.y, -p.x*s + p.z*c);
 }
 void main(){
   vec3 q = aPos; if (uWave.y > 0.0) { float k = clamp(-aPos.z / 0.44, 0.0, 1.0); q.x += sin(aPos.z * 15.0 + uWave.x) * uWave.y * k; q.y += sin(aPos.z * 9.0 + uWave.x * 0.7) * 0.02 * k - 0.05 * k * k; }
-  vec3 w = xf(q);
-  float dist = length(w - uCam);
-  if (uHull > 0.0) w += nx(aHull) * uHull * (0.55 + dist * 0.07);
-  vW = w;
-  vec4 v = uView * vec4(w, 1.0);
-  gl_Position = uProj * v;
-  vN = nx(aNrm); vCol = aCol; vUV = aUV;
-  vFog = clamp((dist - uFogN) / (uFogF - uFogN), 0.0, 1.0);
+  vec3 w = turn(q * uScale) + uOff;
+  if (uMat == 5.0) w += uRight * aOff.x + vec3(0.0, aOff.y, 0.0); // trees always face the camera
+  vW = w; vDist = length(w - uCam); gl_Position = uProj * uView * vec4(w, 1.0);
+  vN = turn(aNrm); vCol = aCol; vUV = aUV; float f = vDist / uFogF; vFog = 1.0 - exp(-f * f);
 }`;
 const FS = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -107,153 +100,146 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vN; varying vec3 vCol; varying float vFog; varying vec2 vUV; varying vec3 vW;
-uniform vec3 uLight, uFogCol, uTint, uShadeTone; uniform float uGloss, uPass, uAlpha, uFlash; uniform sampler2D uTex; uniform float uUseTex;
-uniform float uWeave; uniform vec3 uCam;
+varying vec3 vN, vCol, vW; varying float vFog, vDist; varying vec2 vUV;
+uniform vec3 uLight, uFogCol, uTint, uCam; uniform float uGloss, uAlpha, uMat, uHalf; uniform sampler2D uTex, uNoise;
 void main(){
-  if (uPass > 0.5) { gl_FragColor = vec4(mix(vec3(0.16,0.12,0.13), uFogCol, vFog), uAlpha); return; }
-  vec3 base = vCol * uTint;
-  if (uUseTex > 1.5) { vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); } // paint over the body colour
-  else if (uUseTex > 0.5) { vec4 t = texture2D(uTex, vUV); gl_FragColor = vec4(mix(t.rgb, uFogCol, vFog), t.a); return; }
-  vec3 n = normalize(vN);
-  float nd = dot(n, uLight) * 0.5 + 0.5;
-  vec3 col = base * mix(uShadeTone * 0.7, vec3(1.08, 1.05, 0.98), smoothstep(0.1, 0.95, nd));
-  if (uWeave > 0.5) { // rug pile: short stitches in rows, fading out before they shimmer
-    float near = 1.0 - smoothstep(8.0, 30.0, length(vW - uCam));
-    vec2 q = vW.xz * 3.0; float row = floor(q.y); q.x += 0.5 * mod(row, 2.0);
-    vec2 f = fract(q) - 0.5; float st = 1.0 - smoothstep(0.1, 0.5, length(f * vec2(0.85, 1.15)));
-    float tuft = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453);
-    col *= mix(1.0, 0.92 + 0.1 * st + 0.06 * tuft, near);
-    vec2 b = floor(vW.xz / 7.0); col *= 0.975 + 0.05 * fract(sin(dot(b, vec2(3.17, 7.31))) * 911.7);
-  } else { // painted toy: a soft highlight
-    vec3 h = normalize(uLight + normalize(uCam - vW)); col += vec3(0.3) * pow(max(dot(n, h), 0.0), 28.0) * uGloss;
-    if (uUseTex > 1.5) { vec3 v = normalize(uCam - vW), rf = reflect(-v, n); float fr = 0.05 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 4.0); col = mix(col, mix(vec3(0.52, 0.54, 0.5), vec3(0.86, 0.95, 1.0), smoothstep(-0.1, 0.35, rf.y)), fr * uGloss); }
+  vec3 n = normalize(vN), base = vCol * uTint; float a = uAlpha;
+  if (uMat > 7.5) { vec2 q = vUV * 2.0 - 1.0; gl_FragColor = vec4(mix(base, uFogCol, vFog), a * smoothstep(1.0, 0.0, dot(q, q))); return; } // soft round sprite
+  if (uMat > 6.5) { gl_FragColor = vec4(0.05, 0.06, 0.08, texture2D(uTex, vUV).a * a * (1.0 - vFog)); return; } // shadow on the ground
+  if (uMat > 5.5) { vec4 t = texture2D(uTex, vUV); if (t.a < 0.5) discard; base *= t.rgb / t.a; }
+  else if (uMat > 4.5) { vec4 t = texture2D(uTex, vUV); if (t.a < 0.42) discard; gl_FragColor = vec4(mix(t.rgb / t.a * base, uFogCol, vFog), 1.0); return; }
+  else if (uMat > 2.5) {
+    vec3 big = texture2D(uNoise, vW.xz * 0.011).rgb, mid = texture2D(uNoise, vW.xz * 0.083).rgb, fine = texture2D(uNoise, vW.xz * 0.61).rgb;
+    float near = 1.0 - smoothstep(10.0, 60.0, vDist);
+    if (uMat > 3.5) { // field: rows of a crop
+      float row = sin(vUV.x * 6.5 + (mid.r - 0.5) * 1.5), far = 1.0 - smoothstep(15.0, 90.0, vDist);
+      base *= 0.72 + 0.34 * big.r + 0.3 * mid.b + (0.2 * row * vUV.y * far) + (fine.g - 0.5) * 0.7 * near;
+      base = mix(base, base.gbr * vec3(1.05, 0.95, 0.6), (big.g - 0.5) * 0.25);
+    } else { // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along
+      float d = abs(vUV.x), s = vUV.y, soft = 0.03 + vDist * 0.0022;
+      vec3 tar = vec3(0.285, 0.285, 0.295) * (0.8 + 0.2 * big.g + 0.26 * mid.b + (fine.g - 0.5) * 0.55 * near);
+      tar *= 1.0 - 0.16 * smoothstep(1.5, 0.2, abs(d - 2.6)) * (0.6 + 0.8 * mid.r); // where the tyres run
+      tar = mix(tar, tar * 0.72, smoothstep(0.66, 0.69, big.b)); // patches
+      float crack = smoothstep(0.012, 0.0, abs(mid.r - 0.5)) * near * smoothstep(0.45, 0.6, big.r); tar *= 1.0 - 0.45 * crack;
+      float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42);
+      tar = mix(tar, vec3(0.86, 0.85, 0.81), max(edge, dash) * (0.55 + 0.45 * smoothstep(0.3, 0.55, mid.b)));
+      float t = d - uHalf + (mid.b - 0.5) * 1.3;
+      vec3 gravel = vec3(0.56, 0.48, 0.37) * (0.78 + 0.3 * mid.b + (fine.g - 0.5) * 0.9 * near);
+      vec3 grass = mix(vec3(0.30, 0.37, 0.14), vec3(0.57, 0.52, 0.27), smoothstep(0.3, 0.72, big.r * 0.6 + mid.b * 0.4)) * (0.68 + 0.4 * mid.r + (fine.g - 0.5) * 1.1 * near);
+      base = mix(tar, gravel, smoothstep(-0.12, 0.2, t)); base = mix(base, grass, smoothstep(0.7, 3.2, t + (big.b - 0.5) * 4.0 + (fine.r - 0.5) * 2.0 * near));
+    }
   }
-  col = mix(col, vec3(1.0, 0.95, 0.8), uFlash);
-  gl_FragColor = vec4(mix(col, uFogCol, vFog), uAlpha);
+  bool painted = uMat > 1.5 && uMat < 2.5; if (painted) { vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); } // paint over the body colour
+  float sun = max(dot(n, uLight), 0.0);
+  vec3 col = base * (mix(vec3(0.34, 0.33, 0.30), vec3(0.50, 0.56, 0.66), n.y * 0.5 + 0.5) + vec3(0.86, 0.78, 0.64) * sun);
+  if (uGloss > 0.0) {
+    vec3 v = normalize(uCam - vW), h = normalize(uLight + v); col += vec3(1.0, 0.93, 0.8) * 0.7 * pow(max(dot(n, h), 0.0), painted ? 90.0 : 30.0) * uGloss;
+    if (painted) { // lacquer and glass mirror the field, the bright horizon and the sky
+      vec3 rf = reflect(-v, n); float fr = 0.06 + 0.6 * pow(1.0 - max(dot(n, v), 0.0), 4.0), clouds = texture2D(uNoise, rf.xz * 0.35).b;
+      vec3 sky = mix(vec3(0.92, 0.90, 0.84), vec3(0.36, 0.56, 0.82), smoothstep(0.03, 0.75, rf.y)) + 0.25 * smoothstep(0.5, 0.75, clouds);
+      col = mix(col, mix(vec3(0.20, 0.21, 0.15), sky, smoothstep(-0.06, 0.05, rf.y)), fr * uGloss);
+    }
+  }
+  gl_FragColor = vec4(mix(col, uFogCol, vFog), a);
 }`;
 const SKY_VS = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Position = vec4(aP, 0.99, 1.0); }`;
 const SKY_FS = `
 precision mediump float;
-varying vec2 vP; uniform float uHorizon; uniform vec3 uTop, uLow;
-void main(){ float t = clamp((vP.y * 0.5 + 0.5 - uHorizon) / (1.0 - uHorizon), 0.0, 1.0); gl_FragColor = vec4(mix(uLow, uTop, smoothstep(0.0, 0.8, t)), 1.0); }`;
+varying vec2 vP; uniform vec3 uR, uU, uF, uSun, uFogCol; uniform vec2 uTan; uniform sampler2D uNoise; uniform float uT;
+void main(){
+  vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y); float y = max(d.y, 0.0);
+  vec3 c = mix(uFogCol, vec3(0.50, 0.69, 0.89), smoothstep(0.0, 0.22, y)); c = mix(c, vec3(0.20, 0.42, 0.74), smoothstep(0.15, 0.85, y));
+  float s = max(dot(d, uSun), 0.0); c += vec3(1.0, 0.82, 0.55) * (0.22 * pow(s, 8.0) + 0.9 * pow(s, 900.0));
+  vec2 p = d.xz / (y + 0.16); float q = texture2D(uNoise, p * 0.045 + uT * 0.0006).r * 0.62 + texture2D(uNoise, p * 0.16 + uT * 0.001).b * 0.38;
+  float cl = smoothstep(0.52, 0.72, q) * smoothstep(0.03, 0.16, y); c = mix(c, mix(vec3(0.80, 0.83, 0.88), vec3(1.0, 0.98, 0.94), smoothstep(0.55, 0.8, q)), cl * 0.85);
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 function compile(gl, vs, fs) {
   const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
   const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  return p;
+  const U = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const u = gl.getActiveUniform(p, i).name; U[u] = gl.getUniformLocation(p, u); }
+  return { p, U };
 }
 function persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]); }
-function lookAt(e, c) {
-  const z = norm(sub(e, c)), x = norm(cross([0, 1, 0], z)), y = cross(z, x);
-  return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]);
+/** Noise that tiles: r and g, b are three different mixes of coarse and fine. */
+function noisePicture(S = 256) {
+  const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d"), im = g.createImageData(S, S), sm = (t) => t * t * (3 - 2 * t);
+  const layer = (n, seed) => { const v = new Float32Array(n * n); for (let i = 0; i < n * n; i++) { const s = Math.sin(i * 91.7 + seed * 47.3) * 43758.5453; v[i] = s - Math.floor(s); } return (x, y) => { const u = (x / S) * n, w = (y / S) * n, i = Math.floor(u), j = Math.floor(w), a = sm(u - i), b = sm(w - j), at = (p, q) => v[((q % n) * n) + (p % n)]; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; }; };
+  const mix3 = (list) => { const L = list.map(([n, w], i) => [layer(n, n + i * 13), w]), sum = list.reduce((a, [, w]) => a + w, 0); return (x, y) => L.reduce((a, [f, w]) => a + f(x, y) * w, 0) / sum; };
+  const ch = [mix3([[5, 1], [11, 0.5], [23, 0.28], [47, 0.14]]), mix3([[128, 1], [64, 0.5]]), mix3([[9, 1], [21, 0.8], [53, 0.6], [101, 0.4]])];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = (y * S + x) * 4; for (let k = 0; k < 3; k++) im.data[o + k] = Math.max(0, Math.min(255, ((ch[k](x, y) - 0.5) * 1.5 + 0.5) * 255)); im.data[o + 3] = 255; }
+  g.putImageData(im, 0, 0); return c;
 }
 
 export function createRenderer(canvas) {
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("no webgl");
-  const prog = compile(gl, VS, FS), sky = compile(gl, SKY_VS, SKY_FS);
-  const A = { pos: gl.getAttribLocation(prog, "aPos"), nrm: gl.getAttribLocation(prog, "aNrm"), hull: gl.getAttribLocation(prog, "aHull"), col: gl.getAttribLocation(prog, "aCol"), uv: gl.getAttribLocation(prog, "aUV") };
-  const U = {}; for (const n of ["uProj", "uView", "uOff", "uScale", "uYaw", "uRoll", "uPitch", "uHull", "uCam", "uFogN", "uFogF", "uLight", "uFogCol", "uTint", "uShadeTone", "uGloss", "uWeave", "uPass", "uAlpha", "uFlash", "uWave", "uTex", "uUseTex"]) U[n] = gl.getUniformLocation(prog, n);
-  const SU = {}; for (const n of ["uHorizon", "uTop", "uLow"]) SU[n] = gl.getUniformLocation(sky, n);
+  const { p: prog, U } = compile(gl, VS, FS), { p: sky, U: SU } = compile(gl, SKY_VS, SKY_FS);
+  const A = {}; for (const n of ["aPos", "aNrm", "aOff", "aCol", "aUV"]) A[n] = gl.getAttribLocation(prog, n);
   const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const skyA = gl.getAttribLocation(sky, "aP");
-  const R = { gl, canvas, width: 1, height: 1, dpr: 1, view: null, camPos: [0, 3, 0], lastMesh: null, calls: 0 };
-  const frame = { light: norm([-0.6, 0.65, 0.4]), fogCol: [0.93, 0.74, 0.62], shade: [1, 0.92, 1.05] };
+  const R = { gl, canvas, width: 1, height: 1, dpr: 1, camPos: [0, 3, 0], fwd: [0, 0, 1], lastMesh: null, calls: 0, tris: 0, time: 0 };
 
   R.resize = (w, h, scale) => {
     R.dpr = Math.min(2, (window.devicePixelRatio || 1)) * scale;
     R.width = Math.max(2, Math.round(w * R.dpr)); R.height = Math.max(2, Math.round(h * R.dpr));
     canvas.width = R.width; canvas.height = R.height; gl.viewport(0, 0, R.width, R.height);
   };
-  R.upload = (mb, opts = {}) => {
-    const v = mb.v, key = (p) => Math.round(p[0] * 200) + "," + Math.round(p[1] * 200) + "," + Math.round(p[2] * 200);
-    const acc = new Map();
-    for (const q of v) { const k = key(q.p); const a = acc.get(k) || [0, 0, 0]; a[0] += q.n[0]; a[1] += q.n[1]; a[2] += q.n[2]; acc.set(k, a); }
-    const data = new Float32Array(v.length * 14);
-    v.forEach((q, i) => { const h = norm(acc.get(key(q.p))); data.set([...q.p, ...q.n, ...h, ...q.c, q.u ? q.u[0] : 0, q.u ? q.u[1] : 0], i * 14); });
+  R.upload = (mb) => {
+    const data = new Float32Array(mb.v.length * 14);
+    mb.v.forEach((q, i) => data.set([...q.p, ...q.n, ...(q.o || [0, 0, 0]), ...q.c, q.u ? q.u[0] : 0, q.u ? q.u[1] : 0], i * 14));
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    return { buf, count: v.length };
+    return { buf, count: mb.v.length };
   };
-  R.texture = (canvas2d, pre = false) => {
+  R.texture = (canvas2d, pre = false, repeat = false) => { // width and height must be powers of two
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const w = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
     return t;
   };
   /** textured quad mesh facing +z (uv 0..1) */
   R.quadMesh = (w, h) => {
-    const mb = new MB(); const P = [[-w, -h, 0, 0, 1], [w, -h, 0, 1, 1], [w, h, 0, 1, 0], [-w, h, 0, 0, 0]];
-    const mk = (i) => ({ p: [P[i][0], P[i][1], 0], n: [0, 0, 1], c: [1, 1, 1], u: [P[i][3], P[i][4]] });
-    mb.v.push(mk(0), mk(1), mk(2), mk(0), mk(2), mk(3));
+    const mb = new MB(); const P = [[-w, -h, 0, 1], [w, -h, 1, 1], [w, h, 1, 0], [-w, h, 0, 0]];
+    for (const i of [0, 1, 2, 0, 2, 3]) mb.v.push({ p: [P[i][0], P[i][1], 0], n: [0, 0, 1], c: [1, 1, 1], u: [P[i][2], P[i][3]] });
     return R.upload(mb);
   };
+  const noise = R.texture(noisePicture(), false, true); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noise); gl.activeTexture(gl.TEXTURE0);
+  /** env: { fog: colour of the horizon, far: distance at which things fade into it, flat: draw no sky } */
   R.begin = (cam, env) => {
-    const { pos, target, fov } = cam;
-    R.camPos = pos;
-    gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const asp = R.width / R.height;
-    const proj = persp(fov, asp, 0.5, 420), view = lookAt(pos, target);
-    // sky
-    const fwd = norm(sub(target, pos));
-    const horizonY = 0.5 - Math.tan(Math.asin(fwd[1])) / (2 * Math.tan(fov / 2));
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    gl.useProgram(sky);
-    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    const { pos, target, fov } = cam, asp = R.width / R.height, f = norm(sub(target, pos)), x = norm(cross(f, [0, 1, 0])), y = cross(x, f), z = [-f[0], -f[1], -f[2]];
+    R.camPos = pos; R.fwd = f; R.right = x; R.up = y;
+    const view = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, pos), -dot(y, pos), -dot(z, pos), 1]);
+    gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
-    gl.enableVertexAttribArray(skyA); gl.vertexAttribPointer(skyA, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform1f(SU.uHorizon, Math.max(0.05, Math.min(0.95, horizonY)));
-    gl.uniform3fv(SU.uTop, env.skyTop); gl.uniform3fv(SU.uLow, env.skyLow);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disableVertexAttribArray(skyA);
-    // scene
-    gl.useProgram(prog);
-    gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(U.uProj, false, proj); gl.uniformMatrix4fv(U.uView, false, view);
-    gl.uniform3fv(U.uCam, pos); R.proj = proj; R.viewM = view;
-    gl.uniform3fv(U.uLight, frame.light); gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uShadeTone, env.shade);
-    gl.uniform1f(U.uFogN, env.fogN); gl.uniform1f(U.uFogF, env.fogF); gl.uniform1i(U.uTex, 0);
-    R.lastMesh = null; R.calls = 0;
-  };
-  /** world point -> CSS pixels ; null if behind the camera */
-  R.project = (p) => {
-    const [x, y, z] = p;
-    const v = R.viewM, q = R.proj, c = [0, 0, 0, 0];
-    const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = v[2] * x + v[6] * y + v[10] * z + v[14], vw = 1;
-    const cx = q[0] * vx, cy = q[5] * vy, cw = -vz; if (cw <= 0.1) return null;
-    return { x: (cx / cw * 0.5 + 0.5) * R.canvas.clientWidth, y: (1 - (cy / cw * 0.5 + 0.5)) * R.canvas.clientHeight };
-  };
-  const bindMesh = (m) => {
-    if (R.lastMesh === m) return; R.lastMesh = m;
-    gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
-    for (const [a, size, off] of [[A.pos, 3, 0], [A.nrm, 3, 12], [A.hull, 3, 24], [A.col, 3, 36], [A.uv, 2, 48]]) { gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 56, off); }
-  };
-  const ID = [1, 1, 1];
-  R.draw = (m, o = {}) => {
-    bindMesh(m);
-    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0);
-    gl.uniform3f(U.uScale, o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
-    gl.uniform1f(U.uYaw, o.yaw || 0); gl.uniform1f(U.uRoll, o.roll || 0); gl.uniform1f(U.uPitch, o.pitch || 0);
-    gl.uniform1f(U.uWeave, o.weave ? 1 : 0); gl.uniform1f(U.uGloss, o.gloss ?? 0.6);
-    const t = o.tint || ID; gl.uniform3f(U.uTint, t[0], t[1], t[2]);
-    gl.uniform1f(U.uAlpha, o.alpha ?? 1); gl.uniform1f(U.uFlash, o.flash || 0); gl.uniform1f(U.uUseTex, o.paint ? 2 : 0); if (o.paint) gl.bindTexture(gl.TEXTURE_2D, o.paint); gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
-    const dz = Math.hypot((o.x || 0) - R.camPos[0], (o.z || 0) - R.camPos[2]);
-    if (o.outline !== false && dz < (o.outlineFar || 60)) {
-      gl.cullFace(gl.FRONT); gl.uniform1f(U.uPass, 1); gl.uniform1f(U.uHull, o.hull || 0.055);
-      gl.drawArrays(gl.TRIANGLES, 0, m.count); gl.cullFace(gl.BACK); R.calls++;
+    if (!env.flat) {
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.useProgram(sky); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+      gl.enableVertexAttribArray(skyA); gl.vertexAttribPointer(skyA, 2, gl.FLOAT, false, 0, 0); const t = Math.tan(fov / 2);
+      gl.uniform3fv(SU.uR, x); gl.uniform3fv(SU.uU, y); gl.uniform3fv(SU.uF, f); gl.uniform2f(SU.uTan, t * asp, t); gl.uniform3fv(SU.uSun, SUN); gl.uniform3fv(SU.uFogCol, env.fog); gl.uniform1i(SU.uNoise, 1); gl.uniform1f(SU.uT, R.time);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disableVertexAttribArray(skyA);
     }
-    gl.uniform1f(U.uPass, 0); gl.uniform1f(U.uHull, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, m.count); R.calls++;
+    gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniformMatrix4fv(U.uProj, false, persp(fov, asp, 0.5, 1100)); gl.uniformMatrix4fv(U.uView, false, view);
+    gl.uniform3fv(U.uCam, pos); gl.uniform3fv(U.uRight, x); gl.uniform3fv(U.uLight, SUN); gl.uniform3fv(U.uFogCol, env.fog); gl.uniform1f(U.uFogF, env.far); gl.uniform1f(U.uHalf, env.half || 8); gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uNoise, 1);
+    R.lastMesh = null; R.calls = R.tris = 0;
   };
-  R.drawTex = (m, tex, o = {}) => {
-    bindMesh(m); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0); gl.uniform3f(U.uScale, o.s || 1, o.s || 1, o.s || 1);
-    gl.uniform1f(U.uYaw, o.yaw || 0); gl.uniform1f(U.uRoll, 0); gl.uniform1f(U.uPitch, 0); gl.uniform3f(U.uTint, 1, 1, 1);
-    gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uFlash, 0); gl.uniform1f(U.uUseTex, 1); gl.uniform1f(U.uPass, 0); gl.uniform1f(U.uHull, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, m.count); gl.uniform1f(U.uUseTex, 0); R.calls++;
+  /** Is a ball in front of the camera at all? */
+  R.sees = (x, z, r = 4) => (x - R.camPos[0]) * R.fwd[0] + (z - R.camPos[2]) * R.fwd[2] > -r;
+  const ID = [1, 1, 1];
+  /** o: x, y, z, yaw, roll, pitch, s or sx/sy/sz, tint, alpha, gloss, mat (from MAT), tex, wave. paint = short for a painted car body. */
+  R.draw = (m, o = {}) => {
+    if (R.lastMesh !== m) { R.lastMesh = m; gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); for (const [n, size, off] of [["aPos", 3, 0], ["aNrm", 3, 12], ["aOff", 3, 24], ["aCol", 3, 36], ["aUV", 2, 48]]) if (A[n] >= 0) { gl.enableVertexAttribArray(A[n]); gl.vertexAttribPointer(A[n], size, gl.FLOAT, false, 56, off); } }
+    const mat = o.paint ? MAT.paint : o.mat || 0, tex = o.paint || o.tex, t = o.tint || ID, flat = mat === MAT.shade || mat === MAT.glow;
+    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0); gl.uniform3f(U.uScale, o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
+    gl.uniform1f(U.uYaw, o.yaw || 0); gl.uniform1f(U.uRoll, o.roll || 0); gl.uniform1f(U.uPitch, o.pitch || 0);
+    gl.uniform1f(U.uMat, mat); gl.uniform1f(U.uGloss, o.gloss ?? 0.5); gl.uniform3f(U.uTint, t[0], t[1], t[2]); gl.uniform1f(U.uAlpha, o.alpha ?? 1);
+    if (tex) gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
+    if (flat) gl.depthMask(false); if (o.both || mat === MAT.leaf) gl.disable(gl.CULL_FACE);
+    gl.drawArrays(gl.TRIANGLES, 0, m.count); R.calls++; R.tris += m.count / 3;
+    if (flat) gl.depthMask(true); if (o.both || mat === MAT.leaf) gl.enable(gl.CULL_FACE);
   };
   return R;
 }

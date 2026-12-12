@@ -1,4 +1,4 @@
-// The car generator: a real car as a toy, from traced numbers (docs/KART_DESIGN_2026-12.md §5.1).
+// The car generator: a real car from traced numbers (docs/KART_DESIGN_2026-12.md §5.1).
 // A spec gives measured curves along the car (heights and half-widths, in metres, at positions traced in pixels from a side
 // view) and paints windows, lamps and gaps on side / top / front / rear views in the pixels of the reference drawing. The kit
 // lofts a smooth body through cross-sections, cuts the wheel arches and projects the paint on it. Model: metres, nose at +z.
@@ -37,15 +37,16 @@ export function paintCar(spec, doc = document) {
   return c;
 }
 
-export function buildBody(spec) {
+/** far = a light copy (about a tenth of the triangles) for cars in the distance. */
+export function buildBody(spec, far = false) {
   const S = spec.views.side, K = S.k, L = S.w / K, F = {}; for (const [k, p] of Object.entries(spec.curves)) F[k] = curve(p);
   const zOf = (X) => L / 2 - (X - S.x0) / K, arch = spec.arch, A = spec.axles;
   // stations along the car: even steps, plus a dense run over each wheel arch so that the cut is round
-  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += 0.078 * K) X.add(x);
-  for (const x of spec.stations || []) X.add(x);
-  for (const a of A) for (let t = 0; t <= 18; t++) X.add(a + Math.cos((t / 18) * Math.PI) * arch.r * K);
+  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += (far ? 0.26 : 0.078) * K) X.add(x);
+  if (!far) for (const x of spec.stations || []) X.add(x);
+  for (const a of A) for (let t = 0, n = far ? 6 : 18; t <= n; t++) X.add(a + Math.cos((t / n) * Math.PI) * arch.r * K);
   const xs = [...X].sort((a, b) => a - b).filter((v, i, q) => !i || v - q[i - 1] > 0.0036 * K);
-  const SUB = 3, ringAt = (x) => {
+  const SUB = far ? 1 : 3, ringAt = (x) => {
     const top = F.top(x), W = F.half(x); let b = F.bottom(x);
     for (const a of A) { const d = (x - a) / K; if (Math.abs(d) < arch.r) b = Math.max(b, arch.y + Math.sqrt(arch.r * arch.r - d * d)); }
     const sy = Math.max(b + 0.02, Math.min(F.shoulderY(x), top - 0.015)), ry = Math.max(sy + 0.004, top - F.crown(x)), sw = Math.min(W, F.shoulder(x)), rw = Math.min(sw, F.rail(x));
@@ -69,7 +70,7 @@ export function buildBody(spec) {
     // Near the ends the front and rear views reach far round the corners (lamps); away from them they are not used at all.
     // Elsewhere the side view covers everything up to the roof edge, except where the body lies flat (bonnet, boot lid).
     const k = nrm([na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]), mz = (a[2] + b[2] + c[2]) / 3, near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone);
-    const fx = Math.abs(k[0]), fy = Math.abs(k[1]), fz = Math.abs(k[2]), end = near && fz * 1.8 > fx && fz * 2.3 > fy && k[2] * mz > 0, face = end ? (mz > 0 ? "front" : "rear") : j < 12 || (j < 18 && fx > fy * 0.55) ? "side" : "top";
+    const fx = Math.abs(k[0]), fy = Math.abs(k[1]), fz = Math.abs(k[2]), end = near && fz * 1.8 > fx && fz * 2.3 > fy && k[2] * mz > 0, face = end ? (mz > 0 ? "front" : "rear") : j < 4 * SUB || (j < 6 * SUB && fx > fy * 0.55) ? "side" : "top";
     const vs = [[a, na], [b, nb], [c, nc]].map(([p, q]) => ({ p, n: q, c: [1, 1, 1], u: uv(p, face) }));
     const flip = (v) => ({ p: [-v.p[0], v.p[1], v.p[2]], n: [-v.n[0], v.n[1], v.n[2]], c: v.c, u: v.u });
     const o = s ? [vs[0], vs[2], vs[1]] : vs; mb.v.push(...o, flip(o[0]), flip(o[2]), flip(o[1]));
@@ -113,19 +114,19 @@ export function buildCarModel(R, spec, name) {
   const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB(), fringe = new MB();
   for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const v = (k, y) => ({ p: [0, 0.24 + y * 0.29, -k * 0.055], n: [s * 0.4, 0.9, 0], c: W, u: [k / 8, 1 - y] }), q = [v(i, 0), v(i + 1, 0), v(i + 1, 1), v(i, 1)]; cloth.v.push(...(s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => q[k])); }
   for (const s of [1, -1]) { for (let i = 0; i < 18; i++) { const z = -i * 0.0244; fringe.tri([0, 0.241, z], [0, 0.241, z - 0.0244], [0, 0.205, z - 0.0122], W, null, [s, 0, 0]); } for (let i = 0; i < 12; i++) { const y = 0.24 + i * 0.0242; fringe.tri([0, y, -0.439], [0, y + 0.0242, -0.439], [0, y + 0.0121, -0.475], W, null, [s, 0, 0]); } }
-  return { spec, body: R.upload(mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
+  return { spec, body: R.upload(mb), far: R.upload(buildBody(spec, true).mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
 }
 
-/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size) */
+/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy) */
 export function drawCarModel(R, M, o) {
   const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
   const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
-  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s, outline: false }, tint = rgb(o.color);
-  R.draw(M.body, { ...base, paint: M.paint, tint }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.8 });
-  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, outline: false, paint: M.paint, gloss: 0.3 }); });
-  for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, outline: false, paint: M.name, gloss: 0.2 });
+  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s }, tint = rgb(o.color);
+  R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.8 });
+  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.3 }); });
+  for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
   if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind
-    const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12, outline: false }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
+    const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12 }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
     R.draw(M.pole, { ...f, yaw }); R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) }); if (o.flag.fringe) R.draw(M.fringe, { ...c, tint: rgb(o.flag.fringe) });
   }
 }

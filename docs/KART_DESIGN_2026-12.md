@@ -1,10 +1,9 @@
-# Kart racer — requirements and design (draft 4, 2026-12-12)
+# המרוץ להגשמה — kart racer, requirements and design (draft 5, 2026-12-12)
 
-Status: **draft, nothing built.** Folder when built: `games/kart/`, served at `/extras/kart/`. Working title only;
-the name is open. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
+Status: **M2 built** (§12), not linked from the extras page. Folder: `games/kart/`, served at `/extras/kart/`. Name (owner, 2026-12-12): **המרוץ להגשמה**. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
 
 **Decided by the owner (2026-12-12):** WebRTC, but single-player first with a simulation ready for multiplayer (D1);
-each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); play-mat look (D8); the cars must
+each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); realistic landscape (D8, changed 2026-12-12); the cars must
 resemble the real cars' make and model (§5.1),
 built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
 physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
@@ -123,8 +122,9 @@ upright page when needed, and turns the touch input to match.
 - Whole rug: one fixed view from above for everyone, phones are controllers. No split, but a different game (tiny cars,
   other tracks and steering).
 
-**Controls:** gas is automatic. Left thumb slides to steer. Right thumb: hold = drift (releasing after a long enough drift
-gives a short boost), a second button uses the item. Keyboard: arrows, space, X. No tilt (iOS asks permission, and
+**Controls:** gas is automatic. Left thumb slides to steer. Right thumb: one button is **קפיצה / החלקה** (owner): a tap jumps, which
+clears holes and cans; held in a turn it drifts, and letting go after a long enough drift gives a short boost. A second button uses
+the item, a third burns fuel. Keyboard: arrows, space, X, up arrow. No tilt (iOS asks permission, and
 it is imprecise).
 
 ### D5 — How does the track work inside?
@@ -225,6 +225,9 @@ Random box; the further back you are, the stronger the item. Ideas, all from the
 | בוץ על השמשה | Splatters the screen of those ahead for 3 s |
 | פקק | Slow tractor appears ahead of the leader |
 | החלפת רכבים | Swap places with the car ahead. Rare, only from the back half |
+| מיכל מלא | Fills the fuel tank. Only from the back half (added: without it the back half almost never won) |
+
+Driving right behind another car also gives a little extra speed, for the same reason.
 
 ### D7 — How cruel?
 
@@ -248,8 +251,8 @@ With an empty tank the wrong can does nothing. Jerrycans lie where you must choo
 
 - מישל also fills its tank slowly by drifting (the battery).
 - The drift boost stays separate and free, so driving well always pays, even with an empty tank.
-- **Firing it (proposal):** flick the steering thumb up (keyboard: up arrow). The right thumb already has drift, item and
-  special. To be tried on a phone in M2.
+- **Firing it:** a round button above the drift button that is also the gauge, or a quick flick up of the steering thumb
+  (keyboard: up arrow). Which one stays is for the owner to say after trying both.
 
 ### 6.2 Urea (diesel cars only)
 
@@ -271,6 +274,11 @@ Proposed details, to tune in M2:
 ## 7. Look
 
 ### D8 — Which look?
+
+**Decided (owner, 2026-12-12, replaces the play mat): a more realistic direction.** The cars stay as they are; the toy-like
+surroundings made them look like toys. Now: asphalt with worn paint, cracks and gravel shoulders, crop fields, eucalyptus,
+cypress, oak and palm, kibbutz houses with tiled roofs, a water tower, straw bales and steel rails, hills in the haze, a sky with
+clouds. All of it is painted in code (`pictures.js`, the shaders in `gl.js`); there are no picture files. The options weighed at first:
 
 The existing games took: LED sign, split-flap board, assembly manual, comic cel-shading, clay, minimal map.
 
@@ -305,7 +313,7 @@ Invented circuits named after real, frequent destinations, not real road shapes 
 |---|---|---|
 | M1 | One track, plain shapes, one car against a ghost | Is driving fun without items? **Stop here until yes** |
 | M1b | The garage tool and one real car | Do you recognise it? (D12) |
-| M2 | Eight cars, stats, bots, items | Balance, in Node and by hand |
+| M2 | Eight cars, stats, bots, items, fuel (done); the special button per car (next) | Balance, in Node and by hand |
 | M3 | The look, all eight models, sound, menus. **First release, single-player** | 60 frames/s on your phone |
 | M4 | Multiplayer: room, WebRTC, fallback, dropping out and returning | Real delay, 4+ real phones |
 | M5 | The TV | D11 |
@@ -337,4 +345,8 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 - 2026-12-12: M1 prototype in `games/kart/` (not linked from the extras page): one track, plain shapes, race against a
   ghost. `?tune=1` opens sliders for every driving number; `node games/kart/sim.test.mjs` checks the track and the bots.
+- 2026-12-12: M2 without the special buttons: `race.js` (pure, seeded) runs eight cars with computer drivers, bumping, seven items, fuel
+  and urea; `node games/kart/sim.test.mjs 400` runs 400 races and fails when a car wins under 7% or over 18%. Each car has a hidden
+  top-speed touch of up to 1.4% (`even`) for this. Computer drivers get up to 7% faster or slower to stay near the person.
+  Two modes: a race, and נגד השעון against הבבואה (the earlier ghost). New name and realistic look (D8).
 - 2026-12-12: the Mégane got the facelift bumpers and lamps; the other six bodies were built, so every car in the game is its real model.

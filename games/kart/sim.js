@@ -17,20 +17,22 @@ export const FEEL = {
   boost1: 0.75, boost2: 1.5,   // seconds of boost they give
   boostTop: 1.34, boostPull: 46,
   rug: 0.56,      // top speed off the road
+  hop: 0.4, hopHigh: 0.95, // jump: seconds in the air, height
   wallKeep: 0.82, // speed kept in a head-on bump is lower; this is for a glancing one
 };
 
 /** Stats 1–5 → multipliers, 12 points each; 3 is neutral. color = the real car's; flag = its usual flag, an id from flags.js (five cars are white).
- *  model = a body from cars/. */
+ *  model = a body from cars/; size = length and width on the track; battery = drifting fills the tank;
+ *  even = a hidden touch on top speed that makes the cars win equally often (found by sim.test.mjs). */
 export const CARS = [
-  { id: "bruno", model: "mazda2", name: "ברונו", color: 0xf4f3ee, flag: "blue", speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
-  { id: "shrek", model: "p2008", name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
-  { id: "hushi", model: "megane", name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "rita", model: "focus", name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
-  { id: "silvia", model: "arkana", name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
-  { id: "marisa", model: "megane", name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "tosia", model: "combo", name: "טוסיה", color: 0xf4f3ee, flag: "orange", speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
-  { id: "michel", model: "tiggo8", name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
+  { id: "bruno", model: "mazda2", fuel: "petrol", even: 1.0053, size: [3.75, 1.56], name: "ברונו", color: 0xf4f3ee, flag: "blue", speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
+  { id: "shrek", model: "p2008", fuel: "petrol", even: 0.996, size: [3.96, 1.63], name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
+  { id: "hushi", model: "megane", fuel: "diesel", even: 1.0072, size: [4.26, 1.67], name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "rita", model: "focus", fuel: "petrol", even: 1.0006, size: [4.30, 1.68], name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
+  { id: "silvia", model: "arkana", fuel: "petrol", even: 0.9978, size: [4.20, 1.67], name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
+  { id: "marisa", model: "megane", fuel: "diesel", even: 0.9927, size: [4.26, 1.67], name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "tosia", model: "combo", fuel: "diesel", even: 1.0134, size: [4.05, 1.70], name: "טוסיה", color: 0xf4f3ee, flag: "orange", speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
+  { id: "michel", model: "tiggo8", fuel: "petrol", battery: true, even: 0.9861, size: [4.34, 1.71], name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
 ];
 const mul = (v, per) => 1 + (v - 3) * per;
 
@@ -38,22 +40,26 @@ export function newCar(track, spec, slot = 0) {
   const s = track.len - 8 - slot * 6, p = track.at(s), side = slot % 2 ? 3 : -3;
   return {
     spec, x: p.x + p.rx * side, z: p.z + p.rz * side, th: p.th, mv: p.th, v: 0, st: 0,
-    drift: 0, charge: 0, boost: 0, level: 0, hop: 0, bump: 0, rug: false, wrong: 0,
+    drift: 0, charge: 0, boost: 0, bk: 1, level: 0, hop: 0, held: false, hit: 0, safe: 0, slow: 0, kx: 0, kz: 0, knock: 0, band: 1, bump: 0, rug: false, wrong: 0,
     i: p === undefined ? 0 : Math.floor(s / track.ds), s, d: side, lap: 0, prog: s - track.len, t: 0, laps: [], lapStart: 0, done: false,
   };
 }
 
+/** Height above the road while jumping. */
+export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Math.PI) * F.hopHigh : 0);
+
 /** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool }. Returns event names for sound and effects. */
 export function stepCar(c, input, track, F = FEEL) {
   const ev = [], k = c.spec, dt = DT;
-  const top0 = F.top * mul(k.speed, 0.011), turn = F.turn * mul(k.handling, 0.05), grip = F.grip * mul(k.handling, 0.06), pull = F.accel * mul(k.accel, 0.14);
-  const steer = Math.max(-1, Math.min(1, input.steer || 0));
+  const top0 = F.top * mul(k.speed, 0.011) * (k.even || 1), turn = F.turn * mul(k.handling, 0.05), grip = F.grip * mul(k.handling, 0.06), pull = F.accel * mul(k.accel, 0.14);
+  const steer = c.hit > 0 ? 0 : Math.max(-1, Math.min(1, input.steer || 0)), press = input.drift && !c.held; c.held = !!input.drift;
   c.st += (steer - c.st) * Math.min(1, F.steerIn * dt);
 
-  // drift: starts when the button is held in a turn, ends on release (with a boost if it was long enough)
-  if (!c.drift && input.drift && Math.abs(c.st) > 0.22 && c.v > 12 && !c.rug) { c.drift = Math.sign(c.st); c.charge = 0; c.level = 0; c.hop = 0.22; ev.push("hop"); }
+  // one button: a press is a jump; kept down in a turn it becomes a drift, which ends on release (with a boost if it was long enough)
+  if (press && c.hop <= 0 && c.hit <= 0) { c.hop = F.hop; ev.push("hop"); }
+  if (!c.drift && input.drift && Math.abs(c.st) > 0.22 && c.v > 12 && !c.rug && c.hit <= 0) { c.drift = Math.sign(c.st); c.charge = 0; c.level = 0; }
   if (c.drift && (!input.drift || c.v < 8)) {
-    if (c.level && c.v >= 8) { c.boost = Math.max(c.boost, c.level === 2 ? F.boost2 : F.boost1); ev.push(c.level === 2 ? "boost2" : "boost1"); }
+    if (c.level && c.v >= 8) { c.boost = Math.max(c.boost, c.level === 2 ? F.boost2 : F.boost1); c.bk = Math.max(c.bk, F.boostTop); ev.push(c.level === 2 ? "boost2" : "boost1"); }
     c.drift = 0; c.charge = 0; c.level = 0;
   }
   let w;
@@ -70,12 +76,15 @@ export function stepCar(c, input, track, F = FEEL) {
 
   // speed
   c.boost = Math.max(0, c.boost - dt);
-  const top = top0 * (c.boost > 0 ? F.boostTop : c.rug ? F.rug : 1) * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
+  if (c.boost <= 0) c.bk = 1;
+  for (const k of ["hit", "safe", "slow", "knock"]) c[k] = Math.max(0, c[k] - dt);
+  const top = top0 * c.band * (c.hit > 0 ? 0.22 : c.slow > 0 ? 0.5 : c.boost > 0 ? c.bk : c.rug ? F.rug : 1) * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
   if (input.brake) c.v = Math.max(0, c.v - 34 * dt);
   else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : pull * (1.15 - c.v / top)) * dt);
-  else c.v = Math.max(top, c.v - (c.rug ? 30 : 11) * dt);
+  else c.v = Math.max(top, c.v - (c.hit > 0 || c.slow > 0 ? 45 : c.rug ? 30 : 11) * dt);
 
-  c.x += Math.sin(c.mv) * c.v * dt; c.z += Math.cos(c.mv) * c.v * dt;
+  c.x += (Math.sin(c.mv) * c.v + c.kx) * dt; c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading
+  const fade = Math.exp(-6 * dt); c.kx *= fade; c.kz *= fade;
   c.hop = Math.max(0, c.hop - dt); c.bump = Math.max(0, c.bump - dt);
 
   // where are we on the track
@@ -106,20 +115,4 @@ export function stepCar(c, input, track, F = FEEL) {
     }
   }
   return ev;
-}
-
-/** A simple driver: aims at a point ahead, drifts through long bends. skill 0…1. Also the first opponent. */
-export function botInput(c, track, skill = 1, mem = {}) {
-  const look = 6 + c.v * 0.35, p = track.at(c.s + look), far = track.at(c.s + look + 14);
-  const cut = Math.max(-1, Math.min(1, far.k * 34)) * -0.2 * p.half * skill; // lean to the inside of the bend
-  const tx = p.x + p.rx * cut, tz = p.z + p.rz * cut;
-  const want = Math.atan2(tx - c.x, tz - c.z), err = angDiff(want, c.mv);
-  let bend = 0; for (let a = 4; a < 34; a += 5) bend += track.at(c.s + a).k * 5; // turn over the next stretch
-  mem.wait = Math.max(0, (mem.wait || 0) - DT);
-  const was = mem.hold;
-  if (!c.drift) mem.hold = !c.rug && !mem.wait && skill > 0.4 && Math.abs(bend) > 0.9 && Math.abs(err) > 0.1 && Math.sign(bend) === Math.sign(err);
-  else if (Math.abs(bend) < 0.16 || Math.sign(bend) !== -c.drift || c.d * -c.drift > p.half - 0.5) mem.hold = false;
-  if (was && !mem.hold) mem.wait = 0.5;
-  const steer = c.drift ? Math.max(-1, Math.min(1, -err * 5)) : Math.max(-1, Math.min(1, -err * 3.2));
-  return { steer, drift: !!mem.hold, brake: false };
 }
