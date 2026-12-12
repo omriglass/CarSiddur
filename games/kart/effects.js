@@ -9,15 +9,15 @@ const GREEN = [0.45, 1, 0.3], GOLD = [1, 0.75, 0.25], VIOLET = [0.62, 0.3, 1], R
 export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat, size }) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o });
   const near = (o, r = 200) => R.sees(o.x, o.z, 12) && Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]) < r;
-  const wagon = (w, yaw, extra) => R.draw(M.wagon, { x: w.x, z: w.z, yaw, tex: flat.surf, mat: MAT.built, gloss: 0.3, ...extra });
+  const wagon = (w, yaw, n, extra) => R.draw(M.wagons[n % 3], { x: w.x, z: w.z, yaw, tex: flat.surf, mat: MAT.built, gloss: 0.3, tint: [0.86, 0.86, 0.86], ...extra });
   const bruno = CARS[0];
   /** Where a rocket of the barrage is, u = 0 (roof) … 1 (road). */
   const path = (m, u) => ({ x: lerp(m.x0, m.x, u ** 1.4), z: lerp(m.z0, m.z, u ** 1.4), y: 1.9 * (1 - u) + 0.3 * u + 19 * 4 * u * (1 - u) * 0.8 });
   return {
     /** Shadows on the ground of what is solid. */
-    shadows(cars, hazards) { const o = { mat: MAT.cast, alpha: 0.62, both: true, tex: undefined }; for (const c of cars) if (c.cars) for (const w of c.cars) if (near(w, 120)) R.draw(M.wagon, { x: w.x, z: w.z, yaw: w.th, ...o }); for (const h of hazards) if (h.kind === "wagon" && near(h, 120)) R.draw(M.wagon, { x: h.x, z: h.z, yaw: h.yaw, ...o }); },
+    shadows(cars, hazards) { const o = { mat: MAT.cast, alpha: 0.62, both: true, tex: undefined }; for (const c of cars) if (c.cars) for (const [n, w] of c.cars.entries()) if (near(w, 120)) R.draw(M.wagons[n % 3], { x: w.x, z: w.z, yaw: w.th, ...o }); for (const h of hazards) if (h.kind === "wagon" && near(h, 120)) R.draw(M.wagons[h.n % 3], { x: h.x, z: h.z, yaw: h.yaw, ...o }); },
     solids(cars, hazards, minis) {
-      for (const c of cars) if (c.cars) c.cars.forEach((w) => near(w) && wagon(w, w.th)); for (const h of hazards) if (h.kind === "wagon" && near(h)) wagon(h, h.yaw);
+      for (const c of cars) if (c.cars) c.cars.forEach((w, n) => near(w) && wagon(w, w.th, n)); for (const h of hazards) if (h.kind === "wagon" && near(h)) wagon(h, h.yaw, h.n);
       for (const m of minis) if (near(m, 150)) { // toy-sized Brunos: they run in little hops, and hang on to the boot of their victim
         const o = m.on && cars[m.k], k = m.id * 1.7, hop = Math.abs(SIN(G.t * 13 + k)) * 0.35; let x = m.x, y = hop, z = m.z, yaw = m.th + SIN(G.t * 9 + k) * 0.25; if (o) { const back = o.spec.size[0] / 2 + 0.45; x = o.x - SIN(o.th) * back; z = o.z - COS(o.th) * back; y = 0.55 + (o.alt || 0) + hop * 0.6; yaw = o.th + SIN(G.t * 15) * 0.5; }
         R.draw(M.shadow, { x, y: 0.05, z, yaw, sx: 0.5, sz: 0.9, mat: MAT.shade, tex: flat.car, alpha: 0.7, both: true }); drawCarModel(R, models.bruno, { x, y, z, yaw, s: 0.42, color: bruno.color, flag: null, spin: G.t * 30, roll: SIN(G.t * 11 + k) * 0.14, far: true }); for (const e of [-1, 1]) glow(x + COS(yaw) * e * 0.26 + SIN(yaw) * 0.85, y + 0.3, z - SIN(yaw) * e * 0.26 + COS(yaw) * 0.85, 0.2, [1, 0.95, 0.8], 0.8);
@@ -33,7 +33,7 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
     lights(cars, hazards, waves) {
       const t = G.t;
       for (const c of cars) {
-        const v = G.vis[c.i0], p = v.pose; if (c.cars) for (const w of c.cars) if (near(w, 130)) { for (const e of [-1, 1]) for (const z of [-1.2, 1.2]) glow(w.x + COS(w.th) * e * 0.86 + SIN(w.th) * z, 1.82, w.z - SIN(w.th) * e * 0.86 + COS(w.th) * z, 0.24, e * z > 0 ? GOLD : [1, 0.3, 0.2], 0.55 + 0.45 * SIN(t * 14 + z + w.x * 0.3)); if (Math.random() < 0.6) { const e = Math.random() < 0.5 ? -1 : 1; glow(w.x + COS(w.th) * e * 0.8, 0.12 + Math.random() * 0.25, w.z - SIN(w.th) * e * 0.8, 0.35, GOLD, 0.9); } }
+        const v = G.vis[c.i0], p = v.pose; if (c.cars) for (const w of c.cars) if (near(w, 130)) { for (const e of [-1, 1]) for (const z of [-1.35, 0.95]) glow(w.x + COS(w.th) * e * 0.82 + SIN(w.th) * z, 1.68, w.z - SIN(w.th) * e * 0.82 + COS(w.th) * z, 0.19, e * z > 0 ? GOLD : [1, 0.3, 0.2], 0.55 + 0.45 * SIN(t * 14 + z + w.x * 0.3)); if (Math.random() < 0.6) { const e = Math.random() < 0.5 ? -1 : 1; glow(w.x + COS(w.th) * e * 0.8, 0.12 + Math.random() * 0.25, w.z - SIN(w.th) * e * 0.8, 0.35, GOLD, 0.9); } }
         if (c.leap > 0 && near(c)) for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU + t * 5; glow(c.x + COS(a) * 1.6, c.alt * ((k % 5) / 5) + 0.3, c.z + SIN(a) * 1.6, 0.4, GREEN, 0.7); }
         if (c.slowmo > 0 && v.trail) v.trail.forEach((q, n) => { const k = n / v.trail.length; if (near(q, 120) && n > 3 && n < v.trail.length - 1) { R.draw(models[c.spec.id].far, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, s: size, paint: models[c.spec.id].paint, tint: [1, 0.72, 0.16], alpha: 0.1 + 0.4 * (k - 0.4), gloss: 0.3 }); glow(q.x, 0.8 + q.y, q.z, 1.9, [1, 0.55, 0], 0.3 * k); } });
         if (c.slowmo > 0 && near(c)) R.draw(M.ball, { x: c.x, y: 0.8 + highY0(c), z: c.z, yaw: c.th, sx: 1.6, sy: 1.5, sz: 3, tint: [1, 0.55, 0.02], mat: MAT.bubble, alpha: 1 });

@@ -22,7 +22,7 @@ export const RULES = {
   vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9 },
   skyway: { time: 4.2, high: 4, top: 1.35 },
   portal: { lead: 38, life: 3, wide: 3.3, jump: 110 },
-  train: { time: 7, n: 4, roll: 9 },
+  train: { time: 7, n: 3, roll: 9 },
   barrage: { n: 7, reach: 160, first: 1.3, gap: 0.2, hit: 3.3 },
   tank: 3, startFuel: 1, canBack: 1.6,
   draft: 0.05,                    // extra speed right behind another car
@@ -118,8 +118,8 @@ export function stepRace(R, input, F = FEEL) {
   const wave = (kind, c, by) => R.waves.push({ id: ++R.id, kind, by, x: c.x, z: c.z, s: c.s, r: 0, v: RULES[kind].v, reach: RULES[kind].reach, seen: [] });
   /** Put a car somewhere else on the track, by metres forward or back. */
   const shift = (c, m, d) => { const q = T.on(c.s + m, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: Math.floor(q.s / T.ds) % T.N, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null }); c.prog += m; };
-  /** The wagons are let go: they roll on alone and become things on the road. */
-  const loose = (c, i) => { for (const w of c.cars || []) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * 0.75 }); } c.cars = null; c.train = 0; say("loose", i); };
+  /** The trailers are let go: they roll on alone and become things on the road. */
+  const loose = (c, i) => { for (const [n, w] of (c.cars || []).entries()) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, n, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * 0.75 }); } c.cars = null; c.train = 0; say("loose", i); };
   const place = (s, d) => { const q = T.on(s, d); return { x: q.x, z: q.z, th: q.th }; };
   const lay = (kind, by, s, d, life) => R.hazards.push({ ...T.on(s, d), kind, id: ++R.id, life, age: 0, by, seen: [] });
   const burn = (i) => { const c = cars[i]; if (c.fuel < 1 || c.hit > 0 || c.nitro > 0) return; const f = RULES[c.spec.fuel]; c.fuel--; c.boost = Math.max(c.boost, f.time); c.bk = Math.max(c.bk, f.top); c.nitro = f.time; say("nitro", i); };

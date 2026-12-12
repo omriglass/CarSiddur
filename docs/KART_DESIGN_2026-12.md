@@ -148,7 +148,7 @@ copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 | ריטה | Ford Focus estate | petrol | 3 | 3 | 3 | 3 | **חור שחור**: swallows cars, which leave through her trunk, behind her |
 | סילביה | Renault Arkana | petrol | 4 | 3 | 3 | 2 | **כביש 6**: a private toll road of light over the others |
 | מריסה | Renault Mégane Grand Coupé | diesel | 5 | 2 | 3 | 2 | **קיצור דרך**: a gate to drive through, 110 m further on |
-| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **רכבת משא**: four wagons that whip and can be let go |
+| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **רכבת נגררים**: three caged trailers (red with boxes, green with poles, blue with tools) that whip and can be let go |
 | מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **מטח מהגג**: seven rockets, each with a red ring on the road |
 
 חושי and מריסה are the same model: one body, told apart by colour, stats and button.
