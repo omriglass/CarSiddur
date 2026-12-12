@@ -8,7 +8,7 @@ each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); 
 resemble the real cars' make and model (§5.1),
 built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
 physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
-towing car uses a trailer, diesel cars need their own fuel and need it less often, the Chery fires from its open roof (§5, §6.1).
+towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = a boost, never a hindrance, §6.1), the Chery fires from its open roof (§5, §6.1).
 
 ## 1. What it is
 
@@ -192,7 +192,6 @@ Random box; the further back you are, the stronger the item. Ideas, all from the
 
 | Item | Effect |
 |---|---|
-| דלק | Short boost |
 | חגורת בטיחות | Blocks the next hit |
 | בור בכביש | Dropped behind; whoever drives in loses speed |
 | מצלמת מהירות | Placed on the track; flashes and slows whoever passes too fast (you can brake) |
@@ -208,21 +207,18 @@ you at a time. All these numbers sit in one config object.
 
 ### 6.1 Fuel
 
-Cars use up fuel while driving; jerrycans lie on the track, always in places where you must choose a line.
+**Decided (D13, D14): fuel is a boost, like nitro, and never a hindrance.** There is no tank that runs out, and no penalty for
+the wrong can. Jerrycans lie on the track, always in places where you must choose a line.
 
-| | Petrol (5 cars, מישל included) | Diesel (חושי, מריסה, טוסיה) |
+| | Petrol (ברונו, ריטה, סילביה, שרק, מישל) | Diesel (חושי, מריסה, טוסיה) |
 |---|---|---|
 | Can | red, "בנזין" | black, "סולר" |
-| A full tank lasts | about 1 lap | about 1.6 laps |
-| Acceleration | normal | slightly lazier (already in the stats) |
+| Boost | strong and short, about 1 s | a little weaker but longer, about 1.8 s |
+| Cans on the track | more | fewer, since diesel goes further |
 
-מישל also charges its battery by drifting, and drives on that when the petrol is out.
-
-**D13 — an empty tank:** the car sputters along at 70% speed until the next can (**Rec**); or fuel is only for boosting, so empty
-just means no boost (gentler, less to explain).
-
-**D14 — the wrong fuel:** it does nothing and the can stays for others; or the car coughs and slows for a second, and the
-can is gone (**Rec**: fits "wild", and everyone knows the joke). Shape, colour and word differ, so it is never a guess.
+- A can works the moment you drive over it (proposal): the right thumb already has drift, item and special.
+- Only your own fuel can be picked up. The wrong can stays for the others, and is drawn faded on your screen.
+- מישל also turns long drifts into an extra electric boost.
 
 ## 7. Look
 
@@ -288,8 +284,7 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 ## 11. Still open
 
 1. Six car colours, years, and which Chery (§5.1). Blocks the models only.
-2. D13 and D14, fuel. Blocks M2.
-3. Names: the game, the abilities and the items are proposals.
+2. Names: the game, the abilities and the items are proposals.
 
 ## 12. Log
 
