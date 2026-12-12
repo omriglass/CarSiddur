@@ -3,10 +3,10 @@
 // is entered only through a short driveway cell (a "port").
 export const COLS = 14, ROWS = 26;
 export const TYPES = [
-  { id: "city", name: "עיר וים", color: "#3d5a98" },
-  { id: "health", name: "בריאות", color: "#8e5ea2" },
-  { id: "train", name: "רכבת", color: "#e08a1e" },
-  { id: "other", name: "אחר", color: "#2a9d8f" },
+  { id: "city", name: "עיר וים", color: "#2456b8" },
+  { id: "health", name: "בריאות", color: "#e35d9c" },
+  { id: "train", name: "רכבת", color: "#e9a11b" },
+  { id: "other", name: "אחר", color: "#1f8a5f" },
 ];
 
 export function mulberry(a) {

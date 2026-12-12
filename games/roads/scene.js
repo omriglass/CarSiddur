@@ -304,7 +304,7 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
       G.fillStyle = EDGE; G.beginPath(); G.arc(x, y, cs * 0.25, 0, 6.28); G.fill();
       G.fillStyle = "#8fcf9f"; G.beginPath(); G.arc(x, y, cs * 0.21, 0, 6.28); G.fill();
     } else if (r.ctl === "light") {
-      const g = sim.lightGreen(), bx = x + cs * 0.3, by = y - cs * 0.46;
+      const g = sim.lightGreen(k), bx = x + cs * 0.3, by = y - cs * 0.46;
       for (const n of sim.neighbors(k)) { // a stop line on every way in, in the colour its cars see
         const a = Math.atan2(ky(L, n) - y, kx(L, n) - x);
         G.save(); G.translate(x, y); G.rotate(a); G.fillStyle = sim.axisOf(n, k) === g ? GOOD : BAD;

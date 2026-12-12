@@ -51,6 +51,7 @@ export class Sim {
     this.viewRect = null; // set by the camera: buildings only appear inside it
     this.inv = { roads: 32, bridges: 2, hwy: 0, round: 0, light: 0 };
     this.slotBonus = 0;
+    this.lights = new Map(); // junction cell -> { axis, since, clearing }
     this.cars = [];
     this.time = 0; this.hours = 8; this.weekIndex = 0;
     this.delivered = 0; this.trips = 0;
@@ -70,7 +71,16 @@ export class Sim {
   get hour() { return this.hours % 24; }
   get week() { return this.weekIndex + 1; }
   slotsOf(i) { return this.B[i].slots + this.slotBonus; }
-  lightGreen() { return Math.floor(this.time / LIGHT_PERIOD) % 2; } // 0: east-west goes, 1: north-south goes
+  // lights answer to whoever is waiting: one way stays green until a car comes from the other way. Then all stop while the
+  // junction empties, and the ways alternate for as long as both have cars (LIGHT_PERIOD each).
+  light(J) { let l = this.lights.get(J); if (!l) this.lights.set(J, (l = { axis: 0, since: -99, clearing: false })); return l; }
+  lightGreen(J) { const l = this.light(J); return l.clearing ? -1 : l.axis; } // 0: east-west goes, 1: north-south goes, -1: all red
+  runLight(J, list, here) {
+    const l = this.light(J), want = (ax) => list.some((w) => this.axisOf(w.path[w.pi], J) === ax);
+    if (!l.clearing && want(1 - l.axis) && (!want(l.axis) || this.time - l.since >= LIGHT_PERIOD)) { l.axis = 1 - l.axis; l.clearing = true; }
+    if (l.clearing && here.every((o) => o.grantAxis === l.axis)) { l.clearing = false; l.since = this.time; }
+    return this.lightGreen(J);
+  }
   homesActive() { return this.world.homes.filter((i) => this.active[i]); }
 
   // ---- buildings ------------------------------------------------------------------------------------------------
@@ -240,7 +250,7 @@ export class Sim {
   // ---- upgrades ---------------------------------------------------------------------------------------------
   makeOptions() {
     const pool = [];
-    pool.push({ id: "light", icon: "light", title: "רמזור", sub: "+2", desc: "מסדר את התנועה בצומת עמוס", apply: () => { this.inv.light += 2; } });
+    pool.push({ id: "light", icon: "light", title: "רמזור", sub: "+2", desc: "בירוק עוברים בלי להאט. מתחלף כשמחכים מהצד השני", apply: () => { this.inv.light += 2; } });
     pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+1", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 1; } });
     pool.push({ id: "hwy", icon: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
     pool.push({ id: "bridge", icon: "bridge", title: "גשר", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
@@ -435,7 +445,7 @@ export class Sim {
       list.sort((a, b) => a.wstart - b.wstart || a.id - b.id);
       const ctl = this.roads.get(J)?.ctl, here = occ.get(J) ?? [];
       let taken = here.length;
-      const green = this.lightGreen(), jx = J % COLS, jy = (J / COLS) | 0;
+      const green = ctl === "light" ? this.runLight(J, list, here) : 0, jx = J % COLS, jy = (J / COLS) | 0;
       let order = list;
       if (!ctl) {
         const right = (w, x) => { // is x coming from w's right-hand side?
@@ -451,7 +461,7 @@ export class Sim {
         const ax = this.axisOf(w.path[w.pi], J);
         let ok;
         if (ctl === "round") ok = taken < 3 && this.ringClear(w, J, here);
-        else if (ctl === "light") ok = ax === green && taken < 3 && here.every((o) => o.grantAxis === ax);
+        else if (ctl === "light") ok = ax === green && taken < 6 && here.every((o) => o.grantAxis === ax);
         else ok = taken === 0;
         if (ok && w.p > 0.25) { w.grant = J; w.grantAxis = ax; taken++; here.push(w); }
         if (!ok && !ctl) break;
@@ -479,7 +489,7 @@ export class Sim {
       const b = c.path[c.pi + 1], lastEdge = c.pi === c.path.length - 2;
       let sp = CAR_SPEED * this.cellSpeed(b) / (this.isDiag(c.path[c.pi], b) ? 1.4142 : 1);
       const cellNow = c.path[c.pi + (c.p >= 0.5 ? 1 : 0)];
-      if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? this.ringSpeed(c, cellNow) : ctl === "light" ? 0.9 : 0.55; }
+      if (c.grant === cellNow) { const ctl = this.roads.get(cellNow)?.ctl; sp *= ctl === "round" ? this.ringSpeed(c, cellNow) : ctl === "light" ? 1 : 0.55; }
       let np = c.p + dt * sp;
       if (c.free > 0) c.free -= dt;
       else {
