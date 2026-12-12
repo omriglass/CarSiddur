@@ -147,7 +147,7 @@ function advance(fx, fy) {
   if (bi >= 0 && bi === sim.portOwner.get(cells[0])) bi = -1; // the building the stroke started from is no target
   for (let i = 0; i < 16; i++) {
     const head = cells[cells.length - 1], prev = cells[cells.length - 2];
-    if (cells.length > 1 && sim.isPort(head)) break; // a stroke ends at an entrance: nothing drives through a place
+    if (cells.length > 1 && sim.isPort(head)) break; // a stroke ends at an entrance (a new one may go on from it)
     let tx = fx, ty = fy;
     if (bi >= 0) { // the finger is on a building: aim for its nearest entrance, and join it once beside it
       const ports = sim.B[bi].ports.filter((p) => !cells.includes(p.k)).sort((a, b) => dist(a.k, fx, fy) - dist(b.k, fx, fy));

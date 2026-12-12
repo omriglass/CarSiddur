@@ -111,8 +111,8 @@ export class Sim {
   }
   unlink(a, b) { this.adj.get(a)?.delete(b); this.adj.get(b)?.delete(a); }
   isDiag(a, b) { return a % COLS !== b % COLS && ((a / COLS) | 0) !== ((b / COLS) | 0); }
-  isJunction(k) { const r = this.roads.get(k); return !!r && r.port === undefined && this.neighbors(k).size >= 3; }
-  // shortest times from some source cells. An entrance (driveway) cell is a dead end: nothing drives through a place.
+  isJunction(k) { const r = this.roads.get(k); return !!r && this.neighbors(k).size >= 3; }
+  // shortest times from some source cells. Cars may drive past an entrance (its cell is an ordinary piece of road), never through a building.
   dijkstra(srcs) {
     const ck = srcs.join(",");
     if (this.dcv !== this.version) { this.dc.clear(); this.dcv = this.version; }
@@ -122,11 +122,10 @@ export class Sim {
     while (heap.size) {
       const [d, u] = heap.pop();
       if (d > dist[u]) continue;
-      if (this.isPort(u) && !src.has(u)) continue;
       for (const v of this.neighbors(u)) {
         if (!this.isNode(v)) continue;
         const r = this.roads.get(v);
-        const nd = d + (this.isDiag(u, v) ? 1.4142 : 1) / this.cellSpeed(v) + (!r.ctl && this.isJunction(v) ? 0.35 : 0);
+        const nd = d + (this.isDiag(u, v) ? 1.4142 : 1) / this.cellSpeed(v) + (!r.ctl && this.isJunction(v) ? 0.35 : 0) + (r.port !== undefined ? 0.6 : 0); // past an entrance only when it saves something
         if (nd < dist[v]) { dist[v] = nd; prev[v] = u; heap.push(nd, v); }
       }
     }
@@ -233,7 +232,7 @@ export class Sim {
   setFast(k) { const r = this.roads.get(k); if (!r || r.fast || r.port !== undefined || this.inv.hwy < 1) return false; r.fast = true; this.inv.hwy--; this.version++; return true; }
   setCtl(k, kind) {
     const r = this.roads.get(k), tok = kind === "round" ? "round" : "light";
-    if (!r || !this.isJunction(k) || r.ctl || this.inv[tok] < 1) return false;
+    if (!r || !this.isJunction(k) || r.port !== undefined || r.ctl || this.inv[tok] < 1) return false;
     r.ctl = kind; this.inv[tok]--; this.version++; return true;
   }
 
@@ -244,7 +243,7 @@ export class Sim {
     pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+2", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 2; } });
     pool.push({ id: "hwy", icon: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
     pool.push({ id: "bridge", icon: "bridge", title: "גשר", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
-    pool.push({ id: "roads", icon: "road", title: "עוד כביש", sub: "+20 משבצות", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 20; } });
+    pool.push({ id: "roads", icon: "road", title: "עוד כביש", sub: "+12 משבצות", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 12; } });
     if (this.slotBonus < 2) pool.push({ id: "park", icon: "park", title: "חניה נוספת", sub: "+1 בכל מקום", desc: "יותר רכבים נכנסים בו־זמנית", apply: () => { this.slotBonus++; } });
     const out = [];
     if (this.weekIndex === 1) out.push(pool.splice(Math.floor(this.rng() * 2), 1)[0]); // the first reward is always a junction helper
@@ -321,7 +320,7 @@ export class Sim {
   }
   endOfWeek() {
     this.weekIndex++;
-    this.inv.roads += 8;
+    this.inv.roads += 5;
     this.pending_ = this.makeOptions();
   }
   spawn(dH) {
@@ -354,8 +353,15 @@ export class Sim {
 
   // ---- cars -------------------------------------------------------------------------------------------------
   axisOf(a, b) { const dx = Math.abs((a % COLS) - (b % COLS)), dy = Math.abs(((a / COLS) | 0) - ((b / COLS) | 0)); return dy > dx ? 1 : 0; }
+  // a name from the fleet that no car on the map has now (none left: a car without a name)
+  freeName() {
+    const all = this.world.carNames ?? [], used = new Set(this.cars.map((c) => c.name));
+    this.inside.forEach((l) => l.forEach((e) => used.add(e.c.name)));
+    for (let i = 0; i < all.length; i++) { const n = all[(this.serial * 5 + i) % all.length]; if (!used.has(n)) return n; }
+    return null;
+  }
   newCar(home, type, pax, path, phase, dest) {
-    return { id: this.serial++, home, type, pax, dest, phase, path, pi: 0, p: 0, grant: -1, grantAxis: 0, wstart: 0, waitJ: -1, blocked: 0, free: 0, stuck: 0, still: 0, ang: 0, leftAt: this.time, wait: 0.15, pv: this.version, hold: false };
+    return { id: this.serial++, name: this.freeName(), home, type, pax, dest, phase, path, pi: 0, p: 0, grant: -1, grantAxis: 0, wstart: 0, waitJ: -1, blocked: 0, free: 0, stuck: 0, still: 0, ang: 0, leftAt: this.time, wait: 0.15, pv: this.version, hold: false };
   }
   ringIndex(c, J) { const i = c.path[c.pi] === J ? c.pi : c.pi + 1; return c.path[i] === J && i > 0 && i < c.path.length - 1 ? i : -1; }
   ringSpeed(c, J) { const i = this.ringIndex(c, J); return i < 0 ? 0.8 : Math.min(0.9, 1.1 / Math.max(1, ringArc(c.path, i).sweep * RING_R)); } // a longer way round takes longer
@@ -420,7 +426,8 @@ export class Sim {
       }
     }
     // who may enter which junction: roundabout 3 at once, light by axis, otherwise one at a time and give way to the right
-    for (const [J, list] of waiters) {
+    for (const [J, all] of waiters) {
+      const list = all.filter((w) => !(w.phase === "out" && w.pi === w.path.length - 2 && !this.canEnter(w.dest))); // waiting for a free spot: the others go first
       list.sort((a, b) => a.wstart - b.wstart || a.id - b.id);
       const ctl = this.roads.get(J)?.ctl, here = occ.get(J) ?? [];
       let taken = here.length;

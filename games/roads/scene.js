@@ -360,11 +360,22 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
     }
   }
   // cars
+  const names = [];
   sim.cars.forEach((c) => {
     if (!c.path || c.pi >= c.path.length - 1) return;
     const pz = carPose(L, c, (k) => sim.roads.get(k)?.ctl);
     drawCar(G, pz.x, pz.y, pz.ang, c.phase === "out" ? TCOL[c.type] : "#6d7682", cs);
+    const ph = (sim.time + c.id * 5.3) % 15; // now and then a car shows its name
+    if (c.name && ph < 4) names.push({ n: c.name, x: pz.x, y: pz.y - cs * 0.5, a: Math.min(1, ph * 3, (4 - ph) * 3) });
   });
+  const put = [];
+  for (const q of names) {
+    const w = mw(q.n, 12, "700") / 2 + 6;
+    if (put.some((o) => Math.abs(o.x - q.x) < o.w + w && Math.abs(o.y - q.y) < 19) || Object.values(lab.b).some((l) => l && Math.abs(l.x - q.x) < l.w / 2 + w && Math.abs(l.y - q.y) < l.h / 2 + 9)) continue;
+    put.push({ ...q, w });
+    G.globalAlpha = q.a; R.rrect(q.x - w, q.y - 9, w * 2, 18, 9, "rgba(34,38,46,0.88)", null); G.globalAlpha = 1;
+    R.text(q.n, q.x, q.y + 0.5, 12, { color: "#fff", alpha: q.a });
+  }
   // contacts that do not connect: a road beside a building without its entrance
   for (const m of marks) {
     const r = Math.max(8, cs * 0.2), pulse = 1 + 0.08 * Math.sin(now * 9);

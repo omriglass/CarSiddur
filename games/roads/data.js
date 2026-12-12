@@ -1,6 +1,6 @@
 // Data -> world. Real data comes from ../data/roads.json (tools/export-roads.mjs); a seeded fake set also exists.
 // The world has HOMES (where trips start and end) and DESTINATIONS of four kinds. Every building is a rectangle that
-// is never driven through: it is entered only through a short driveway cell (a "port").
+// is entered only through a short driveway cell (a "port").
 export const COLS = 14, ROWS = 26;
 export const TYPES = [
   { id: "city", name: "עיר וים", color: "#3d5a98" },
@@ -24,6 +24,8 @@ export async function loadReal() {
   return r.json();
 }
 
+// the fleet, as in the packing game
+const CARS = ["ברונו", "חושי", "טוסיה", "מישל", "מריסה", "סילביה", "ריטה", "שרק", "נחמן", "סוזי", "דפני", "אוטויינר"];
 const PRE = ["כפר", "נחל", "עין", "תל", "גבעת", "רמת", "מעלה", "בית"];
 const POST = ["זית", "תמר", "שקד", "אלון", "דקל", "רימון", "חרוב", "צאלון", "גפן", "אורן", "שיקמה", "דובדבן"];
 
@@ -181,5 +183,5 @@ export function buildWorld(raw, seed = 1) {
   pattern.forEach((t) => { const id = t === "H" ? ids.H.shift() : take(t.split(":")[0], t.endsWith(":u")); if (id != null) order.push(id); });
   pool.forEach((d) => order.push(d.id));
   const first = order.shift();
-  return { cols: COLS, rows: ROWS, buildings, homes: homes.map((h) => h.id), start: [homes[0].id, first], order, river, riverOut, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: homes[0].x, y: homes[0].y, name: homes[0].name } };
+  return { cols: COLS, rows: ROWS, buildings, homes: homes.map((h) => h.id), start: [homes[0].id, first], order, river, riverOut, carNames: CARS, typeHf, typeDf, fake: !!raw.fake, totalRequests: raw.destinations.reduce((s, d) => s + (d.requests ?? 0), 0), home: { x: homes[0].x, y: homes[0].y, name: homes[0].name } };
 }
