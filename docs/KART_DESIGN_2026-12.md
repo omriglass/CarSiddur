@@ -8,7 +8,7 @@ each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); 
 resemble the real cars' make and model (§5.1),
 built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
 physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
-towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = a boost, never a hindrance, §6.1), the Chery fires from its open roof (§5, §6.1).
+towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = stored boost; the wrong one drains it, §6.1), the Chery fires from its open roof (§5, §6.1).
 
 ## 1. What it is
 
@@ -207,18 +207,22 @@ you at a time. All these numbers sit in one config object.
 
 ### 6.1 Fuel
 
-**Decided (D13, D14): fuel is a boost, like nitro, and never a hindrance.** There is no tank that runs out, and no penalty for
-the wrong can. Jerrycans lie on the track, always in places where you must choose a line.
+**Decided (D13, D14):** fuel is stored boost, like nitro. An empty tank never slows the car: it drives normally, just without
+extra boost. The right can adds boost; **the wrong can takes away boost you already had**, with a cough and a puff of smoke.
+With an empty tank the wrong can does nothing. Jerrycans lie where you must choose a line.
 
 | | Petrol (ברונו, ריטה, סילביה, שרק, מישל) | Diesel (חושי, מריסה, טוסיה) |
 |---|---|---|
 | Can | red, "בנזין" | black, "סולר" |
-| Boost | strong and short, about 1 s | a little weaker but longer, about 1.8 s |
+| Tank | 3 portions | 3 portions |
+| One portion | strong and short, about 1 s | a little weaker but longer, about 1.8 s |
 | Cans on the track | more | fewer, since diesel goes further |
+| Wrong can | lose one portion; a boost that is running stops | the same |
 
-- A can works the moment you drive over it (proposal): the right thumb already has drift, item and special.
-- Only your own fuel can be picked up. The wrong can stays for the others, and is drawn faded on your screen.
-- מישל also turns long drifts into an extra electric boost.
+- מישל also fills its tank slowly by drifting (the battery).
+- The drift boost stays separate and free, so driving well always pays, even with an empty tank.
+- **Firing it (proposal):** flick the steering thumb up (keyboard: up arrow). The right thumb already has drift, item and
+  special. To be tried on a phone in M2.
 
 ## 7. Look
 
