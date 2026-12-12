@@ -34,7 +34,7 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
     lights(cars, hazards, waves) {
       const t = G.t;
       for (const c of cars) {
-        const v = G.vis[c.i0], p = v.pose; if (c.cars) for (const w of c.cars) if (near(w, 130)) { for (const e of [-1, 1]) for (const z of [-1.35, 0.95]) glow(w.x + COS(w.th) * e * 0.82 + SIN(w.th) * z, 1.68, w.z - SIN(w.th) * e * 0.82 + COS(w.th) * z, 0.19, e * z > 0 ? GOLD : [1, 0.3, 0.2], 0.55 + 0.45 * SIN(t * 14 + z + w.x * 0.3)); if (Math.random() < 0.6) { const e = Math.random() < 0.5 ? -1 : 1; glow(w.x + COS(w.th) * e * 0.8, 0.12 + Math.random() * 0.25, w.z - SIN(w.th) * e * 0.8, 0.35, GOLD, 0.9); } }
+        const v = G.vis[c.i0], p = v.pose;
         if (c.leap > 0 && near(c)) for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU + t * 5; glow(c.x + COS(a) * 1.6, c.alt * ((k % 5) / 5) + 0.3, c.z + SIN(a) * 1.6, 0.4, GREEN, 0.7); }
         if (c.slowmo > 0 && v.trail) v.trail.forEach((q, n) => { const k = n / v.trail.length; if (near(q, 120) && n > 3 && n < v.trail.length - 1) { R.draw(models[c.spec.id].far, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, s: size, paint: models[c.spec.id].paint, tint: [1, 0.72, 0.16], alpha: 0.1 + 0.4 * (k - 0.4), gloss: 0.3 }); glow(q.x, 0.8 + q.y, q.z, 1.9, [1, 0.55, 0], 0.3 * k); } });
         if (c.slowmo > 0 && near(c)) R.draw(M.ball, { x: c.x, y: 0.8 + highY0(c), z: c.z, yaw: c.th, sx: 1.6, sy: 1.5, sz: 3, tint: [1, 0.55, 0.02], mat: MAT.bubble, alpha: 1 });

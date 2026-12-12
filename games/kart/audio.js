@@ -28,6 +28,7 @@ export const sfx = {
   fanfare: () => [[392, 0], [392, 0.16], [392, 0.32], [523, 0.48], [466, 0.8], [523, 0.98], [659, 1.2], [784, 1.45]].forEach(([f, d], i) => { const l = i > 6 ? 1.1 : 0.24; tone(f, l, "sawtooth", 0.13, 0, d); tone(f * 1.5, l, "triangle", 0.12, 0, d); tone(f / 2, l, "square", 0.07, 0, d); }),
   // the special powers
   power: () => [0, 0.05, 0.1, 0.16].forEach((d, i) => tone([392, 523, 659, 988][i], 0.35, "sawtooth", 0.11, 0, d)), land: () => { tone(70, 0.8, "sawtooth", 0.4, -40); tone(45, 0.9, "square", 0.22, -15); }, slowed: () => tone(700, 1.1, "sine", 0.28, -620), swarm: () => [0, 0.07, 0.14, 0.21].forEach((d) => tone(1500, 0.06, "triangle", 0.2, 500, d)), shaken: () => tone(500, 0.15, "triangle", 0.28, 900), eaten: () => { tone(900, 0.5, "sawtooth", 0.2, -850); tone(120, 0.35, "sine", 0.35, 500, 0.45); }, warp: () => { tone(220, 0.35, "sine", 0.3, 1600); tone(1800, 0.4, "triangle", 0.16, -1200, 0.2); }, loose: () => tone(95, 0.35, "square", 0.25, -40), down: () => tone(110, 0.25, "square", 0.22, -60),
+  wipe: () => { tone(310, 0.3, "triangle", 0.07, 90); tone(120, 0.4, "sine", 0.12, 40); },
   out: () => { tone(240, 0.3, "square", 0.2, 420); tone(90, 0.25, "square", 0.25, -30, 0.1); },
   mud: () => tone(160, 0.3, "sawtooth", 0.2, -110), swap: () => { tone(300, 0.3, "sine", 0.28, 700); tone(1000, 0.3, "sine", 0.2, -700); }, smoke: () => [0, 0.2].forEach((d) => tone(330, 0.12, "square", 0.12, 0, d)),
 };
