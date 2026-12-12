@@ -16,6 +16,7 @@ export function curve(P) {
     return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * P[i + 1][1] + (t3 - t2) * h * m[i + 1];
   };
 }
+const clamp01 = (v) => Math.max(0, Math.min(1, v)), ease = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t, SZ = 1024;
 // where each painted view sits in the 1024² picture; top, front and rear are painted as one half and mirrored
 const BOX = { side: [2, 2, 1020, 384], top: [2, 402, 1020, 198], front: [14, 606, 270, 414], rear: [312, 606, 270, 414], wheel: [600, 606, 260, 260] };
@@ -35,6 +36,21 @@ export function paintCar(spec, doc = document) {
   view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front, f.up); view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear, r.up);
   view("wheel", -1, -1, 2, 2, spec.paint.wheel);
   return c;
+}
+
+/** Cut a mesh with planes [nx, ny, nz, d]: what lies inside all of them (n·p > d), and the rest. */
+function cut(v, planes) {
+  const part = (P, h, keep) => { const o = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], p = h(a) * keep, q = h(b) * keep; if (p >= 0) o.push(a); if (p * q < 0) { const t = p / (p - q), m = (k) => a[k].map((x, n) => lerp(x, b[k][n], t)); o.push({ p: m("p"), n: m("n"), c: a.c, u: m("u") }); } }); return o; };
+  const ins = [], rest = [], fan = (to, P) => { for (let i = 1; i < P.length - 1; i++) to.push(P[0], P[i], P[i + 1]); };
+  for (let i = 0; i < v.length; i += 3) { let P = v.slice(i, i + 3); for (const [x, y, z, d] of planes) { if (P.length < 3) break; const h = (q) => q.p[0] * x + q.p[1] * y + q.p[2] * z - d; fan(rest, part(P, h, -1)); P = part(P, h, 1); } fan(ins, P); }
+  return [ins, rest];
+}
+/** A door that opens: a piece cut out of the body, the body without it, and the dark inside that shows through the hole. at = the hinge. */
+function buildDoor(R, spec, mb, zOf) {
+  const D = spec.door; if (!D) return null; const at = [0, D.at[1], zOf(D.at[0])], z = D.z.map(zOf), planes = [[1, 0, 0, -D.half], [-1, 0, 0, -D.half], [0, 0, -1, -z[0]], [0, 0, 1, z[1]], [0, 1, 0, D.low]], [lid, rest] = cut(mb.v, planes);
+  const back = (v, c, k = 0) => { const o = []; for (let i = 0; i < v.length; i += 3) for (const j of [0, 2, 1]) { const q = v[i + j]; o.push({ p: q.p.map((x, n) => x - q.n[n] * k), n: q.n.map((x) => -x), c }); } return o; }, put = (v) => { const m = new MB(); m.v = v; return R.upload(m); }, local = (v) => v.map((q) => ({ ...q, p: q.p.map((x, n) => x - at[n]) }));
+  const room = new MB(), k = rgb(0x1a1c20), [r0, r1, floor] = D.room, a = zOf(r0), b = zOf(r1); room.box(0, floor - 0.05, (a + b) / 2, spec.halfW * 0.84, 0.05, (a - b) / 2, rgb(0x24272c)); if (D.kind === "boot") room.box(0, floor, a, spec.halfW * 0.82, 0.55, 0.06, rgb(0x2b2e34));
+  return { kind: D.kind, slide: D.slide || 0, at, body: put(rest), lid: put(local(lid)), lining: put(local(back(lid, rgb(0x2a2d31), 0.02))), inner: put(back(rest, k).filter((q, i, v) => { const n = i - (i % 3); return v[n].p[2] > b - 0.6 && v[n].p[2] < a + 0.2 && v[n].p[1] > floor - 0.15; })), room: R.upload(room) };
 }
 
 /** far = a light copy (about a tenth of the triangles) for cars in the distance. */
@@ -114,15 +130,18 @@ export function buildCarModel(R, spec, name) {
   const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB(), fringe = new MB();
   for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const v = (k, y) => ({ p: [0, 0.24 + y * 0.29, -k * 0.055], n: [s * 0.4, 0.9, 0], c: W, u: [k / 8, 1 - y] }), q = [v(i, 0), v(i + 1, 0), v(i + 1, 1), v(i, 1)]; cloth.v.push(...(s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => q[k])); }
   for (const s of [1, -1]) { for (let i = 0; i < 18; i++) { const z = -i * 0.0244; fringe.tri([0, 0.241, z], [0, 0.241, z - 0.0244], [0, 0.205, z - 0.0122], W, null, [s, 0, 0]); } for (let i = 0; i < 12; i++) { const y = 0.24 + i * 0.0242; fringe.tri([0, y, -0.439], [0, y + 0.0242, -0.439], [0, y + 0.0121, -0.475], W, null, [s, 0, 0]); } }
-  return { spec, body: R.upload(mb), far: R.upload(buildBody(spec, true).mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
+  return { spec, door: buildDoor(R, spec, mb, zOf), body: R.upload(mb), far: R.upload(buildBody(spec, true).mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
 }
 
-/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy), dirt (0…1 mud on it) */
+/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy), dirt (0…1 mud on it), door (0…1 how far its door or roof is open) */
 export function drawCarModel(R, M, o) {
   const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
   const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
   const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s }, tint = rgb(o.color);
-  R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.6 });
+  if (o.door > 0 && M.door) { // the tailgate swings up; the glass roof lifts a little and slides back
+    const D = M.door, q = o.door, up = D.kind === "boot" ? 0 : clamp01(q * 3.5), go = D.kind === "boot" ? 0 : ease((q - 0.2) / 0.8), [x, y, z] = D.at, l = { ...base, ...at(x, y + up * 0.075, z - go * D.slide), pitch: D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035 };
+    R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(D.inner, { ...base, gloss: 0 }); R.draw(D.room, { ...base, gloss: 0 }); R.draw(D.lid, { ...l, paint: M.paint, tint, gloss: 1 }); R.draw(D.lining, { ...l, gloss: 0 });
+  } else R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.6 });
   const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.4 }); });
   for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
   if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind

@@ -19,11 +19,11 @@ export const RULES = {
   swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.72, drag: 2.6 },
   quake: { air: 1.2, top: 1.4, high: 9, v: 46, reach: 45, lift: 1.1 },
   slowmo: { v: 130, reach: 150, time: 2.6, tempo: 0.45 },
-  vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9 },
+  vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9, carry: 0.85 },
   skyway: { time: 4.2, high: 4, top: 1.35 },
   portal: { lead: 38, life: 3, wide: 3.3, jump: 110 },
-  train: { time: 7, n: 3, roll: 9 },
-  barrage: { n: 7, reach: 160, first: 1.3, gap: 0.2, hit: 3.3 },
+  train: { time: 7, n: 3, roll: 9, spread: 0.68 },
+  barrage: { open: 0.8, n: 7, reach: 160, first: 1.3, gap: 0.2, hit: 3.3 },
   tank: 3, startFuel: 1, canBack: 1.6,
   draft: 0.05,                    // extra speed right behind another car
   petrol: { time: 1.0, top: 1.44 }, diesel: { time: 1.9, top: 1.35 }, // one portion of boost
@@ -54,7 +54,7 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
     mudT: 0, done: [], id: 0 };
   R.cars = order.map((k, slot) => Object.assign(newCar(T, CARS[k], slot), {
     k, bot: k !== me, skill: clamp(L.skill + (r() - 0.5) * 0.3, 0.05, 1), mem: {}, item: null, roll: 0, fuel: RULES.startFuel, urea: CARS[k].fuel === "diesel" ? 1 : null, smoke: 0,
-    cast: null, place: slot + 1, batt: 0, usedItem: false, usedFuel: false, cars: null, alt: 0, fall: 0, toss: 0, tempo: 1, cling: null, ...Object.fromEntries(TIMERS.map((t) => [t, 0])),
+    cast: null, place: slot + 1, batt: 0, usedItem: false, usedFuel: false, cars: null, inside: null, alt: 0, fall: 0, toss: 0, tempo: 1, cling: null, ...Object.fromEntries(TIMERS.map((t) => [t, 0])),
   }));
   R.boxes = []; R.gold = []; [0.1, 0.34, 0.58, 0.83].forEach((f, row) => { R.gold.push(Math.floor(r() * 4)); [-5.4, -1.8, 1.8, 5.4].forEach((d, col) => R.boxes.push({ ...T.on(f * T.len, d), row, col, back: 0 })); });
   // cans: petrol and diesel side by side (choose your line), and petrol alone in between, because more cars need it
@@ -111,15 +111,15 @@ export function stepRace(R, input, F = FEEL) {
     skyway(c) { c.skyway = RULES.skyway.time; c.drift = 0; c.level = 0; },
     portal(c, i) { const P = RULES.portal, off = angDiff(c.mv, T.at(c.s).th), s = c.s + P.lead, d = clamp(c.d - Math.sin(off) * 20, -T.def.half + 2.6, T.def.half - 2.6); R.portals.push({ id: ++R.id, by: i, life: P.life, age: 0, d, seen: [], ...T.on(s, d), out: T.on(s + P.jump, d) }); },
     train(c) { const L = c.spec.size[0] / 2; c.train = RULES.train.time; c.cars = Array.from({ length: RULES.train.n }, (_, n) => ({ th: c.th, x: c.x - Math.sin(c.th) * (L + 3 * (n + 1)), z: c.z - Math.cos(c.th) * (L + 3 * (n + 1)) })); },
-    barrage(c, i) { const B = RULES.barrage, front = others(i, B.reach), list = front.length ? front : others(i, -80); for (let n = 0; n < B.n; n++) R.marks.push({ id: ++R.id, by: i, n, k: list[n] ?? -1, wait: n * B.gap, t: B.first, off: r() * 60 + 25, side: r() * 12 - 6 }); },
+    barrage(c, i) { const B = RULES.barrage, front = others(i, B.reach), list = front.length ? front : others(i, -80); for (let n = 0; n < B.n; n++) R.marks.push({ id: ++R.id, by: i, n, k: list[n] ?? -1, wait: B.open + n * B.gap, t: B.first, off: r() * 60 + 25, side: r() * 12 - 6 }); },
   };
   /** Cars ahead of car i (or behind it, when far is negative), the nearest first. */
   const others = (i, far) => cars.map((o, k) => [k, o.prog - cars[i].prog]).filter(([k, q]) => k !== i && !cars[k].done && (far > 0 ? q > 0 && q < far : q < 0 && q > far)).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1])).map(([k]) => k);
   const wave = (kind, c, by) => R.waves.push({ id: ++R.id, kind, by, x: c.x, z: c.z, s: c.s, r: 0, v: RULES[kind].v, reach: RULES[kind].reach, seen: [] });
   /** Put a car somewhere else on the track, by metres forward or back. */
   const shift = (c, m, d) => { const q = T.on(c.s + m, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: Math.floor(q.s / T.ds) % T.N, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null }); c.prog += m; };
-  /** The trailers are let go: they roll on alone and become things on the road. */
-  const loose = (c, i) => { for (const [n, w] of (c.cars || []).entries()) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, n, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * 0.75 }); } c.cars = null; c.train = 0; say("loose", i); };
+  /** The trailers are let go: they roll on alone, fan out over the whole road and become things on it. */
+  const loose = (c, i) => { const way = c.d > 0 ? 1 : -1; for (const [n, w] of (c.cars || []).entries()) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, n, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * (0.8 - n * 0.08), goal: [way, -way, 0][n] * T.def.half * RULES.train.spread }); } c.cars = null; c.train = 0; say("loose", i); };
   const place = (s, d) => { const q = T.on(s, d); return { x: q.x, z: q.z, th: q.th }; };
   const lay = (kind, by, s, d, life) => R.hazards.push({ ...T.on(s, d), kind, id: ++R.id, life, age: 0, by, seen: [] });
   const burn = (i) => { const c = cars[i]; if (c.fuel < 1 || c.hit > 0 || c.nitro > 0) return; const f = RULES[c.spec.fuel]; c.fuel--; c.boost = Math.max(c.boost, f.time); c.bk = Math.max(c.bk, f.top); c.nitro = f.time; say("nitro", i); };
@@ -127,6 +127,9 @@ export function stepRace(R, input, F = FEEL) {
 
   // 1. every car drives
   cars.forEach((c, i) => {
+    if (c.inside) { // swallowed by the black hole: on the way out of the boot of the car that opened it
+      const V = RULES.vortex, u = cars[c.inside.by]; shift(c, u.prog - V.back - c.prog, c.inside.d); c.v = u.v; c.t += DT; c.safe = 1.2; if ((c.inside.t -= DT) <= 0) { c.inside = null; c.v = u.v * 0.6; c.hit = 0.35; say("out", i, { x: c.x, z: c.z }); } return;
+    }
     const auto = c.bot || c.done || R.auto; let q = auto ? botInput(R, i) : input;
     if (c.skyway > 0) { if (!auto) { if (input.drift && !c.held && c.skyway < RULES.skyway.time - 0.5) c.skyway = 0.01; q = { ...botInput(R, i, 1), item: input.item, fuel: input.fuel }; } c.held = !!(auto ? false : input.drift); q = { ...q, drift: false }; } // the road of light steers for you; jump = come down now
     if (c.leap > 0 || c.alt > 0.3) q = { ...q, drift: c.held };
@@ -157,7 +160,7 @@ export function stepRace(R, input, F = FEEL) {
 
   // 2. cars push each other apart; the lighter one gives way
   for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
-    const A = cars[a], B = cars[b]; if (Math.abs(A.x - B.x) > 5 || Math.abs(A.z - B.z) > 5 || Math.abs(highY(A, F) - highY(B, F)) > 0.8) continue;
+    const A = cars[a], B = cars[b]; if (A.inside || B.inside || Math.abs(A.x - B.x) > 5 || Math.abs(A.z - B.z) > 5 || Math.abs(highY(A, F) - highY(B, F)) > 0.8) continue;
     let best = 0, nx = 0, nz = 0; const [la, wa] = A.spec.size, [lb, wb] = B.spec.size, ra = wa / 2, rb = wb / 2;
     for (const u of [-1, 0, 1]) for (const w of [-1, 0, 1]) { // each car is three circles in a row
       const dx = A.x + Math.sin(A.th) * u * (la / 2 - ra) - B.x - Math.sin(B.th) * w * (lb / 2 - rb), dz = A.z + Math.cos(A.th) * u * (la / 2 - ra) - B.z - Math.cos(B.th) * w * (lb / 2 - rb), q = Math.hypot(dx, dz) || 0.01, over = ra + rb - q;
@@ -230,7 +233,7 @@ export function stepRace(R, input, F = FEEL) {
     else { const had = c.fuel >= 1 || c.nitro > 0; if (c.nitro > 0) { c.nitro = 0; c.boost = 0; } else c.fuel = Math.max(0, c.fuel - 1); if (had) say("wrong", i); }
   }
   for (const h of R.hazards) {
-    h.life -= DT; h.age += DT; if (h.kind === "tractor") Object.assign(h, T.on(h.s + RULES.tractorV * DT, h.d)); if (h.kind === "wagon" && h.v > 0.1) { h.v *= Math.exp(-0.9 * DT); Object.assign(h, T.on(h.s + h.v * DT, h.d)); h.yaw += h.v * 0.02 * DT * (h.id % 2 ? 1 : -1); }
+    h.life -= DT; h.age += DT; if (h.kind === "tractor") Object.assign(h, T.on(h.s + RULES.tractorV * DT, h.d)); if (h.kind === "wagon" && h.v > 0.1) { h.v *= Math.exp(-0.9 * DT); const side = (h.goal - h.d) * 2.6; Object.assign(h, T.on(h.s + h.v * DT, h.d + side * DT)); h.yaw += angDiff(h.th - Math.atan2(side, Math.max(6, h.v)), h.yaw) * Math.min(1, DT * 9); }
     cars.forEach((c, i) => {
       if (c.done || h.life <= 0 || (i === h.by && h.age < 1)) return;
       const y = highY(c, F);
@@ -238,7 +241,7 @@ export function stepRace(R, input, F = FEEL) {
       if (h.kind === "tractor" && y < 2.4 && near(c, h, 3)) { strike(i, "tractor", h.by); const q = Math.hypot(c.x - h.x, c.z - h.z) || 1; c.x += ((c.x - h.x) / q) * 0.25; c.z += ((c.z - h.z) / q) * 0.25; }
       if (h.kind === "vortex" && i !== h.by && h.age > 0.35 && y < 2 && c.safe <= 0) {
         const V = RULES.vortex, q = dist(c, h); if (q < V.pull) { const p = 78 * (1 - q / V.pull) * (c.boost > 0 ? 0.35 : 1) * DT; c.kx += ((h.x - c.x) / (q || 1)) * p; c.kz += ((h.z - c.z) / (q || 1)) * p; }
-        if (q < V.eat && !h.seen.includes(i) && !guarded(i, "vortex", h.by, false)) { h.seen.push(i); const u = cars[h.by], from = { x: c.x, z: c.z }, m = Math.min(0, u.prog - V.back - c.prog); shift(c, m, clamp(u.d, -6, 6)); c.v = u.v * 0.6; c.boost = c.nitro = 0; c.hit = 0.5; c.safe = 2; say("eaten", i, { by: h.by, from, home: m < 0 }); }
+        if (q < V.eat && !h.seen.includes(i) && !guarded(i, "vortex", h.by, false)) { h.seen.push(i); const u = cars[h.by], from = { x: c.x, z: c.z }, m = Math.min(0, u.prog - V.back - c.prog); shift(c, m, clamp(u.d, -6, 6)); c.v = u.v * 0.6; c.boost = c.nitro = 0; c.hit = 0.5; c.safe = 2; c.cast = null; if (m < 0) { if (c.cars) loose(c, i); c.leap = c.slowmo = c.alt = 0; c.inside = { by: h.by, t: V.carry, d: c.d }; } say("eaten", i, { by: h.by, from, home: m < 0 }); }
       }
       if (h.kind === "cam" && i !== h.by && !h.seen.includes(i) && Math.abs(ahead(T, h.s, c.s)) < 2) { h.seen.push(i); if (c.v > RULES.camTop && y < 2 && !guarded(i, "cam", h.by, false)) { say("flash", i, { x: h.x, z: h.z, by: h.by, v: c.v }); c.slow = RULES.camSlow; c.boost = c.nitro = 0; } }
     });
@@ -246,7 +249,7 @@ export function stepRace(R, input, F = FEEL) {
   R.hazards = R.hazards.filter((h) => h.life > 0);
   return out;
 }
-const near = (c, o, q) => Math.abs(c.x - o.x) < q && Math.abs(c.z - o.z) < q && Math.hypot(c.x - o.x, c.z - o.z) < q;
+const near = (c, o, q) => !c.inside && Math.abs(c.x - o.x) < q && Math.abs(c.z - o.z) < q && Math.hypot(c.x - o.x, c.z - o.z) < q;
 function draw(r, odds) { const e = Object.entries(odds); let x = r() * e.reduce((a, [, w]) => a + w, 0); for (const [k, w] of e) if ((x -= w) < 0) return k; return e[0][0]; }
 
 /** A computer driver: aims at a point ahead, drifts through long bends, picks what it needs, avoids what it can. skill 0…1. */

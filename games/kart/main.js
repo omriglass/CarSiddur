@@ -1,7 +1,7 @@
 import { createRenderer, loadPhotos, rgb, MAT } from "./gl.js";
 import { TRACKS, buildTrack, angDiff } from "./track.js";
 import { CARS, FEEL, DT, hopY } from "./sim.js";
-import { RULES, LEVELS, newRace, stepRace, threat, highY } from "./race.js";
+import { RULES, LEVELS, newRace, stepRace, threat, highY, ahead } from "./race.js";
 import { INFO, ITEMS, POWERS, SPECIALS } from "./powers.js";
 import { makeEffects } from "./effects.js";
 import { makeIcons } from "./icons.js";
@@ -127,7 +127,7 @@ function feed(t, good = true) { const d = document.createElement("div"); d.textC
 const tagOn = (i, text, good) => { G.vis[i].tag = { text, t: 2.4, good }; };
 
 function step() {
-  const R0 = G.race, me = R0.me; R0.cars.forEach((c, i) => { G.prev[i] = { ...c, cars: c.cars && c.cars.map((w) => ({ ...w })) }; const v = G.vis[i]; v.hatch = Math.max(0, (v.hatch || 0) - DT); v.deckT = c.skyway > 0 || c.alt > 0.4 ? (v.deckT || 0) + (c.skyway > 0 ? DT : 0) : 0; v.deck = v.deckT > DT * 2 ? lerp(v.deck, c.d, 0.05) : c.d; if (c.slowmo > 0) { if (G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th - c.drift * 0.28 }); if (v.trail?.length > 9) v.trail.shift(); } else v.trail = null; });
+  const R0 = G.race, me = R0.me; R0.cars.forEach((c, i) => { G.prev[i] = { ...c, cars: c.cars && c.cars.map((w) => ({ ...w })) }; const v = G.vis[i]; const busy = R0.marks.some((m) => m.by === i && (m.x === undefined || m.t > RULES.barrage.first - 0.35)) || R0.cars.some((o) => o.inside && o.inside.by === i); v.door = clamp((v.door || 0) + (busy ? DT / 0.4 : -DT / 0.5), 0, 1); if (v.glide && (v.glide.t += DT) >= GLIDE) v.glide = null; v.deckT = c.skyway > 0 || c.alt > 0.4 ? (v.deckT || 0) + (c.skyway > 0 ? DT : 0) : 0; v.deck = v.deckT > DT * 2 ? lerp(v.deck, c.d, 0.05) : c.d; if (c.slowmo > 0) { if (G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th - c.drift * 0.28 }); if (v.trail?.length > 9) v.trail.shift(); } else v.trail = null; });
   G.was.clear(); for (const h of [...R0.shots, ...R0.hazards, ...R0.minis]) G.was.set(h.id, { x: h.x, z: h.z, y: h.y, th: h.th });
   if (!G.me.done && G.n++ % REC === 0 && G.solo) G.rec.push(pt(G.me));
   const ev = stepRace(R0, readInput(), F); press.item = press.fuel = false;
@@ -140,9 +140,10 @@ function step() {
     if (e.e === "bump") burst(c.x + Math.cos(c.th) * Math.sign(-c.d) * 0.9, 0.6, c.z - Math.sin(c.th) * Math.sign(-c.d) * 0.9, 34, [1, 0.75, 0.35], true);
     if (e.e === "boom") { burst(e.x, 1, e.z, e.kind === "rocket" ? 44 : 22, e.kind === "rocket" ? [1, 0.6, 0.2] : [0.27, 0.18, 0.1], e.kind === "rocket"); if (e.kind === "rocket") for (let i = 0; i < 9; i++) G.parts.push({ x: e.x, y: 1, z: e.z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 4, vz: (Math.random() - 0.5) * 6, t: 1, life: 1, s: 1.9, tint: [0.16, 0.15, 0.15] }); }
     if (e.e === "perfect") burst(c.x, 1, c.z, 44, [0.6, 0.9, 1], true);
-    if (e.e === "use" && e.item === "slowmo") feed(e.c === me ? "כולם בהילוך איטי!" : `${name} האט/ה את הזמן`, e.c === me); if (e.e === "use" && e.item === "barrage") G.vis[e.c].hatch = 3.2; if (e.e === "warp" || e.e === "eaten") { const gold = e.e === "warp" ? [1, 0.6, 0.2] : [0.65, 0.35, 1]; G.prev[e.c] = { ...c }; burst(e.from.x, 1.2, e.from.z, 46, gold, true); burst(c.x, 1.2, c.z, 46, gold, true); if (mine) { G.cam.a = c.th; G.flash = 0.5; } }
+    if (e.e === "use" && e.item === "slowmo") feed(e.c === me ? "כולם בהילוך איטי!" : `${name} האט/ה את הזמן`, e.c === me); if (e.e === "warp" || e.e === "eaten") { const gold = e.e === "warp" ? [1, 0.6, 0.2] : [0.65, 0.35, 1]; G.prev[e.c] = { ...c }; burst(e.from.x, 1.2, e.from.z, 46, gold, true); if (!c.inside) burst(c.x, 1.2, c.z, 46, gold, true); if (mine) { G.cam.a = c.th; G.flash = 0.5; } }
     if (e.e === "land") { burst(e.x, 0.3, e.z, 60, [0.5, 1, 0.35], true); burst(e.x, 0.3, e.z, 30, [0.3, 0.28, 0.25]); const q = Math.hypot(e.x - G.me.x, e.z - G.me.z); if (q < 70) G.shake = Math.max(G.shake, 0.7 * (1 - q / 80)); } if (e.e === "down") burst(e.x, 0.3, e.z, 30, [0.75, 0.5, 1], true); if (e.e === "shaken") burst(c.x, 1, c.z, 14, [1, 0.95, 0.8], true);
-    if (e.e === "swap") { G.prev[e.c] = { ...c }; burst(c.x, 1, c.z, 40, [0.55, 0.85, 1], true); }
+    if (e.e === "out") burst(e.x, 0.5, e.z, 34, [0.65, 0.35, 1], true);
+    if (e.e === "swap") { G.vis[e.c].glide = glide(G.prev[e.c], c, e.by === e.c ? 1 : -1); G.prev[e.c] = { ...c }; burst(c.x, 1, c.z, 40, [0.55, 0.85, 1], true); }
     // who was hurt, by whom: over the car itself, and in words when it is yours
     if (kind in TAG && !(e.e === "swap" && e.by === e.c)) tagOn(e.c, TAG[kind], e.by === me); if (e.by === me && !mine) { if (kind in MINE) feed(MINE[kind](name)); else if (e.e === "dodge") feed(`בקפיצה מעל: ${name}`, false); else if (e.e === "saved" || e.e === "perfect" ) feed(e.back ? `${name} החזיר/ה לך את זה!` : `נעצר במגן: ${name}`, false); if (kind in MINE) A.sfx.score(); }
     if (mine && from && kind in TAG) feed(`${TAG[kind]} מאת ${from.spec.name}`, false);
@@ -157,7 +158,7 @@ function step() {
     if (e.e === "use" && e.item in POWERS) { say(POWERS[e.item], 900, true); A.sfx.power?.(); } if (e.e === "swarm") say("ברונו קטן נתלה עליך: שתי קפיצות!", 1600, true); if (e.e === "slowed") say("הילוך איטי…", 1300, true); if (e.e === "eaten") say(e.home ? "יצאת מתא המטען של ריטה!" : "נשאבת!", 1400, true); if (e.e === "warp") say("קיצור דרך!", 900, true); if (e.e === "shaken") say("השתחררת!", 700, true);
     if (e.e === "wrong") say(c.spec.fuel === "diesel" ? "זה בנזין! הרכב על סולר" : "זה סולר! הרכב על בנזין", 1300, true);
     if (e.e === "smoke") say(e.level === 2 ? "נגמרה האוריאה" : "האוריאה עומדת להיגמר", 1300, true);
-    if (e.e === "mud") splat(); if (e.e === "swap") { G.cam.a = c.th; if (e.by !== me) say("החליפו איתך!", 1000, true); }
+    if (e.e === "mud") splat(); if (e.e === "swap") { if (e.by !== me) say("החליפו איתך!", 1000, true); }
   }
   const th = G.me.done ? null : threat(R0, me); if (th && (!G.warn || G.warn.kind !== th.kind)) A.sfx.warn(); G.warn = th;
   R0.cars.forEach((c, i) => {
@@ -167,6 +168,14 @@ function step() {
     marks(c, i, slide && !c.rug && highY(c, F) <= 0);
   });
   for (const h of R0.shots) if (G.n % 3 === 0 && h.life < RULES.mudLife - 0.25) G.parts.push({ x: h.x, y: h.y, z: h.z, vx: Math.sin(h.th) * h.v * 0.7, vy: 0.5, vz: Math.cos(h.th) * h.v * 0.7, t: 0.35, life: 0.35, s: 0.2, tint: [0.3, 0.2, 0.12], fall: 16 }); // drops fly on with the ball, so that your own car never drives through them
+}
+/** A car swap is drawn as a dash along the road, each car on its own side, although the rules move both at once. */
+const GLIDE = 0.5;
+function glide(a, c, side) {
+  const ds = ahead(T, c.s, a.s), dd = a.d - c.d; return { t: 0, at(o) { const u = clamp((this.t + (o === this.now ? G.acc : 0)) / GLIDE, 0, 1); return u * u * (3 - 2 * u); }, point: (o, e) => T.on(o.s + ds * (1 - e), clamp(o.d + dd * (1 - e) + side * 2.1 * Math.sin(e * Math.PI), -T.def.half, T.def.half)) };
+}
+function dash(o, v) {
+  const q = v.glide; if (!q) return o; q.now = o; const e = q.at(o), p = q.point(o, e), turn = angDiff(p.th, T.on(o.s).th); return Object.assign(o, { x: p.x, z: p.z, th: o.th + turn, mv: o.mv + turn });
 }
 /** Black tyre marks where a car slides, kept in a ring of the last SKIDS pieces. */
 function marks(c, i, on) {
@@ -207,8 +216,13 @@ const blob = (m, o) => R.draw(M.shadow, { y: 0.045, mat: MAT.shade, tex: world.t
 const flagBy = (id) => FLAGS.find((f) => f.id === id);
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
 function pose(c, i, dt) {
-  const spec = c.spec, s = SIZE * (c.leap > 0 ? 1 + 0.75 * Math.sin((1 - c.leap / RULES.quake.air) * Math.PI) : 1), far = Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]), vis = G.vis[i]; vis.pose = null; vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832; if (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me)) return null; // a car right at the camera would only block the view
-  const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0; return (vis.pose = { i, c, m: models[spec.id], dist: far, x: c.x, y: highY(c, F), z: c.z, yaw: c.th - (c.drift || 0) * 0.28 + turn, roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0), s, color: spec.color, flag: far > 130 ? null : c.bot ? flagBy(spec.flag) : G.flag, steer: -(c.st || 0), spin: vis.spin, t: G.t + i, wind: clamp(c.v / 30, 0, 1.3), far: far > 34, dirt: clamp(c.mud / 1.2, 0, 1) });
+  const spec = c.spec, s = SIZE * (c.leap > 0 ? 1 + 0.75 * Math.sin((1 - c.leap / RULES.quake.air) * Math.PI) : 1), far = Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]), vis = G.vis[i]; vis.pose = null; vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832; if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
+  const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0; return ((vis.pose = { i, c, m: models[spec.id], dist: far, x: c.x, y: highY(c, F), z: c.z, yaw: c.th - (c.drift || 0) * 0.28 + turn, roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0), s, color: spec.color, flag: far > 130 ? null : c.bot ? flagBy(spec.flag) : G.flag, steer: -(c.st || 0), spin: vis.spin, t: G.t + i, wind: clamp(c.v / 30, 0, 1.3), far: far > 34, dirt: clamp(c.mud / 1.2, 0, 1), door: vis.door }), c.inside ? emerge(vis.pose) : vis.pose);
+}
+/** Swallowed by a black hole: hidden while the tailgate swings up, then out of the boot, growing to full size on the way down. */
+function emerge(p) {
+  const { by, t } = p.c.inside, u = clamp((1 - t / RULES.vortex.carry - 0.4) / 0.6, 0, 1), o = G.now[by]; if (u <= 0) return (G.vis[p.i].pose = null);
+  const b = o.spec.size[0] / 2 - 0.5, w = u ** 1.7; p.x = lerp(o.x - Math.sin(o.th) * b, p.x, w); p.z = lerp(o.z - Math.cos(o.th) * b, p.z, w); p.y = 0.85 * (1 - u) + 3.2 * Math.sin(u ** 1.2 * Math.PI); p.s *= lerp(0.3, 1, Math.min(1, u * 1.4)); p.yaw += (1 - u) ** 2 * 4; p.flag = null; p.dist = Math.hypot(p.x - R.camPos[0], p.z - R.camPos[2]); p.far = p.dist > 34; return R.sees(p.x, p.z) && p.dist < 200 && p.dist > 2.6 ? p : (G.vis[p.i].pose = null);
 }
 /** A point of the car: sideways, up and along, in its own metres. */
 const spot = (p, x, y, z) => [p.x + (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) * p.s, p.y + y * p.s, p.z + (z * Math.cos(p.yaw) - x * Math.sin(p.yaw)) * p.s];
@@ -243,8 +257,8 @@ function drawPicker(dt) {
 function draw(dt) {
   R.time = G.t; R.rush = 0; if (G.mode === "menu") { R.cold = 0; R.hole = null; } if (G.mode === "menu") { drawPicker(dt); R.end(); return; } if (G.mode === "podium") { drawPodium(dt); return; }
   const u = G.acc / DT, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x, o.x, u), z: lerp(a.z, o.z, u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + angDiff(o.th, a.th) * u } : o); // moving things are drawn between two steps
-  const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return { ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }; })), me = cars[race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
-  R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0); R.begin(camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
+  const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return dash({ ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }, G.vis[i]); })), me = cars[race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
+  R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); R.begin(camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
   if (R.fx >= 3) { R.mirror(true); world.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } world.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
   for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });

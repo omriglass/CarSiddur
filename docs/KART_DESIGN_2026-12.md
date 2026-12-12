@@ -364,3 +364,11 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 - 2026-12-12: levels, shield, golden crates with the eight powers, timing and evading, who-was-hurt labels, new can shapes with a filling gauge,
   smooth tractors (moving things are drawn between two steps), and the photographic evening look.
 - 2026-12-12: eight new special powers (`effects.js`), the test ground (`lab.js`), metal and glass interface (`dash.js`, `icons.js`), podium (`podium.js`), drier road, camera limit 120.
+
+### Moving parts of the powers (2026-12-12)
+
+- **Trailers** fan out when let go: one to each side of the road and one down the middle. Faded paint colours.
+- **Michel:** the glass roof lifts and slides back (0.4 s), seven rockets rise in the opening, the first leaves 0.8 s after the press.
+- **Rita:** a swallowed car is inside for 0.85 s. The tailgate swings up, the car flies out of the boot, small at first, and lands 9 m behind her. It cannot be hit or collect anything meanwhile.
+- **Car swap:** the rules still move both cars at once; they are drawn dashing past each other for 0.5 s, each on its own side.
+- `door` in a car spec (carkit.js) cuts a real opening out of the body: `boot` (hinged) or `roof` (sliding).
