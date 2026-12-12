@@ -143,6 +143,9 @@ export function buildMeshes(R) {
     return up(mb);
   })();
   M.signQuad = R.quadMesh(4.8, 0.52);
+  // speed camera: a roadside pole with a boxy camera head and a painted line across the road
+  M.camPole = up((() => { const mb = new MB(); mb.box(0, 0, 0, 0.12, 3.6, 0.12, rgb(0x6e6e72)); mb.box(-0.1, 3.6, 0, 0.5, 0.55, 0.42, rgb(0xd9d2c4)); mb.box(-0.1, 3.7, 0, 0.55, 0.12, 0.46, PAL.red); mb.cyl(-0.62, 3.88, 0, 0.2, 0.2, rgb(0x1b1214), "x", 0.2, 8); mb.box(-0.1, 3.0, 0, 0.5, 0.5, 0.06, PAL.yellow); return mb; })());
+  M.camLine = up((() => { const mb = new MB(); for (let i = 0; i < 4; i++) mb.flat(0, 0.075, -0.5 + i * 0.34, 3.25, 0.12, i % 2 ? PAL.cream : PAL.red); return mb; })());
   M.checker = up((() => { const mb = new MB(); for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) mb.flat(-4.5 + i * 0.75 + 0.375, 0.05, -0.4 + j * 0.8 + 0.4, 0.375, 0.4, (i + j) % 2 ? INK : PAL.cream); return mb; })());
   // far hills: two jagged layers
   const hills = (seed, col, hmin, hmax, step) => {

@@ -31,7 +31,7 @@
   .track i{position:absolute;inset:0 auto 0 auto;right:0;background:var(--teal);border-radius:8px;opacity:.55}
   .track b{position:absolute;top:50%;width:22px;height:22px;margin:-11px -11px 0 0;border:3px solid var(--ink);border-radius:50%;background:var(--red)}
   .track em{position:absolute;top:-4px;font-style:normal;font-size:20px;font-weight:900;line-height:1;margin-right:-8px}
-  #toast{position:absolute;left:12px;right:12px;top:max(19%,calc(140px + env(safe-area-inset-top)));text-align:center;pointer-events:none}
+  #toast{position:absolute;left:12px;right:12px;top:max(27%,calc(204px + env(safe-area-inset-top)));text-align:center;pointer-events:none}
   #toast span{display:inline-block;background:var(--cream);border:4px solid var(--ink);border-radius:18px;box-shadow:4px 4px 0 var(--ink);padding:10px 18px;font-size:24px;font-weight:900;line-height:1.2;animation:pop .25s ease-out}
   #toast.warn span{background:var(--red);color:#fff}
   @keyframes pop{from{transform:scale(.6);opacity:0}}
@@ -41,6 +41,23 @@
   #hFuel .bar{flex:1;height:16px;border:3px solid var(--ink);border-radius:8px;background:#e9dcc0;overflow:hidden}
   #hFuel .bar i{display:block;height:100%;background:var(--teal);width:100%;transform-origin:right}
   #hFuel.low .bar i{background:var(--red)}
+  #hFuel.low{animation:fuelblink .5s steps(2,jump-none) infinite}#hFuel.empty{background:var(--red);color:#fff}
+  @keyframes fuelblink{0%{background:var(--cream)}100%{background:#ffd2c8}}
+  .pedal.dead{background:#8a8078;filter:grayscale(.6);opacity:.7}
+  /* speedometer */
+  #spd{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(100px + env(safe-area-inset-top));width:92px;height:92px;border-radius:50%;background:var(--cream);border:4px solid var(--ink);box-shadow:3px 3px 0 var(--ink);display:grid;place-items:center;direction:ltr}
+  #spd svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(135deg)}
+  #spd circle{fill:none;stroke-width:9;stroke-linecap:round}
+  #spd .bg{stroke:#e2d3b0;stroke-dasharray:188 251}
+  #spd #spdArc{stroke:var(--teal);stroke-dasharray:188 251;transition:stroke .2s}
+  #spd .t{position:relative;text-align:center;line-height:1;margin-top:-2px}
+  #spd b{display:block;font-size:30px;font-weight:900;letter-spacing:-1px}
+  #spd small{display:block;font-size:16px;font-weight:800;margin-top:1px}
+  #spd.fast #spdArc{stroke:var(--yel)}
+  #spd.over{background:var(--red);color:#fff;animation:pulse .35s infinite alternate}#spd.over #spdArc{stroke:#fff}#spd.over .bg{stroke:#a82a1c}
+  #spdLim{position:absolute;left:calc(112px + env(safe-area-inset-left));top:calc(110px + env(safe-area-inset-top));width:56px;height:56px;border-radius:50%;background:#fff;border:6px solid var(--red);box-shadow:2px 2px 0 var(--ink);display:grid;place-items:center;font-size:19px;font-weight:900;letter-spacing:-1px;direction:ltr}
+  #spdLim.hidden{display:none}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
   #hSeats{display:grid;grid-template-columns:1fr 1fr;gap:5px}
   .seat{border:3px solid var(--ink);border-radius:10px;background:#e9dcc0;color:#8a7a6a;font-size:16px;font-weight:900;text-align:center;line-height:1.2;padding:3px 2px;min-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:2px 2px 0 var(--ink)}
   .seat.on{background:var(--red);color:#fff}
@@ -53,6 +70,7 @@
   .plabel{position:fixed;transform:translate(-50%,-100%);background:var(--cream);border:3px solid var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:1px 8px;font-size:19px;font-weight:900;line-height:1.15;text-align:center;white-space:nowrap}
   .plabel small{display:block;font-size:16px;font-weight:800}
   .plabel.stop{background:var(--yel)}
+  #hud .tpop.red{background:var(--red);color:#fff}
   #hud .tpop{position:absolute;top:calc(90px + env(safe-area-inset-top));right:16px;background:var(--yel);border:3px solid var(--ink);border-radius:12px;box-shadow:2px 2px 0 var(--ink);padding:2px 12px;font-size:24px;font-weight:900;animation:tpop 1.2s ease-out forwards;white-space:nowrap}
   @keyframes tpop{0%{transform:scale(.5);opacity:0}15%{transform:scale(1.15);opacity:1}70%{opacity:1}100%{transform:translateY(-12px);opacity:0}}
   /* screens */
@@ -92,12 +110,13 @@
   @media (max-height:680px){
     .logo{font-size:38px}.tag{font-size:17px;margin-top:8px}.card{padding:8px;gap:6px}#rides{max-height:35dvh}#rides li{min-height:50px;padding:4px 8px}
     .big{min-height:54px;font-size:24px}.panel{padding:12px;gap:8px}.panel h2{font-size:28px}.panel p{font-size:20px}.panel svg{height:110px}
-    #toast{top:max(19%,calc(140px + env(safe-area-inset-top)))}#toast span{font-size:22px}
+    #toast{top:max(27%,calc(204px + env(safe-area-inset-top)))}#toast span{font-size:22px}
   }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="flash"></div>
 
 <canvas id="fx" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1"></canvas>
 <div id="labels" class="hidden"></div>
@@ -109,6 +128,8 @@
     <button class="ib" id="bPause" aria-label="הפסקה">❚❚</button>
   </div>
   <div class="track" id="track"><i id="trFill"></i><em id="trFlag">⚑</em><b id="trCar"></b></div>
+  <div id="spd"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle id="spdArc" cx="50" cy="50" r="40" style="stroke-dashoffset:188"/></svg><div class="t"><b id="spdN">0</b><small>קמ״ש</small></div></div>
+  <div id="spdLim"><span>80</span></div>
   <div id="toast"></div>
   <div class="bottom">
     <button class="pedal gas" id="bGas" aria-label="גז"><span>גז</span></button>

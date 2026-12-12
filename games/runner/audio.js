@@ -12,7 +12,13 @@ export function unlock() {
   }
   if (ctx.state === "suspended") ctx.resume();
 }
-export function engineSet(speed, on) { if (!ctx) return; const t = ctx.currentTime; engine.frequency.setTargetAtTime(48 + speed * 3.4, t, 0.08); engGain.gain.setTargetAtTime(on ? 0.05 : 0, t, 0.1); }
+/** `bad`: 0 normal, 1 low fuel (the engine sputters), 2 empty (a weak, coughing drone) */
+export function engineSet(speed, on, bad = 0) {
+  if (!ctx) return; const t = ctx.currentTime;
+  const cut = bad === 1 && Math.random() < 0.25, wob = bad ? 1 - 0.18 * Math.random() : 1;
+  engine.frequency.setTargetAtTime((48 + speed * 3.4) * (bad === 2 ? 0.6 : wob), t, 0.05);
+  engGain.gain.setTargetAtTime(on ? (cut ? 0.004 : bad === 2 ? 0.025 : 0.05) : 0, t, 0.04);
+}
 function tone(freq, dur, type = "square", vol = 0.2, slide = 0, delay = 0) {
   if (!ctx) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
@@ -36,5 +42,7 @@ export const sfx = {
   tick: () => tone(1200, 0.05, "square", 0.1),
   win: () => [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, "triangle", 0.24, 0, i * 0.11)),
   fail: () => [392, 330, 262].forEach((f, i) => tone(f, 0.3, "triangle", 0.22, 0, i * 0.16)),
+  thump: () => { noise(0.3, 0.45, 500); tone(110, 0.25, "sine", 0.35, -60); },
+  shutter: () => { noise(0.08, 0.5, 6000); tone(1800, 0.05, "square", 0.12); tone(300, 0.2, "sawtooth", 0.16, -200, 0.08); },
   click: () => tone(700, 0.05, "square", 0.1),
 };
