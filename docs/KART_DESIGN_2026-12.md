@@ -1,4 +1,4 @@
-# Kart racer — requirements and design (draft 3, 2026-12-12)
+# Kart racer — requirements and design (draft 4, 2026-12-12)
 
 Status: **draft, nothing built.** Folder when built: `games/kart/`, served at `/extras/kart/`. Working title only;
 the name is open. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
@@ -6,7 +6,9 @@ the name is open. `D<n>` = a dilemma for the owner; **Rec** = recommendation, no
 **Decided by the owner (2026-12-12):** WebRTC, but single-player first with a simulation ready for multiplayer (D1);
 each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); play-mat look (D8); the cars must
 resemble the real cars' make and model (§5.1),
-built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7).
+built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
+physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
+towing car uses a trailer, diesel cars need their own fuel and need it less often, the Chery fires from its open roof (§5, §6.1).
 
 ## 1. What it is
 
@@ -77,7 +79,7 @@ day**. Duration: 128 MB × 240 s = 30 GB-s a race against 13,000 a day, so reque
 Friends in one room do not need anti-cheat, and a kart race is mostly about your own line. With A, the room alone
 decides: the start time, who got an item box first, finishing order, and who takes over a dropped car.
 
-### D3 (open) — Whose view counts when an item hits?
+### D3 (decided: victim) — Whose view counts when an item hits?
 
 With D2-A, on your screen the others are slightly in the past.
 
@@ -137,21 +139,24 @@ it is imprecise).
 Four stats, 1–5, **12 points each car**, so no car is simply better. Sources: ride count and average ride length (local
 copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
-| Car | Speed | Acceleration | Handling | Weight | Why | Button (D6) |
-|---|---|---|---|---|---|---|
-| ברונו | 2 | 4 | 4 | 2 | Most rides of all (132) | **עוד נסיעה**: a new random item on the spot |
-| שרק | 3 | 5 | 3 | 1 | Shortest average ride (5.3 h) | **זינוק**: a short dash, also from standstill |
-| חושי | 3 | 3 | 4 | 2 | Built-in child seat | **כיסא בטיחות**: 1.5 s in which a hit bounces back at the sender |
-| ריטה | 3 | 3 | 3 | 3 | Average in everything; large trunk | **תא מטען**: swallows the next item that would hit it, and keeps it to use |
-| סילביה | 4 | 3 | 3 | 2 | Long rides (7.0 h) | **בקרת שיוט**: 3 s of perfect steering at top speed |
-| מריסה | 5 | 2 | 2 | 3 | Longest average ride (7.2 h), diesel | **קיצור דרך**: 3 s without slowing down off the road |
-| טוסיה | 4 | 2 | 2 | 4 | Diesel, roof rack, tow hitch | **וו גרירה**: hooks the car ahead and slings past it |
-| מישל | 3 | 2 | 2 | 5 | 7 seats | **שבעה נוסעים**: 2 s as a giant that shoves everyone aside |
+| Car | Real car | Fuel | Speed | Accel. | Handling | Weight | Button (D6) |
+|---|---|---|---|---|---|---|---|
+| ברונו | Mazda 2 | petrol | 2 | 4 | 5 | 1 | **משתחל**: small enough to slip through cars and obstacles for 2.5 s |
+| שרק | Peugeot 2008 | petrol | 3 | 4 | 3 | 2 | **זינוק**: a short dash, also from standstill and off the road |
+| חושי | Renault Mégane Grand Coupé | diesel | 3 | 3 | 4 | 2 | **כיסא בטיחות** (its built-in child seat): 1.5 s in which a hit bounces back at the sender |
+| ריטה | Ford Focus estate | petrol | 3 | 3 | 3 | 3 | **תא מטען**: swallows the next item that would hit it, and keeps it to use |
+| סילביה | Renault Arkana | petrol | 4 | 3 | 3 | 2 | **בקרת שיוט**: 3 s of perfect steering at top speed |
+| מריסה | Renault Mégane Grand Coupé | diesel | 5 | 2 | 3 | 2 | **נסיעה ארוכה** (longest average ride of the fleet): 4 s in which speed keeps building past its normal limit until it bumps |
+| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **נגרר**: a trailer swings behind it for 5 s, blocks the road and throws off boxes |
+| מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **גג נפתח**: the roof slides open and a toy rocket flies at the car ahead |
+
+חושי and מריסה are the same model: one body, told apart by colour, stats and button.
 
 ### 5.1 Real cars as toy models
 
-Known from the app's data: only מריסה (Renault Mégane Grand Coupé). **Missing: make, model, approximate year and
-colour of ברונו, חושי, טוסיה, מישל, סילביה, ריטה and שרק**, and מריסה's year and colour.
+Models and fuels are from the owner (2026-12-12). **Still missing:** every car's colour, the approximate year (the body
+shape of the Mazda 2, Focus, Combo and 2008 changed a lot between generations), the exact Chery model, and whether its
+roof really opens. The game's colours are placeholders until then. Seven different bodies are needed, not eight.
 
 ### D12 — How are the models made?
 
@@ -174,7 +179,7 @@ the body as a texture. References stay local in `.debug/` and are never publishe
 **Decided: a special button per car** (proposals in the table). To keep eight abilities affordable:
 
 - All are built from five shared parts: change speed, set a timed state (shield, giant, off-road), push another car,
-  give an item, steer for you. The network only knows these parts, not eight abilities.
+  fire something, steer for you. The network only knows these parts, not eight abilities.
 - One charge bar, filled by drifting and slowly by itself: about one use per lap. Good drivers get it more often.
 - The button has the car's own icon; the car-choice screen shows the ability as a short looping demo.
 - Right thumb therefore has three things: drift, item, special. Check on a small phone in M2.
@@ -200,6 +205,24 @@ Random box; the further back you are, the stronger the item. Ideas, all from the
 **Decided: wild.** A hit costs about 1.5 s with 1 s of protection after it; the back half gets much stronger items; on
 the last lap boxes refill twice as fast. Against bots this can feel unfair, so bots never gang up: at most one aims at
 you at a time. All these numbers sit in one config object.
+
+### 6.1 Fuel
+
+Cars use up fuel while driving; jerrycans lie on the track, always in places where you must choose a line.
+
+| | Petrol (5 cars, מישל included) | Diesel (חושי, מריסה, טוסיה) |
+|---|---|---|
+| Can | red, "בנזין" | black, "סולר" |
+| A full tank lasts | about 1 lap | about 1.6 laps |
+| Acceleration | normal | slightly lazier (already in the stats) |
+
+מישל also charges its battery by drifting, and drives on that when the petrol is out.
+
+**D13 — an empty tank:** the car sputters along at 70% speed until the next can (**Rec**); or fuel is only for boosting, so empty
+just means no boost (gentler, less to explain).
+
+**D14 — the wrong fuel:** it does nothing and the can stays for others; or the car coughs and slows for a second, and the
+can is gone (**Rec**: fits "wild", and everyone knows the joke). Shape, colour and word differ, so it is never a guess.
 
 ## 7. Look
 
@@ -264,7 +287,11 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 ## 11. Still open
 
-1. The seven missing car models, and all colours (§5.1). Blocks M1b only.
-2. D3, whose view counts for a hit. Matters from M4; going with "victim decides" unless the owner objects.
+1. Car colours, years, and which Chery (§5.1). Blocks the models only.
+2. D13 and D14, fuel. Blocks M2.
 3. Names: the game, the abilities and the items are proposals.
-4. D5 (track as a curve), D9 (own WebGL code), D10 (one track first): going with the recommendations unless the owner objects.
+
+## 12. Log
+
+- 2026-12-12: M1 prototype in `games/kart/` (not linked from the extras page): one track, plain shapes, race against a
+  ghost. `?tune=1` opens sliders for every driving number; `node games/kart/sim.test.mjs` checks the track and the bots.

@@ -12,6 +12,7 @@ dependencies, not linted or tested by the repo (`eslint.config.js` and `vitest.c
 - `packing/` — "תאכלס, מי נכנס?": a packing puzzle (exact fit, loading order through the doors, folding seats, trailer) in an assembly-manual look (3D line art on canvas). Each level is a real ride's load (adults, child seats, boosters, large luggage, tow hitch) to seat in a cut-away car with its real seat configurations; merged rides and "which car fits?" levels, endless made-up levels. Tap-tap or drag; works without data (made-up levels).
 - `runner/` — "הטרמפ האחרון": a cel-shaded comic 3D lane runner (own WebGL renderer, no build). Each run is one real ride of a real day (destination, distance, riders = people to collect); finishing a ride unlocks the car's next ride that day. Swipe / arrows to change lane, swipe up to hop; gas, fuel, speed cameras, ramps and a countdown; `window.__runner` is the test hook. Works with made-up rides when `data/runner.json` is missing.
 - `duel/` — Sadran duel (split-flap board), `roads/` — road-building game (small towns that fill with houses, each sending only to places of its colour; the main home sends to all; overpasses, jams). See each folder.
+- `kart/` — working title "מרוץ השטיח": kart racer on a play mat, **prototype** (one track, ghost), not linked from the extras page. Design: `docs/KART_DESIGN_2026-12.md`. `?tune=1` = live sliders; `node games/kart/sim.test.mjs`.
 
 ## Data
 
