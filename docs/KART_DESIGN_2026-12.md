@@ -187,10 +187,13 @@ reference picture with adjustable transparency, and shows it turning at race siz
 order: side outline, window shape, wheel size and position, lamps and grille, colour. Lamps and grille are drawn onto
 the body as a texture. References stay local in `.debug/` and are never published.
 
-**Built (2026-12-12):** `carkit.js` (the generator), `cars/megane.js` (the first car: ~10,700 triangles, one 1024² picture painted in
-code), `tools/garage.html` (the workbench). Traced from the maker's dimension sheet, so the overlay is to scale.
+**Built (2026-12-12):** `carkit.js` (the generator), `tools/garage.html` (the workbench) and all seven bodies in `cars/`
+(~11,000–13,500 triangles each, one 1024² picture painted in code). `cars/shared.js` holds the drawing helpers and `car()`,
+which lets a body be written in centimetres. Sources: makers' dimension drawings for the Mégane, Arkana and Mazda 2; photos
+straightened onto a centimetre grid (from the wheel positions) for the Combo, 2008, Focus and Tiggo 8, so those are less exact.
 
-**Test before doing the rest:** the owner looks at the Mégane. If it is not recognisable, switch to B.
+Shapes chosen: Mégane with the 2020 facelift bumpers, Combo before the 2024 facelift, 2008 before the 2023 facelift, Mazda 2
+after the 2023 facelift, Focus after the 2022 facelift, Tiggo 8 Pro. Badges are plain ovals, never maker logos.
 
 ### D6 — Stats only, or a trait for each car?
 
@@ -328,3 +331,4 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 - 2026-12-12: M1 prototype in `games/kart/` (not linked from the extras page): one track, plain shapes, race against a
   ghost. `?tune=1` opens sliders for every driving number; `node games/kart/sim.test.mjs` checks the track and the bots.
+- 2026-12-12: the Mégane got the facelift bumpers and lamps; the other six bodies were built, so every car in the game is its real model.

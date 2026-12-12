@@ -24,15 +24,15 @@ const BOX = { side: [2, 2, 1020, 384], top: [2, 402, 1020, 198], front: [14, 606
 export function paintCar(spec, doc = document) {
   const c = doc.createElement("canvas"); c.width = c.height = SZ; const g = c.getContext("2d"), V = spec.views;
   // the half views are painted once more mirrored, a few pixels over the middle, so that no seam shows there
-  const view = (name, x0, y0, w, h, draw) => {
+  const view = (name, x0, y0, w, h, draw, up) => {
     const [bx, by, bw, bh] = BOX[name], mx = name === "front" || name === "rear" ? 12 : 0, my = name === "top" ? 12 : 0;
     g.save(); g.beginPath(); g.rect(bx - mx, by - my, bw + mx, bh + my); g.clip(); g.translate(bx, by); g.scale(bw / w, bh / h); g.lineJoin = g.lineCap = "round";
-    for (const flip of mx || my ? [1, 0] : [0]) { g.save(); if (flip) g.scale(mx ? -1 : 1, my ? -1 : 1); g.beginPath(); if (mx) g.rect(-1, 0, w, h); else if (my) g.rect(0, -1, w, h); else g.rect(0, 0, w, h); g.clip(); g.translate(-x0, -y0); draw(g); g.restore(); }
+    for (const flip of mx || my ? [1, 0] : [0]) { g.save(); if (flip) g.scale(mx ? -1 : 1, my ? -1 : 1); g.beginPath(); if (mx) g.rect(-1, 0, w, h); else if (my) g.rect(0, -1, w, h); else g.rect(0, 0, w, h); g.clip(); if (up) { g.translate(-x0, h); g.scale(1, -1); } else g.translate(-x0, -y0); draw(g); g.restore(); }
     g.restore();
   };
   const s = V.side, f = V.front, r = V.rear;
-  view("side", s.x0, s.ground - s.h, s.w, s.h, spec.paint.side); view("top", s.x0, 0, s.w, spec.halfW * s.k, spec.paint.top);
-  view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front); view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear);
+  view("side", s.x0, s.ground - s.h, s.w, s.h, spec.paint.side, s.up); view("top", s.x0, 0, s.w, spec.halfW * s.k, spec.paint.top);
+  view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front, f.up); view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear, r.up);
   view("wheel", -1, -1, 2, 2, spec.paint.wheel);
   return c;
 }
@@ -41,10 +41,10 @@ export function buildBody(spec) {
   const S = spec.views.side, K = S.k, L = S.w / K, F = {}; for (const [k, p] of Object.entries(spec.curves)) F[k] = curve(p);
   const zOf = (X) => L / 2 - (X - S.x0) / K, arch = spec.arch, A = spec.axles;
   // stations along the car: even steps, plus a dense run over each wheel arch so that the cut is round
-  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += 13) X.add(x);
+  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += 0.078 * K) X.add(x);
   for (const x of spec.stations || []) X.add(x);
   for (const a of A) for (let t = 0; t <= 18; t++) X.add(a + Math.cos((t / 18) * Math.PI) * arch.r * K);
-  const xs = [...X].sort((a, b) => a - b).filter((v, i, q) => !i || v - q[i - 1] > 0.6);
+  const xs = [...X].sort((a, b) => a - b).filter((v, i, q) => !i || v - q[i - 1] > 0.0036 * K);
   const SUB = 3, ringAt = (x) => {
     const top = F.top(x), W = F.half(x); let b = F.bottom(x);
     for (const a of A) { const d = (x - a) / K; if (Math.abs(d) < arch.r) b = Math.max(b, arch.y + Math.sqrt(arch.r * arch.r - d * d)); }
@@ -63,16 +63,23 @@ export function buildBody(spec) {
   const N = G.map((R, i) => R.map((p, j) => { const a = G[Math.max(0, i - 1)][j], b = G[Math.min(G.length - 1, i + 1)][j], c = R[Math.max(0, j - 1)], d = R[Math.min(m - 1, j + 1)]; let n = nrm(cr(sub(d, c), sub(a, b))); if (j === m - 1) n = nrm([0, n[1], n[2]]); return n; }));
   const f = spec.views.front, r = spec.views.rear, put = (box, u, v) => { const [bx, by, bw, bh] = BOX[box]; return [(bx + Math.max(0, Math.min(0.998, u)) * bw) / SZ, (by + Math.max(0, Math.min(0.998, v)) * bh) / SZ]; };
   const uv = (p, face) => { const x = Math.abs(p[0]); return face === "side" ? put("side", (L / 2 - p[2]) / L, 1 - (p[1] * K) / S.h) : face === "top" ? put("top", (L / 2 - p[2]) / L, x / spec.halfW) : face === "front" ? put("front", x / spec.halfW, 1 - (p[1] * f.k) / f.h) : put("rear", x / spec.halfW, 1 - (p[1] * r.k) / r.h); };
-  const tri = (a, b, c, na, nb, nc) => {
+  const tri = (a, b, c, na, nb, nc, j = 0) => {
     const n = nrm(cr(sub(b, a), sub(c, a))), s = (n[0] * na[0] + n[1] * na[1] + n[2] * na[2]) < 0; if (!isFinite(n[0])) return;
-    // near the ends the front and rear views win over the top view (lamps); away from them they are not used at all
-    const mz = (a[2] + b[2] + c[2]) / 3, near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone), fx = Math.abs(n[0]), fy = Math.abs(n[1]) * (near ? 0.5 : 1), fz = near ? Math.abs(n[2]) * 1.15 : 0, face = fx >= fy && fx >= fz ? "side" : fy >= fz ? "top" : n[2] * (s ? -1 : 1) > 0 ? "front" : "rear";
+    // Which painted view covers this triangle? Decided from the smooth normals, so that the borders between views are clean.
+    // Near the ends the front and rear views reach far round the corners (lamps); away from them they are not used at all.
+    // Elsewhere the side view covers everything up to the roof edge, except where the body lies flat (bonnet, boot lid).
+    const k = nrm([na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]), mz = (a[2] + b[2] + c[2]) / 3, near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone);
+    const fx = Math.abs(k[0]), fy = Math.abs(k[1]), fz = Math.abs(k[2]), end = near && fz * 1.8 > fx && fz * 2.3 > fy && k[2] * mz > 0, face = end ? (mz > 0 ? "front" : "rear") : j < 12 || (j < 18 && fx > fy * 0.55) ? "side" : "top";
     const vs = [[a, na], [b, nb], [c, nc]].map(([p, q]) => ({ p, n: q, c: [1, 1, 1], u: uv(p, face) }));
     const flip = (v) => ({ p: [-v.p[0], v.p[1], v.p[2]], n: [-v.n[0], v.n[1], v.n[2]], c: v.c, u: v.u });
     const o = s ? [vs[0], vs[2], vs[1]] : vs; mb.v.push(...o, flip(o[0]), flip(o[2]), flip(o[1]));
   };
-  for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < m - 1; j++) { const a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1], n = N; tri(a, b, c, n[i][j], n[i + 1][j], n[i + 1][j + 1]); tri(a, c, d, n[i][j], n[i + 1][j + 1], n[i][j + 1]); }
-  for (const [i, z] of [[0, 1], [G.length - 1, -1]]) for (let j = 0; j < m - 1; j++) { const R = G[i], n = [0, 0, z], a = [0, R[j][1], R[m - 1][2]], b = [0, R[j + 1][1], R[m - 1][2]]; tri(R[j], R[j + 1], b, n, n, n); tri(R[j], b, a, n, n, n); } // flat ends
+  for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < m - 1; j++) { const a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1], n = N; tri(a, b, c, n[i][j], n[i + 1][j], n[i + 1][j + 1], j); tri(a, c, d, n[i][j], n[i + 1][j + 1], n[i][j + 1], j); }
+  // the two ends are closed with a rounded cap
+  for (const [i, z, e] of [[0, 1, spec.ends.front], [G.length - 1, -1, spec.ends.rear]]) {
+    const R = G[i], W = F.half(xs[i]), zm = R[m - 1][2], at = (j, t) => { const x = R[j][0] * t, q = Math.min(1, x / W); return [[x, R[j][1], zm + (R[j][2] - zm) * Math.pow(t, 2.6)], nrm([((e * 2.6) / W) * Math.pow(q, 1.6), 0, z])]; };
+    for (let j = 0; j < m - 1; j++) for (let k = 0; k < 6; k++) { const a = at(j, k / 6), b = at(j, (k + 1) / 6), c = at(j + 1, (k + 1) / 6), d = at(j + 1, k / 6); tri(a[0], b[0], c[0], a[1], b[1], c[1]); tri(a[0], c[0], d[0], a[1], c[1], d[1]); }
+  }
   return { mb, L, zOf, F };
 }
 
@@ -80,8 +87,13 @@ export function buildCarModel(R, spec, name) {
   const { mb, zOf, F } = buildBody(spec), K = spec.views.side.k, w = spec.wheel, dark = rgb(0x17181b), W = [1, 1, 1];
   const under = new MB(), tint = new MB(), wheel = new MB(), zs = spec.axles.map(zOf);
   const len = zs[0] - zs[1], mid = (zs[0] + zs[1]) / 2, iw = spec.track / 2 - w.w / 2 - 0.03;
-  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark); under.box(0, 0.17, mid, spec.halfW * 0.9, 0.12, len / 2 + 0.6, dark);
-  for (const s of [-1, 1]) { const [mx, my, mz] = spec.mirror(zOf); tint.sphere(s * mx, my, mz, 0.125, 0.085, 0.07, W, 8, 5); under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark); under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae)); }
+  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark); under.box(0, 0.17, mid, spec.halfW * 0.9, F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1, len / 2, dark); under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + 0.55, dark);
+  if (spec.rails) { // roof bars, following the roof
+    const { from, to, half, color, lift = 0.035 } = spec.rails, n = 10, c = rgb(color), at = (i) => { const x = from + ((to - from) * i) / n, e = Math.min(1, Math.min(i, n - i) / 1.5); return [half, F.top(x) - F.crown(x) * 0.75 + lift * e, zOf(x)]; };
+    for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1), w2 = 0.018, h = 0.018; for (const s of [-1, 1]) { const p = (q, dx, dy) => [s * (q[0] + dx), q[1] + dy, q[2]], up = [0, 1, 0], out = [s, 0, 0], inn = [-s, 0, 0], Q = (A, B, C, D, N) => (s > 0 ? under.quad(A, B, C, D, c, null, N) : under.quad(D, C, B, A, c, null, N)); Q(p(a, -w2, h), p(a, w2, h), p(b, w2, h), p(b, -w2, h), up); Q(p(a, w2, h), p(a, w2, -0.03), p(b, w2, -0.03), p(b, w2, h), out); Q(p(b, -w2, h), p(b, -w2, -0.03), p(a, -w2, -0.03), p(a, -w2, h), inn); } }
+  }
+  if (spec.hitch) { const z = zOf(spec.views.side.x0 + spec.views.side.w); under.box(0, 0.33, z - 0.05, 0.05, 0.05, 0.2, dark); under.box(0, 0.37, z - 0.13, 0.035, 0.08, 0.035, dark); under.sphere(0, 0.43, z - 0.13, 0.04, 0.04, 0.04, rgb(0xb9bfc4), 8, 6); }
+  for (const s of [-1, 1]) { const [mx, my, mz] = spec.mirror(zOf); (spec.mirrorColor ? under : tint).sphere(s * mx, my, mz, 0.125, 0.085, 0.07, spec.mirrorColor ? rgb(spec.mirrorColor) : W, 8, 5); under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark); under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae)); }
   // wheel: tyre and a painted face on both sides; axis along x
   const seg = 20, put = (a, r) => [(BOX.wheel[0] + (Math.cos(a) * r * 0.5 + 0.5) * BOX.wheel[2]) / SZ, (BOX.wheel[1] + (Math.sin(a) * r * 0.5 + 0.5) * BOX.wheel[3]) / SZ];
   for (let i = 0; i < seg; i++) {

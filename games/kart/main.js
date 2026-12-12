@@ -3,7 +3,7 @@ import { TRACKS, buildTrack, angDiff } from "./track.js";
 import { CARS, FEEL, DT, newCar, stepCar, botInput } from "./sim.js";
 import { buildWorld, buildCar } from "./meshes.js";
 import { buildCarModel, drawCarModel } from "./carkit.js";
-import megane from "./cars/megane.js";
+import megane from "./cars/megane.js"; import mazda2 from "./cars/mazda2.js"; import p2008 from "./cars/p2008.js"; import focus from "./cars/focus.js"; import arkana from "./cars/arkana.js"; import combo from "./cars/combo.js"; import tiggo8 from "./cars/tiggo8.js";
 import * as A from "./audio.js";
 
 const $ = (id) => document.getElementById(id), stage = $("stage"), Q = new URLSearchParams(location.search);
@@ -16,7 +16,7 @@ const env = { fog: rgb(0xf3e3c6), skyTop: rgb(0xbfe0ea), skyLow: rgb(0xf3e3c6), 
 
 const trackId = "mat1", T = buildTrack(TRACKS[trackId]);
 let R; try { R = createRenderer($("gl")); } catch { $("msg").className = "small"; $("msg").textContent = "המכשיר לא תומך בתלת־ממד"; }
-const world = buildWorld(R, T), M = buildCar(R), MODELS = { megane };
+const world = buildWorld(R, T), M = buildCar(R), MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8 };
 const models = Object.fromEntries(CARS.filter((c) => c.model).map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)]));
 const FLAGS = [0x2f6fc4, 0x57a639, 0xf0b429, 0xd8433b, 0x8a4fc0, 0xf06a9a, 0xf07f2e, 0x1fa39a, 0xffffff, 0x23262b];
 
