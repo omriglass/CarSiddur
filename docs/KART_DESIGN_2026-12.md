@@ -1,4 +1,4 @@
-# המרוץ להגשמה — kart racer, requirements and design (draft 6, 2026-12-12)
+# המרוץ להגשמה — kart racer, requirements and design (draft 7, 2026-12-12)
 
 Status: **M2 and the new look built** (§12), not linked from the extras page. Folder: `games/kart/`, served at `/extras/kart/`. Name (owner, 2026-12-12): **המרוץ להגשמה**. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
 
@@ -142,14 +142,14 @@ copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
 | Car | Real car | Fuel | Speed | Accel. | Handling | Weight | Power (D6) |
 |---|---|---|---|---|---|---|---|
-| ברונו | Mazda 2 | petrol | 2 | 4 | 5 | 1 | **משתחל**: small enough to slip through cars and obstacles for 3 s |
-| שרק | Peugeot 2008 | petrol | 3 | 4 | 3 | 2 | **זינוק**: a short dash, also from standstill and off the road; whoever it rams spins |
-| חושי | Renault Mégane Grand Coupé | diesel | 3 | 3 | 4 | 2 | **כיסא בטיחות** (its built-in child seat): 1.5 s in which a hit bounces back at the sender |
-| ריטה | Ford Focus estate | petrol | 3 | 3 | 3 | 3 | **תא מטען**: swallows the next item that would hit it, and keeps it to use |
-| סילביה | Renault Arkana | petrol | 4 | 3 | 3 | 2 | **בקרת שיוט**: 3 s of perfect steering at top speed |
-| מריסה | Renault Mégane Grand Coupé | diesel | 5 | 2 | 3 | 2 | **נסיעה ארוכה** (longest average ride of the fleet): 4 s in which speed keeps building past its normal limit until it bumps |
-| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **נגרר**: a trailer swings behind it for 6 s, blocks the road and drops straw bales |
-| מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **גג נפתח**: the roof slides open and a rocket homes on the car ahead; a jump at the last moment evades it |
+| ברונו | Mazda 2 | petrol | 2 | 4 | 5 | 1 | **להקת ברונו**: five tiny Brunos cling to the cars ahead |
+| שרק | Peugeot 2008 | petrol | 3 | 4 | 3 | 2 | **נחיתת ענק**: leaps, grows, lands with a shock wave |
+| חושי | Renault Mégane Grand Coupé | diesel | 3 | 3 | 4 | 2 | **חוש שישי**: slow motion for everyone else |
+| ריטה | Ford Focus estate | petrol | 3 | 3 | 3 | 3 | **חור שחור**: swallows cars, which leave through her trunk, behind her |
+| סילביה | Renault Arkana | petrol | 4 | 3 | 3 | 2 | **כביש 6**: a private toll road of light over the others |
+| מריסה | Renault Mégane Grand Coupé | diesel | 5 | 2 | 3 | 2 | **קיצור דרך**: a gate to drive through, 110 m further on |
+| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **רכבת משא**: four wagons that whip and can be let go |
+| מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **מטח מהגג**: seven rockets, each with a red ring on the road |
 
 חושי and מריסה are the same model: one body, told apart by colour, stats and button.
 
@@ -212,15 +212,14 @@ Bot races in Node check balance: every car should win 9–16% of the time (even 
 
 Random crate; the further back you are, the stronger the item. **Most of them need timing or aim (owner):** some are easy, some can be evaded.
 
-| Item | Effect | How to evade it |
-|---|---|---|
-| מגן | 3 s of protection. **Raised within 0.45 s before the hit, it throws the hit back at the sender** | |
-| בור בכביש | Dropped behind | Jump, or drive round it |
-| מצלמת מהירות | Across the road; whoever passes too fast is slowed | Slow down on the shoulder, or a shield |
-| כדור בוץ | Flies straight ahead in your lane, so you aim first; splashes on cars nearby: a dirty windscreen and 14% slower for 3.4 s | Jump as it arrives |
-| פקק | A slow tractor ahead of the leader | Only round it |
-| החלפת רכבים | Charges for a second, then swaps places with the car ahead (up to 90 m) | Jump at the moment it happens |
-| מיכל מלא | Fills the fuel tank. Only from the back half | |
+**The list of all items and powers** (what, whom, targeting, how to avoid, the closest thing in Mario Kart) is `games/kart/powers.js`; `tools/powers.html`
+shows it as a table, and the game's help page and test ground read the same file. The numbers are `RULES` in `race.js`.
+
+**Golden powers must be unique and a show to look at (owner, 2026-12-12)**: an ordinary shield or boost is not one. The speed camera only catches cars above
+120 km/h, so that plain driving and a slipstream pass and a boost does not.
+
+**Test ground (`?lab=1`, also from the help page):** every item and power on one straight, used by you or on you, with any car, three cameras and slow motion. The computer steers;
+jump and shield can be tried.
 
 What is coming at you is announced, with a bar that runs out and "קפיצה!" at the right moment. What you did to somebody shows over the
 hurt car itself (its name on an orange label, mud on its body) and as a line beside the map.
@@ -302,6 +301,11 @@ The existing games took: LED sign, split-flap board, assembly manual, comic cel-
 - B. Three.js, a copy kept in the repo: shadows, matrices and model loading for free; ~170 KB compressed and the first
   dependency. Better if we ever want real 3D models made in Blender.
 
+**Interface (owner: the flat one did not fit the realistic cars):** real materials instead of flat panels: a speedometer with a needle, buttons of turned metal, backlit amber, a map like a
+navigation screen, and item pictures photographed from the game's own models at the start (`icons.js`). The speedometer stays small, under the map. The road is dry, with a few wet patches.
+
+**Podium:** after a race the first three cars drop onto a podium with confetti, beside the table of all eight times.
+
 ## 8. Tracks
 
 Invented circuits named after real, frequent destinations, not real road shapes (those are mostly straight).
@@ -359,3 +363,4 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 - 2026-12-12: the Mégane got the facelift bumpers and lamps; the other six bodies were built, so every car in the game is its real model.
 - 2026-12-12: levels, shield, golden crates with the eight powers, timing and evading, who-was-hurt labels, new can shapes with a filling gauge,
   smooth tractors (moving things are drawn between two steps), and the photographic evening look.
+- 2026-12-12: eight new special powers (`effects.js`), the test ground (`lab.js`), metal and glass interface (`dash.js`, `icons.js`), podium (`podium.js`), drier road, camera limit 120.

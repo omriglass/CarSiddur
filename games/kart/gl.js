@@ -153,17 +153,17 @@ void main(){
  #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along
   float d = abs(vUV.x), s = vUV.y, soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
   float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.98, 0.98, 1.0) * (0.16 + lum * 0.72) * (0.82 + 0.3 * big.g);
-  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.7, smoothstep(0.66, 0.68, big.b)); // patches
+  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); // patches
   float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = max(edge, dash) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
   tar = mix(tar, vec3(0.84, 0.83, 0.78), line);
   float t = d - uHalf + (mid.b - 0.5) * 1.3, on = smoothstep(0.2, -0.12, t);
   vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.35, 0.6, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;
   base = mix(gravel, tar, on); float g = smoothstep(0.7, 2.6, t + (big.b - 0.5) * 4.0 + (dot(dry, vec3(1.0)) - 1.4) * 2.0); base = mix(base, grass, g);
   vec2 bump = (A.gb * 2.0 - 1.0) * on * near; n = normalize(vec3(bump.x * 0.55, 1.0, bump.y * 0.55));
-  float wet = on * smoothstep(0.42, 0.68, big.r * 0.55 + mid.b * 0.45 + 0.1 * wheel - 0.16 * (lum - 0.35)); base *= 1.0 - 0.42 * wet; // damp patches
+  float wet = on * smoothstep(0.63, 0.74, big.r * 0.62 + mid.b * 0.38 + 0.05 * wheel - 0.14 * (lum - 0.35)); base *= 1.0 - 0.42 * wet; // a wet patch here and there, the rest is dry
   vec3 c = base * base, h = normalize(uLight + v); float sun = max(dot(n, uLight), 0.0); c *= SKYC * 0.95 + SUNC * sun * 1.2;
   c += SUNC * on * (0.10 * pow(max(dot(n, h), 0.0), 22.0) + wet * 0.4 * pow(max(dot(normalize(n + vec3(0.0, 0.6, 0.0)), h), 0.0), 260.0));
-  float fr = 0.05 + 0.95 * pow(1.0 - max(dot(normalize(n + vec3(0.0, 2.0, 0.0)), v), 0.0), 5.0), mir = min(0.8, (wet * 1.35 + 0.2 * on) * fr + wet * 0.07); vec3 o = film(c);
+  float fr = 0.05 + 0.95 * pow(1.0 - max(dot(normalize(n + vec3(0.0, 2.0, 0.0)), v), 0.0), 5.0), mir = min(0.8, (wet * 1.35 + 0.035 * on) * fr + wet * 0.07); vec3 o = film(c);
   if (uMirror < 0.5) { o = mix(o, env(reflect(-v, normalize(n + vec3(0.0, 4.0, 0.0)))), mir); mir = 0.0; }
   out4(o, 1.0 - mir * (1.0 - vFog));
  #else
@@ -173,7 +173,7 @@ void main(){
   #endif
   #if M == 2 // paint over the body colour
    vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); glass = t.a * (1.0 - smoothstep(0.1, 0.3, dot(base, vec3(0.333)))) * step(0.5, gloss);
-   if (uDirt > 0.0) { float m = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, m); base = mix(base, vec3(0.30, 0.20, 0.11) * (0.7 + 0.6 * m), k); gloss *= 1.0 - k * 0.85; }
+   if (uDirt > 0.0) { float m = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, m); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * m), k); gloss *= 1.0 - k * 0.85; }
   #endif
   float s = max(dot(n, uLight), 0.0), ao = 1.0; vec3 c = base * base;
   #if M == 2
@@ -207,13 +207,15 @@ const BRIGHT = PRE + `varying vec2 vP; uniform sampler2D uS; uniform vec2 uPx; v
 const BLUR = PRE + `varying vec2 vP; uniform sampler2D uS; uniform vec2 uPx; void main(){ vec2 u = vP * 0.5 + 0.5; vec3 c = texture2D(uS, u).rgb * 0.227; c += (texture2D(uS, u + uPx * 1.385).rgb + texture2D(uS, u - uPx * 1.385).rgb) * 0.316; c += (texture2D(uS, u + uPx * 3.231).rgb + texture2D(uS, u - uPx * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`;
 const RAYS = PRE + `varying vec2 vP; uniform sampler2D uS; uniform vec2 uAt; void main(){ vec2 u = vP * 0.5 + 0.5, st = (uAt - u) / 20.0; vec3 c = vec3(0.0); float w = 1.0; for (int i = 0; i < 20; i++) { u += st * 0.94; c += texture2D(uS, u).rgb * w; w *= 0.93; } gl_FragColor = vec4(c / 11.0, 1.0); }`;
 const GRADE = PRE + `
-varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom;
+varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold; uniform vec3 uHole;
 void main(){
-  vec2 u = vP * 0.5 + 0.5, q = u - vec2(0.5, 0.46); float r = length(q * vec2(uAsp, 1.0)); vec3 c = texture2D(uS, u).rgb;
+  vec2 u = vP * 0.5 + 0.5; if (uHole.z > 0.0) { vec2 w = (u - uHole.xy) * vec2(uAsp, 1.0); float e = length(w) / uHole.z, k = smoothstep(5.0, 1.0, e) * 0.55 / max(e, 0.7), a = k * 1.1; w = mat2(cos(a), sin(a), -sin(a), cos(a)) * w * (1.0 - k); u = clamp(uHole.xy + w / vec2(uAsp, 1.0), 0.002, 0.998); } // a black hole bends the picture round it
+  vec2 q = u - vec2(0.5, 0.46); float r = length(q * vec2(uAsp, 1.0)); vec3 c = texture2D(uS, u).rgb;
   if (uRush > 0.01) { float k = uRush * smoothstep(0.22, 0.95, r); vec3 m = c; float j = fract(sin(dot(u, vec2(12.9898, 78.233)) + uT) * 43758.5); for (int i = 0; i < 7; i++) m += texture2D(uS, u - q * k * 0.15 * (float(i) + j) / 7.0).rgb; c = mix(c, m / 8.0, smoothstep(0.0, 0.05, k)); }
   if (uBloom > 0.5) { c += texture2D(uB, u).rgb * 0.34; c += texture2D(uL, u).rgb * vec3(1.0, 0.8, 0.55) * uRay; }
   float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 0.86); // evening grading: bronze light, cool shadows, hard contrast
   c *= mix(vec3(0.86, 0.98, 1.06), vec3(1.07, 1.0, 0.86), smoothstep(0.05, 0.7, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.55);
+  if (uCold > 0.0) { float g = dot(c, vec3(0.3, 0.59, 0.11)), keep = smoothstep(0.5, 0.75, c.r - c.b); c = mix(c, vec3(0.62, 0.86, 1.12) * g * 0.92, uCold * (1.0 - keep)); c *= 1.0 - uCold * 0.5 * smoothstep(0.3, 1.0, r); } // slow motion: everything but gold loses its colour
   c *= 1.0 - 0.42 * smoothstep(0.45, 1.15, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -251,7 +253,7 @@ export function createRenderer(canvas, photos, post = true) {
   for (const m of Object.values(MAT)) prog(m);
   const tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   /** fx: 3 = everything, 2 = no mirrored scenery, 1 = colour grading only */
-  const R = { gl, canvas, width: 1, height: 1, dpr: 1, camPos: [0, 3, 0], fwd: [0, 0, 1], lastMesh: null, calls: 0, tris: 0, time: 0, fx: post ? 3 : 1, rush: 0 };
+  const R = { gl, canvas, width: 1, height: 1, dpr: 1, camPos: [0, 3, 0], fwd: [0, 0, 1], lastMesh: null, calls: 0, tris: 0, time: 0, fx: post ? 3 : 1, rush: 0, cold: 0, hole: null };
   const full = (q, set) => { gl.useProgram(q.p); gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.enableVertexAttribArray(0); for (let i = 1; i < 5; i++) gl.disableVertexAttribArray(i); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); set(q.U); gl.drawArrays(gl.TRIANGLES, 0, 3); R.lastMesh = null; };
 
   // the picture is drawn into a smooth-edged buffer first, then copied through the effects
@@ -309,7 +311,7 @@ export function createRenderer(canvas, photos, post = true) {
   R.mirror = (on) => { V.flip = on ? -1 : 1; V.frame++; cur = null; gl.frontFace(on ? gl.CW : gl.CCW); if (!on) gl.clear(gl.DEPTH_BUFFER_BIT); };
   /** Flat shadows drawn between the two calls never darken the same spot twice. */
   R.shadows = (on) => { if (on) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); } else gl.disable(gl.STENCIL_TEST); };
-  /** Effects over the finished picture. R.rush 0…1 = speed blur at the edges. */
+  /** Effects over the finished picture. R.rush 0…1 = speed blur at the edges, R.cold = the look of slow motion, R.hole = [across, up, size] of a black hole. */
   R.end = () => {
     if (!post) return; const { A, B, C, L } = T, w = R.width, h = R.height, big = R.fx >= 2; gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, A.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]);
@@ -320,7 +322,7 @@ export function createRenderer(canvas, photos, post = true) {
       for (const k of [1, 2.2]) { pass(fx.blur, B, C, (U) => gl.uniform2f(U.uPx, k / B.w, 0)); pass(fx.blur, C, B, (U) => gl.uniform2f(U.uPx, 0, k / B.h)); }
     }
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, B.t); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, L.t); gl.activeTexture(gl.TEXTURE0);
-    pass(fx.grade, A, null, (U) => { gl.uniform1i(U.uB, 9); gl.uniform1i(U.uL, 10); gl.uniform1f(U.uRush, big ? R.rush : 0); gl.uniform1f(U.uRay, ray); gl.uniform1f(U.uBloom, big ? 1 : 0); gl.uniform1f(U.uT, R.time % 7); gl.uniform1f(U.uAsp, R.asp); });
+    pass(fx.grade, A, null, (U) => { gl.uniform1i(U.uB, 9); gl.uniform1i(U.uL, 10); gl.uniform1f(U.uRush, big ? R.rush : 0); gl.uniform1f(U.uRay, ray); gl.uniform1f(U.uBloom, big ? 1 : 0); gl.uniform1f(U.uT, R.time % 7); gl.uniform1f(U.uAsp, R.asp); gl.uniform1f(U.uCold, R.cold); gl.uniform3fv(U.uHole, R.hole || [0, 0, 0]); });
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
   };
   /** Is a ball in front of the camera at all? */

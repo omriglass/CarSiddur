@@ -1,0 +1,67 @@
+// What the eight special powers look like. Everything is light and the meshes of buildBits; the rules are in race.js.
+import { MAT, rgb } from "./gl.js";
+import { RULES } from "./race.js";
+import { CARS } from "./sim.js";
+import { drawCarModel } from "./carkit.js";
+const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), SIN = Math.sin, COS = Math.cos, TAU = 6.28319;
+const GREEN = [0.45, 1, 0.3], GOLD = [1, 0.75, 0.25], VIOLET = [0.62, 0.3, 1], RED = [1, 0.16, 0.08], FIRE = [1, 0.5, 0.12];
+
+export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat, size }) {
+  const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o });
+  const near = (o, r = 200) => R.sees(o.x, o.z, 12) && Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]) < r;
+  const wagon = (w, yaw, extra) => R.draw(M.wagon, { x: w.x, z: w.z, yaw, tex: flat.surf, mat: MAT.built, gloss: 0.3, ...extra });
+  const bruno = CARS[0];
+  /** Where a rocket of the barrage is, u = 0 (roof) … 1 (road). */
+  const path = (m, u) => ({ x: lerp(m.x0, m.x, u ** 1.4), z: lerp(m.z0, m.z, u ** 1.4), y: 1.9 * (1 - u) + 0.3 * u + 19 * 4 * u * (1 - u) * 0.8 });
+  return {
+    /** Shadows on the ground of what is solid. */
+    shadows(cars, hazards) { const o = { mat: MAT.cast, alpha: 0.62, both: true, tex: undefined }; for (const c of cars) if (c.cars) for (const w of c.cars) if (near(w, 120)) R.draw(M.wagon, { x: w.x, z: w.z, yaw: w.th, ...o }); for (const h of hazards) if (h.kind === "wagon" && near(h, 120)) R.draw(M.wagon, { x: h.x, z: h.z, yaw: h.yaw, ...o }); },
+    solids(cars, hazards, minis) {
+      for (const c of cars) if (c.cars) c.cars.forEach((w) => near(w) && wagon(w, w.th)); for (const h of hazards) if (h.kind === "wagon" && near(h)) wagon(h, h.yaw);
+      for (const m of minis) if (near(m, 150)) { // toy-sized Brunos: they run in little hops, and hang on to the boot of their victim
+        const o = m.on && cars[m.k], k = m.id * 1.7, hop = Math.abs(SIN(G.t * 13 + k)) * 0.35; let x = m.x, y = hop, z = m.z, yaw = m.th + SIN(G.t * 9 + k) * 0.25; if (o) { const back = o.spec.size[0] / 2 + 0.45; x = o.x - SIN(o.th) * back; z = o.z - COS(o.th) * back; y = 0.55 + (o.alt || 0) + hop * 0.6; yaw = o.th + SIN(G.t * 15) * 0.5; }
+        R.draw(M.shadow, { x, y: 0.05, z, yaw, sx: 0.5, sz: 0.9, mat: MAT.shade, tex: flat.car, alpha: 0.7, both: true }); drawCarModel(R, models.bruno, { x, y, z, yaw, s: 0.42, color: bruno.color, flag: null, spin: G.t * 30, roll: SIN(G.t * 11 + k) * 0.14, far: true }); for (const e of [-1, 1]) glow(x + COS(yaw) * e * 0.26 + SIN(yaw) * 0.85, y + 0.3, z - SIN(yaw) * e * 0.26 + COS(yaw) * 0.85, 0.2, [1, 0.95, 0.8], 0.8);
+      }
+      for (const c of cars) { const v = G.vis[c.i0]; if (v?.hatch > 0) { const p = v.pose; if (p) R.draw(M.hatch, { x: p.x, y: p.y + p.m.high * p.s - 0.02, z: p.z, yaw: p.yaw, s: 0.9, gloss: 0.4 }); } }
+      for (const h of hazards) if (h.kind === "cam" && near(h)) { const p = T.at(h.s), d = p.half + 1.2; R.draw(M.limit, { x: h.x + p.rx * d, y: 2.45, z: h.z + p.rz * d, yaw: p.th + Math.PI, paint: limitTex, gloss: 0.1, both: true }); }
+      for (const m of G.race.marks) if (m.x !== undefined && m.t > 0) { const u = 1 - m.t / RULES.barrage.first, a = path(m, u), b = path(m, Math.min(1, u + 0.02)); R.draw(M.rocket, { ...a, s: 1.35, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z) || 0.01), gloss: 0.8 }); }
+      for (const h of hazards) if (h.kind === "vortex" && near(h, 260)) { const q = open(h); R.draw(M.ball, { x: h.x, y: 1.9, z: h.z, s: 1.55 * q, tint: [0, 0, 0], gloss: 0 }); }
+      for (const p of G.race.portals) for (const [g, o] of [[p, 1], [p.out, 0.85]]) if (near(g, 260)) { const q = clamp(p.age * 4, 0, 1) * clamp(p.life * 4, 0, 1); R.draw(M.disc, { x: g.x, y: 2.7, z: g.z, yaw: g.th, s: 2.95 * q * o, mat: MAT.built, tex: skyTex, tint: [0.62, 0.5, 0.62], gloss: 0, both: true }); }
+      R.hole = null; for (const h of hazards) if (h.kind === "vortex" && near(h, 110)) { const a = R.project(h.x, 1.9, h.z); if (a && (!R.hole || a[2] < R.hole.far)) { R.hole = [a[0], 1 - a[1], (1.9 * open(h)) / (a[2] * R.tan) / 2]; R.hole.far = a[2]; } }
+    },
+    /** Light, after everything solid. */
+    lights(cars, hazards, waves) {
+      const t = G.t;
+      for (const c of cars) {
+        const v = G.vis[c.i0], p = v.pose; if (c.cars) for (const w of c.cars) if (near(w, 130)) { for (const e of [-1, 1]) for (const z of [-1.2, 1.2]) glow(w.x + COS(w.th) * e * 0.86 + SIN(w.th) * z, 1.82, w.z - SIN(w.th) * e * 0.86 + COS(w.th) * z, 0.24, e * z > 0 ? GOLD : [1, 0.3, 0.2], 0.55 + 0.45 * SIN(t * 14 + z + w.x * 0.3)); if (Math.random() < 0.6) { const e = Math.random() < 0.5 ? -1 : 1; glow(w.x + COS(w.th) * e * 0.8, 0.12 + Math.random() * 0.25, w.z - SIN(w.th) * e * 0.8, 0.35, GOLD, 0.9); } }
+        if (c.leap > 0 && near(c)) for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU + t * 5; glow(c.x + COS(a) * 1.6, c.alt * ((k % 5) / 5) + 0.3, c.z + SIN(a) * 1.6, 0.4, GREEN, 0.7); }
+        if (c.slowmo > 0 && v.trail) v.trail.forEach((q, n) => { const k = n / v.trail.length; if (near(q, 120) && n > 3 && n < v.trail.length - 1) { R.draw(models[c.spec.id].far, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, s: size, paint: models[c.spec.id].paint, tint: [1, 0.72, 0.16], alpha: 0.1 + 0.4 * (k - 0.4), gloss: 0.3 }); glow(q.x, 0.8 + q.y, q.z, 1.9, [1, 0.55, 0], 0.3 * k); } });
+        if (c.slowmo > 0 && near(c)) R.draw(M.ball, { x: c.x, y: 0.8 + highY0(c), z: c.z, yaw: c.th, sx: 1.6, sy: 1.5, sz: 3, tint: [1, 0.55, 0.02], mat: MAT.bubble, alpha: 1 });
+        if (c.slowed > 0 && near(c, 90)) for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU - t * 0.6; glow(c.x + COS(a) * 2.2, 1 + (c.alt || 0) + SIN(t + k) * 0.2, c.z + SIN(a) * 2.2, k % 3 ? 0.1 : 0.24, [0.6, 0.85, 1], 0.8); }
+        if (c.skyway > 0 || (v.deckT > 0 && c.alt > 0.4)) { // the toll road: built in front of the car, falling to pieces behind it
+          const H = RULES.skyway.high, age = v.deckT || 0, n = Math.floor(c.s / 3); for (let k = -10; k < 26; k++) { const q = T.on((n + k) * 3, v.deck ?? c.d); if (!R.sees(q.x, q.z)) continue; const drop = Math.max(0, -2 - k), up = clamp(age * 2.2 - k * 0.05, 0, 1) * clamp(c.skyway * 3, 0, 1), y = H * up - 0.12 - drop * drop * 0.09, al = (k < -2 ? 1 - drop / 9 : 1 - Math.max(0, k) / 30) * up; if (y > 0 && al > 0) light(M.deck, { x: q.x, y, z: q.z, yaw: q.th + drop * 0.05 * (k % 2 ? 1 : -1), roll: drop * 0.12 * (k % 2 ? 1 : -1), tint: [1, 0.9, 1.25], alpha: al }); }
+        }
+        if (v.hatch > 0 && p) for (let k = 0; k < 3; k++) sprite(p.x + (Math.random() - 0.5), p.y + p.m.high + 0.3 + k * 0.4, p.z + (Math.random() - 0.5), 0.8, [0.75, 0.73, 0.7], 0.25);
+      }
+      for (const h of hazards) if (h.kind === "vortex" && near(h, 260)) {
+        const q = open(h), y = 1.9; for (const [s, pitch, roll, tint, a] of [[3.6, 0.32, 0.1, FIRE, 1], [3.1, 0.32, 0.1, [1, 0.85, 0.6], 1], [4.6, 0.36, 0.06, VIOLET, 0.7], [2.1, 1.45, 0.1, [1, 0.8, 0.5], 0.8]]) light(M.ring, { x: h.x, y, z: h.z, s: s * q * (1 + 0.03 * SIN(t * 9 + s)), pitch: pitch + 0.06 * SIN(t * 2), roll, yaw: t * 1.6, tint, alpha: a });
+        for (let k = 0; k < 34; k++) { const u = (t * 0.55 + k * 0.618) % 1, r = lerp(RULES.vortex.pull * 0.8, 1.6, u ** 0.7) * q, a = k * 2.4 + u * 7; glow(h.x + COS(a) * r, lerp(0.2, y, u), h.z + SIN(a) * r, 0.12 + 0.22 * u, k % 3 ? FIRE : VIOLET, 0.25 + 0.7 * u); } light(M.ring, { x: h.x, y: 0.07, z: h.z, s: RULES.vortex.pull * (1 - ((t * 0.7) % 1) * 0.75) * q, tint: VIOLET, alpha: 0.5 * ((t * 0.7) % 1) });
+        const u = cars[h.by]; if (u && near(u)) { const b = u.spec.size[0] / 2 + 0.15; glow(u.x - SIN(u.th) * b, 0.9, u.z - COS(u.th) * b, 0.9 + 0.12 * SIN(t * 20), VIOLET, 0.8); }
+      }
+      for (const p of G.race.portals) for (const [g, tint, o] of [[p, FIRE, 1], [p.out, [0.3, 0.7, 1], 0.85]]) if (near(g, 260)) {
+        const q = clamp(p.age * 4, 0, 1) * clamp(p.life * 4, 0, 1) * o, c = COS(g.th), s = SIN(g.th); light(M.hoop, { x: g.x, y: 2.7, z: g.z, yaw: g.th, s: 3.1 * q, tint, alpha: 1 }); light(M.hoop, { x: g.x, y: 2.7, z: g.z, yaw: g.th, s: 2.85 * q, roll: t, tint: [1, 0.9, 0.7], alpha: 0.6 });
+        for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU + t * 3.2, r = (3.1 + 0.35 * SIN(k * 5.1 + t * 11)) * q, u = COS(a) * r; glow(g.x + c * u, 2.7 + SIN(a) * r, g.z - s * u, 0.28 + 0.2 * SIN(k * 3 + t * 8), tint, 0.85); } light(M.ring, { x: g.x, y: 0.07, z: g.z, sx: 3.4 * q, sz: 2 * q, yaw: g.th, tint, alpha: 0.6 });
+      }
+      for (const m of G.race.marks) if (m.x !== undefined && m.t > 0) {
+        const B = RULES.barrage, u = 1 - m.t / B.first, blink = m.t < 0.4 ? 0.6 + 0.4 * SIN(t * 50) : 1; if (near(m)) { light(M.ring, { x: m.x, y: 0.08, z: m.z, s: B.hit, tint: RED, alpha: blink }); light(M.ring, { x: m.x, y: 0.09, z: m.z, s: B.hit * (1 - u) + 0.3, tint: [1, 0.6, 0.3], alpha: 0.9 }); light(M.wallRing, { x: m.x, y: 0.05, z: m.z, sx: B.hit, sz: B.hit, sy: 1.1, tint: RED, alpha: 0.5 * blink }); }
+        const a = path(m, u); glow(a.x, a.y, a.z, 0.9, [1, 0.8, 0.45], 1); for (let k = 1; k < 13; k++) { const w = u - k * 0.028; if (w < 0) break; const q = path(m, w); (k < 3 ? glow : sprite)(q.x, q.y, q.z, 0.3 + k * 0.09, k < 3 ? FIRE : [0.8, 0.76, 0.72], k < 3 ? 0.9 : 0.42 * (1 - k / 13)); }
+      }
+      for (const w of waves) { // a shock wave (green, low, with dust) or a wave of slow time (gold and blue, high and thin)
+        const a = clamp(1.25 - w.r / w.reach, 0, 1), q = w.kind === "quake"; if (w.r < 0.3) continue; light(M.ring, { x: w.x, y: 0.09, z: w.z, s: w.r, tint: q ? GREEN : GOLD, alpha: a * 0.75 }); light(M.wallRing, { x: w.x, y: 0.05, z: w.z, sx: w.r, sz: w.r, sy: q ? 2.2 : 5, tint: q ? GREEN : [0.45, 0.75, 1], alpha: a * (q ? 0.8 : 0.5) }); if (q) light(M.ring, { x: w.x, y: 0.08, z: w.z, s: w.r * 0.8, tint: GOLD, alpha: a * 0.6 });
+        if (q) for (let k = 0; k < 40; k++) { const b = (k / 40) * TAU + w.id, r = w.r * (0.93 + 0.1 * Math.random()), x = w.x + COS(b) * r, z = w.z + SIN(b) * r; if (R.sees(x, z)) sprite(x, 0.5 + Math.random() * 0.8, z, 1.1, [0.5, 0.44, 0.35], 0.4 * a); }
+      }
+    },
+  };
+  function highY0(c) { return (c.alt || 0) + (c.hop > 0 ? 0.6 : 0); }
+  function open(h) { return clamp(h.age * 2.2, 0, 1) * clamp(h.life * 2.5, 0, 1); }
+}

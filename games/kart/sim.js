@@ -25,14 +25,14 @@ export const FEEL = {
  *  model = a body from cars/; size = length and width on the track; battery = drifting fills the tank;
  *  even = a hidden touch on top speed that makes the cars win equally often (found by sim.test.mjs). */
 export const CARS = [
-  { id: "bruno", model: "mazda2", fuel: "petrol", even: 1.0064, size: [3.75, 1.56], name: "ברונו", color: 0xf4f3ee, flag: "blue", speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
-  { id: "shrek", model: "p2008", fuel: "petrol", even: 0.9934, size: [3.96, 1.63], name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
-  { id: "hushi", model: "megane", fuel: "diesel", even: 1.0128, size: [4.26, 1.67], name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "rita", model: "focus", fuel: "petrol", even: 1.0058, size: [4.30, 1.68], name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
-  { id: "silvia", model: "arkana", fuel: "petrol", even: 0.9958, size: [4.20, 1.67], name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
-  { id: "marisa", model: "megane", fuel: "diesel", even: 0.9868, size: [4.26, 1.67], name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "tosia", model: "combo", fuel: "diesel", even: 1.0102, size: [4.05, 1.70], name: "טוסיה", color: 0xf4f3ee, flag: "orange", speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
-  { id: "michel", model: "tiggo8", fuel: "petrol", battery: true, even: 0.9872, size: [4.34, 1.71], name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
+  { id: "bruno", model: "mazda2", fuel: "petrol", even: 1.0194, size: [3.75, 1.56], name: "ברונו", color: 0xf4f3ee, flag: "blue", speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
+  { id: "shrek", model: "p2008", fuel: "petrol", even: 1.0018, size: [3.96, 1.63], name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
+  { id: "hushi", model: "megane", fuel: "diesel", even: 1.0097, size: [4.26, 1.67], name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "rita", model: "focus", fuel: "petrol", even: 1.0041, size: [4.30, 1.68], name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
+  { id: "silvia", model: "arkana", fuel: "petrol", even: 0.9886, size: [4.20, 1.67], name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
+  { id: "marisa", model: "megane", fuel: "diesel", even: 0.9785, size: [4.26, 1.67], name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "tosia", model: "combo", fuel: "diesel", even: 1.0022, size: [4.05, 1.70], name: "טוסיה", color: 0xf4f3ee, flag: "orange", speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
+  { id: "michel", model: "tiggo8", fuel: "petrol", battery: true, even: 0.9909, size: [4.34, 1.71], name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
 ];
 const mul = (v, per) => 1 + (v - 3) * per;
 
@@ -49,8 +49,8 @@ export function newCar(track, spec, slot = 0) {
 export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Math.PI) * F.hopHigh : 0);
 
 /** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool }. Returns event names for sound and effects. */
-export function stepCar(c, input, track, F = FEEL) {
-  const ev = [], k = c.spec, dt = DT;
+export function stepCar(c, input, track, F = FEEL, dt = DT) { // a shorter dt = slow motion for this car alone
+  const ev = [], k = c.spec;
   const top0 = F.top * mul(k.speed, 0.011) * (k.even || 1), turn = F.turn * mul(k.handling, 0.05), grip = F.grip * mul(k.handling, 0.06), pull = F.accel * mul(k.accel, 0.14);
   const steer = c.hit > 0 ? 0 : Math.max(-1, Math.min(1, input.steer || 0)), press = input.drift && !c.held; c.held = !!input.drift;
   c.st += (steer - c.st) * Math.min(1, F.steerIn * dt);
@@ -107,7 +107,7 @@ export function stepCar(c, input, track, F = FEEL) {
 
   // laps: progress only counts forward, so driving back and forth over the line gives nothing
   if (!c.done) {
-    c.t += dt;
+    c.t += DT;
     if (c.prog >= c.lap * track.len) {
       if (c.lap > 0) { c.laps.push(c.t - c.lapStart); ev.push(c.lap >= track.laps ? "finish" : "lap"); }
       c.lapStart = c.lap > 0 ? c.t : 0;
