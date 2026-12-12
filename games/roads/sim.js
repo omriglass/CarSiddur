@@ -38,7 +38,7 @@ export class Sim {
     this.adj = new Map(); // explicit road links: key -> Set of linked keys (8 directions)
     this.history = [];
     this.viewRect = null; // set by the camera: buildings only appear inside it
-    this.inv = { roads: 40, bridges: 2, hwy: 0, round: 0, light: 0 };
+    this.inv = { roads: 32, bridges: 2, hwy: 0, round: 0, light: 0 };
     this.slotBonus = 0;
     this.cars = [];
     this.time = 0; this.hours = 8; this.weekIndex = 0;
@@ -310,7 +310,7 @@ export class Sim {
   }
   endOfWeek() {
     this.weekIndex++;
-    this.inv.roads += 20; this.inv.bridges += 1;
+    this.inv.roads += 8;
     this.pending_ = this.makeOptions();
   }
   spawn(dH) {
