@@ -428,6 +428,10 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   if (ui.drag) ui.drag.contactHead = marks.some((m) => m.head);
   const nl = nightLevel(sim.hour);
   if (nl > 0.02) { G.fillStyle = `rgba(20,30,70,${(nl * 0.22).toFixed(3)})`; G.fillRect(0, TOP, L.W, L.H - TOP - BOTTOM); }
+  if (!sim.over) for (const [i, full] of sim.alarm) { // about to overflow: a red wave around it
+    const b = sim.B[i], w = (now * (1 + full)) % 1; G.globalAlpha = (1 - w) * 0.9; G.strokeStyle = BAD; G.lineWidth = 4;
+    G.beginPath(); G.arc(L.x0 + (b.x + b.w / 2) * cs, L.y0 + (b.y + b.h / 2) * cs, (Math.max(b.w, b.h) * 0.6 + w * 0.9) * cs, 0, 6.28); G.stroke(); G.globalAlpha = 1;
+  }
   if (sim.over) { const b = sim.B[sim.over.i], rr = (Math.max(b.w, b.h) * 0.75 + 0.12 * Math.sin(now * 5)) * cs; G.strokeStyle = BAD; G.lineWidth = 5; G.beginPath(); G.arc(L.x0 + (b.x + b.w / 2) * cs, L.y0 + (b.y + b.h / 2) * cs, rr, 0, 6.28); G.stroke(); } // where it broke
   for (const f of fx) {
     const a = f.age, x = cellX(L, f.x), y = cellY(L, 0, f.y);

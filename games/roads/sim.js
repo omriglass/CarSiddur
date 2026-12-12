@@ -10,6 +10,7 @@ const GAP = 0.45; // spacing between cars on one road piece (in cells)
 const INF = 1e9;
 export const key = (x, y) => y * COLS + x;
 export const REVEAL_FIRST = 28, REVEAL_EVERY = 25, FILL_EVERY = 8, LIGHT_PERIOD = 3.5, GRACE = 30;
+export const ALARM_AT = 0.35; // from here a filling ring is heard and seen
 export const HOUSE_CAP = 2, HOME_CAP = 3; // trips waiting at home beyond this start the ring
 export const RATE = 0.019; // trips per game hour per home weight and kind share (before the weekly ramp)
 
@@ -51,6 +52,7 @@ export class Sim {
     this.viewRect = null; // set by the camera: buildings only appear inside it
     this.inv = { roads: 32, bridges: 2, hwy: 0, round: 0, light: 0 };
     this.slotBonus = 0;
+    this.alarm = new Map(); // homes and places about to overflow, getting worse right now: index -> how full the ring is
     AIR.clear(); this.overs = new Map(); this.airId = COLS * ROWS; // overpasses: id -> { a, b, nodes }
     this.lights = new Map(); // junction cell -> { axis, since, clearing }
     this.cars = [];
@@ -432,13 +434,13 @@ export class Sim {
   }
   updateRings(dt) {
     const fill = this.weekIndex === 0 ? 38 : 28;
+    this.alarm.clear();
     this.B.forEach((b, i) => {
       if (!this.active[i]) return;
       const bad = b.kind === "home" ? this.pending[i].length > (b.house ? HOUSE_CAP : HOME_CAP) : this.queueLen[i] >= 2;
       if (bad && this.time > GRACE) {
-        const before = this.ring[i];
-        this.ring[i] = Math.min(1, before + dt / fill);
-        if (Math.floor(before * 10) !== Math.floor(this.ring[i] * 10) && this.ring[i] > 0.4) this.events.push({ type: "warn", i });
+        this.ring[i] = Math.min(1, this.ring[i] + dt / fill);
+        if (this.ring[i] >= ALARM_AT) this.alarm.set(i, this.ring[i]);
         if (this.ring[i] >= 1) { this.over = { i }; this.events.push({ type: "over", i }); }
       } else this.ring[i] = Math.max(0, this.ring[i] - dt / 12);
     });

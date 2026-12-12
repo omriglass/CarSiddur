@@ -13,7 +13,7 @@ let sim = null, st = null, fx = [], toast = null, tool = "road", tut = null;
 let fakeSeed = Number(localStorage.getItem("roads_seed")) || 1;
 let ui = { buttons: [] }, cards = [], overAt = 0;
 let ptr = null, drag = null, erase = null, held = false, lastRoads = 0, pulse = 0, pulseGood = true;
-let lookAt = 0, over = null;
+let tickIn = 0, lookAt = 0, over = null;
 const fingers = new Map(); // looking around: pointer id -> { x, y }
 let cam = { cx: 6.5, cy: 11.5, z: 40 };
 
@@ -324,7 +324,6 @@ function handleEvents() {
     else if (e.type === "house") { const d = sim.B[e.i]; fx.push({ type: "pop", x: d.x, y: d.y, age: 0 }); }
     else if (e.type === "full") say("כל המקומות נפתחו. מעכשיו הביקוש רק עולה!", 4);
     else if (e.type === "armed") { if (tut && tut.step === 0) { tut.step = 1; tut.t = 0; } A.pluck(); }
-    else if (e.type === "warn") A.warn();
     else if (e.type === "over") {
       A.over(); overAt = performance.now();
       if (sim.delivered > best(mode)) localStorage.setItem("roads_best_" + mode, String(sim.delivered));
@@ -350,6 +349,8 @@ function frame(t) {
     }
     S.applyCamera(L, cam); sim.viewRect = S.viewRect(L);
     for (let i = fast ? 2 : 1; i > 0; i--) { sim.update(dt); handleEvents(); if (screen !== "play") break; }
+    const worst = Math.max(0, ...sim.alarm.values()); // the clock ticks while a ring is filling, faster near the end
+    if (worst && screen === "play") { tickIn -= dt; if (tickIn <= 0) { A.tick(worst); tickIn = 0.95 - 0.7 * worst; } } else tickIn = 0;
     if (toast) toast.left -= dt;
     for (const f of fx) f.age += dt;
     fx = fx.filter((f) => f.age < 1.3).slice(-30);

@@ -41,7 +41,13 @@ export function pluck() {
 export const draw = () => tone(196, { type: "sine", dur: 0.06, vol: 0.05 });
 export const erase = () => tone(150, { type: "square", dur: 0.08, vol: 0.04 });
 export const nope = () => tone(110, { type: "square", dur: 0.14, vol: 0.06, slide: 0.8 });
-export const warn = () => tone(740, { type: "sine", dur: 0.08, vol: 0.05 });
+// a ticking clock while a ring is filling up: tick, tock, and louder as it gets worse (0..1)
+let tock = false;
+export const tick = (level) => {
+  tock = !tock;
+  const f = tock ? 1150 : 1500, v = 0.1 + 0.16 * level;
+  tone(f, { type: "square", dur: 0.035, vol: v * 0.5, slide: 0.6 }); tone(f * 2.1, { type: "triangle", dur: 0.025, vol: v });
+};
 export const newDest = () => { tone(392, { dur: 0.35 }); tone(587.3, { dur: 0.5, delay: 0.12 }); };
 export const upgrade = () => { tone(329.6, { dur: 0.3 }); tone(440, { dur: 0.3, delay: 0.1 }); tone(659.3, { dur: 0.6, delay: 0.2 }); };
 export const over = () => { tone(293.7, { dur: 0.7, slide: 0.5, vol: 0.2 }); tone(220, { dur: 1.0, delay: 0.25, slide: 0.5, vol: 0.2 }); };
