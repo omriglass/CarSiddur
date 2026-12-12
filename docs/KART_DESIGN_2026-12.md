@@ -154,9 +154,9 @@ copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
 ### 5.1 Real cars as toy models
 
-Models and fuels are from the owner (2026-12-12). **Still missing:** every car's colour, the approximate year (the body
+Models and fuels are from the owner (2026-12-12). Colours: מריסה light grey, חושי dark grey. **Still missing:** the other six colours, the approximate year (the body
 shape of the Mazda 2, Focus, Combo and 2008 changed a lot between generations), the exact Chery model, and whether its
-roof really opens. The game's colours are placeholders until then. Seven different bodies are needed, not eight.
+roof really opens. The other colours in the game are placeholders until then. Seven different bodies are needed, not eight.
 
 ### D12 — How are the models made?
 
@@ -287,7 +287,7 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 ## 11. Still open
 
-1. Car colours, years, and which Chery (§5.1). Blocks the models only.
+1. Six car colours, years, and which Chery (§5.1). Blocks the models only.
 2. D13 and D14, fuel. Blocks M2.
 3. Names: the game, the abilities and the items are proposals.
 
