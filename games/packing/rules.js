@@ -1,5 +1,5 @@
 // Pure packing rules: car geometry, placement checks, a small backtracking solver. No DOM.
-export const COLS = 4, CELL = 0.68, HALF_H = 0.24;
+export const COLS = 4, CELL = 0.68, HALF_H = 0.24, TY = 10; // trailer cells live at y = TY, TY+1 (x 1..2)
 
 // def: {name, largeTrunk, towHitch, configs:[{a,c,b}], fold?: [[seatIndex,...],...], middleRule?}
 export function buildCar(def) {
@@ -39,7 +39,7 @@ export function buildCar(def) {
   return {
     name: def.name, largeTrunk: !!def.largeTrunk, towHitch: !!def.towHitch, configs: cfgs, total, seats, fold,
     middleRule: !!(def.middleRule || def.name === "ברונו") && !!mid, middleId: mid ? mid.id : null, frontPass: seats[1].id,
-    trunk, rearY: y0 - 0.12, hitch: { x: 0, y: y0 - 0.45 },
+    trunk, rearY: y0 - 0.12, hitch: { x: 0, y: y0 - 0.45 }, trailer: def.towHitch ? { id: "tr", seats: [], cols: [1, 2], trailer: true } : null,
   };
 }
 
@@ -60,6 +60,7 @@ const seatById = (car, id) => car.seats.find((s) => s.id === id);
 
 export function cellOpen(car, folded, x, y) {
   const t = car.trunk;
+  if (y >= TY) return !!car.trailer && folded.has("tr") && y < TY + 2 && x >= 1 && x <= 2;
   if (x < 0 || y < 0 || x >= t.cols || y >= t.gridRows) return false;
   if (y < t.rows) return car.largeTrunk ? true : y === 0;
   return car.fold.some((g) => folded.has(g.id) && g.cols.includes(x));
@@ -95,7 +96,7 @@ export function check(car, ib, pl, folded, item, target) {
   const person = isPerson(item), kid = isKid(item);
   const placed = Object.entries(pl).filter(([id]) => id !== item.id).map(([id, p]) => ({ item: ib[id], p }));
   if (target.t === "seat") {
-    if (!person) return { code: item.type === "tow" ? "towSpot" : "luggageSeat" };
+    if (!person) return { code: "luggageSeat" };
     const ids = seatsOf(target), seats = ids.map((i) => seatById(car, i));
     const seat = seats[0];
     const occ = occupancy(car, ib, pl, item.id);
@@ -144,11 +145,12 @@ export function check(car, ib, pl, folded, item, target) {
   }
   if (target.t === "trunk") {
     if (person) return { code: "personTrunk" };
-    if (item.type === "tow") return { code: "towSpot" };
-    if (isLarge(item) && !car.largeTrunk) return { code: "noLargeTrunk" };
     const cells = cellsOf(item, target);
-    if (cells.some(([x, y]) => x < 0 || y < 0 || x >= car.trunk.cols || y >= car.trunk.gridRows)) return { code: "luggageFit" };
-    if (cells.some(([x, y]) => !cellOpen(car, folded, x, y))) return { code: car.largeTrunk ? "luggageFit" : "closedCell" };
+    const inTr = cells.some(([, y]) => y >= TY);
+    if (isLarge(item) && !car.largeTrunk && !inTr) return { code: "noLargeTrunk" };
+    if (cells.some(([x, y]) => x < 0 || (y >= TY ? !car.trailer || y >= TY + 2 || x < 1 || x > 2 : y < 0 || x >= car.trunk.cols || y >= car.trunk.gridRows))) return { code: "luggageFit" };
+    if (cells.some(([, y]) => (y >= TY) !== inTr)) return { code: "luggageFit" };
+    if (cells.some(([x, y]) => !cellOpen(car, folded, x, y))) return { code: inTr ? "trailerOff" : car.largeTrunk ? "luggageFit" : "closedCell" };
     const m = cellStacks(ib, pl, item.id);
     const counts = cells.map(([x, y]) => (m[x + "," + y] || []).length);
     const occs = cells.flatMap(([x, y]) => m[x + "," + y] || []);
@@ -162,16 +164,10 @@ export function check(car, ib, pl, folded, item, target) {
     }
     return null;
   }
-  if (target.t === "hitch") {
-    if (item.type !== "tow") return { code: "towOnly" };
-    if (!car.towHitch) return { code: "towNoHitch" };
-    if (placed.some((o) => o.p.t === "hitch")) return { code: "hitchTaken" };
-    return null;
-  }
   return { code: "luggageSeat" };
 }
 
-export const required = (level) => level.items.filter((i) => !i.extra);
+export const required = (level) => level.items;
 export function driverOk(car, ib, pl) {
   const d = car.seats.find((s) => s.driver);
   return Object.entries(pl).some(([id, p]) => p.t === "seat" && p.seat === d.id && ib[id].type === "adult" && ib[id].drives !== false);
@@ -189,16 +185,102 @@ export function fussyBad(car, ib, pl) {
   return out;
 }
 export const byId = (items) => Object.fromEntries(items.map((i) => [i.id, i]));
+export const groupsOf = (car) => (car.trailer ? [...car.fold, car.trailer] : car.fold);
 
+// ---------------------------------------------------------------- loading order
+// Doors: 1 front doors (front seats), 2 back doors (bench, and the third row past the bench), 3 the trunk door (equipment, from the rear).
+// reach(): null when `item` can get to `target` right now, else {code, blockers:[itemIds], door:{kind,side}, cell?}.
+const sideOf = (x) => (x < -0.01 ? "L" : x > 0.01 ? "R" : "M");
+export function reach(car, ib, pl, folded, item, target) {
+  if (target.t === "seat") {
+    if (!isPerson(item)) return null;
+    const occ = occupancy(car, ib, pl, item.id);
+    const seats = seatsOf(target).map((i) => seatById(car, i));
+    const row1 = car.seats.filter((s) => s.row === 1).sort((a, b) => a.x - b.x);
+    let bad = null;
+    for (const s of seats) {
+      if (s.row === 0) continue;
+      let need; // seats that would have to be empty for a way in
+      if (s.row === 1) { if (s.nb.length < 2) continue; need = s.nb.map((i) => seatById(car, i)); }
+      else need = sideOf(s.x) === "L" ? [row1[0]] : sideOf(s.x) === "R" ? [row1[row1.length - 1]] : [row1[0], row1[row1.length - 1]];
+      if (need.some((q) => !occ[q.id])) continue;
+      const side = sideOf(s.x);
+      bad = { code: "rowBlocked", blockers: [...new Set(need.map((q) => occ[q.id].id))], door: { kind: 2, side: s.row === 1 && s.nb.length === 2 ? "B" : side === "M" ? "B" : side }, seatIds: need.map((q) => q.id) };
+      break;
+    }
+    return bad;
+  }
+  if (target.t !== "trunk") return null;
+  const cells = cellsOf(item, target), t = car.trunk;
+  const tall = {};
+  for (const [id, p] of Object.entries(pl)) if (id !== item.id && p.t === "trunk" && !ib[id].half) for (const [x, y] of cellsOf(ib[id], p)) (tall[x] ||= []).push([y, id]);
+  const row1 = car.seats.filter((s) => s.row === 1).sort((a, b) => a.x - b.x);
+  const occ = occupancy(car, ib, pl, item.id);
+  for (const [x, y] of cells) {
+    if (y >= TY) continue;
+    if (y < t.rows && folded.has("tr")) return { code: "trailerBlocks", blockers: [], door: { kind: 3, side: "M" }, cell: [x, y] };
+    if (y >= t.rows) { // a folded seat: through its side door when that side is empty, else through the trunk
+      const g = car.fold.find((q) => q.cols.includes(x));
+      let side = false;
+      if (!g || g.seats.some((i) => seatById(car, i).row === 1)) side = true;
+      else { const s = seatById(car, g.seats[0]); const q = sideOf(s.x) === "L" ? row1[0] : row1[row1.length - 1]; side = !occ[q.id]; }
+      if (side) continue;
+    }
+    const lim = Math.min(y, t.rows);
+    const blk = (tall[x] || []).filter(([yy]) => yy < lim && !cells.some(([cx, cy]) => cx === x && cy === yy));
+    if (blk.length) return { code: "trunkBlocked", blockers: [...new Set(blk.map((b) => b[1]))], door: { kind: 3, side: "M" }, cell: [x, y] };
+  }
+  return null;
+}
+
+export function openCells(car, folded) {
+  const out = [], t = car.trunk;
+  for (let y = 0; y < t.gridRows; y++) for (let x = 0; x < t.cols; x++) if (cellOpen(car, folded, x, y)) out.push([x, y]);
+  if (car.trailer && folded.has("tr")) for (let y = TY; y < TY + 2; y++) for (const x of [1, 2]) out.push([x, y]);
+  return out;
+}
+const heightMap = (ib, pl) => {
+  const m = {};
+  for (const [id, p] of Object.entries(pl)) if (p.t === "trunk") for (const [x, y] of cellsOf(ib[id], p)) m[x + "," + y] = (m[x + "," + y] || 0) + (ib[id].half ? 1 : 2);
+  return m;
+};
+export function fullOk(car, ib, pl, folded) {
+  const occ = occupancy(car, ib, pl, null);
+  for (const s of car.seats) { const g = foldOf(car, s.id); if (g && folded.has(g.id)) continue; if (!occ[s.id]) return false; }
+  const h = heightMap(ib, pl);
+  return openCells(car, folded).every(([x, y]) => h[x + "," + y] === 2);
+}
+export function goalOk(car, items, ib, pl, folded) {
+  return items.every((i) => pl[i.id]) && driverOk(car, ib, pl) && !fussyBad(car, ib, pl).length && fullOk(car, ib, pl, folded);
+}
+// which groups (folding seats, the trailer) may still change: {g, on, fixed}
+export function groupStates(car, ib, pl, folded) {
+  const seatOcc = new Set(), shelf = new Set(); let tr = false;
+  for (const [id, p] of Object.entries(pl)) {
+    if (p.t === "seat") seatsOf(p).forEach((s) => seatOcc.add(s));
+    else if (p.t === "trunk") for (const [x, y] of cellsOf(ib[id], p)) { if (y >= TY) tr = true; else if (y >= car.trunk.rows) shelf.add(x); }
+  }
+  return groupsOf(car).map((g) => {
+    const on = folded.has(g.id);
+    const busy = g.trailer ? on && tr : on ? g.cols.some((c) => shelf.has(c)) : g.seats.some((s) => seatOcc.has(s));
+    return { g, on, fixed: busy };
+  });
+}
+export const toggleReason = (car, ib, pl, folded, gid) => {
+  const st = groupStates(car, ib, pl, folded).find((q) => q.g.id === gid);
+  return st && st.fixed ? (st.g.trailer ? "trailerLoaded" : st.on ? "foldLoad" : "foldBusy") : null;
+};
+
+export const sig = (i) => [i.type, i.build || "", i.fussy ? "f" : "", i.drives === false ? "n" : "", i.half ? "h" : "", i.cells ? JSON.stringify(i.cells) : ""].join("|");
 function targetsFor(car, item) {
   const out = [];
-  if (item.type === "tow") return [{ t: "hitch" }];
   if (item.type === "luggage") {
     const seen = new Set();
+    const rowsList = [...Array(car.trunk.gridRows).keys()]; if (car.trailer) rowsList.push(TY, TY + 1);
     for (let rot = 0; rot < 4; rot++) {
       const key = JSON.stringify(rotCells(item.cells, rot).sort());
       if (seen.has(key)) continue; seen.add(key);
-      for (let ay = 0; ay < car.trunk.gridRows; ay++) for (let ax = 0; ax < car.trunk.cols; ax++) out.push({ t: "trunk", ax, ay, rot });
+      for (const ay of rowsList) for (let ax = 0; ax < car.trunk.cols; ax++) out.push({ t: "trunk", ax, ay, rot });
     }
     return out;
   }
@@ -211,64 +293,142 @@ function targetsFor(car, item) {
   return out;
 }
 
-const sig = (i) => [i.type, i.build || "", i.fussy ? "f" : "", i.drives === false ? "n" : "", i.half ? "h" : "", i.cells ? JSON.stringify(i.cells) : ""].join("|");
-function subsets(ids) { const out = [[]]; for (const id of ids) for (const s of [...out]) out.push([...s, id]); return out.sort((a, b) => a.length - b.length); }
-
-// Search every folding choice; onFull(pl, folded) returns true to stop. Returns nodes used.
-function search(car, items, fixed, fixedFolded, cap, onFull) {
-  const ib = byId(items);
-  const w = (i) => ({ luggage: 0, tow: 1, adult: 2, childSeat: 3, booster: 4 }[i.type]) * 10 + (i.type === "luggage" ? -i.cells.length * (i.half ? 0.5 : 1) : i.build === "wide" ? -5 : i.build === "slim" ? 4 : i.drives === false ? 1 : 2);
-  const order = items.filter((i) => !fixed[i.id]).sort((a, b) => w(a) - w(b) || (a.id < b.id ? -1 : 1));
-  const tg = order.map((i) => targetsFor(car, i));
-  let nodes = 0, stop = false;
-  { // quick capacity prechecks (most unsatisfiable draws die here)
-    const seatsNeeded = items.reduce((a, i) => a + (isPerson(i) ? (i.build === "wide" ? 2 : 1) : 0), 0);
-    if (seatsNeeded > car.total + 1) return 0;
-    const full = items.filter((i) => i.type === "luggage" && !i.half).reduce((a, i) => a + i.cells.length, 0);
-    const half = items.filter((i) => i.type === "luggage" && i.half).reduce((a, i) => a + i.cells.length, 0);
-    const open = (car.largeTrunk ? car.trunk.rows * COLS : COLS) + COLS;
-    if (full + half / 2 > open) return 0;
-    if (!car.largeTrunk && items.some((i) => isLarge(i))) return 0;
-    if (items.some((i) => i.type === "tow") && !car.towHitch) return 0;
+// exact cover of the uncovered cell heights by the remaining pieces (order ignored): a cheap necessary condition
+const tileMemo = new Map();
+const variants = (item) => {
+  if (item._v) return item._v;
+  const seen = new Set(), out = [];
+  for (let rot = 0; rot < 4; rot++) {
+    const c = rotCells(item.cells, rot).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const k = JSON.stringify(c); if (seen.has(k)) continue; seen.add(k); out.push(c);
   }
-  for (const fs of subsets(car.fold.map((g) => g.id))) {
-    if (fixedFolded.some((f) => !fs.includes(f))) continue;
-    const folded = new Set(fs), pl = { ...fixed };
-    const tgs = tg.map((list, k) => list.filter((t) => !check(car, ib, {}, folded, order[k], t)));
-    const rec = (k, lastIdx) => {
-      if (stop || ++nodes > cap) return;
-      if (k === order.length) {
-        if (!driverOk(car, ib, pl) || fussyBad(car, ib, pl).length) return;
-        if (onFull({ ...pl }, fs)) stop = true;
-        return;
+  Object.defineProperty(item, "_v", { value: out, enumerable: false });
+  return out;
+};
+function tileable(dem, pieces) {
+  const keyCells = Object.keys(dem).filter((k) => dem[k] > 0).sort();
+  const key = keyCells.map((k) => k + ":" + dem[k]).join(" ") + "|" + pieces.map(sig).sort().join(";");
+  if (tileMemo.has(key)) return tileMemo.get(key);
+  const cells = keyCells.map((k) => k.split(",").map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const d = { ...dem };
+  const left = [...pieces];
+  const rec = () => {
+    const c = cells.find(([x, y]) => d[x + "," + y] > 0);
+    if (!c) return left.length === 0;
+    const tried = new Set();
+    for (let i = 0; i < left.length; i++) {
+      const p = left[i], sg = sig(p); if (tried.has(sg)) continue; tried.add(sg);
+      for (const v of variants(p)) {
+        const dx = c[0] - v[0][0], dy = c[1] - v[0][1];
+        const need = p.half ? 1 : 2;
+        if (!v.every(([x, y]) => (p.half ? (d[x + dx + "," + (y + dy)] || 0) >= 1 : d[x + dx + "," + (y + dy)] === 2))) continue;
+        v.forEach(([x, y]) => { d[x + dx + "," + (y + dy)] -= need; });
+        left.splice(i, 1);
+        const ok = rec();
+        left.splice(i, 0, p);
+        v.forEach(([x, y]) => { d[x + dx + "," + (y + dy)] += need; });
+        if (ok) return true;
       }
-      const it = order[k];
-      const same = k > 0 && sig(order[k - 1]) === sig(it);
-      for (let t = same ? lastIdx + 1 : 0; t < tgs[k].length && !stop && nodes <= cap; t++) {
-        const target = tgs[k][t]; nodes++;
-        if (check(car, ib, pl, folded, it, target)) continue;
-        pl[it.id] = it.type === "luggage" ? { ...target, z: stackLevel(car, ib, pl, it, target) } : target;
-        rec(k + 1, t);
-        delete pl[it.id];
-      }
-    };
-    rec(0, -1);
-    if (stop || nodes > cap) break;
-  }
-  return nodes;
-}
-// first solution: { pl, folded:[ids] } or null
-export function solve(car, items, fixed = {}, fixedFolded = [], cap = 8000) {
-  const T0 = performance.now(); if (globalThis.__t) globalThis.__t.ns++;
-  let res = null;
-  search(car, items, fixed, fixedFolded, cap, (pl, folded) => { res = { pl, folded }; return true; });
-  if (globalThis.__t) globalThis.__t.solve += performance.now() - T0;
+    }
+    return false;
+  };
+  const res = rec();
+  if (tileMemo.size > 200000) tileMemo.clear();
+  tileMemo.set(key, res);
   return res;
 }
-// number of distinct full solutions, up to `limit` (difficulty gauge)
-export function countSolutions(car, items, limit = 30, cap = 4000) {
-  const seen = new Set();
-  search(car, items, {}, [], cap, (pl, folded) => { seen.add(JSON.stringify([folded, Object.keys(pl).sort().map((k) => [k, pl[k]])])); return seen.size >= limit; });
-  return seen.size;
+
+const assignments = (gs) => {
+  const free = gs.filter((s) => !s.fixed);
+  const out = [];
+  for (let m = 0; m < 1 << free.length; m++) {
+    const f = new Set(gs.filter((s) => s.fixed && s.on).map((s) => s.g.id));
+    free.forEach((s, i) => { if (m & (1 << i)) f.add(s.g.id); });
+    out.push(f);
+  }
+  return out;
+};
+
+// The search over loading orders. Moves: place one item (check + reach) or toggle a group (fold a seat, hitch the trailer).
+// alive(state) = some order of moves reaches a full car. Memoised; identical items are placed lowest id first.
+export function makeSearch(car, items, cap = 120000) {
+  const ib = byId(items);
+  const allOn = new Set(groupsOf(car).map((g) => g.id));
+  const tg = {};
+  for (const i of items) tg[i.id] = targetsFor(car, i).filter((t) => !check(car, ib, {}, i.type === "luggage" ? allOn : new Set(), i, t));
+  const memo = new Map();
+  const S = { car, items, ib, nodes: 0, cap, incomplete: false, memo, goals: new Set(), dead: 0, total: 0, states: 0, maxGoals: Infinity };
+  const keyOf = (pl, folded) => {
+    const gs = groupStates(car, ib, pl, folded);
+    const p = Object.entries(pl).map(([id, t]) => sig(ib[id]) + "@" + JSON.stringify([t.t, t.seat, t.seat2, t.ax, t.ay, t.rot, t.z || 0])).sort().join(";");
+    return p + "#" + gs.map((s) => (s.fixed ? (s.on ? "F" : "U") : "?")).join("");
+  };
+  S.keyOf = keyOf;
+  const reps = (pl) => { const seen = new Set(), out = []; for (const i of items) { if (pl[i.id]) continue; const g = sig(i); if (seen.has(g)) continue; seen.add(g); out.push(i); } return out; };
+  const feasible = (pl, gs) => {
+    const rest = items.filter((i) => !pl[i.id]);
+    const demand = rest.reduce((a, i) => a + (isPerson(i) ? (i.build === "wide" ? 2 : 1) : 0), 0);
+    const lug = rest.filter((i) => i.type === "luggage");
+    const occ = occupancy(car, ib, pl, null), h = heightMap(ib, pl);
+    for (const F of assignments(gs)) {
+      let free = 0;
+      for (const s of car.seats) { const g = foldOf(car, s.id); if (g && F.has(g.id)) continue; if (!occ[s.id]) free++; }
+      if (free !== demand) continue;
+      const dem = {}; let bad = false;
+      for (const [x, y] of openCells(car, F)) { const d = 2 - (h[x + "," + y] || 0); if (d < 0) bad = true; if (d > 0) dem[x + "," + y] = d; }
+      if (bad) continue;
+      if (tileable(dem, lug)) return true;
+    }
+    return false;
+  };
+  // children of a state: [{F, id, target}]
+  S.children = (pl, folded, stop) => {
+    const gs = groupStates(car, ib, pl, folded), out = [];
+    for (const F of assignments(gs)) for (const it of reps(pl)) for (const t of tg[it.id]) {
+      if (check(car, ib, pl, F, it, t) || reach(car, ib, pl, F, it, t)) continue;
+      out.push({ F, id: it.id, target: it.type === "luggage" ? { ...t, z: stackLevel(car, ib, pl, it, t) } : t });
+    }
+    return out;
+  };
+  S.alive = (pl, folded, collect) => {
+    const key = keyOf(pl, folded);
+    if (memo.has(key)) return memo.get(key);
+    if (++S.nodes > cap) { S.incomplete = true; return false; }
+    const gs = groupStates(car, ib, pl, folded);
+    let res = false;
+    if (items.every((i) => pl[i.id])) {
+      for (const F of assignments(gs)) if (goalOk(car, items, ib, pl, F)) { res = true; if (collect) { S.goals.add(key + "!" + [...F].sort().join(",")); if (S.goals.size > S.maxGoals) { S.incomplete = true; S.nodes = Infinity; } } }
+    } else if (feasible(pl, gs)) {
+      for (const c of S.children(pl, folded)) {
+        const npl = { ...pl, [c.id]: c.target };
+        const a = S.alive(npl, c.F, collect);
+        if (collect) { S.total++; if (!a && !S.incomplete) S.dead++; }
+        if (a) { res = true; if (!collect) break; }
+      }
+    }
+    if (!S.incomplete || res) memo.set(key, res);
+    return res;
+  };
+  // the moves from this state to a full car: [{k:'toggle',g,on}|{k:'place',id,target}] or null
+  S.plan = (pl0 = {}, folded0 = new Set()) => {
+    let pl = { ...pl0 }, F = new Set(folded0); const moves = [];
+    const toggles = (to) => { for (const g of groupsOf(car)) if (F.has(g.id) !== to.has(g.id)) moves.push({ k: "toggle", g: g.id, on: to.has(g.id) }); F = new Set(to); };
+    if (!S.alive(pl, F)) return null;
+    for (let guard = 0; guard < 40; guard++) {
+      if (items.every((i) => pl[i.id])) { for (const to of assignments(groupStates(car, ib, pl, F))) if (goalOk(car, items, ib, pl, to)) { toggles(to); return moves; } return null; }
+      let found = false;
+      for (const c of S.children(pl, F)) { const npl = { ...pl, [c.id]: c.target }; if (S.alive(npl, c.F)) { toggles(c.F); moves.push({ k: "place", id: c.id, target: c.target }); pl = npl; found = true; break; } }
+      if (!found) return null;
+    }
+    return null;
+  };
+  return S;
 }
-export const slackOf = (car, sol) => car.total - Object.values(sol.pl).reduce((a, p) => a + (p.t === "seat" ? seatsOf(p).length : 0), 0);
+// analysis for the generator: distinct final layouts reachable in order, share of mistakes among moves
+export function analyze(car, items, cap = 150000, maxGoals = Infinity) {
+  const S = makeSearch(car, items, cap); S.maxGoals = maxGoals;
+  const ok = S.alive({}, new Set(), true);
+  return { ok, incomplete: S.incomplete, layouts: S.goals.size, dead: S.dead, total: S.total, nodes: S.nodes };
+}
+const searches = new WeakMap();
+export function searchFor(car, items) { let m = searches.get(items); if (!m) { m = new Map(); searches.set(items, m); } let s = m.get(car); if (!s) { s = makeSearch(car, items, 60000); m.set(car, s); } return s; }

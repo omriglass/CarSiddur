@@ -1,34 +1,48 @@
-// node games/packing/rules.test.mjs — the new rules, plus every level and 40 endless ones solvable by the solver.
+// node games/packing/rules.test.mjs  -- loading-order rules and a solver pass over every level
 import assert from "node:assert/strict";
-import { buildCar, check, byId, solve } from "./rules.js";
-import { DEFAULT_FLEET, buildLevels, endlessLevel } from "./levels.js";
+import { buildCar, check, reach, byId, makeSearch, goalOk, TY } from "./rules.js";
+import { DEFAULT_FLEET } from "./fleet.js";
+import { buildLevels, endlessLevel } from "./levels.js";
 const car = (n) => buildCar(DEFAULT_FLEET.find((c) => c.name === n));
-const A = (id, o = {}) => ({ id, type: "adult", ...o }), C = (id, o = {}) => ({ id, type: "childSeat", ...o });
-const run = (c, items, pl, folded, id, target) => check(c, byId(items), pl, new Set(folded), items.find((i) => i.id === id), target)?.code ?? null;
-const S = (seat, seat2) => ({ t: "seat", seat, seat2 });
+const A = (n) => Array.from({ length: n }, (_, i) => ({ id: "a" + (i + 1), type: "adult" }));
+const lug = (id, cells, half) => ({ id, type: "luggage", cells, half });
+const I4 = [[0, 0], [1, 0], [2, 0], [3, 0]];
 
-const br = car("ברונו"), its = [A("a1"), A("a2"), C("c1"), C("c2")];
-assert.equal(run(br, its, {}, [], "c1", S("s3")), "kidMiddle", "Bruno: no child in the middle");
-assert.equal(run(br, its, { a1: S("s3") }, [], "c1", S("s2")), "sideBlocked", "Bruno: no child beside an occupied middle");
-assert.equal(run(br, its, { c1: S("s2") }, [], "a1", S("s3")), "middleBlocked", "Bruno: nobody in the middle beside a child");
-assert.equal(run(car("שרק"), its, { c1: S("s2") }, [], "a1", S("s3")), "adultWidth", "regular adult beside a child seat");
-assert.equal(run(car("שרק"), [A("a1", { build: "slim" }), C("c1")], { c1: S("s2") }, [], "a1", S("s3")), null, "slim adult beside a child seat");
-const wd = [A("w", { build: "wide" })], sh = car("שרק");
-assert.equal(run(sh, wd, {}, [], "w", S("s2")), "wideAlone");
-assert.equal(run(sh, wd, {}, [], "w", S("s1")), null, "wide: front passenger alone");
-assert.equal(run(sh, wd, {}, [], "w", S("s2", "s3")), null, "wide: two adjacent back seats");
-assert.equal(run(sh, wd, {}, [], "w", S("s0", "s1")), "wideDriver");
-const lug = [{ id: "l1", type: "luggage", cells: [[0, 0], [1, 0]] }];
-assert.equal(run(car("ריטה"), lug, {}, [], "l1", { t: "trunk", ax: 0, ay: 3, rot: 0 }), "luggageFit", "shelf closed while seats are up");
-assert.equal(run(car("ריטה"), lug, {}, ["f0"], "l1", { t: "trunk", ax: 0, ay: 3, rot: 0 }), null, "luggage rests on a folded seat");
-assert.equal(run(car("ריטה"), [A("a1")], {}, ["f0"], "a1", S("s2")), "seatFolded", "folded seat takes nobody");
-const hh = [1, 2, 3].map((n) => ({ id: "h" + n, type: "luggage", cells: [[0, 0]], half: true }));
-const t0 = { t: "trunk", ax: 0, ay: 0, rot: 0, z: 0 };
-assert.equal(run(sh, hh, { h1: t0 }, [], "h2", { t: "trunk", ax: 0, ay: 0, rot: 0 }), null, "half on half");
-assert.equal(run(sh, hh, { h1: t0, h2: { ...t0, z: 1 } }, [], "h3", { t: "trunk", ax: 0, ay: 0, rot: 0 }), "stackTooHigh");
-assert.equal(run(sh, [...hh, { id: "f", type: "luggage", cells: [[0, 0]] }], { h1: t0 }, [], "f", { t: "trunk", ax: 0, ay: 0, rot: 0 }), "luggageFit", "nothing on a full piece / full on half");
-assert.ok(car("מישל").fold.length === 2 && car("מישל").fold.every((g) => g.seats.length === 1), "מישל: two single foldable back seats");
-const { levels, cars } = buildLevels(null);
-for (const l of levels) assert.ok(l.cars.some((c) => solve(c, l.items.filter((i) => !i.extra), {}, [], 150000)), "solvable level " + l.num);
-for (let i = 1; i <= 40; i++) { const l = endlessLevel(i, cars); assert.ok(l.cars.some((c) => solve(c, l.items.filter((q) => !q.extra), {}, [], 150000)), "solvable endless " + i); }
-console.log("rules ok,", levels.length, "levels");
+{ // bench: the middle seat is unreachable once both side seats are taken
+  const c = car("שרק"), items = A(5), ib = byId(items);
+  const pl = { a1: { t: "seat", seat: "s2" }, a2: { t: "seat", seat: "s4" } };
+  assert.equal(reach(c, ib, pl, new Set(), ib.a3, { t: "seat", seat: "s3" }).code, "rowBlocked");
+  assert.equal(reach(c, ib, { a1: pl.a1 }, new Set(), ib.a3, { t: "seat", seat: "s3" }), null);
+}
+{ // third row behind an occupied second-row seat
+  const c = car("מישל"), items = A(7), ib = byId(items);
+  const left3 = c.seats.find((s) => s.row === 2 && s.x < 0), left2 = c.seats.find((s) => s.row === 1 && s.x < 0);
+  assert.equal(reach(c, ib, { a1: { t: "seat", seat: left2.id } }, new Set(), ib.a2, { t: "seat", seat: left3.id }).code, "rowBlocked");
+  assert.equal(reach(c, ib, {}, new Set(), ib.a2, { t: "seat", seat: left3.id }), null);
+}
+{ // a tall piece blocks the cells behind it; a flat one does not
+  const c = car("ריטה"), items = [lug("t1", I4), lug("t2", I4), lug("h1", I4, true)], ib = byId(items);
+  const pl = { t1: { t: "trunk", ax: 0, ay: 0, rot: 0, z: 0 } };
+  assert.equal(reach(c, ib, pl, new Set(), ib.t2, { t: "trunk", ax: 0, ay: 1, rot: 0 }).code, "trunkBlocked");
+  const flat = { h1: { t: "trunk", ax: 0, ay: 0, rot: 0, z: 0 } };
+  assert.equal(reach(c, ib, flat, new Set(), ib.t2, { t: "trunk", ax: 0, ay: 1, rot: 0 }), null);
+}
+{ // a hitched trailer blocks the trunk door
+  const c = car("טוסיה"), items = [lug("t1", I4)], ib = byId(items);
+  assert.equal(reach(c, ib, {}, new Set(["tr"]), ib.t1, { t: "trunk", ax: 0, ay: 0, rot: 0 }).code, "trailerBlocks");
+  assert.equal(reach(c, ib, {}, new Set(["tr"]), ib.t1, { t: "trunk", ax: 0, ay: TY, rot: 0 }), null);
+  assert.equal(check(c, ib, {}, new Set(), { ...ib.t1, cells: [[0, 0]] }, { t: "trunk", ax: 1, ay: TY, rot: 0 })?.code, "trailerOff");
+}
+const { levels } = buildLevels();
+let n = 0;
+const fl = buildLevels().cars; const all = [...levels, ...Array.from({ length: 60 }, (_, i) => endlessLevel(i + 1, fl))];
+for (const l of all) {
+  const ok = l.cars.map((c) => { const s = makeSearch(c, l.items, 400000); const m = s.plan(); if (m) { // replay the plan through the rules
+    let pl = {}, F = new Set();
+    for (const mv of m) { if (mv.k === "toggle") { mv.on ? F.add(mv.g) : F.delete(mv.g); } else { const it = s.ib[mv.id]; assert.equal(check(c, s.ib, pl, F, it, mv.target), null); assert.equal(reach(c, s.ib, pl, F, it, mv.target), null); pl = { ...pl, [mv.id]: mv.target }; } }
+    assert.ok(goalOk(c, l.items, s.ib, pl, F), "plan ends full: " + l.id);
+  } return !!m; });
+  assert.ok(ok.filter(Boolean).length === 1, `${l.id}: exactly one car takes it (${ok})`);
+  n++;
+}
+console.log("rules ok,", n, "levels");
