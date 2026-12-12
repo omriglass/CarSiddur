@@ -54,10 +54,11 @@ export function buildCar(R) {
   for (const s of [-1, 1]) { g.box(s * 0.66, 0.68, 2, 0.2, 0.2, 0.05, rgb(0xfff3c4)); g.box(s * 0.68, 0.7, -2, 0.2, 0.18, 0.05, rgb(0xd8352c)); }
   g.box(0, 0.4, 0, 1.0, 0.14, 2.06, rgb(0x3a3d44));
   w.cyl(0, 0, 0, 0.44, 0.34, rgb(0x2a2b30), "x", 0.44, 12); w.cyl(0, 0, 0, 0.22, 0.38, rgb(0xd9d6cc), "x", 0.22, 8);
-  // the accent: a roof panel, a stripe over the bonnet and one over the tail
-  const ac = new MB(); ac.box(0, 1.655, -0.3, 0.6, 0.05, 0.74, W); ac.box(0, 1.035, 1.45, 0.26, 0.03, 0.46, W); ac.box(0, 1.035, -1.72, 0.26, 0.03, 0.2, W);
+  // a flag on each rear window, as on the real models (carkit.js)
+  const po = new MB(), fl = new MB(); po.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6);
+  for (let i = 0; i < 8; i++) for (const n of [1, -1]) fl.quad([0, 0.24, -i * 0.055], [0, 0.24, -(i + 1) * 0.055], [0, 0.53, -(i + 1) * 0.055], [0, 0.53, -i * 0.055], W, null, [n, 0, 0]);
   const sh = new MB(); sh.disc(0, 0, 0, 1.35, 2.5, [0.1, 0.12, 0.1], 14);
   const puff = new MB(); puff.sphere(0, 0, 0, 1, 1, 1, W, 6, 4);
   const spark = new MB(); spark.box(0, 0, 0, 0.12, 0.12, 0.5, W);
-  return { body: R.upload(b), trim: R.upload(g), accent: R.upload(ac), wheel: R.upload(w), shadow: R.upload(sh), puff: R.upload(puff), spark: R.upload(spark) };
+  return { body: R.upload(b), trim: R.upload(g), pole: R.upload(po), cloth: R.upload(fl), wheel: R.upload(w), shadow: R.upload(sh), puff: R.upload(puff), spark: R.upload(spark) };
 }

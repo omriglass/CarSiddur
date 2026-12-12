@@ -31,11 +31,12 @@
   #cars .n{display:flex;align-items:center;gap:7px;font-size:20px} #cars .n i{width:28px;height:20px;border-radius:6px 6px 3px 3px;border:1.5px solid #2a2320;flex:none}
   #cars .b{display:grid;grid-template-columns:auto 1fr;gap:1px 7px;font-size:13px;line-height:1.15;font-weight:500;align-items:center}
   #cars .b u{display:block;height:6px;border-radius:3px;background:#d8cbb0;overflow:hidden} #cars .b u::before{content:"";display:block;height:100%;width:var(--w);background:#4d4339}
+  #flags{display:flex;align-items:center;gap:7px;font-size:16px;flex:none} #flags button{width:30px;height:24px;border:2px solid #2a232055;border-radius:3px 7px 7px 3px;padding:0} #flags button.sel{outline:3px solid #2a2320;outline-offset:1px}
   .row{display:flex;gap:10px;align-items:center;justify-content:space-between}
   .go{font:inherit;font-size:24px;border:0;border-radius:14px;background:#d9503f;color:#fff;padding:10px 34px;box-shadow:0 4px 0 #9c3327}
   .alt{font:inherit;font-size:18px;border:0;border-radius:12px;background:#f1e7d3;color:inherit;padding:11px 16px}
   .how{font-weight:500;font-size:15px;min-width:0} .row button{white-space:nowrap;flex:none} .row .row{flex:none}
-  @container (max-height:375px){#menu{padding-top:8px!important;padding-bottom:10px!important;gap:7px!important} #menu h1{font-size:23px} #menu h1 small{font-size:14px} #cars{gap:6px} #cars button{padding:2px 9px;gap:1px;border-width:2px} #cars .n{font-size:17px} #cars .b{font-size:12px} .how{font-size:13.5px} .go{font-size:20px;padding:8px 24px} .alt{font-size:15px;padding:9px 12px}}
+  @container (max-height:375px){#menu{padding-top:8px!important;padding-bottom:10px!important;gap:7px!important} #menu h1{font-size:23px} #menu h1 small{display:none} #cars{gap:6px} #cars button{padding:2px 9px;gap:1px;border-width:2px} #cars .n{font-size:17px} #cars .b{font-size:12px} .how{font-size:13.5px} .go{font-size:20px;padding:8px 24px} .alt{font-size:15px;padding:9px 12px}}
   #end{position:absolute;inset:0;display:none;place-items:center;background:#2a232066} .end #end{display:grid}
   #end>div{background:#fffaf0;border-radius:18px;padding:18px 26px;min-width:320px;text-align:center} #end h2{margin:0 0 4px;font-size:30px} #end p{margin:4px 0 14px;font-weight:500}
   #end bdi{font-variant-numeric:tabular-nums}
@@ -53,7 +54,7 @@
   <button id="quit">יציאה</button>
   <div id="msg"></div>
   <div id="menu">
-    <h1>מרוץ השטיח<small>גרסת ניסיון: מסלול אחד, מרוץ נגד הצל</small></h1>
+    <div class="row"><h1>מרוץ השטיח<small>גרסת ניסיון</small></h1><div id="flags"></div></div>
     <div id="cars"></div>
     <div class="row"><span class="how" id="how"></span><span class="row"><button class="alt" id="mute"></button><button class="go" id="go">יאללה</button></span></div>
   </div>

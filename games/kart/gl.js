@@ -76,7 +76,7 @@ export class MB {
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aHull; attribute vec3 aCol; attribute vec2 aUV;
-uniform mat4 uProj, uView; uniform vec3 uOff; uniform vec3 uScale; uniform float uYaw, uRoll, uPitch, uHull; uniform vec3 uCam;
+uniform mat4 uProj, uView; uniform vec3 uOff; uniform vec3 uScale; uniform float uYaw, uRoll, uPitch, uHull; uniform vec2 uWave; uniform vec3 uCam;
 uniform float uFogN, uFogF;
 varying vec3 vN; varying vec3 vCol; varying float vFog; varying vec2 vUV; varying vec3 vW;
 vec3 xf(vec3 p){
@@ -91,7 +91,8 @@ vec3 nx(vec3 n){
   float c = cos(uYaw), s = sin(uYaw); return vec3(n.x*c + n.z*s, n.y, -n.x*s + n.z*c);
 }
 void main(){
-  vec3 w = xf(aPos);
+  vec3 q = aPos; if (uWave.y > 0.0) { float k = clamp(-aPos.z / 0.44, 0.0, 1.0); q.x += sin(aPos.z * 15.0 + uWave.x) * uWave.y * k; q.y += sin(aPos.z * 9.0 + uWave.x * 0.7) * 0.02 * k - 0.05 * k * k; }
+  vec3 w = xf(q);
   float dist = length(w - uCam);
   if (uHull > 0.0) w += nx(aHull) * uHull * (0.55 + dist * 0.07);
   vW = w;
@@ -112,10 +113,11 @@ uniform float uWeave; uniform vec3 uCam;
 void main(){
   if (uPass > 0.5) { gl_FragColor = vec4(mix(vec3(0.16,0.12,0.13), uFogCol, vFog), uAlpha); return; }
   vec3 base = vCol * uTint;
-  if (uUseTex > 0.5) { vec4 t = texture2D(uTex, vUV); gl_FragColor = vec4(mix(t.rgb, uFogCol, vFog), t.a); return; }
+  if (uUseTex > 1.5) { vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); } // paint over the body colour
+  else if (uUseTex > 0.5) { vec4 t = texture2D(uTex, vUV); gl_FragColor = vec4(mix(t.rgb, uFogCol, vFog), t.a); return; }
   vec3 n = normalize(vN);
   float nd = dot(n, uLight) * 0.5 + 0.5;
-  vec3 col = base * mix(uShadeTone * 0.62, vec3(1.08, 1.05, 0.98), smoothstep(0.1, 0.95, nd));
+  vec3 col = base * mix(uShadeTone * 0.7, vec3(1.08, 1.05, 0.98), smoothstep(0.1, 0.95, nd));
   if (uWeave > 0.5) { // rug pile: short stitches in rows, fading out before they shimmer
     float near = 1.0 - smoothstep(8.0, 30.0, length(vW - uCam));
     vec2 q = vW.xz * 3.0; float row = floor(q.y); q.x += 0.5 * mod(row, 2.0);
@@ -125,6 +127,7 @@ void main(){
     vec2 b = floor(vW.xz / 7.0); col *= 0.975 + 0.05 * fract(sin(dot(b, vec2(3.17, 7.31))) * 911.7);
   } else { // painted toy: a soft highlight
     vec3 h = normalize(uLight + normalize(uCam - vW)); col += vec3(0.3) * pow(max(dot(n, h), 0.0), 28.0) * uGloss;
+    if (uUseTex > 1.5) { vec3 v = normalize(uCam - vW), rf = reflect(-v, n); float fr = 0.05 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 4.0); col = mix(col, mix(vec3(0.52, 0.54, 0.5), vec3(0.86, 0.95, 1.0), smoothstep(-0.1, 0.35, rf.y)), fr * uGloss); }
   }
   col = mix(col, vec3(1.0, 0.95, 0.8), uFlash);
   gl_FragColor = vec4(mix(col, uFogCol, vFog), uAlpha);
@@ -152,7 +155,7 @@ export function createRenderer(canvas) {
   if (!gl) throw new Error("no webgl");
   const prog = compile(gl, VS, FS), sky = compile(gl, SKY_VS, SKY_FS);
   const A = { pos: gl.getAttribLocation(prog, "aPos"), nrm: gl.getAttribLocation(prog, "aNrm"), hull: gl.getAttribLocation(prog, "aHull"), col: gl.getAttribLocation(prog, "aCol"), uv: gl.getAttribLocation(prog, "aUV") };
-  const U = {}; for (const n of ["uProj", "uView", "uOff", "uScale", "uYaw", "uRoll", "uPitch", "uHull", "uCam", "uFogN", "uFogF", "uLight", "uFogCol", "uTint", "uShadeTone", "uGloss", "uWeave", "uPass", "uAlpha", "uFlash", "uTex", "uUseTex"]) U[n] = gl.getUniformLocation(prog, n);
+  const U = {}; for (const n of ["uProj", "uView", "uOff", "uScale", "uYaw", "uRoll", "uPitch", "uHull", "uCam", "uFogN", "uFogF", "uLight", "uFogCol", "uTint", "uShadeTone", "uGloss", "uWeave", "uPass", "uAlpha", "uFlash", "uWave", "uTex", "uUseTex"]) U[n] = gl.getUniformLocation(prog, n);
   const SU = {}; for (const n of ["uHorizon", "uTop", "uLow"]) SU[n] = gl.getUniformLocation(sky, n);
   const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const skyA = gl.getAttribLocation(sky, "aP");
@@ -173,10 +176,11 @@ export function createRenderer(canvas) {
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     return { buf, count: v.length };
   };
-  R.texture = (canvas2d) => {
+  R.texture = (canvas2d, pre = false) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
@@ -235,7 +239,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(U.uYaw, o.yaw || 0); gl.uniform1f(U.uRoll, o.roll || 0); gl.uniform1f(U.uPitch, o.pitch || 0);
     gl.uniform1f(U.uWeave, o.weave ? 1 : 0); gl.uniform1f(U.uGloss, o.gloss ?? 0.6);
     const t = o.tint || ID; gl.uniform3f(U.uTint, t[0], t[1], t[2]);
-    gl.uniform1f(U.uAlpha, o.alpha ?? 1); gl.uniform1f(U.uFlash, o.flash || 0); gl.uniform1f(U.uUseTex, 0);
+    gl.uniform1f(U.uAlpha, o.alpha ?? 1); gl.uniform1f(U.uFlash, o.flash || 0); gl.uniform1f(U.uUseTex, o.paint ? 2 : 0); if (o.paint) gl.bindTexture(gl.TEXTURE_2D, o.paint); gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
     const dz = Math.hypot((o.x || 0) - R.camPos[0], (o.z || 0) - R.camPos[2]);
     if (o.outline !== false && dz < (o.outlineFar || 60)) {
       gl.cullFace(gl.FRONT); gl.uniform1f(U.uPass, 1); gl.uniform1f(U.uHull, o.hull || 0.055);

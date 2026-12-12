@@ -1,0 +1,115 @@
+// The car generator: a real car as a toy, from traced numbers (docs/KART_DESIGN_2026-12.md §5.1).
+// A spec gives measured curves along the car (heights and half-widths, in metres, at positions traced in pixels from a side
+// view) and paints windows, lamps and gaps on side / top / front / rear views in the pixels of the reference drawing. The kit
+// lofts a smooth body through cross-sections, cuts the wheel arches and projects the paint on it. Model: metres, nose at +z.
+import { MB, rgb } from "./gl.js";
+
+/** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
+export function curve(P) {
+  const n = P.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]));
+  return (x) => {
+    if (x <= P[0][0]) return P[0][1]; if (x >= P[n - 1][0]) return P[n - 1][1];
+    let i = 0; while (x > P[i + 1][0]) i++;
+    const h = P[i + 1][0] - P[i][0], t = (x - P[i][0]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * P[i + 1][1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+const lerp = (a, b, t) => a + (b - a) * t, SZ = 1024;
+// where each painted view sits in the 1024² picture; top, front and rear are painted as one half and mirrored
+const BOX = { side: [2, 2, 1020, 384], top: [2, 402, 1020, 198], front: [14, 606, 270, 414], rear: [312, 606, 270, 414], wheel: [600, 606, 260, 260] };
+
+/** The painted picture. Every painter draws in the pixel coordinates of its own reference view. */
+export function paintCar(spec, doc = document) {
+  const c = doc.createElement("canvas"); c.width = c.height = SZ; const g = c.getContext("2d"), V = spec.views;
+  // the half views are painted once more mirrored, a few pixels over the middle, so that no seam shows there
+  const view = (name, x0, y0, w, h, draw) => {
+    const [bx, by, bw, bh] = BOX[name], mx = name === "front" || name === "rear" ? 12 : 0, my = name === "top" ? 12 : 0;
+    g.save(); g.beginPath(); g.rect(bx - mx, by - my, bw + mx, bh + my); g.clip(); g.translate(bx, by); g.scale(bw / w, bh / h); g.lineJoin = g.lineCap = "round";
+    for (const flip of mx || my ? [1, 0] : [0]) { g.save(); if (flip) g.scale(mx ? -1 : 1, my ? -1 : 1); g.beginPath(); if (mx) g.rect(-1, 0, w, h); else if (my) g.rect(0, -1, w, h); else g.rect(0, 0, w, h); g.clip(); g.translate(-x0, -y0); draw(g); g.restore(); }
+    g.restore();
+  };
+  const s = V.side, f = V.front, r = V.rear;
+  view("side", s.x0, s.ground - s.h, s.w, s.h, spec.paint.side); view("top", s.x0, 0, s.w, spec.halfW * s.k, spec.paint.top);
+  view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front); view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear);
+  view("wheel", -1, -1, 2, 2, spec.paint.wheel);
+  return c;
+}
+
+export function buildBody(spec) {
+  const S = spec.views.side, K = S.k, L = S.w / K, F = {}; for (const [k, p] of Object.entries(spec.curves)) F[k] = curve(p);
+  const zOf = (X) => L / 2 - (X - S.x0) / K, arch = spec.arch, A = spec.axles;
+  // stations along the car: even steps, plus a dense run over each wheel arch so that the cut is round
+  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += 13) X.add(x);
+  for (const x of spec.stations || []) X.add(x);
+  for (const a of A) for (let t = 0; t <= 18; t++) X.add(a + Math.cos((t / 18) * Math.PI) * arch.r * K);
+  const xs = [...X].sort((a, b) => a - b).filter((v, i, q) => !i || v - q[i - 1] > 0.6);
+  const SUB = 3, ringAt = (x) => {
+    const top = F.top(x), W = F.half(x); let b = F.bottom(x);
+    for (const a of A) { const d = (x - a) / K; if (Math.abs(d) < arch.r) b = Math.max(b, arch.y + Math.sqrt(arch.r * arch.r - d * d)); }
+    const sy = Math.max(b + 0.02, Math.min(F.shoulderY(x), top - 0.015)), ry = Math.max(sy + 0.004, top - F.crown(x)), sw = Math.min(W, F.shoulder(x)), rw = Math.min(sw, F.rail(x));
+    const P = [[W * 0.95, b], [W * 0.99, lerp(b, sy, 0.22)], [W, lerp(b, sy, 0.55)], [lerp(W, sw, 0.35), lerp(b, sy, 0.84)], [sw, sy], [lerp(sw, rw, 0.52) + 0.012, lerp(sy, ry, 0.52)], [rw, ry], [rw * 0.62, lerp(ry, top, 0.68)], [0, top]];
+    const R = [], n = P.length;
+    for (let i = 0; i < n - 1; i++) { const a = P[Math.max(0, i - 1)], p = P[i], q = P[i + 1], d = P[Math.min(n - 1, i + 2)]; for (let k = 0; k < SUB; k++) { const t = k / SUB, t2 = t * t, t3 = t2 * t, T = spec.tension ?? 0.35, f = (u) => (2 * t3 - 3 * t2 + 1) * p[u] + (t3 - 2 * t2 + t) * T * (q[u] - a[u]) + (-2 * t3 + 3 * t2) * q[u] + (t3 - t2) * T * (d[u] - p[u]); R.push([f(0), f(1)]); } }
+    R.push(P[n - 1]);
+    // the ends are rounded seen from above
+    const e = spec.ends, fr = Math.max(0, 1 - (x - S.x0) / e.frontLen), re = Math.max(0, 1 - (S.x0 + S.w - x) / e.rearLen), z = zOf(x);
+    return R.map(([px, py]) => { const q = Math.pow(Math.min(1, px / W), 2.6); return [px, py, z - e.front * q * Math.pow(fr, 1.4) + e.rear * q * Math.pow(re, 1.4)]; });
+  };
+  const G = xs.map(ringAt), m = G[0].length, mb = new MB();
+  // smooth normals over the grid (right half; the left is mirrored)
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const N = G.map((R, i) => R.map((p, j) => { const a = G[Math.max(0, i - 1)][j], b = G[Math.min(G.length - 1, i + 1)][j], c = R[Math.max(0, j - 1)], d = R[Math.min(m - 1, j + 1)]; let n = nrm(cr(sub(d, c), sub(a, b))); if (j === m - 1) n = nrm([0, n[1], n[2]]); return n; }));
+  const f = spec.views.front, r = spec.views.rear, put = (box, u, v) => { const [bx, by, bw, bh] = BOX[box]; return [(bx + Math.max(0, Math.min(0.998, u)) * bw) / SZ, (by + Math.max(0, Math.min(0.998, v)) * bh) / SZ]; };
+  const uv = (p, face) => { const x = Math.abs(p[0]); return face === "side" ? put("side", (L / 2 - p[2]) / L, 1 - (p[1] * K) / S.h) : face === "top" ? put("top", (L / 2 - p[2]) / L, x / spec.halfW) : face === "front" ? put("front", x / spec.halfW, 1 - (p[1] * f.k) / f.h) : put("rear", x / spec.halfW, 1 - (p[1] * r.k) / r.h); };
+  const tri = (a, b, c, na, nb, nc) => {
+    const n = nrm(cr(sub(b, a), sub(c, a))), s = (n[0] * na[0] + n[1] * na[1] + n[2] * na[2]) < 0; if (!isFinite(n[0])) return;
+    // near the ends the front and rear views win over the top view (lamps); away from them they are not used at all
+    const mz = (a[2] + b[2] + c[2]) / 3, near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone), fx = Math.abs(n[0]), fy = Math.abs(n[1]) * (near ? 0.5 : 1), fz = near ? Math.abs(n[2]) * 1.15 : 0, face = fx >= fy && fx >= fz ? "side" : fy >= fz ? "top" : n[2] * (s ? -1 : 1) > 0 ? "front" : "rear";
+    const vs = [[a, na], [b, nb], [c, nc]].map(([p, q]) => ({ p, n: q, c: [1, 1, 1], u: uv(p, face) }));
+    const flip = (v) => ({ p: [-v.p[0], v.p[1], v.p[2]], n: [-v.n[0], v.n[1], v.n[2]], c: v.c, u: v.u });
+    const o = s ? [vs[0], vs[2], vs[1]] : vs; mb.v.push(...o, flip(o[0]), flip(o[2]), flip(o[1]));
+  };
+  for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < m - 1; j++) { const a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1], n = N; tri(a, b, c, n[i][j], n[i + 1][j], n[i + 1][j + 1]); tri(a, c, d, n[i][j], n[i + 1][j + 1], n[i][j + 1]); }
+  for (const [i, z] of [[0, 1], [G.length - 1, -1]]) for (let j = 0; j < m - 1; j++) { const R = G[i], n = [0, 0, z], a = [0, R[j][1], R[m - 1][2]], b = [0, R[j + 1][1], R[m - 1][2]]; tri(R[j], R[j + 1], b, n, n, n); tri(R[j], b, a, n, n, n); } // flat ends
+  return { mb, L, zOf, F };
+}
+
+export function buildCarModel(R, spec, name) {
+  const { mb, zOf, F } = buildBody(spec), K = spec.views.side.k, w = spec.wheel, dark = rgb(0x17181b), W = [1, 1, 1];
+  const under = new MB(), tint = new MB(), wheel = new MB(), zs = spec.axles.map(zOf);
+  const len = zs[0] - zs[1], mid = (zs[0] + zs[1]) / 2, iw = spec.track / 2 - w.w / 2 - 0.03;
+  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark); under.box(0, 0.17, mid, spec.halfW * 0.9, 0.12, len / 2 + 0.6, dark);
+  for (const s of [-1, 1]) { const [mx, my, mz] = spec.mirror(zOf); tint.sphere(s * mx, my, mz, 0.125, 0.085, 0.07, W, 8, 5); under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark); under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae)); }
+  // wheel: tyre and a painted face on both sides; axis along x
+  const seg = 20, put = (a, r) => [(BOX.wheel[0] + (Math.cos(a) * r * 0.5 + 0.5) * BOX.wheel[2]) / SZ, (BOX.wheel[1] + (Math.sin(a) * r * 0.5 + 0.5) * BOX.wheel[3]) / SZ];
+  for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * 6.28319, b = ((i + 1) / seg) * 6.28319, ring = (x, t, r) => [x, Math.sin(t) * w.r * r, Math.cos(t) * w.r * r], v = (p, n, u) => ({ p, n, c: W, u }), dk = put(0, 0.97);
+    for (const s of [-1, 1]) {
+      const x = (s * w.w) / 2, o = [v([x * 0.94, 0, 0], [s, 0, 0], put(0, 0)), v(ring(x, a, 0.93), [s, 0, 0], put(a, 0.93)), v(ring(x, b, 0.93), [s, 0, 0], put(b, 0.93))];
+      wheel.v.push(...(s < 0 ? o : [o[0], o[2], o[1]]));
+      const e = [v(ring(x, a, 0.93), [s, 0, 0], dk), v(ring(x * 0.86, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x * 0.86, b, 1), [0, Math.sin(b), Math.cos(b)], dk), v(ring(x, b, 0.93), [s, 0, 0], dk)];
+      const t = [e[0], e[1], e[2], e[0], e[2], e[3]]; wheel.v.push(...(s < 0 ? t : [t[0], t[2], t[1], t[3], t[5], t[4]]));
+    }
+    const x = (w.w / 2) * 0.86, q = [v(ring(-x, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x, b, 1), [0, Math.sin(b), Math.cos(b)], dk), v(ring(-x, b, 1), [0, Math.sin(b), Math.cos(b)], dk)];
+    wheel.v.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+  }
+  // the number plate carries the car's name
+  const pc = document.createElement("canvas"); pc.width = 256; pc.height = 64; const g = pc.getContext("2d"); g.fillStyle = "#f5c518"; g.fillRect(0, 0, 256, 64); g.strokeStyle = "#1a1a1a"; g.lineWidth = 5; g.strokeRect(3, 3, 250, 58); g.fillStyle = "#1a1a1a"; g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.direction = "rtl"; g.fillText(name, 128, 35);
+  // flag on the rear side window: a pole, and cloth that the shader waves
+  const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB();
+  for (let i = 0; i < 8; i++) { const a = -i * 0.055, b = -(i + 1) * 0.055; cloth.quad([0, 0.24, a], [0, 0.24, b], [0, 0.53, b], [0, 0.53, a], W, null, [1, 0, 0]); cloth.quad([0, 0.24, a], [0, 0.24, b], [0, 0.53, b], [0, 0.53, a], W, null, [-1, 0, 0]); }
+  return { spec, body: R.upload(mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
+}
+
+/** o: x, y, z, yaw, roll, color, flag (colour or null), steer, spin, t (seconds), wind (0..1), s (size) */
+export function drawCarModel(R, M, o) {
+  const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
+  const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
+  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s, outline: false }, tint = rgb(o.color);
+  R.draw(M.body, { ...base, paint: M.paint, tint }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.8 });
+  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, outline: false, paint: M.paint, gloss: 0.3 }); });
+  for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, outline: false, paint: M.name, gloss: 0.2 });
+  if (o.flag != null) for (const e of o.flagSides || [-1, 1]) { const [x, y, z] = M.flagAt, p = at(e * x, y, z); const fs = s * 1.45; R.draw(M.pole, { ...p, s: fs, yaw, roll: roll - e * 0.12, outline: false }); /* blown a little outwards, so it shows from behind */ R.draw(M.cloth, { ...p, s: fs, yaw: yaw - e * 0.75, roll: roll - e * 0.12, outline: false, tint: rgb(o.flag), gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] }); }
+}

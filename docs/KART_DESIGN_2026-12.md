@@ -157,7 +157,7 @@ copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
 Models, fuels and colours are from the owner (2026-12-12); all cars are from 2022–2026, so the latest body shapes.
 
-| Car | Model | Real colour | Accent (ours) |
+| Car | Model | Colour | Usual flag |
 |---|---|---|---|
 | ברונו | Mazda 2 | white | blue |
 | שרק | Peugeot 2008 | white | green |
@@ -168,8 +168,10 @@ Models, fuels and colours are from the owner (2026-12-12); all cars are from 202
 | ריטה | Ford Focus estate | medium grey | red |
 | חושי | Renault Mégane Grand Coupé | dark grey | yellow |
 
-Five white cars and three greys look the same at speed, so the body keeps its real colour and each car also gets an **accent
-colour**: roof panel, bonnet stripe, map dot, name tag and boost flame. Seven bodies are needed, not eight.
+Five white cars and three greys look the same at speed. **Decided (owner): no painted accents; the car looks as real as possible.**
+Instead each car flies a **flag on both rear windows**, as on Independence Day. The player picks its colour (ten to choose from); the map
+dot has the same colour. In multiplayer, no two cars may have the same flag. The yellow number plate shows the car's name. Seven bodies
+are needed, not eight.
 
 ### D12 — How are the models made?
 
@@ -185,7 +187,10 @@ reference picture with adjustable transparency, and shows it turning at race siz
 order: side outline, window shape, wheel size and position, lamps and grille, colour. Lamps and grille are drawn onto
 the body as a texture. References stay local in `.debug/` and are never published.
 
-**Test before doing all eight:** build מריסה first. If you don't recognise it without being told, switch to B.
+**Built (2026-12-12):** `carkit.js` (the generator), `cars/megane.js` (the first car: ~10,700 triangles, one 1024² picture painted in
+code), `tools/garage.html` (the workbench). Traced from the maker's dimension sheet, so the overlay is to scale.
+
+**Test before doing the rest:** the owner looks at the Mégane. If it is not recognisable, switch to B.
 
 ### D6 — Stats only, or a trait for each car?
 

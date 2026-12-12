@@ -2,19 +2,23 @@ import { createRenderer, rgb } from "./gl.js";
 import { TRACKS, buildTrack, angDiff } from "./track.js";
 import { CARS, FEEL, DT, newCar, stepCar, botInput } from "./sim.js";
 import { buildWorld, buildCar } from "./meshes.js";
+import { buildCarModel, drawCarModel } from "./carkit.js";
+import megane from "./cars/megane.js";
 import * as A from "./audio.js";
 
 const $ = (id) => document.getElementById(id), stage = $("stage"), Q = new URLSearchParams(location.search);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("kart." + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("kart." + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const touch = matchMedia("(pointer: coarse)").matches;
-const CAM = { dist: 8.6, height: 4, ahead: 7, lag: 6.5, fov: 0.98 };
+const CAM = { dist: 8.2, height: 3.7, ahead: 7, lag: 6.5, fov: 0.98 };
 const F = { ...FEEL, ...(Q.has("tune") ? store.get("feel", {}) : {}) };
-const env = { fog: rgb(0xf3e3c6), skyTop: rgb(0xbfe0ea), skyLow: rgb(0xf3e3c6), shade: [0.86, 0.84, 1.02], fogN: 120, fogF: 400 };
+const env = { fog: rgb(0xf3e3c6), skyTop: rgb(0xbfe0ea), skyLow: rgb(0xf3e3c6), shade: [0.93, 0.93, 1], fogN: 120, fogF: 400 };
 
 const trackId = "mat1", T = buildTrack(TRACKS[trackId]);
 let R; try { R = createRenderer($("gl")); } catch { $("msg").className = "small"; $("msg").textContent = "המכשיר לא תומך בתלת־ממד"; }
-const world = buildWorld(R, T), M = buildCar(R);
+const world = buildWorld(R, T), M = buildCar(R), MODELS = { megane };
+const models = Object.fromEntries(CARS.filter((c) => c.model).map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)]));
+const FLAGS = [0x2f6fc4, 0x57a639, 0xf0b429, 0xd8433b, 0x8a4fc0, 0xf06a9a, 0xf07f2e, 0x1fa39a, 0xffffff, 0x23262b];
 
 // ---------- the stage: always sideways ----------
 const S = { w: 0, h: 0, turned: false, q: 1 };
@@ -118,8 +122,12 @@ function drawCar(c, spec, o = {}) {
   const hop = c.hop ? SIN((0.22 - c.hop) / 0.22 * Math.PI) * 0.55 : 0, yaw = c.th - (c.drift || 0) * 0.28, roll = (c.st || 0) * (c.drift ? 0.1 : 0.05), tint = rgb(spec.color), a = o.alpha ?? 1;
   const at = (lx, y, lz) => ({ x: c.x + lx * COS(yaw) + lz * SIN(yaw), y, z: c.z - lx * SIN(yaw) + lz * COS(yaw) });
   if (!o.ghost) R.draw(M.shadow, { x: c.x, y: 0.06, z: c.z, yaw, alpha: 0.32, outline: false, gloss: 0, s: 1 - hop * 0.2 });
+  const flag = o.flag ?? spec.flag, real = models[spec.id], wind = clamp((c.v ?? 24) / 30, 0, 1.3);
+  if (real && !o.ghost) { c.spin = ((c.spin || 0) + (c.v || 0) * o.dt * 2.2) % 6.2832; G.spin = c.spin; drawCarModel(R, real, { x: c.x, y: hop, z: c.z, yaw, roll, s: 0.92, color: spec.color, flag, steer: -(c.st || 0), spin: c.spin, t: G.t, wind }); return; }
+  if (real) { R.draw(real.body, { x: c.x, y: 0, z: c.z, yaw, s: 0.92, alpha: a, outline: false, paint: real.paint, tint }); return; }
   const opt = { x: c.x, y: hop, z: c.z, yaw, roll, alpha: a, outline: !o.ghost, hull: 0.03, outlineFar: 70 };
-  R.draw(M.body, { ...opt, tint }); R.draw(M.trim, { ...opt, outline: false }); R.draw(M.accent, { ...opt, outline: false, tint: rgb(spec.accent) });
+  R.draw(M.body, { ...opt, tint }); R.draw(M.trim, { ...opt, outline: false });
+  if (!o.ghost) for (const e of [-1, 1]) { const p = at(e * 0.8, 1.45 + hop, -0.95), f = { ...p, s: 1.4, yaw, roll: roll - e * 0.12, outline: false }; R.draw(M.pole, f); R.draw(M.cloth, { ...f, yaw: yaw - e * 0.75, tint: rgb(flag), gloss: 0, wave: [G.t * (7 + 9 * wind), 0.1] }); }
   if (!o.ghost) for (const [lx, lz] of [[-0.95, 1.25], [0.95, 1.25], [-0.95, -1.25], [0.95, -1.25]]) R.draw(M.wheel, { ...at(lx, 0.44 + hop, lz), yaw: yaw - (lz > 0 ? (c.st || 0) * 0.45 : 0), hull: 0.025 });
 }
 function draw(dt) {
@@ -130,7 +138,7 @@ function draw(dt) {
   R.draw(world.floor, { outline: false, gloss: 0 }); R.draw(world.ground, { outline: false, weave: true }); R.draw(world.deco, { outline: false, gloss: 0.4 });
   R.draw(world.bar, { x: world.gate.x, z: world.gate.z, yaw: world.gate.th, outline: false });
   if (G.mode !== "menu" && c) {
-    drawCar(c, c.spec);
+    c.spin = G.spin || 0; drawCar(c, c.spec, { flag: G.flag, dt });
     for (const p of G.parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; R.draw(M.puff, { x: p.x, y: p.y, z: p.z, s: p.s * (0.25 + (0.45 - p.t) * 1.3), tint: p.tint, alpha: clamp(p.t * 2.4, 0, 1), outline: false, gloss: 0 }); }
     G.parts = G.parts.filter((p) => p.t > 0);
     const g = ghostAt(c.t), near = Math.hypot(g.x - c.x, g.z - c.z); drawCar(g, CARS[G.ghost.car], { ghost: true, alpha: clamp(near / 14, 0.12, 0.45) });
@@ -143,7 +151,7 @@ function drawMap() {
   mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); mc.closePath(); mc.lineJoin = "round";
   mc.lineWidth = 15; mc.strokeStyle = "#2a2320"; mc.stroke(); mc.lineWidth = 9; mc.strokeStyle = "#fffaf0"; mc.stroke();
   const dot = (o, col, r) => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 3; mc.strokeStyle = "#2a2320"; mc.stroke(); };
-  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, hex(G.me.spec.accent), 11);
+  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, hex(G.flag), 11);
 }
 function hud() {
   const c = G.me; $("lap").textContent = `הקפה ${Math.min(Math.max(1, c.lap), T.laps)} מתוך ${T.laps}`; $("time").textContent = fmt(c.t); $("speed").textContent = Math.round(c.v * 3.6);
@@ -169,8 +177,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) A.mot
 
 // ---------- menu ----------
 function menu() { setMode("menu"); $("mute").textContent = A.isMuted() ? "סאונד כבוי" : "סאונד פועל"; $("how").textContent = touch ? "הגז אוטומטי. שמאל: גוררים כדי לפנות. ימין: מחזיקים בפנייה להחלקה, ומשחררים לדחיפה." : "חיצים לפנייה, רווח בפנייה להחלקה ושחרור לדחיפה. הגז אוטומטי."; }
-$("cars").innerHTML = CARS.map((c, i) => `<button data-i="${i}"><span class="n"><i style="background:linear-gradient(${hex(c.accent)} 45%,${hex(c.color)} 45%)"></i>${c.name}</span><span class="b">${[["מהירות", c.speed], ["תאוצה", c.accel], ["פניות", c.handling], ["משקל", c.weight]].map(([n, v]) => `${n}<u style="--w:${v * 20}%"></u>`).join("")}</span></button>`).join("");
-const mark = () => [...$("cars").children].forEach((b, i) => b.classList.toggle("sel", i === G.car));
+$("cars").innerHTML = CARS.map((c, i) => `<button data-i="${i}"><span class="n"><i style="background:${hex(c.color)}"></i>${c.name}</span><span class="b">${[["מהירות", c.speed], ["תאוצה", c.accel], ["פניות", c.handling], ["משקל", c.weight]].map(([n, v]) => `${n}<u style="--w:${v * 20}%"></u>`).join("")}</span></button>`).join("");
+const flagOf = (i) => { const f = store.get("flag", null); return f ?? CARS[i].flag; };
+$("flags").innerHTML = "דגל" + FLAGS.map((f) => `<button data-f="${f}" style="background:${hex(f)}" aria-label="צבע דגל"></button>`).join("");
+$("flags").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store.set("flag", +b.dataset.f); mark(); } });
+const mark = () => { G.flag = flagOf(G.car); [...$("flags").querySelectorAll("button")].forEach((b) => b.classList.toggle("sel", +b.dataset.f === G.flag)); markCar(); };
+const markCar = () => [...$("cars").children].forEach((b, i) => b.classList.toggle("sel", i === G.car));
 $("cars").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { G.car = +b.dataset.i; mark(); } }); mark();
 $("go").onclick = start; $("again").onclick = start; $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
 
