@@ -25,6 +25,6 @@ server.on("upgrade", (q, s) => {
       if (op === 8) { leave(); return s.end(); } if (op === 9) frame(10, b); if (op === 1 || op === 0) { text.push(b); if (fin) { const t = Buffer.concat(text).toString(); text = []; room.message(me, t); } }
     }
   });
-  s.on("close", leave); s.on("error", leave); room.join(me, m[2]);
+  s.on("close", leave); s.on("error", leave); room.join(me, m[2], +m[3] || 0);
 });
 server.listen(PORT, "0.0.0.0", () => console.log(`games on port ${PORT}`));

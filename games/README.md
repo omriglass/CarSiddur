@@ -30,7 +30,7 @@ direct link; the detective game shows drivers' real first names, the others no n
 
 Serve this folder (not the repo root — that would expose `.env` files):
 
-    node games/tools/serve.mjs 8097    # also runs the rooms for the kart game on a TV (open <address>/tv there)
+    node games/tools/serve.mjs 8097    # also runs the rooms for the kart game on a TV and with friends (open <address>/tv there)
 
 and open `http://<this machine's LAN address>:8097/` on a phone.
 
@@ -40,3 +40,11 @@ and open `http://<this machine's LAN address>:8097/` on a phone.
 `vite.config.ts`), so every release serves it at `https://<app host>/extras/`. Not linked from the app, not
 precached by the service worker, its own Content-Security-Policy in `public/_headers`. `fun/` holds the
 self-contained fun pages (year in numbers, the fleet time-lapse).
+
+## The kart race on the internet
+
+`cloudflare/` is a Worker of its own (`kart`), apart from the app: the game's files and the rooms (a Durable Object). Free plan.
+
+    cd games/cloudflare
+    npx wrangler@4 dev       # try it here
+    npx wrangler@4 deploy    # publish; only when the owner says so

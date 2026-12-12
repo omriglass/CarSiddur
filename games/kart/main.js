@@ -12,7 +12,7 @@ import { buildWorld, buildBits } from "./meshes.js";
 import { buildCarModel, drawCarModel } from "./carkit.js";
 import { FLAGS, flagCanvas, loadFlags } from "./flags.js";
 import megane from "./cars/megane.js"; import mazda2 from "./cars/mazda2.js"; import p2008 from "./cars/p2008.js"; import focus from "./cars/focus.js"; import arkana from "./cars/arkana.js"; import combo from "./cars/combo.js"; import tiggo8 from "./cars/tiggo8.js";
-import { makeCast } from "./cast.js"; import { makeTv } from "./tv.js";
+import { makeCast } from "./cast.js"; import { makeRoom, randomCode, tidy } from "./mp.js"; import { drawQr } from "./qr.js"; import { makeTv, callIt, nameOf } from "./tv.js";
 import * as A from "./audio.js";
 
 const $ = (id) => document.getElementById(id), stage = $("stage"), Q = new URLSearchParams(location.search);
@@ -69,7 +69,7 @@ addEventListener("keydown", (e) => {
   if (/^Arrow|^Space$/.test(e.code)) e.preventDefault(); if (e.repeat) return; A.unlock(); keys.add(e.code);
   if (e.code === "Escape" && $("help").classList.contains("open")) { help(false); return; }
   if (G.mode === "menu" && /^Arrow(Left|Right)$/.test(e.code)) pick(e.code === "ArrowLeft" ? 1 : -1);
-  if (LAB.on) return; if (e.code === "Enter") { if (G.mode !== "race") start(G.solo); } if (e.code === "Escape" && G.mode !== "menu") menu(); if (e.code === "KeyX" || e.code === "Enter") press.item = true; if (e.code === "ArrowUp" || e.code === "KeyW") press.fuel = true;
+  if (LAB.on) return; if (e.code === "Enter") { if (G.mode === "menu" || G.mode === "podium") go(); else if (G.mode === "end") start(true); } if (e.code === "Escape" && G.mode !== "menu") menu(); if (e.code === "KeyX" || e.code === "Enter") press.item = true; if (e.code === "ArrowUp" || e.code === "KeyW") press.fuel = true;
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 function readInput() {
@@ -82,8 +82,11 @@ function readInput() {
 let shown = {}; // what the display says now
 // ---------- race ----------
 // solo = against the clock, with the echo of your best run; otherwise eight cars with items and fuel
-const G = { mode: "menu", solo: false, level: store.get("level", "mid"), was: new Map(), car: clamp(store.get("car", 3), 0, CARS.length - 1), race: null, me: null, prev: [], vis: [], ghost: null, rec: [], count: 0, acc: 0, dt: DT, parts: [], cam: { a: 0, fov: CAM.fov }, t: 0, auto: Q.has("auto") };
-let TV = null; const CAST = makeCast({ G, $ }); // the TV that this page is, or the one this phone plays on
+const G = { mode: "menu", solo: false, level: store.get("level", "mid"), nick: tidy(store.get("nick", "")), bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1), ready: false, was: new Map(), car: clamp(store.get("car", 3), 0, CARS.length - 1), race: null, me: null, prev: [], vis: [], ghost: null, rec: [], count: 0, acc: 0, dt: DT, parts: [], cam: { a: 0, fov: CAM.fov }, t: 0, auto: Q.has("auto") };
+let TV = null; // the TV that this page is
+const ROOM = makeRoom({ G, CARS, F, hooks: { // friends with phones, and the screens that watch
+  changed: (tv) => { roomUi(); if (tv) CAST.hello(); else if (G.mode === "menu") CAST.menu(); }, move: (i) => { pick(i - G.car); say("הרכב הזה כבר נלקח", 1500, true); }, boss: () => CAST.hello(),
+  begin: (m, slot) => start(false, m, slot), end: (list) => podium(list) } }), CAST = makeCast({ G, ROOM });
 const REC = 6; // a sample of the run every 6 steps = 10 a second
 const bestKey = () => `best.${trackId}`;
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
@@ -91,8 +94,10 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")
 function botGhost() { const q = newRace(T, { grid: [3], solo: true, level: "mid" }), c = q.cars[0], pts = []; let n = 0; while (!c.done && c.t < 300) { if (n++ % REC === 0) pts.push(pt(c)); stepRace(q, {}); } pts.push(pt(c)); return { car: 3, time: c.t, pts, bot: true }; }
 const pt = (c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.th.toFixed(3), +c.prog.toFixed(1)];
 function setMode(m) { G.mode = m; stage.className = (m === "race" ? "race" : m === "end" ? "race end" : m === "podium" ? "race end podium" : "menu") + (G.solo ? " solo" : ""); if (m !== "race") { shown = {}; if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0; A.motor(0, false); $("pad").style.display = "none"; steerId = null; touchSteer = 0; driftIds.clear(); } }
-function start(solo = false) {
-  G.solo = solo; G.race = newRace(T, solo ? { me: G.car, grid: [G.car], solo: true } : { me: G.car, seed: Date.now() % 1e9, level: G.level }); G.race.auto = G.auto; G.me = G.race.cars[G.race.me];
+/** m = a race with friends: the same cars, places and chance on every phone */
+function start(solo = false, m = null, slot = 0) {
+  for (const id of ["room", "cast", "help"]) $(id).classList.remove("open");
+  G.solo = solo; G.net = !!m; G.race = m ? Object.assign(newRace(T, { me: m.grid[slot], grid: m.grid, people: m.grid.filter((k, i) => m.owner[i]), seed: m.seed, level: m.level }), { seed: m.seed }) : newRace(T, solo ? { me: G.car, grid: [G.car], solo: true } : { me: G.car, seed: Date.now() % 1e9, level: G.level, bots: Math.max(1, G.bots) }); G.race.auto = G.auto; G.me = G.race.cars[G.race.me]; G.race.cars.forEach((c, i) => (c.flag = m ? flagBy(m.flags[i]) : c === G.me ? G.flag : flagBy(c.spec.flag))); G.race.cars.forEach((c, i) => (c.nick = m ? tidy(m.names[i]) : c === G.me ? G.nick : ""));
   G.ghost = solo ? store.get(bestKey(), null) || botGhost() : null; G.vis = G.race.cars.map(() => ({ spin: 0 })); G.prev = G.race.cars.map((c) => ({ ...c })); G.rec = []; G.n = 0; G.count = 3.2; G.lastCount = 4; G.acc = 0; G.parts = []; G.gapT = 0; G.smoke = 0; G.flash = 0; G.shake = 0; G.ended = false; press.item = press.fuel = false;
   G.cam.a = G.me.th; G.was.clear(); skid.count = 0; skidAt = 0; G.warn = null; $("feed").textContent = ""; buildGauge(G.me.spec.fuel); setMode("race"); if (!solo) readySplats(); CAST.race(); $("gap").textContent = !solo ? "" : G.ghost.bot ? "הבבואה: סיבוב היכרות" : "הבבואה: השיא שלך"; $("gap").className = "tag hud"; say("", 0); shown = {}; hud();
 }
@@ -106,18 +111,18 @@ function finish() {
   } else {
     const k = G.race.done.indexOf(G.race.me) + 1; $("eT").textContent = k === 1 ? "מקום ראשון!" : `מקום ${k}`;
   }
-  setTimeout(() => { if (G.mode === "race" && G.me === c) { if (G.solo) setMode("end"); else podium(); } }, 1500);
+  setTimeout(() => { if (G.mode === "race" && G.me === c) { if (G.solo) setMode("end"); else if (G.net) say("מחכים שכולם יסיימו", 1e6, true); else podium(); } }, 1500);
 }
 /** The others drive home without pictures, so that the table is complete; then the first three go up. */
-function podium() {
-  const R0 = G.race, me = G.me; for (let n = 0; n < 60 * 40 && R0.done.length < R0.cars.length; n++) stepRace(R0, {}, F);
-  const L = R0.cars.slice().sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9) || b.prog - a.prog);
-  $("eP").innerHTML = `<span class="table">${L.map((q, i) => `<span class="${q === me ? "me" : ""}"><b>${i + 1}</b>${q.spec.name}<bdi dir="ltr">${q.doneAt ? fmt(q.doneAt) : ""}</bdi></span>`).join("")}</span>`;
-  POD.start(L.slice(0, 3).map((q) => ({ spec: q.spec, flag: q === me ? G.flag : flagBy(q.spec.flag) }))); CAST.podium(POD.list); say("", 0); setMode("podium");
+function podium(list) {
+  const R0 = G.race, me = G.me; if (list) { if (!list.length || !R0) return menu(); for (const [i, t] of list) R0.cars[i].doneAt = t ?? undefined; const k = list.findIndex(([i]) => i === R0.me); $("eT").textContent = k === 0 ? "מקום ראשון!" : `מקום ${k + 1}`; } else for (let n = 0; n < 60 * 40 && R0.done.length < R0.cars.length; n++) stepRace(R0, {}, F);
+  const L = list ? list.map(([i]) => R0.cars[i]) : R0.cars.slice().sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9) || b.prog - a.prog);
+  $("eP").innerHTML = `<span class="table">${L.map((q, i) => `<span class="${q === me ? "me" : ""}"><b>${i + 1}</b><em>${nameOf(q)}</em><bdi dir="ltr">${q.doneAt ? fmt(q.doneAt) : ""}</bdi></span>`).join("")}</span>`;
+  POD.start(L.slice(0, 3).map((q) => ({ spec: q.spec, flag: q.flag, nick: q.nick }))); CAST.podium(POD.list); say("", 0); setMode("podium"); roomUi();
 }
 function drawPodium(dt) {
   for (const n of POD.draw(dt)) { A.sfx.land(); if (n === 0) A.sfx.fanfare(); } R.end();
-  TAGS.forEach((el, n) => { const at = POD.pos[n], q = POD.list[n]; el.style.display = at ? "block" : "none"; if (!at) return; el.className = q.spec === G.me.spec ? "mine" : "hurt"; el.textContent = q.spec.name; el.style.opacity = 1; el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%)`; });
+  TAGS.forEach((el, n) => { const at = POD.pos[n], q = POD.list[n]; el.style.display = at ? "block" : "none"; if (!at) return; el.className = q.spec === G.me.spec ? "mine" : "hurt"; el.textContent = nameOf(q); el.style.opacity = 1; el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%)`; });
 }
 function say(t, ms = 900, small = false) { $("msg").textContent = t; $("msg").className = small ? "small" : ""; clearTimeout(say.t); say.t = setTimeout(() => ($("msg").textContent = ""), ms); }
 // what is written when something happens to you, and when something of yours happens to another car
@@ -130,17 +135,17 @@ const tagOn = (i, text, good) => { G.vis[i].tag = { text, t: 2.4, good }; };
 
 /** What is remembered of the last moment, before the next one comes. */
 function before(R0, dt) {
-  R0.cars.forEach((c, i) => { G.prev[i] = { ...c, cars: c.cars && c.cars.map((w) => ({ ...w })) }; const v = G.vis[i]; const busy = R0.marks.some((m) => m.by === i && (m.x === undefined || m.t > RULES.barrage.first - 0.35)) || R0.cars.some((o) => o.inside && o.inside.by === i); v.door = clamp((v.door || 0) + (busy ? dt / 0.4 : -dt / 0.5), 0, 1); if (v.glide && (v.glide.t += dt) >= GLIDE) v.glide = null; v.deckT = c.skyway > 0 || c.alt > 0.4 ? (v.deckT || 0) + (c.skyway > 0 ? dt : 0) : 0; v.deck = v.deckT > dt * 2 ? lerp(v.deck, c.d, 0.05) : c.d; if (c.slowmo > 0) { if (TV || G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th - c.drift * 0.28 }); if (v.trail?.length > 9) v.trail.shift(); } else v.trail = null; });
+  R0.cars.forEach((c, i) => { G.prev[i] = { ...c, cars: c.cars && c.cars.map((w) => ({ ...w })), err: c.err && { ...c.err } }; const v = G.vis[i]; const busy = R0.marks.some((m) => m.by === i && (m.x === undefined || m.t > RULES.barrage.first - 0.35)) || R0.cars.some((o) => o.inside && o.inside.by === i); v.door = clamp((v.door || 0) + (busy ? dt / 0.4 : -dt / 0.5), 0, 1); if (v.glide && (v.glide.t += dt) >= GLIDE) v.glide = null; v.deckT = c.skyway > 0 || c.alt > 0.4 ? (v.deckT || 0) + (c.skyway > 0 ? dt : 0) : 0; v.deck = v.deckT > dt * 2 ? lerp(v.deck, c.d, 0.05) : c.d; if (c.slowmo > 0) { if (TV || G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th - c.drift * 0.28 }); if (v.trail?.length > 9) v.trail.shift(); } else v.trail = null; });
   G.was.clear(); for (const h of [...R0.shots, ...R0.hazards, ...R0.minis]) G.was.set(h.id, { x: h.x, z: h.z, y: h.y, th: h.th });
 }
 function step() {
-  const R0 = G.race; before(R0, DT); if (!G.me.done && G.n++ % REC === 0 && G.solo) G.rec.push(pt(G.me));
-  const ev = stepRace(R0, readInput(), F); press.item = press.fuel = false; react(ev); after(); CAST.step(ev);
+  const R0 = G.race; if (G.net) ROOM.before(); before(R0, DT); if (!G.me.done && G.n++ % REC === 0 && G.solo) G.rec.push(pt(G.me));
+  const ev = stepRace(R0, readInput(), F); press.item = press.fuel = false; react(ev); after(); CAST.step(ev); if (G.net) ROOM.after(ev);
 }
 /** Sparks, sounds and words for what has just happened. On a TV nobody in the race is "me". */
 function react(ev) {
   const R0 = G.race, me = TV ? -1 : R0.me; for (const e of ev) {
-    const c = R0.cars[e.c], mine = e.c === me, from = e.by >= 0 && e.by !== e.c ? R0.cars[e.by] : null, name = c.spec.name, kind = e.e === "hit" ? e.why : e.e;
+    const c = R0.cars[e.c], mine = e.c === me, from = e.by >= 0 && e.by !== e.c ? R0.cars[e.by] : null, name = nameOf(c), kind = e.e === "hit" ? e.why : e.e;
     if (e.e.startsWith("boost") || e.e === "nitro") for (let i = 0; i < 8; i++) puff(c, 0.8, [1, 0.6, 0.24], 0.35, false, true);
     if (e.e === "wrong") for (let i = 0; i < 8; i++) puff(c, 1.3, [0.2, 0.2, 0.2], 0.9);
     if (e.e === "box") burst(e.x, 0.9, e.z, e.gold ? 40 : 9, e.gold ? [1, 0.8, 0.3] : [0.55, 0.4, 0.24], e.gold);
@@ -154,8 +159,8 @@ function react(ev) {
     if (e.e === "swap") { G.vis[e.c].glide = glide(G.prev[e.c], c, e.by === e.c ? 1 : -1); G.prev[e.c] = { ...c }; burst(c.x, 1, c.z, 40, [0.55, 0.85, 1], true); }
     // who was hurt, by whom: over the car itself, and in words when it is yours
     if (kind in TAG && !(e.e === "swap" && e.by === e.c)) tagOn(e.c, TAG[kind], e.by === me); if (e.by === me && !mine) { if (kind in MINE) feed(MINE[kind](name)); else if (e.e === "dodge") feed(`בקפיצה מעל: ${name}`, false); else if (e.e === "saved" || e.e === "perfect" ) feed(e.back ? `${name} החזיר/ה לך את זה!` : `נעצר במגן: ${name}`, false); if (kind in MINE) A.sfx.score(); }
-    if (mine && from && kind in TAG) feed(`${TAG[kind]} מאת ${from.spec.name}`, false);
-    if (TV && from && kind in TAG) feed(`${name}: ${TAG[kind]} מאת ${from.spec.name}`); if (TV && e.c === TV.focus()) A.sfx[e.e]?.(e); if (!mine) continue; A.sfx[e.e]?.(e);
+    if (mine && from && kind in TAG) feed(`${TAG[kind]} מאת ${nameOf(from)}`, false);
+    if (TV && from && kind in TAG) feed(`${name}: ${TAG[kind]} מאת ${nameOf(from)}`); if (TV && e.c === TV.focus()) A.sfx[e.e]?.(e); if (!mine) continue; A.sfx[e.e]?.(e);
     if (e.e === "lap") say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
     if (e.e === "finish") { say("סיום!", 1300); finish(); }
     if (e.e === "bump" || (e.e === "knock" && e.f > 6)) { G.shake = 0.2; navigator.vibrate?.(20); }
@@ -241,10 +246,11 @@ const hex = (c) => "#" + c.toString(16).padStart(6, "0");
 const SIN = Math.sin, SIZE = 0.92; // one scale for all cars, so they differ in size as the real ones do
 const blob = (m, o) => R.draw(M.shadow, { y: 0.045, mat: MAT.shade, tex: world.tex.car, alpha: 0.8, both: true, sx: (m.spec.halfW + 0.22) * SIZE, sz: (m.len / 2 + 0.22) * SIZE, ...o });
 const flagBy = (id) => FLAGS.find((f) => f.id === id);
+const off = (o, k) => (o.err ? o.err[k] : 0); // a friend's car that was not quite where we thought moves there softly
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
 function pose(c, i, dt) {
   const spec = c.spec, s = SIZE * (c.leap > 0 ? 1 + 0.75 * Math.sin((1 - c.leap / RULES.quake.air) * Math.PI) : 1), far = Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]), vis = G.vis[i]; vis.pose = null; vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832; if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
-  const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0; return ((vis.pose = { i, c, m: models[spec.id], dist: far, x: c.x, y: highY(c, F), z: c.z, yaw: c.th - (c.drift || 0) * 0.28 + turn, roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0), s, color: spec.color, flag: far > 130 ? null : c.bot ? flagBy(spec.flag) : G.flag, steer: -(c.st || 0), spin: vis.spin, t: G.t + i, wind: clamp(c.v / 30, 0, 1.3), far: far > 34, dirt: clamp(c.mud / 1.2, 0, 1), door: vis.door }), c.inside ? emerge(vis.pose) : vis.pose);
+  const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0; return ((vis.pose = { i, c, m: models[spec.id], dist: far, x: c.x, y: highY(c, F), z: c.z, yaw: c.th - (c.drift || 0) * 0.28 + turn, roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0), s, color: spec.color, flag: far > 130 ? null : c.flag, steer: -(c.st || 0), spin: vis.spin, t: G.t + i, wind: clamp(c.v / 30, 0, 1.3), far: far > 34, dirt: clamp(c.mud / 1.2, 0, 1), door: vis.door }), c.inside ? emerge(vis.pose) : vis.pose);
 }
 /** Swallowed by a black hole: hidden while the tailgate swings up, then out of the boot, growing to full size on the way down. */
 function emerge(p) {
@@ -283,7 +289,7 @@ function drawPicker(dt) {
 }
 function draw(dt) {
   R.time = G.t; R.rush = 0; if (G.mode === "menu") { R.cold = 0; R.hole = null; } if (G.mode === "menu") { drawPicker(dt); R.end(); return; } if (G.mode === "podium") { drawPodium(dt); return; }
-  const u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x, o.x, u), z: lerp(a.z, o.z, u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + angDiff(o.th, a.th) * u } : o); // moving things are drawn between two steps
+  const u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
   const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return (TV ? (o) => TV.soften(o, a, u) : (o) => o)(dash({ ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }, G.vis[i])); })), me = cars[TV ? TV.focus() : race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
   R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); if (TV) R.rush *= 0.4; R.begin(TV ? TV.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
   if (R.fx >= 3) { R.mirror(true); world.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } world.draw();
@@ -309,7 +315,7 @@ function tags(P, dt) {
   TAGS.forEach((el, i) => {
     const v = G.vis[i], p = P.find((q) => q.i === i), hurt = v?.tag; if (hurt && (hurt.t -= dt) <= 0) v.tag = null;
     const at = p && (TV || i !== G.race.me) && p.dist < (v.tag ? 170 : 42) && p.dist > 5 && R.project(p.x, p.y + p.m.high * SIZE + 0.35, p.z); if (!at || at[0] < 0.03 || at[0] > 0.97 || at[1] < 0.03 || at[1] > 0.95) { el.style.display = "none"; return; }
-    const text = v.tag ? `${v.tag.text} · ${p.c.spec.name}` : p.c.spec.name; if (el.textContent !== text) el.textContent = text; el.className = v.tag ? (v.tag.good ? "mine" : "hurt") : "";
+    const text = v.tag ? `${v.tag.text} · ${nameOf(p.c)}` : nameOf(p.c); if (el.textContent !== text) el.textContent = text; el.className = v.tag ? (v.tag.good ? "mine" : "hurt") : "";
     el.style.display = "block"; el.style.opacity = v.tag ? 1 : clamp((42 - p.dist) / 14, 0, 0.85); el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%) scale(${v.tag ? 1 : clamp(16 / p.dist, 0.65, 1).toFixed(2)})`;
   });
 }
@@ -323,7 +329,7 @@ function drawMap() {
   const dot = (o, col, r, edge = "#15181b") => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 2.5; mc.strokeStyle = edge; mc.stroke(); };
   if (G.solo) dot(ghostAt(G.me.t), "#b9b1a4", 8);
   for (const c of G.race.cars) if (c.smoke === 2) { const [x, y] = mp(c.x, c.z); mc.fillStyle = "rgba(25,25,25,.55)"; mc.beginPath(); mc.arc(x, y, 17, 0, 7); mc.fill(); }
-  const own = G.race.cars[G.race.me]; for (const c of G.race.cars) if (c !== own) dot(c, hex(flagBy(c.spec.flag).color), 7); dot(own, hex(G.flag.color), 11, "#fff");
+  const own = G.race.cars[G.race.me]; for (const c of G.race.cars) if (c !== own) dot(c, hex(c.flag.color), c.bot ? 7 : 9, c.bot ? undefined : "#fff"); dot(own, hex(own.flag.color), 11, "#fff");
 }
 const set = (id, v, f = (el, x) => (el.textContent = x)) => { if (shown[id] !== v) { shown[id] = v; f($(id), v); } };
 function hud() {
@@ -331,7 +337,7 @@ function hud() {
   set("drift", (inp.drift ? "on" : "") + (c.level ? " l" + c.level : ""), (el, v) => (el.className = "hud " + v));
   if (G.solo) { if (!c.done && c.t > 3 && G.t - G.gapT > 0.3) { G.gapT = G.t; const d = c.t - ghostTimeAt(c.prog), el = $("gap"); el.textContent = `${d <= 0 ? "לפני" : "אחרי"} הבבואה ב־${Math.abs(d).toFixed(1)} שנ׳`; el.className = "tag hud " + (d <= 0 ? "good" : "bad"); } }
   else {
-    set("place", c.place, (el, v) => (el.innerHTML = `${v}<small>מתוך 8</small>`));
+    set("place", c.place, (el, v) => (el.innerHTML = `${v}<small>מתוך ${race.cars.length}</small>`));
     const roll = c.roll > 0 && !(c.item in POWERS) ? ROLL[Math.floor(G.t * 14) % ROLL.length] : c.item, gold = roll in POWERS; set("item", (roll || "") + (c.roll > 0 ? "~" : ""), (el) => { el.className = "hud" + (roll ? " has" : "") + (gold ? " gold" : ""); el.style.setProperty("--pic", roll ? `url(${ICON[roll]})` : "none"); el.innerHTML = `<i></i><span>${roll && c.roll <= 0 ? INFO[roll].he : ""}</span>`; });
     set("fuel", `${c.fuel}${c.nitro > 0 ? "!" : ""}`, (el) => { el.className = "hud" + (c.fuel ? " has" : "") + (c.nitro > 0 ? " burn" : ""); }); set("fuelFill", Math.round(((Math.min(3, c.fuel + (c.batt || 0))) / 3) * 60), (el, v) => (el.style.transform = `translateY(${60 - v}px)`));
     const w = G.warn, now = w && w.jump && w.t < 0.5; set("warn", w ? w.kind + (now ? "!" : "") : "", (el) => { el.className = "hud" + (w ? " on" : "") + (now ? " now" : ""); if (w) el.querySelector("b").textContent = now ? "קפיצה!" : WARN[w.kind]; }); if (w) $("warnBar").style.transform = `scaleX(${clamp(w.t / 1.6, 0, 1)})`;
@@ -354,8 +360,8 @@ for (let n = store.get("given", 0) - 1; n > 0; n--) lower(); // start where this
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; G.t += dt;
   if (TV) TV.frame(dt); else if (G.mode === "race" || G.mode === "end") {
-    if (G.count > 0) { G.count -= dt; const n = Math.ceil(G.count); if (n !== G.lastCount) { G.lastCount = n; CAST.count(n); if (n > 0) { say(String(n), 900); A.sfx.count(); } else { say("סעו!", 800); A.sfx.go(); } } }
-    if (G.count <= 0) { G.acc += dt; G.acc -= dt * (1 - (LAB.on ? LAB.rate : 1)); while (G.acc >= DT) { G.acc -= DT; if (LAB.on) LAB.tick(); step(); } }
+    if (G.net) G.count = ROOM.left(); if (G.count > 0 || G.lastCount > 0) { if (!G.net) G.count -= dt; const n = Math.max(0, Math.ceil(G.count)); if (n !== G.lastCount && n < 4) { G.lastCount = n; CAST.count(n); if (n > 0) { say(String(n), 900); A.sfx.count(); } else { say("סעו!", 800); A.sfx.go(); } } }
+    if (G.count <= 0) { G.acc += G.net ? ROOM.pace(dt, G.race.t + G.acc) : dt * (LAB.on ? LAB.rate : 1); while (G.acc >= DT) { G.acc -= DT; if (LAB.on) LAB.tick(); step(); if (G.mode === "podium") break; } }
     const c = G.me; A.motor(c.v, G.mode === "race", !!c.drift, c.rug, c.boost > 0); hud();
   }
   // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
@@ -366,7 +372,7 @@ if (Q.has("tv")) TV = makeTv({ G, T, $, Q, stage, R, before, react, after, setMo
 document.addEventListener("visibilitychange", () => { if (document.hidden) A.motor(0, false); });
 
 // ---------- menu ----------
-function menu() { shown = {}; setMode("menu"); CAST.menu(); $("mute").textContent = A.isMuted() ? "סאונד כבוי" : "סאונד פועל"; }
+function menu() { if (G.net) ROOM.quit(); G.net = false; say("", 0); shown = {}; setMode("menu"); roomUi(); CAST.menu(); $("mute").textContent = A.isMuted() ? "סאונד כבוי" : "סאונד פועל"; }
 for (const [id, l] of Object.entries(LEVELS)) { const b = document.createElement("button"); b.textContent = l.name; b.onclick = () => level(id); b.dataset.id = id; $("levels").append(b); }
 function level(id) { G.level = LEVELS[id] ? id : "mid"; store.set("level", G.level); for (const b of $("levels").children) { b.classList.toggle("sel", b.dataset.id === G.level); b.setAttribute("aria-pressed", b.dataset.id === G.level); } }
 function help(on) {
@@ -379,15 +385,16 @@ for (const f of FLAGS) { const b = document.createElement("button"), c = flagCan
 const bar = (n, v) => `<span>${n}<u style="--w:${v * 20}%"></u></span>`;
 /** d: 1 = the car waiting on the left, -1 = the one on the right */
 function pick(d) {
-  SHOW.to += d; G.car = (((G.car + d) % n8) + n8) % n8; const c = CARS[G.car], m = models[c.id]; G.flag = flagOf(G.car); store.set("car", G.car);
+  if (d && ROOM.friends()) { const a = (((G.car + d) % n8) + n8) % n8, b = ROOM.free(a, Math.sign(d)); d += ((((b - a) * Math.sign(d)) % n8) + n8) % n8 * Math.sign(d); } // a friend's car is taken
+  if (d) G.ready = false; SHOW.to += d; G.car = (((G.car + d) % n8) + n8) % n8; const c = CARS[G.car], m = models[c.id]; G.flag = flagOf(G.car); store.set("car", G.car);
   $("name").innerHTML = `${c.name}<small>אורך ${m.len.toFixed(1)} מ׳ · גובה ${m.high.toFixed(1)} מ׳ · ${c.fuel === "diesel" ? "סולר" : "בנזין"} · הכוח: ${POWERS[SPECIALS[c.id]]}</small>`;
   $("stats").innerHTML = bar("מהירות", c.speed) + bar("תאוצה", c.accel) + bar("פניות", c.handling) + bar("משקל", c.weight);
-  CAST.menu(); [...$("flags").children].forEach((b, i) => b.classList.toggle("sel", FLAGS[i] === G.flag));
+  ROOM.pick(); CAST.menu(); [...$("flags").children].forEach((b, i) => b.classList.toggle("sel", FLAGS[i] === G.flag));
 }
 SHOW.at = SHOW.to = G.car; pick(0); $("next").onclick = () => pick(1); $("prev").onclick = () => pick(-1);
 let swipe = null; $("menu").addEventListener("pointerdown", (e) => { swipe = e.target.closest("button") ? null : toStage(e).x; });
 addEventListener("pointerup", (e) => { if (swipe === null) return; const d = toStage(e).x - swipe; swipe = null; if (G.mode === "menu" && !$("help").classList.contains("open") && Math.abs(d) > 40) pick(d > 0 ? 1 : -1); });
-$("go").onclick = () => start(false); $("clock").onclick = () => start(true); $("again").onclick = () => start(G.solo); $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
+$("go").onclick = go; $("clock").onclick = () => start(true); $("again").onclick = () => (G.solo ? start(true) : go()); $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
 
 const LAB = makeLab({ G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: pick }); $("labBtn").onclick = () => { help(false); LAB.start(); };
 
@@ -401,9 +408,24 @@ if (Q.has("tune")) {
   const out = document.createElement("textarea"); out.readOnly = true; out.style.cssText = "width:100%;height:90px;user-select:text;-webkit-user-select:text"; const show = document.createElement("button"); show.textContent = "show values"; show.onclick = () => { out.value = JSON.stringify({ F, CAM }, (k, v) => (typeof v === "number" ? +v.toFixed(3) : v)); out.select(); };
   box.append(reset, show, out); $("tuneBtn").style.display = "block"; $("tuneBtn").onclick = () => box.classList.toggle("open");
 }
-// ---------- playing on a TV ----------
-const castUi = () => { const s = CAST.status; $("castBtn").classList.toggle("on", s === "on"); $("castState").textContent = { wait: `מחכה לטלוויזיה ${CAST.code}…`, on: `מחובר לטלוויזיה ${CAST.code}`, replaced: "טלפון אחר התחבר לטלוויזיה הזאת", full: "החדר מלא" }[s] || ""; $("castStop").style.display = s ? "" : "none"; };
-CAST.changed = castUi; $("castAddr").textContent = CAST.address; $("castBtn").onclick = () => { $("cast").classList.add("open"); castUi(); CAST.offer((ok) => ($("castGo").style.display = ok ? "" : "none")); }; $("castX").onclick = () => $("cast").classList.remove("open"); $("castStop").onclick = () => CAST.stop(); $("castGo").onclick = () => CAST.present().catch(() => {});
-$("castCode").oninput = (e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 4); e.target.value = v; if (v.length === 4) { CAST.join(v); e.target.blur(); } }; $("castCode").onkeydown = (e) => e.stopPropagation(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) CAST.join(Q.get("room"));
-window.__kart = { CAST, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
+// ---------- together, and on a TV ----------
+/** With friends the one who came first starts for everybody. */
+function go() { if (!ROOM.friends()) return start(false); if (ROOM.lead()) { if (!ROOM.race) ROOM.start(); } else if (!G.ready) { G.ready = true; ROOM.pick(); roomUi(); } }
+function roomUi() {
+  const { code, status: s } = ROOM, n = ROOM.others(), lead = ROOM.lead() || !n, run = !!ROOM.race, text = run ? "מרוץ באמצע…" : lead ? (n ? `למרוץ! (${n + 1})` : "למרוץ") : G.ready ? "מחכים למארח/ת" : "זה הרכב שלי"; for (const id of ["go", "again"]) { $(id).textContent = id === "again" && !n ? "שוב" : text; $(id).disabled = !!n && ((!lead && G.ready) || run) && !(id === "again" && G.solo); }
+  $("clock").style.display = n ? "none" : ""; $("levels").classList.toggle("off", !lead); $("castBtn").classList.toggle("on", ROOM.tv > 0); $("friends").classList.toggle("on", n > 0);
+  const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q), wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length, row = ([p, q]) => `<span class="${p === ROOM.me ? "me" : ""}${q.out ? " out" : ""}${q.ready || p === ROOM.phones[0] ? " ok" : ""}"><i style="background:${hex((flagBy(q.flag) || FLAGS[0]).color)}"></i>${callIt(CARS[q.car] || CARS[0], q.nick)}<u></u></span>`;
+  $("party").innerHTML = code && (n || ROOM.tv) ? `<b>חדר <bdi dir="ltr">${code}</bdi></b>` + (n ? who.map(row).join("") : "") : ""; $("roomList").innerHTML = who.map(row).join(""); for (const id of ["party", "roomList"]) $(id).classList.toggle("many", who.length > 4);
+  const bots = code && n ? ROOM.bots() : Math.max(1, G.bots), most = CARS.length - Math.max(1, ROOM.phones.length); $("botsN").textContent = bots; $("bots").classList.toggle("off", !lead); $("botsLess").disabled = bots <= (n ? 0 : 1); $("botsMore").disabled = bots >= most;
+  const state = s === "full" ? "החדר מלא: כבר יש בו שמונה" : s === "wait" ? "מתחברים…" : s === "on" ? (n ? `${n + 1} בחדר, ${wait ? `${wait} עוד בוחרים רכב` : "כולם בחרו רכב"}` : "מחכים לחברים…") : ""; $("roomState").textContent = state; $("castState").textContent = s === "on" && ROOM.tv ? `מחובר לטלוויזיה ${code}` : s === "wait" ? "מתחברים…" : s === "on" && $("castCode").value === code ? "אין טלוויזיה עם הקוד הזה" : "";
+  $("roomIn").style.display = code ? "" : "none"; $("roomNew").style.display = $("roomType").style.display = code ? "none" : ""; $("castStop").style.display = code && ROOM.tv ? "" : "none"; if (code && $("roomCode").textContent !== code) { $("roomCode").textContent = code; drawQr($("roomQr"), new URL(`./?room=${code}`, location.href).href, 6); }
+}
+const moreBots = (d) => { G.bots = clamp((ROOM.friends() ? ROOM.bots() : Math.max(1, G.bots)) + d, 0, CARS.length - 1); store.set("bots", G.bots); ROOM.pick(); roomUi(); }; $("botsLess").onclick = () => moreBots(-1); $("botsMore").onclick = () => moreBots(1);
+$("nick").value = G.nick; $("nick").oninput = (e) => { G.nick = tidy(e.target.value); store.set("nick", G.nick); ROOM.pick(); roomUi(); }; $("nick").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") e.target.blur(); };
+const sheet = (id, on) => { $(id).classList.toggle("open", on); if (on) roomUi(); }, field = (id, then) => { $(id).oninput = (e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 4); e.target.value = v; if (v.length === 4) { then(v); e.target.blur(); } }; $(id).onkeydown = (e) => e.stopPropagation(); };
+$("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => sheet("room", false); $("castBtn").onclick = () => { sheet("cast", true); CAST.ready().then((ok) => ($("castGo").style.display = ok ? "" : "none")); }; $("castGo").onclick = () => { if (!ROOM.code) ROOM.join(randomCode(), true); CAST.show().catch((e) => { if ((e?.code ?? e) !== "cancel") $("castState").textContent = "השידור לא הצליח"; }); }; $("castX").onclick = () => sheet("cast", false); $("roomNew").onclick = () => ROOM.join(randomCode(), true); $("roomOut").onclick = $("castStop").onclick = () => { if (CAST.loading) CAST.hide(); $("castCode").value = $("roomField").value = ""; ROOM.leave(); };
+$("castAddr").textContent = CAST.address; field("roomField", (v) => ROOM.join(v)); field("castCode", (v) => ROOM.move(v)); $("roomShare").style.display = navigator.share ? "" : "none"; $("roomShare").onclick = () => navigator.share({ title: "המרוץ להגשמה", text: `בואו למרוץ! חדר ${ROOM.code}`, url: new URL(`./?room=${ROOM.code}`, location.href).href }).catch(() => {});
+if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
+roomUi(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) { ROOM.join(Q.get("room")); if (!G.nick) sheet("room", true); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?")); }
+window.__kart = { CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
 if (!TV) menu(); if (Q.has("lab")) LAB.start(); requestAnimationFrame(frame);

@@ -1,26 +1,28 @@
-// The phone's side of the TV: it joins the TV's room and sends what happens, 20 times a second. The game itself does not change.
-import { connect } from "./net.js";
+// The phone's side of the TV: whoever leads the room sends the screens what happens, 20 times a second. The game itself does not change.
 /** What a screen needs to know about a car; what is zero, false or null is left out. */
 export const CAR_KEYS = ["x", "z", "th", "mv", "v", "st", "s", "d", "i", "prog", "lap", "place", "t", "drift", "level", "hop", "hit", "safe", "boost", "nitro", "mud", "shield", "leap", "toss", "alt", "slowmo", "slowed", "skyway", "tempo", "cast", "cars", "inside", "smoke", "rug", "item", "roll", "doneAt", "done"], THINGS = ["hazards", "shots", "waves", "marks", "minis", "portals"], EVERY = 3;
-export function makeCast({ G, $, CARS }) {
-  const C = { on: false, code: null }; let net = null, ev = [], n = 0;
-  const slim = (c) => Object.fromEntries(CAR_KEYS.filter((k) => c[k]).map((k) => [k, c[k]])), backs = (L) => L.map((b) => (b.back > 0 ? 1 : 0)).join("");
-  const head = () => G.race && { k: "race", grid: G.race.cars.map((c) => c.k), car: G.car, flag: G.flag.id, solo: G.solo };
+const DASHCAST = { app: "84912283", ns: "urn:x-cast:com.madmod.dashcast" };
+export function makeCast({ G, ROOM }) {
+  let ev = [], n = 0; const C = { get on() { return ROOM.tv > 0 && (ROOM.race && !ROOM.race.out ? !!ROOM.boss() : ROOM.lead()); } }, send = (m) => ROOM.tell(m);
+  const slim = (c) => { const o = Object.fromEntries(CAR_KEYS.filter((k) => c[k]).map((k) => [k, c[k]])); if (c.err) { o.x += c.err.x; o.z += c.err.z; o.th = c.th + c.err.th; } return o; }, backs = (L) => L.map((b) => (b.back > 0 ? 1 : 0)).join("");
+  const head = () => ({ k: "race", grid: G.race.cars.map((c) => c.k), car: G.car, solo: G.solo, flags: G.race.cars.map((c) => c.flag.id), names: G.race.cars.map((c) => c.nick || ""), people: ROOM.race ? ROOM.race.setup.owner.flatMap((p, i) => (p ? [i] : [])) : [G.race.me] });
   const state = () => { const R = G.race, o = { k: "s", t: R.t, c: R.cars.map(slim), b: backs(R.boxes), j: backs(R.cans), g: R.gold, e: ev }; for (const k of THINGS) if (R[k].length) o[k] = R[k]; if (R.urea) o.u = R.urea; ev = []; return o; };
-  /** Everything from the beginning, for a screen that has just joined. */
-  function hello() { if (G.mode === "menu") C.menu(); else if (G.mode === "podium" && C.last) net.send(C.last); else if (G.race) { net.send(head()); net.send(state()); } }
-  C.join = (code) => { net?.close(); C.code = code; C.status = "wait"; net = connect(code, "phone", (m) => { if (m.k === "replaced" || m.k === "full") { C.status = m.k; C.on = false; } else if (m.k === "peers") { const was = C.on; C.on = m.tv > 0; C.status = C.on ? "on" : "wait"; if (C.on && (!was || m.tv !== C.tvs)) hello(); C.tvs = m.tv; } C.changed?.(); }); C.changed?.(); };
-  C.stop = () => { net?.close(); net = null; C.on = false; C.code = null; C.status = null; C.changed?.(); };
-  C.menu = () => C.on && net.send({ k: "menu", car: G.car, flag: G.flag.id });
-  C.race = () => { ev = []; n = 0; if (C.on) { net.send(head()); net.send(state()); } };
-  C.count = (v) => C.on && net.send({ k: "count", n: v });
-  C.step = (list) => { if (!C.on) return; ev.push(...list); if (++n % EVERY === 0) net.send(state()); };
-  C.podium = (list) => { C.last = { k: "podium", list: list.map((q) => ({ id: q.spec.id, flag: q.flag.id })) }; if (C.on) net.send(C.last); };
-  /** Chrome on a computer can send a page to a Chromecast by itself; a phone needs a receiver that is registered with Google. */
-  const url = (q) => new URL(`./?${q}`, location.href).href;
-  C.offer = async (show) => { try { if (!window.PresentationRequest) return; const a = await new PresentationRequest([url("tv=0000")]).getAvailability(); show(a.value); a.onchange = () => show(a.value); } catch { /* not here */ } };
-  C.present = () => { const code = String(1000 + Math.floor(Math.random() * 9000)); return new PresentationRequest([url(`tv=${code}`)]).start().then(() => C.join(code)); };
-  /** The address that is typed into a TV. */
+  /** Everything from the beginning, for a screen that has just joined, or when this phone has just begun to lead. */
+  C.hello = () => { if (!C.on) return; if (G.mode === "menu") C.menu(); else if (G.mode === "podium" && C.last) send(C.last); else if (G.race) { send(head()); send(state()); } };
+  C.menu = () => C.on && !ROOM.race && send({ k: "menu", car: G.car, flag: G.flag.id, all: ROOM.phones.map((p) => ROOM.players.get(p)).filter(Boolean).map((p) => [p.car, p.flag, p.nick]) });
+  C.race = () => { ev = []; n = 0; if (C.on) { send(head()); send(state()); } };
+  C.count = (v) => C.on && send({ k: "count", n: v });
+  C.step = (list) => { if (!C.on) return; ev.push(...list); if (++n % EVERY === 0) send(state()); };
+  C.podium = (list) => { C.last = { k: "podium", list: list.map((q) => ({ id: q.spec.id, flag: q.flag.id, nick: q.nick })) }; if (C.on) send(C.last); };
+  /** The address that is typed into a TV's own browser. */
   C.address = new URL("../tv", location.href).href.replace(/^https?:\/\//, "");
+  /** A cast button on the phone (Chrome on Android or a computer, https only; an iPhone has none). Google's own script opens the list of
+   * TVs; what runs on the TV is DashCast, a free public receiver that opens any address, so nothing has to be registered with Google. */
+  C.ready = () => (C.loading ||= new Promise((done) => {
+    if (location.protocol !== "https:" || !window.chrome) return done(false); window.__onGCastApiAvailable = (ok) => { if (!ok) return done(false); const c = cast.framework.CastContext.getInstance(); c.setOptions({ receiverApplicationId: DASHCAST.app, autoJoinPolicy: chrome.cast.AutoJoinPolicy.PAGE_SCOPED }); done(true); };
+    const s = document.createElement("script"); s.src = "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"; s.onerror = () => done(false); document.head.append(s);
+  }));
+  C.show = async () => { const c = cast.framework.CastContext.getInstance(); await c.requestSession(); for (let k = 0; k < 50 && ROOM.status !== "on"; k++) await new Promise((r) => setTimeout(r, 100)); await c.getCurrentSession().sendMessage(DASHCAST.ns, { url: new URL(`./?tv=${ROOM.code}`, location.href).href, force: true, reload: false, reload_time: 0 }); };
+  C.hide = () => { try { cast.framework.CastContext.getInstance().endCurrentSession(true); } catch { /* nothing is shown */ } };
   return C;
 }

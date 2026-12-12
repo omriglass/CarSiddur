@@ -99,7 +99,7 @@ export default defineConfig({
       closeBundle() {
         const src = fileURLToPath(new URL("./games", import.meta.url));
         const out = fileURLToPath(new URL("./dist/extras", import.meta.url));
-        cpSync(src, out, { recursive: true, filter: (f) => !/[\\/](tools|README\.md)$/.test(f.slice(src.length)) });
+        cpSync(src, out, { recursive: true, filter: (f) => !/[\\/](tools|cloudflare|README\.md)$/.test(f.slice(src.length)) });
       },
     },
     VitePWA({

@@ -47,13 +47,13 @@ const TIMERS = ["shield", "mud", "nitro", "leap", "slowmo", "slowed", "skyway", 
 export const highY = (c, F) => hopY(c, F) + (c.alt || 0);
 
 /** me = index in CARS of the person's car, or -1 when only computers race. grid = the order on the start line; solo = a bare track, without items and cans. */
-export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = false } = {}) {
-  const r = rng(seed), L = LEVELS[level] || LEVELS.hard, order = grid || CARS.map((_, i) => i).filter((i) => i !== me).sort(() => r() - 0.5);
-  if (me >= 0 && !grid) order.splice(5, 0, me); // the person starts sixth
+export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = false, people = [], bots = 7 } = {}) {
+  const r = rng(seed), L = LEVELS[level] || LEVELS.hard, order = grid || CARS.map((_, i) => i).filter((i) => i !== me).sort(() => r() - 0.5).slice(0, me >= 0 ? bots : 8);
+  if (me >= 0 && !grid) order.splice(Math.ceil(order.length * 0.7), 0, me); // the person starts sixth of eight
   const R = { T, r, L, t: 0, me: order.indexOf(me), hazards: [], shots: [], waves: [], marks: [], minis: [], portals: [], calm: false, force: null, // calm + force: the test ground, where nobody acts by himself
-    mudT: 0, done: [], id: 0 };
+    mudT: 0, done: [], id: 0, own: null, host: true, inbox: [] }; // own: in a room, which cars this phone decides about (null = all); see sync.js
   R.cars = order.map((k, slot) => Object.assign(newCar(T, CARS[k], slot), {
-    k, bot: k !== me, skill: clamp(L.skill + (r() - 0.5) * 0.3, 0.05, 1), mem: {}, item: null, roll: 0, fuel: RULES.startFuel, urea: CARS[k].fuel === "diesel" ? 1 : null, smoke: 0,
+    k, bot: k !== me && !people.includes(k), skill: clamp(L.skill + (r() - 0.5) * 0.3, 0.05, 1), mem: {}, item: null, roll: 0, fuel: RULES.startFuel, urea: CARS[k].fuel === "diesel" ? 1 : null, smoke: 0,
     cast: null, place: slot + 1, batt: 0, usedItem: false, usedFuel: false, cars: null, inside: null, alt: 0, fall: 0, toss: 0, tempo: 1, cling: null, ...Object.fromEntries(TIMERS.map((t) => [t, 0])),
   }));
   R.boxes = []; R.gold = []; [0.1, 0.34, 0.58, 0.83].forEach((f, row) => { R.gold.push(Math.floor(r() * 4)); [-5.4, -1.8, 1.8, 5.4].forEach((d, col) => R.boxes.push({ ...T.on(f * T.len, d), row, col, back: 0 })); });
@@ -80,19 +80,19 @@ const reaches = (R, w, c) => dist(c, w) < w.reach && Math.abs(ahead(R.T, w.s, c.
 
 /** One step. input is the person's: { steer, drift, brake, fuel, item } (fuel and item count once per press). Returns [{ e, c, … }], c = index in R.cars. */
 export function stepRace(R, input, F = FEEL) {
-  const { T, cars, r, L } = R, out = [], say = (e, c, o) => out.push({ e, c, ...o }); R.t += DT; R.mudT = Math.max(0, R.mudT - DT);
+  const { T, cars, r, L } = R, out = [], own = (i) => !R.own || R.own[i], say = (e, c, o) => { if (own(c) || e === "boom" || e === "box") out.push({ e, c, ...o }); }; R.t += DT; R.mudT = Math.max(0, R.mudT - DT);
   const rank = cars.map((c, i) => i).sort((a, b) => (cars[a].doneAt ?? 1e9) - (cars[b].doneAt ?? 1e9) || cars[b].prog - cars[a].prog || a - b); rank.forEach((i, k) => (cars[i].place = k + 1));
-  const leader = cars[rank[0]], last = cars.some((c) => c.lap >= T.laps), person = cars[R.me];
+  const leader = cars[rank[0]], last = cars.some((c) => c.lap >= T.laps), people = cars.filter((c) => !c.bot && !c.done), person = people.length ? { prog: people.reduce((a, c) => a + c.prog, 0) / people.length } : null;
 
-  const spin = (i, why, by) => { const c = cars[i]; if (c.hit > 0 || c.safe > 0 || c.done) return false; c.hit = RULES.spin; c.safe = RULES.spin + RULES.safe; c.boost = c.nitro = 0; c.drift = 0; c.charge = 0; c.level = 0; c.cast = null; say("hit", i, { why, by }); return true; };
+  const spin = (i, why, by) => { const c = cars[i]; if (!own(i) || c.hit > 0 || c.safe > 0 || c.done) return false; c.hit = RULES.spin; c.safe = RULES.spin + RULES.safe; c.boost = c.nitro = 0; c.drift = 0; c.charge = 0; c.level = 0; c.cast = null; say("hit", i, { why, by }); return true; };
   /** Does something stop this attack? Decided by the car it would happen to. back = may be thrown back at the sender. */
   const guarded = (i, why, by, back = true) => {
-    const c = cars[i]; if (c.safe > 0 || c.hit > 0 || c.done) return true; if (c.shield <= 0) return false;
+    if (!own(i)) return true; const c = cars[i]; if (c.safe > 0 || c.hit > 0 || c.done) return true; if (c.shield <= 0) return false;
     const perfect = c.shield > RULES.shield - RULES.perfect; c.shield = 0; c.safe = 0.8; say(perfect ? "perfect" : "saved", i, { why, by, back: perfect && back });
     if (perfect && back && cars[by] && by !== i) { if (why === "mud") muddy(by, i, true); else spin(by, "back", i); } return true;
   };
   const strike = (i, why, by) => !guarded(i, why, by) && spin(i, why, by);
-  const muddy = (i, by, back = false) => { const c = cars[i]; c.mud = RULES.mud; c.boost = c.nitro = 0; say("mud", i, { by, back }); if (i === R.me) R.mudT = 8; };
+  const muddy = (i, by, back = false) => { if (!own(i)) return; const c = cars[i]; c.mud = RULES.mud; c.boost = c.nitro = 0; say("mud", i, { by, back }); if (i === R.me) R.mudT = 8; };
   const use = (i) => {
     const c = cars[i], it = c.item; if (!it || c.roll > 0 || c.hit > 0 || c.cast) return; c.item = null; const no = () => { c.item = it; say("no", i, { item: it }); };
     if (it === "swap") { const k = rank[c.place - 2]; if (k === undefined || cars[k].done || cars[k].prog - c.prog > RULES.castFar) return no(); c.cast = { t: RULES.cast, k }; }
@@ -120,22 +120,46 @@ export function stepRace(R, input, F = FEEL) {
   const shift = (c, m, d) => { const q = T.on(c.s + m, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: Math.floor(q.s / T.ds) % T.N, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null }); c.prog += m; };
   /** The trailers are let go: they roll on alone, fan out over the whole road and become things on it. */
   const loose = (c, i) => { const way = c.d > 0 ? 1 : -1; for (const [n, w] of (c.cars || []).entries()) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, n, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * (0.8 - n * 0.08), goal: [way, -way, 0][n] * T.def.half * RULES.train.spread }); } c.cars = null; c.train = 0; say("loose", i); };
+  // a car swap in two halves, because the other car may belong to another phone: it answers with the place it leaves, or not at all
+  const spot = (c) => Object.fromEntries(["x", "z", "th", "mv", "v", "i", "s", "d", "prog", "lap", "lapStart"].map((f) => [f, c[f]]));
+  const arrive = (i, by, f) => { const w = cars[i]; if (w.cars) loose(w, i); Object.assign(w, f, { cling: null, alt: 0, fall: 0, toss: 0, drift: 0, level: 0, charge: 0, safe: Math.max(w.safe, 1) }); say("swap", i, { by }); };
+  const swapped = (k, by, f) => { const o = cars[k]; if (highY(o, F) > 0.25) { say("dodge", k, { why: "swap", by }); return null; } if (guarded(k, "swap", by)) return null; const was = spot(o); arrive(k, by, f); return was; };
   const place = (s, d) => { const q = T.on(s, d); return { x: q.x, z: q.z, th: q.th }; };
   const lay = (kind, by, s, d, life) => R.hazards.push({ ...T.on(s, d), kind, id: ++R.id, life, age: 0, by, seen: [] });
   const burn = (i) => { const c = cars[i]; if (c.fuel < 1 || c.hit > 0 || c.nitro > 0) return; const f = RULES[c.spec.fuel]; c.fuel--; c.boost = Math.max(c.boost, f.time); c.bk = Math.max(c.bk, f.top); c.nitro = f.time; say("nitro", i); };
   const push = (c, k) => { c.boost = Math.max(c.boost, DT * 2); c.bk = Math.max(c.bk, k); };
 
+  /** The trailers follow the car and knock away whom they touch. */
+  const tow = (c, i) => {
+    let px = c.x - Math.sin(c.th) * (c.spec.size[0] / 2), pz = c.z - Math.cos(c.th) * (c.spec.size[0] / 2), pull = c.th - c.drift * 0.9; const arm = 3;
+    for (const t of c.cars) { t.th += clamp(angDiff(pull, t.th), -1.3, 1.3) * Math.min(1, (c.v / arm) * DT * 1.05); t.x = px - Math.sin(t.th) * arm; t.z = pz - Math.cos(t.th) * arm; px = t.x; pz = t.z; pull = t.th; cars.forEach((o, k) => { if (k !== i && near(o, t, 2.3) && highY(o, F) < 0.9) strike(k, "train", i); }); }
+  };
+  const carry = (c) => { const V = RULES.vortex, u = cars[c.inside.by]; shift(c, u.prog - V.back - c.prog, c.inside.d); c.v = u.v; c.t += DT; c.safe = 1.2; c.inside.t -= DT; return u; };
+  /** A car of another phone: it goes on as it was last seen (sync.js puts it right whenever news arrive), and nothing is decided about it here. */
+  const puppet = (c, i) => {
+    for (const t of TIMERS) if (c[t] > 0) c[t] = Math.max(0, c[t] - DT); if (c.cast) c.cast.t = Math.max(0, c.cast.t - DT); if (c.roll > 0) c.roll -= DT; if (c.inside) { if (c.inside.t > DT) carry(c); return; }
+    const Q = RULES.quake; if (c.leap > 0) { const u = 1 - c.leap / Q.air; c.alt = Q.high * 4 * u * (1 - u); } else if (c.toss > 0) { c.toss = Math.max(0, c.toss - DT * c.tempo); c.alt = 3 * Math.sin((c.toss / Q.lift) * Math.PI); } else if (c.skyway > 0) c.alt += (RULES.skyway.high - c.alt) * Math.min(1, DT * 5); else if (c.alt > 0) { c.fall += 24 * DT; c.alt = Math.max(0, c.alt - c.fall * DT); if (!c.alt) c.fall = 0; }
+    stepCar(c, c.q || {}, T, F, DT * c.tempo); c.done = c.doneAt !== undefined; if (c.cars) tow(c, i);
+  };
+  // 0. what happened on the other phones
+  for (const e of R.inbox.splice(0)) {
+    const c = cars[e.c]; if (!c) continue; if (e.e === "swapask") { if (own(e.k)) { const f = swapped(e.k, e.c, e.f); if (f) say("swapok", e.k, { to: e.c, f }); } continue; } if (e.e === "swapok") { if (own(e.to)) arrive(e.to, e.to, e.f); continue; }
+    if (own(e.c)) continue; if (e.f) Object.assign(c, e.f, { err: null }); out.push({ ...e, net: true }); if (e.e === "perfect" && e.back) { if (e.why === "mud") muddy(e.by, e.c, true); else spin(e.by, "back", e.c); }
+    if (e.e === "down") cars.forEach((o, k) => { if (highY(o, F) < 1 && near(o, e, 3)) strike(k, "stomp", e.c); }); if (e.e === "finish" && !R.done.includes(e.c)) { c.done = true; c.doneAt = e.t; R.done.push(e.c); }
+  }
+
   // 1. every car drives
   cars.forEach((c, i) => {
+    if (!own(i)) return puppet(c, i);
     if (c.inside) { // swallowed by the black hole: on the way out of the boot of the car that opened it
-      const V = RULES.vortex, u = cars[c.inside.by]; shift(c, u.prog - V.back - c.prog, c.inside.d); c.v = u.v; c.t += DT; c.safe = 1.2; if ((c.inside.t -= DT) <= 0) { c.inside = null; c.v = u.v * 0.6; c.hit = 0.35; say("out", i, { x: c.x, z: c.z }); } return;
+      const u = carry(c); if (c.inside.t <= 0) { c.inside = null; c.v = u.v * 0.6; c.hit = 0.35; say("out", i, { x: c.x, z: c.z }); } return;
     }
     const auto = c.bot || c.done || R.auto; let q = auto ? botInput(R, i) : input;
     if (c.skyway > 0) { if (!auto) { if (input.drift && !c.held && c.skyway < RULES.skyway.time - 0.5) c.skyway = 0.01; q = { ...botInput(R, i, 1), item: input.item, fuel: input.fuel }; } c.held = !!(auto ? false : input.drift); q = { ...q, drift: false }; } // the road of light steers for you; jump = come down now
     if (c.leap > 0 || c.alt > 0.3) q = { ...q, drift: c.held };
     c.tempo = c.slowed > 0 ? RULES.slowmo.tempo : 1;
     if (R.calm && i === R.me && input.drift) q = { ...q, drift: true }; // on the test ground the computer steers and you only jump
-    c.band = 1; if (c.bot && person && !person.done && !c.done) { const g = clamp((person.prog - c.prog) / 140, -1, 1); c.band = L.top * (1 + (g < 0 ? g * L.wait : g * L.rush)); }
+    c.band = 1; if (c.bot && person && !c.done) { const g = clamp((person.prog - c.prog) / 140, -1, 1); c.band = L.top * (1 + (g < 0 ? g * L.wait : g * L.rush)); }
     c.draft = !c.done && c.v > 15 && cars.some((o) => { if (o === c) return false; const w = ahead(T, c.s, o.s); return w > 4 && w < 17 && Math.abs(o.d - c.d) < 2.2; }); if (c.draft) c.band += RULES.draft; if (c.mud > 0) c.band *= RULES.mudTop;
     if (c.cling) c.band *= RULES.swarm.slow; if (q.item && !c.usedItem) { if (c.train > 0 && c.train < RULES.train.time - 0.4) loose(c, i); else use(i); } if (q.fuel && !c.usedFuel) burn(i); c.usedItem = !!q.item; c.usedFuel = !!q.fuel;
     if (R.force === i) { R.force = null; if (c.train > 0) loose(c, i); else use(i); }
@@ -146,14 +170,10 @@ export function stepRace(R, input, F = FEEL) {
     else if (c.skyway > 0) { c.alt += (RULES.skyway.high - c.alt) * Math.min(1, DT * 5); c.fall = 0; }
     else if (c.alt > 0) { c.fall += 24 * DT; c.alt -= c.fall * DT; if (c.alt <= 0) { c.alt = 0; c.fall = 0; say("down", i, { x: c.x, z: c.z }); cars.forEach((o, k) => { if (k !== i && highY(o, F) < 1 && near(o, c, 3)) strike(k, "stomp", i); }); } }
     if (c.roll > 0) { c.roll -= DT; if (c.roll <= 0) say("item", i); }
-    const was = c.prog; for (const e of stepCar(c, q, T, F, DT * c.tempo)) { say(e, i); if (e === "hop" && c.cling && ++c.cling.shook >= 2) { say("shaken", i, { by: c.cling.by }); c.cling = null; } if (e === "finish") { c.doneAt = R.t; R.done.push(i); if (c.cars) loose(c, i); } }
+    if (R.own) c.in = { steer: q.steer || 0, drift: !!q.drift, brake: !!q.brake }; const was = c.prog; for (const e of stepCar(c, q, T, F, DT * c.tempo)) { say(e, i, e === "finish" ? { t: R.t } : undefined); if (e === "hop" && c.cling && ++c.cling.shook >= 2) { say("shaken", i, { by: c.cling.by }); c.cling = null; } if (e === "finish") { c.doneAt = R.t; R.done.push(i); if (c.cars) loose(c, i); } }
     if (c.cling) { const p = T.at(c.s); c.kx += p.rx * c.cling.side * RULES.swarm.drag * 6 * DT; c.kz += p.rz * c.cling.side * RULES.swarm.drag * 6 * DT; if ((c.cling.t -= DT) <= 0 || c.done) c.cling = null; }
-    if (c.cast) { const o = cars[c.cast.k]; c.cast.t -= DT; if (o.done || c.hit > 0) c.cast = null; else if (c.cast.t <= 0) { const k = c.cast.k; c.cast = null; if (highY(o, F) > 0.25) say("dodge", k, { why: "swap", by: i }); else if (!guarded(k, "swap", i)) { for (const f of ["x", "z", "th", "mv", "v", "i", "s", "d", "prog", "lap", "lapStart"]) { const w = c[f]; c[f] = o[f]; o[f] = w; } for (const w of [c, o]) { w.cling = null; w.alt = w.fall = w.toss = 0; if (w.cars) loose(w, w === c ? i : k); w.drift = 0; w.level = 0; w.charge = 0; w.safe = Math.max(w.safe, 1); } say("swap", k, { by: i }); say("swap", i, { by: i }); } } }
-    if (c.cars) {
-      let px = c.x - Math.sin(c.th) * (c.spec.size[0] / 2), pz = c.z - Math.cos(c.th) * (c.spec.size[0] / 2), pull = c.th - c.drift * 0.9; const arm = 3;
-      for (const t of c.cars) { t.th += clamp(angDiff(pull, t.th), -1.3, 1.3) * Math.min(1, (c.v / arm) * DT * 1.05); t.x = px - Math.sin(t.th) * arm; t.z = pz - Math.cos(t.th) * arm; px = t.x; pz = t.z; pull = t.th; cars.forEach((o, k) => { if (k !== i && near(o, t, 2.3) && highY(o, F) < 0.9) strike(k, "train", i); }); }
-      if (c.train <= 0) loose(c, i);
-    }
+    if (c.cast) { const o = cars[c.cast.k], k = c.cast.k; c.cast.t -= DT; if (o.done || c.hit > 0) c.cast = null; else if (c.cast.t <= 0) { c.cast = null; if (own(k)) { const there = swapped(k, i, spot(c)); if (there) arrive(i, i, there); } else say("swapask", i, { k, f: spot(c) }); } }
+    if (c.cars) { tow(c, i); if (c.train <= 0) loose(c, i); }
     if (c.spec.battery && c.drift && c.fuel < RULES.tank) { c.batt += DT / RULES.battery; if (c.batt >= 1) { c.batt = 0; c.fuel++; say("fuel", i, { own: true }); } }
     if (c.urea !== null && !c.done) { c.urea = Math.max(0, c.urea - Math.max(0, c.prog - was) / (RULES.urea * T.len)); const lv = c.urea <= 0 ? 2 : c.urea < RULES.ureaLow ? 1 : 0; if (lv > c.smoke) say("smoke", i, { level: lv }); c.smoke = lv; }
   });
@@ -169,11 +189,12 @@ export function stepRace(R, input, F = FEEL) {
     if (!best) continue;
     const ma = 2 + A.spec.weight, mb = 2 + B.spec.weight, sa = mb / (ma + mb), sb = 1 - sa;
     const va = [Math.sin(A.mv) * A.v, Math.cos(A.mv) * A.v], vb = [Math.sin(B.mv) * B.v, Math.cos(B.mv) * B.v], close = (vb[0] - va[0]) * nx + (vb[1] - va[1]) * nz;
-    for (const [C, s, m] of [[A, 1, sa], [B, -1, sb]]) {
+    for (const [C, s, m, k] of [[A, 1, sa, a], [B, -1, sb, b]]) {
+      if (!own(k)) continue;
       C.x += nx * s * best * m; C.z += nz * s * best * m;
       if (close > 0) { const p = (close * 0.7 + 1.5) * m * 2 * s, along = (nx * Math.sin(C.mv) + nz * Math.cos(C.mv)) * p; C.v = clamp(C.v + along * 0.6, 0, 60); C.kx += nx * p * 0.8; C.kz += nz * p * 0.8; }
     }
-    if (close > 3 && !(A.knock > 0)) { const at = { x: (A.x + B.x) / 2, z: (A.z + B.z) / 2 }; say("knock", a, { o: b, f: close, ...at }); say("knock", b, { o: a, f: close }); A.knock = B.knock = 0.4; }
+    if (close > 3 && !(A.knock > 0)) { const at = { x: (A.x + B.x) / 2, z: (A.z + B.z) / 2 }; say("knock", a, { o: b, f: close, ...at }); say("knock", b, { o: a, f: close, ...(own(a) ? {} : at) }); A.knock = B.knock = 0.4; }
   }
 
   // 3. mud balls in flight, waves over the ground, rockets that fall, the small Brunos, the gates. A jump at the right moment helps against most
@@ -207,12 +228,13 @@ export function stepRace(R, input, F = FEEL) {
     const o = cars[m.k]; m.life -= DT; if (m.on) { if (!o.cling || o.cling.id !== m.id) m.life = 0; else { m.life = 1; Object.assign(m, { x: o.x, z: o.z, th: o.th, s: o.s, d: o.d }); } continue; }
     const q = o ? ahead(T, m.s, o.s) : 1; m.v = q > 0 ? Math.max(RULES.swarm.v, o ? o.v + 24 : 0) : 8; m.s += m.v * DT; m.d += clamp((o ? o.d : 0) - m.d, -10 * DT, 10 * DT); Object.assign(m, place(m.s, m.d)); m.s = ((m.s % T.len) + T.len) % T.len;
     if (o && (o.done || o.cling)) { m.k = cars.findIndex((c, k) => k !== m.by && !c.done && !c.cling && !R.minis.some((n) => n.k === k) && ahead(T, m.s, c.s) > 0 && ahead(T, m.s, c.s) < 160); continue; }
+    if (o && !own(m.k) && near(o, m, 2.1)) { if (o.cling?.id === m.id) m.on = true; else if ((m.near = (m.near || 0) + DT) > 0.6) m.life = 0; continue; } // its own phone decides
     if (o && near(o, m, 2.1)) { if (highY(o, F) > 0.5) { m.life = 0; say("dodge", m.k, { why: "swarm", by: m.by }); } else if (guarded(m.k, "swarm", m.by, false)) m.life = 0; else { m.on = true; o.cling = { id: m.id, t: RULES.swarm.cling, by: m.by, shook: 0, side: r() < 0.5 ? -1 : 1 }; o.boost = o.nitro = 0; say("swarm", m.k, { by: m.by }); } }
   }
   R.minis = R.minis.filter((m) => m.life > 0);
   for (const p of R.portals) {
     p.life -= DT; p.age += DT; cars.forEach((c, i) => {
-      const q = ahead(T, p.s, c.s), was = p["q" + i] ?? -1; p["q" + i] = q; if (c.done || p.seen.includes(i) || !(was < 0 && q >= 0 && q < 4) || Math.abs(c.d - p.d) > RULES.portal.wide || highY(c, F) > 3) return;
+      const q = ahead(T, p.s, c.s), was = p["q" + i] ?? -1; p["q" + i] = q; if (!own(i) || c.done || p.seen.includes(i) || !(was < 0 && q >= 0 && q < 4) || Math.abs(c.d - p.d) > RULES.portal.wide || highY(c, F) > 3) return;
       p.seen.push(i); const from = { x: c.x, z: c.z }; shift(c, RULES.portal.jump, c.d); c.boost = Math.max(c.boost, 0.9); c.bk = Math.max(c.bk, 1.4); c.safe = Math.max(c.safe, 0.5); if (c.cars) c.cars.forEach((w, n) => { w.th = c.th; w.x = c.x - Math.sin(c.th) * (2 + 3 * (n + 1)); w.z = c.z - Math.cos(c.th) * (2 + 3 * (n + 1)); }); say("warp", i, { by: p.by, from });
     });
   }
@@ -220,15 +242,15 @@ export function stepRace(R, input, F = FEEL) {
 
   // 4. things on the road
   for (const b of R.boxes) {
-    const gold = R.gold[b.row] === b.col; if (b.back > 0) { b.back -= DT; if (b.back <= 0 && gold) R.gold[b.row] = Math.floor(r() * 4); continue; }
+    const gold = R.gold[b.row] === b.col; if (b.back > 0) { b.back -= DT; if (b.back <= 0 && gold && R.host) R.gold[b.row] = Math.floor(r() * 4); continue; }
     const i = cars.findIndex((c) => !c.done && highY(c, F) < 2 && near(c, b, 2.3)); if (i < 0) continue; b.back = last ? RULES.boxBackLast : RULES.boxBack; const c = cars[i]; say("box", i, { x: b.x, z: b.z, gold });
-    if (!c.item) { if (gold) { c.item = SPECIALS[c.spec.id]; c.roll = 0.35; } else { c.item = draw(r, ODDS[c.place === 1 ? 0 : c.place <= 4 ? 1 : 2]); c.roll = RULES.roll; } }
+    if (own(i) && !c.item) { if (gold) { c.item = SPECIALS[c.spec.id]; c.roll = 0.35; } else { c.item = draw(r, ODDS[c.place === 1 ? 0 : c.place <= cars.length / 2 ? 1 : 2]); c.roll = RULES.roll; } }
   }
   for (const b of R.urea ? [...R.cans, R.urea] : R.cans) {
     if (b.back > 0) { b.back -= DT; continue; }
     const i = cars.findIndex((c) => !c.done && (b.kind !== "urea" || c.urea !== null) && highY(c, F) < 0.45 && near(c, b, 2.2)); if (i < 0) continue; const c = cars[i];
-    if (b.kind === "urea") { c.urea = 1; c.smoke = 0; say("urea", i); moveUrea(R); continue; }
-    b.back = RULES.canBack;
+    if (b.kind === "urea") { if (own(i)) { c.urea = 1; c.smoke = 0; say("urea", i); } if (R.host) moveUrea(R); else b.back = 1e9; continue; }
+    b.back = RULES.canBack; if (!own(i)) continue;
     if (b.kind === c.spec.fuel) { c.fuel = Math.min(RULES.tank, c.fuel + 1); say("fuel", i); }
     else { const had = c.fuel >= 1 || c.nitro > 0; if (c.nitro > 0) { c.nitro = 0; c.boost = 0; } else c.fuel = Math.max(0, c.fuel - 1); if (had) say("wrong", i); }
   }
@@ -238,8 +260,8 @@ export function stepRace(R, input, F = FEEL) {
       if (c.done || h.life <= 0 || (i === h.by && h.age < 1)) return;
       const y = highY(c, F);
       if ((h.kind === "hole" || h.kind === "wagon") && near(c, h, h.kind === "hole" ? 1.9 : 2.1) && !h.seen.includes(i)) { h.seen.push(i); if (y > 0.3) say("dodge", i, { why: h.kind, by: h.by }); else { if (strike(i, h.kind === "hole" ? "hole" : "train", h.by)) h.hits = (h.hits || 0) + 1; if (h.kind === "wagon" || h.hits > 2) h.life = 0; } }
-      if (h.kind === "tractor" && y < 2.4 && near(c, h, 3)) { strike(i, "tractor", h.by); const q = Math.hypot(c.x - h.x, c.z - h.z) || 1; c.x += ((c.x - h.x) / q) * 0.25; c.z += ((c.z - h.z) / q) * 0.25; }
-      if (h.kind === "vortex" && i !== h.by && h.age > 0.35 && y < 2 && c.safe <= 0) {
+      if (h.kind === "tractor" && y < 2.4 && near(c, h, 3) && own(i)) { strike(i, "tractor", h.by); const q = Math.hypot(c.x - h.x, c.z - h.z) || 1; c.x += ((c.x - h.x) / q) * 0.25; c.z += ((c.z - h.z) / q) * 0.25; }
+      if (h.kind === "vortex" && own(i) && i !== h.by && h.age > 0.35 && y < 2 && c.safe <= 0) {
         const V = RULES.vortex, q = dist(c, h); if (q < V.pull) { const p = 78 * (1 - q / V.pull) * (c.boost > 0 ? 0.35 : 1) * DT; c.kx += ((h.x - c.x) / (q || 1)) * p; c.kz += ((h.z - c.z) / (q || 1)) * p; }
         if (q < V.eat && !h.seen.includes(i) && !guarded(i, "vortex", h.by, false)) { h.seen.push(i); const u = cars[h.by], from = { x: c.x, z: c.z }, m = Math.min(0, u.prog - V.back - c.prog); shift(c, m, clamp(u.d, -6, 6)); c.v = u.v * 0.6; c.boost = c.nitro = 0; c.hit = 0.5; c.safe = 2; c.cast = null; if (m < 0) { if (c.cars) loose(c, i); c.leap = c.slowmo = c.alt = 0; c.inside = { by: h.by, t: V.carry, d: c.d }; } say("eaten", i, { by: h.by, from, home: m < 0 }); }
       }

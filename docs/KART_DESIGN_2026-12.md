@@ -382,7 +382,25 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
   world, and a director chooses whom to film and from where: mostly the player, cutting to golden powers, hits and the finish.
 - The map, the standings, the car picker and the podium show on the TV as well. Both sides reconnect by themselves.
 - Rooms (`room.js`) only pass messages on. Today `tools/serve.mjs` runs them on the home network; on the internet the same class needs
-  a small Cloudflare Durable Object, which is **not built or deployed yet**, so the TV does not work from a released version.
+  the Worker in `games/cloudflare/` (see below), **not deployed yet**. On the app's own `/extras/` the two buttons are hidden.
+- Cast button (owner 2026-12-12: TV browsers are cumbersome): in the "טלוויזיה" sheet, on https in Chrome for Android or a computer.
+  It opens our `?tv` page on a Chromecast through DashCast, a free public receiver. Not tried on a real Chromecast yet. iPhones have no
+  such button in any browser.
+
+### Friends (2026-12-13)
+
+- Up to **eight phones, one per car**. "עם חברים" opens a room: code, QR, link; everyone types a **nickname** (kept on the phone, shown as
+  "מריסה (נדב המלך)" over the car, in the standings and on the podium). A car that somebody has is skipped in the picker.
+- The lobby lists everyone with their car, and ✓ once they pressed "זה הרכב שלי". The phone that came first is the host: it picks the
+  level and the **number of computer drivers** (0 up to the free cars; alone at least 1) and starts. It may start before all are ready.
+- Every phone runs the whole race and decides only about its own car; the host's phone also drives the computer's cars (`sync.js`, tested
+  by `sync.test.mjs` with delay and loss). States go 15 times a second, events at once. One clock, measured against the host.
+- A phone that leaves, sleeps or is silent for 3.5 s: the computer drives its car until it is back. If the host leaves, the next phone
+  takes over the computer's cars and the TV. The race ends when all people finished, or 75 s after the winner.
+- `mp.js` the room on the phone, `room.js` the relay (no names, nothing stored), `tools/serve.mjs` runs it at home,
+  `games/cloudflare/` on the internet: a Worker of its own named `kart`, apart from the app. Free plan: an eight-phone race is about
+  16,000 messages = 800 of the 100,000 daily requests, so some 100 races a day; over the limit it stops, it does not bill.
+- Direct phone-to-phone lines (WebRTC) were left out: simpler, and to be added only if the relay feels slow.
 - A cast button on a phone (Chromecast) needs a receiver registered with Google ($5, once). Chrome on a computer can cast the page without it;
   that path is written ("שידור למסך", shown only where the browser offers it, https only) but untested on a real Chromecast.
 - Mud: wipers clean the windscreen in four strokes.

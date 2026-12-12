@@ -1,0 +1,10 @@
+{
+  // The race with friends: a Worker of its own, apart from the app's `carsiddur` (../../wrangler.jsonc). Free plan only.
+  "name": "kart",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "node build.mjs", "watch_dir": ["../kart", "../tv"] },
+  "assets": { "directory": "site", "binding": "ASSETS", "run_worker_first": ["/", "/room/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "KartRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KartRoom"] }]
+}
