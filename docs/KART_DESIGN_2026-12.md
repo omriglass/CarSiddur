@@ -8,7 +8,8 @@ each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); 
 resemble the real cars' make and model (§5.1),
 built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
 physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
-towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = stored boost; the wrong one drains it, §6.1), the Chery fires from its open roof (§5, §6.1).
+towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = stored boost; the wrong one drains it, §6.1) and diesel
+cars smoke when they run low on urea (§6.2), the Chery fires from its open roof (§5, §6.1).
 
 ## 1. What it is
 
@@ -223,6 +224,23 @@ With an empty tank the wrong can does nothing. Jerrycans lie where you must choo
 - The drift boost stays separate and free, so driving well always pays, even with an empty tank.
 - **Firing it (proposal):** flick the steering thumb up (keyboard: up arrow). The right thumb already has drift, item and
   special. To be tried on a phone in M2.
+
+### 6.2 Urea (diesel cars only)
+
+**Decided:** diesel cars (חושי, מריסה, טוסיה) also need urea, which is much rarer than fuel. When it runs low, the car smokes: this
+partly blocks the view and shows everyone, from afar, where the car is. It is the price of diesel's longer boosts.
+
+Proposed details, to tune in M2:
+
+- A full tank at the start lasts about 1.5 laps, so a three-lap race needs at least one refill.
+- One blue can, "אוריאה", on the whole track at a time. It moves to another spot after it is taken. Petrol cars drive through it.
+- Smoke builds up in steps: light puffs as a warning, then a thick trail. **Speed is never affected.**
+- The driver sees a thin haze at the edges of the screen, never over the next bend. Cars right behind get the thick
+  cloud, so a smoking car is also harder to overtake.
+- Seen from afar: a tall dark column over the car, above houses and trees, and a smoke mark on everyone's map.
+- A smoking car is visible to מישל's rocket from further away.
+- Network: one more timed state ("smoking", two levels). Smoke itself is drawn by each phone and never sent.
+- Balance check: bot races must show the three diesel cars inside the same 9–16% win range.
 
 ## 7. Look
 
