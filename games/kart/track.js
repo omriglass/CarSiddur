@@ -39,6 +39,8 @@ export function buildTrack(def, step = 2) {
   for (let i = 0; i < N; i++) { const a = pts[wrap(i - 3, N)], b = pts[(i + 3) % N]; pts[i].k = angDiff(b.th, a.th) / (6 * ds); } // + = bends left
   const T = { def, name: def.name, laps: def.laps, verge: def.verge, pts, N, ds, len };
   T.at = (s) => pts[wrap(Math.floor(s / ds), N)];
+  /** Exact place at progress s, d metres to the right: no 2-metre steps, for things that move. */
+  T.on = (s, d = 0) => { const u = wrap(s, len) / ds, i = Math.floor(u) % N, f = u - Math.floor(u), a = pts[i], b = pts[(i + 1) % N], th = a.th + angDiff(b.th, a.th) * f; return { s: wrap(s, len), d, th, x: a.x + (b.x - a.x) * f - Math.cos(th) * d, z: a.z + (b.z - a.z) * f + Math.sin(th) * d }; };
   /** nearest curve point, searched around a known index (or everywhere) → index, progress s, sideways offset d (+ = right) */
   T.locate = (x, z, hint = -1) => {
     let bi = 0, bd = Infinity;

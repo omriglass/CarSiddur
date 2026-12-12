@@ -1,12 +1,12 @@
-# המרוץ להגשמה — kart racer, requirements and design (draft 5, 2026-12-12)
+# המרוץ להגשמה — kart racer, requirements and design (draft 6, 2026-12-12)
 
-Status: **M2 built** (§12), not linked from the extras page. Folder: `games/kart/`, served at `/extras/kart/`. Name (owner, 2026-12-12): **המרוץ להגשמה**. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
+Status: **M2 and the new look built** (§12), not linked from the extras page. Folder: `games/kart/`, served at `/extras/kart/`. Name (owner, 2026-12-12): **המרוץ להגשמה**. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
 
 **Decided by the owner (2026-12-12):** WebRTC, but single-player first with a simulation ready for multiplayer (D1);
 each phone owns its car (D2); own phone plus a TV, the TV in phase 2 or 3 (D4); realistic landscape (D8, changed 2026-12-12); the cars must
 resemble the real cars' make and model (§5.1),
-built by a generator in code (D12); the TV is a shared show (D11); a special button per car (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
-physics, fun before realism (D5); the runner's renderer, extended (D9). What a car can do follows from the real car: only a
+built by a generator in code (D12); the TV is a shared show (D11); a special power per car, from a golden crate (D6); wild items (D7); the victim's phone decides a hit (D3); arcade
+physics, fun before realism (D5); the runner's renderer, extended (D9); hyper-realistic evening look and timing-based powers (D8, §6). What a car can do follows from the real car: only a
 towing car uses a trailer, diesel cars need their own fuel and need it less often (fuel = stored boost; the wrong one drains it, §6.1) and diesel
 cars smoke when they run low on urea (§6.2), the Chery fires from its open roof (§5, §6.1).
 
@@ -124,7 +124,7 @@ upright page when needed, and turns the touch input to match.
 
 **Controls:** gas is automatic. Left thumb slides to steer. Right thumb: one button is **קפיצה / החלקה** (owner): a tap jumps, which
 clears holes and cans; held in a turn it drifts, and letting go after a long enough drift gives a short boost. A second button uses
-the item, a third burns fuel. Keyboard: arrows, space, X, up arrow. No tilt (iOS asks permission, and
+the item (also the special one), a third burns fuel; a quick flick up of the steering thumb does the same (owner: keep both). Keyboard: arrows, space, X, up arrow. No tilt (iOS asks permission, and
 it is imprecise).
 
 ### D5 — How does the track work inside?
@@ -140,16 +140,16 @@ it is imprecise).
 Four stats, 1–5, **12 points each car**, so no car is simply better. Sources: ride count and average ride length (local
 copy of production, 2026-12-04), seats, large trunk, tow hitch, roof rack.
 
-| Car | Real car | Fuel | Speed | Accel. | Handling | Weight | Button (D6) |
+| Car | Real car | Fuel | Speed | Accel. | Handling | Weight | Power (D6) |
 |---|---|---|---|---|---|---|---|
-| ברונו | Mazda 2 | petrol | 2 | 4 | 5 | 1 | **משתחל**: small enough to slip through cars and obstacles for 2.5 s |
-| שרק | Peugeot 2008 | petrol | 3 | 4 | 3 | 2 | **זינוק**: a short dash, also from standstill and off the road |
+| ברונו | Mazda 2 | petrol | 2 | 4 | 5 | 1 | **משתחל**: small enough to slip through cars and obstacles for 3 s |
+| שרק | Peugeot 2008 | petrol | 3 | 4 | 3 | 2 | **זינוק**: a short dash, also from standstill and off the road; whoever it rams spins |
 | חושי | Renault Mégane Grand Coupé | diesel | 3 | 3 | 4 | 2 | **כיסא בטיחות** (its built-in child seat): 1.5 s in which a hit bounces back at the sender |
 | ריטה | Ford Focus estate | petrol | 3 | 3 | 3 | 3 | **תא מטען**: swallows the next item that would hit it, and keeps it to use |
 | סילביה | Renault Arkana | petrol | 4 | 3 | 3 | 2 | **בקרת שיוט**: 3 s of perfect steering at top speed |
 | מריסה | Renault Mégane Grand Coupé | diesel | 5 | 2 | 3 | 2 | **נסיעה ארוכה** (longest average ride of the fleet): 4 s in which speed keeps building past its normal limit until it bumps |
-| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **נגרר**: a trailer swings behind it for 5 s, blocks the road and throws off boxes |
-| מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **גג נפתח**: the roof slides open and a toy rocket flies at the car ahead |
+| טוסיה | Opel Combo, tow hitch | diesel | 3 | 2 | 2 | 5 | **נגרר**: a trailer swings behind it for 6 s, blocks the road and drops straw bales |
+| מישל | Chery, plug-in hybrid, 7 seats | petrol + battery | 4 | 3 | 1 | 4 | **גג נפתח**: the roof slides open and a rocket homes on the car ahead; a jump at the last moment evades it |
 
 חושי and מריסה are the same model: one body, told apart by colour, stats and button.
 
@@ -203,29 +203,30 @@ after the 2023 facelift, Focus after the 2022 facelift, Tiggo 8 Pro. Badges are 
 
 ### D6 — Stats only, or a trait for each car?
 
-**Decided: a special button per car** (proposals in the table). To keep eight abilities affordable:
-
-- All are built from five shared parts: change speed, set a timed state (shield, giant, off-road), push another car,
-  fire something, steer for you. The network only knows these parts, not eight abilities.
-- One charge bar, filled by drifting and slowly by itself: about one use per lap. Good drivers get it more often.
-- The button has the car's own icon; the car-choice screen shows the ability as a short looping demo.
-- Right thumb therefore has three things: drift, item, special. Check on a small phone in M2.
+**Decided (owner, 2026-12-12, replaces the separate button): one of the four crates in every row is golden and sparkles.** It holds
+the power of the car that takes it, used with the ordinary item button. Which of the four is golden changes after each pick.
 
 Bot races in Node check balance: every car should win 9–16% of the time (even = 12.5%).
 
 ## 6. Items
 
-Random box; the further back you are, the stronger the item. Ideas, all from the fleet's world:
+Random crate; the further back you are, the stronger the item. **Most of them need timing or aim (owner):** some are easy, some can be evaded.
 
-| Item | Effect |
-|---|---|
-| חגורת בטיחות | Blocks the next hit |
-| בור בכביש | Dropped behind; whoever drives in loses speed |
-| מצלמת מהירות | Placed on the track; flashes and slows whoever passes too fast (you can brake) |
-| בוץ על השמשה | Splatters the screen of those ahead for 3 s |
-| פקק | Slow tractor appears ahead of the leader |
-| החלפת רכבים | Swap places with the car ahead. Rare, only from the back half |
-| מיכל מלא | Fills the fuel tank. Only from the back half (added: without it the back half almost never won) |
+| Item | Effect | How to evade it |
+|---|---|---|
+| מגן | 3 s of protection. **Raised within 0.45 s before the hit, it throws the hit back at the sender** | |
+| בור בכביש | Dropped behind | Jump, or drive round it |
+| מצלמת מהירות | Across the road; whoever passes too fast is slowed | Slow down on the shoulder, or a shield |
+| כדור בוץ | Flies straight ahead in your lane, so you aim first; splashes on cars nearby: a dirty windscreen and 14% slower for 3.4 s | Jump as it arrives |
+| פקק | A slow tractor ahead of the leader | Only round it |
+| החלפת רכבים | Charges for a second, then swaps places with the car ahead (up to 90 m) | Jump at the moment it happens |
+| מיכל מלא | Fills the fuel tank. Only from the back half | |
+
+What is coming at you is announced, with a bar that runs out and "קפיצה!" at the right moment. What you did to somebody shows over the
+hurt car itself (its name on an orange label, mud on its body) and as a line beside the map.
+
+**Levels (owner):** קל, בינוני (default), קשה, מטורף. They change the computer drivers' skill, speed, how much they wait for you, and how
+often they use items (`LEVELS` in `race.js`). In simulation a steady driver finishes 1st, 2nd–3rd, 5th and 7th on average.
 
 Driving right behind another car also gives a little extra speed, for the same reason.
 
@@ -243,7 +244,7 @@ With an empty tank the wrong can does nothing. Jerrycans lie where you must choo
 
 | | Petrol (ברונו, ריטה, סילביה, שרק, מישל) | Diesel (חושי, מריסה, טוסיה) |
 |---|---|---|
-| Can | red, "בנזין" | black, "סולר" |
+| Can | a red jerrycan, "בנזין" | a black barrel with a yellow band, "סולר" |
 | Tank | 3 portions | 3 portions |
 | One portion | strong and short, about 1 s | a little weaker but longer, about 1.8 s |
 | Cans on the track | more | fewer, since diesel goes further |
@@ -251,8 +252,8 @@ With an empty tank the wrong can does nothing. Jerrycans lie where you must choo
 
 - מישל also fills its tank slowly by drifting (the battery).
 - The drift boost stays separate and free, so driving well always pays, even with an empty tank.
-- **Firing it:** a round button above the drift button that is also the gauge, or a quick flick up of the steering thumb
-  (keyboard: up arrow). Which one stays is for the owner to say after trying both.
+- **Firing it:** a button above the drift button, or a quick flick up of the steering thumb (keyboard: up arrow). Both stay (owner).
+  The button is the gauge: the outline of the jerrycan or the barrel, filling up with every can.
 
 ### 6.2 Urea (diesel cars only)
 
@@ -275,10 +276,16 @@ Proposed details, to tune in M2:
 
 ### D8 — Which look?
 
-**Decided (owner, 2026-12-12, replaces the play mat): a more realistic direction.** The cars stay as they are; the toy-like
-surroundings made them look like toys. Now: asphalt with worn paint, cracks and gravel shoulders, crop fields, eucalyptus,
-cypress, oak and palm, kibbutz houses with tiled roofs, a water tower, straw bales and steel rails, hills in the haze, a sky with
-clouds. All of it is painted in code (`pictures.js`, the shaders in `gl.js`); there are no picture files. The options weighed at first:
+**Decided (owner, 2026-12-12, replaces the play mat): hyper-realistic, in the direction of Need for Speed: Most Wanted (2012).** Low evening sun,
+bronze light with cool shadows, a damp road that mirrors cars and trees, long shadows, light shafts, bloom, speed blur, tyre
+marks, sparks and flames. No look, name or track of that game is copied.
+
+Ground, trees, roofs and sky are now **photographs and scans from Poly Haven, CC0** (free for any use), baked into `games/kart/img/` (1.5 MB,
+`img/CREDITS.md`). Trees are 3D scans rendered beforehand as flat pictures, once lit from the front and once from behind; the game mixes the two
+by where the sun is. Houses, signs, cans and all cars are still made in code. When a phone cannot keep up, the game gives up resolution
+and effects step by step (mirrored scenery first, then bloom and blur) and remembers where it ended. `?fx=3|2|1` fixes the level.
+
+The options weighed at first:
 
 The existing games took: LED sign, split-flap board, assembly manual, comic cel-shading, clay, minimal map.
 
@@ -313,7 +320,7 @@ Invented circuits named after real, frequent destinations, not real road shapes 
 |---|---|---|
 | M1 | One track, plain shapes, one car against a ghost | Is driving fun without items? **Stop here until yes** |
 | M1b | The garage tool and one real car | Do you recognise it? (D12) |
-| M2 | Eight cars, stats, bots, items, fuel (done); the special button per car (next) | Balance, in Node and by hand |
+| M2 | Eight cars, stats, bots, items, fuel (done); the special power per car (done) | Balance, in Node and by hand |
 | M3 | The look, all eight models, sound, menus. **First release, single-player** | 60 frames/s on your phone |
 | M4 | Multiplayer: room, WebRTC, fallback, dropping out and returning | Real delay, 4+ real phones |
 | M5 | The TV | D11 |
@@ -350,3 +357,5 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
   top-speed touch of up to 1.4% (`even`) for this. Computer drivers get up to 7% faster or slower to stay near the person.
   Two modes: a race, and נגד השעון against הבבואה (the earlier ghost). New name and realistic look (D8).
 - 2026-12-12: the Mégane got the facelift bumpers and lamps; the other six bodies were built, so every car in the game is its real model.
+- 2026-12-12: levels, shield, golden crates with the eight powers, timing and evading, who-was-hurt labels, new can shapes with a filling gauge,
+  smooth tractors (moving things are drawn between two steps), and the photographic evening look.

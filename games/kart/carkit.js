@@ -117,13 +117,13 @@ export function buildCarModel(R, spec, name) {
   return { spec, body: R.upload(mb), far: R.upload(buildBody(spec, true).mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
 }
 
-/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy) */
+/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy), dirt (0…1 mud on it) */
 export function drawCarModel(R, M, o) {
   const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
   const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
   const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s }, tint = rgb(o.color);
-  R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.8 });
-  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.3 }); });
+  R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.6 });
+  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.4 }); });
   for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
   if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind
     const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12 }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
