@@ -77,8 +77,9 @@ export class Sim {
   lightGreen(J) { const l = this.light(J); return l.clearing ? -1 : l.axis; } // 0: east-west goes, 1: north-south goes, -1: all red
   runLight(J, list, here) {
     const l = this.light(J), want = (ax) => list.some((w) => this.axisOf(w.path[w.pi], J) === ax);
-    if (!l.clearing && want(1 - l.axis) && (!want(l.axis) || this.time - l.since >= LIGHT_PERIOD)) { l.axis = 1 - l.axis; l.clearing = true; }
-    if (l.clearing && here.every((o) => o.grantAxis === l.axis)) { l.clearing = false; l.since = this.time; }
+    if (want(l.axis)) l.seen = this.time; // a small gap in the queue does not end its green
+    if (!l.clearing && want(1 - l.axis) && (this.time - (l.seen ?? -99) > 0.6 || this.time - l.since >= LIGHT_PERIOD)) { l.axis = 1 - l.axis; l.clearing = true; }
+    if (l.clearing && here.every((o) => o.grantAxis === l.axis)) { l.clearing = false; l.since = l.seen = this.time; }
     return this.lightGreen(J);
   }
   homesActive() { return this.world.homes.filter((i) => this.active[i]); }
