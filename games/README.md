@@ -30,7 +30,7 @@ direct link; the detective game shows drivers' real first names, the others no n
 
 Serve this folder (not the repo root — that would expose `.env` files):
 
-    cd games && python3 -m http.server 8097 --bind 0.0.0.0
+    node games/tools/serve.mjs 8097    # also runs the rooms for the kart game on a TV (open <address>/tv there)
 
 and open `http://<this machine's LAN address>:8097/` on a phone.
 

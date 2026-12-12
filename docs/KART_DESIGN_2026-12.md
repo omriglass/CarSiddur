@@ -372,3 +372,18 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 - **Rita:** a swallowed car is inside for 0.85 s. The tailgate swings up, the car flies out of the boot, small at first, and lands 9 m behind her. It cannot be hit or collect anything meanwhile.
 - **Car swap:** the rules still move both cars at once; they are drawn dashing past each other for 0.5 s, each on its own side.
 - `door` in a car spec (carkit.js) cuts a real opening out of the body: `boot` (hinged) or `roof` (sliding).
+
+### The TV (2026-12-12, first part of multiplayer)
+
+**Decided (owner):** in single-player the phone stays the game; the TV shows the race for everybody else in the room.
+
+- The TV opens `<address>/tv` and shows a QR code and a 4-digit code. Scanning it, or the button "טלוויזיה" in the menu, joins the room.
+- The phone sends the race 20 times a second (`cast.js`); the TV (`tv.js`) simulates nothing. It plays about 0.15 s later, draws the same
+  world, and a director chooses whom to film and from where: mostly the player, cutting to golden powers, hits and the finish.
+- The map, the standings, the car picker and the podium show on the TV as well. Both sides reconnect by themselves.
+- Rooms (`room.js`) only pass messages on. Today `tools/serve.mjs` runs them on the home network; on the internet the same class needs
+  a small Cloudflare Durable Object, which is **not built or deployed yet**, so the TV does not work from a released version.
+- A cast button on a phone (Chromecast) needs a receiver registered with Google ($5, once). Chrome on a computer can cast the page without it;
+  that path is written ("שידור למסך", shown only where the browser offers it, https only) but untested on a real Chromecast.
+- Mud: wipers clean the windscreen in four strokes.
+
