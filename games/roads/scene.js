@@ -212,6 +212,10 @@ function drawBuilding(sim, L, i, now) {
   if (grow < 1) { const s = 0.5 + 0.55 * Math.sin(grow * 1.5708); G.translate(x0 + w / 2, y0 + h / 2); G.scale(s, s); G.translate(-(x0 + w / 2), -(y0 + h / 2)); G.globalAlpha = Math.min(1, grow * 2); }
   const bx = x0 + m, by = y0 + m, bw = w - 2 * m, bh = h - 2 * m, rr = cs * 0.14;
   if (!b.house) { G.save(); G.shadowColor = "rgba(45,55,30,0.30)"; G.shadowBlur = cs * 0.26; G.shadowOffsetY = cs * 0.1; G.fillStyle = "#fff"; G.beginPath(); G.roundRect(bx, by, bw, bh, rr); G.fill(); G.restore(); }
+  if (b.house) { // the threshold of its driveway, in the town's colour
+    const k = b.ports[0].k, d = sim.driveway(i);
+    if (d !== undefined) { const a = Math.atan2(ky(L, d) - ky(L, k), kx(L, d) - kx(L, k)), far = (Math.abs(Math.cos(a)) > 0.9 || Math.abs(Math.sin(a)) > 0.9 ? 0.5 : 0.6) * cs; G.save(); G.translate(kx(L, k), ky(L, k)); G.rotate(a); G.fillStyle = homeCol(b); G.fillRect(far - cs * 0.08, -cs * 0.25, cs * 0.14, cs * 0.5); G.restore(); }
+  }
   if (b.house) { // a small house: walls, a gable roof in the town's colour, a door
     const c = homeCol(b), ax = bx + bw / 2;
     G.fillStyle = HOMEBODY; G.beginPath(); G.roundRect(bx + bw * 0.06, by + bh * 0.4, bw * 0.88, bh * 0.58, 2); G.fill();
@@ -316,7 +320,8 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
     if (r.air) continue;
     if (r.bridge) { G.fillStyle = "#b99a62"; G.fillRect(L.x0 + (k % COLS) * cs + cs * 0.06, L.y0 + ((k / COLS) | 0) * cs + cs * 0.06, cs * 0.88, cs * 0.88); }
     all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + 0.01, ky(L, k));
-    if (r.port !== undefined) { const side = sim.B[r.port].ports.find((p) => p.k === k)?.side, d = { n: [0, 0.5], s: [0, -0.5], w: [0.5, 0], e: [-0.5, 0] }[side]; if (d) { all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + d[0] * cs, ky(L, k) + d[1] * cs); } }
+    if (r.port !== undefined && sim.B[r.port].house) { const d = sim.driveway(r.port); if (d !== undefined) { const x = kx(L, k), y = ky(L, k), l = Math.hypot(kx(L, d) - x, ky(L, d) - y); all.moveTo(x, y); all.lineTo(x + ((kx(L, d) - x) / l) * cs * 0.7, y + ((ky(L, d) - y) / l) * cs * 0.7); } }
+    else if (r.port !== undefined) { const side = sim.B[r.port].ports.find((p) => p.k === k)?.side, d = { n: [0, 0.5], s: [0, -0.5], w: [0.5, 0], e: [-0.5, 0] }[side]; if (d) { all.moveTo(kx(L, k), ky(L, k)); all.lineTo(kx(L, k) + d[0] * cs, ky(L, k) + d[1] * cs); } }
   }
   for (const [k, set] of sim.adj) for (const q of set) if (q > k && q < COLS * ROWS) link(all, k, q);
   G.strokeStyle = EDGE; G.lineWidth = cs * 0.78; G.stroke(all);
@@ -368,8 +373,8 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   const act = sim.B.map((_, i) => i).filter((i) => sim.active[i]).sort((a, b) => sim.B[a].y - sim.B[b].y);
   act.forEach((i) => drawBuilding(sim, L, i, now));
   for (const i of act) for (const p of sim.B[i].ports) if (sim.neighbors(p.k).size === 0) { // an entrance with no road yet pulses
-    const col = sim.B[i].kind === "home" ? homeCol(sim.B[i]) : TCOL[sim.B[i].type], px = kx(L, p.k), py = ky(L, p.k), a = 0.55 + 0.45 * Math.sin(now * 5);
-    G.save(); G.globalAlpha = a; G.strokeStyle = col; G.lineWidth = 3; G.setLineDash([5, 4]); G.beginPath(); G.arc(px, py, cs * 0.46, 0, 6.28); G.stroke(); G.restore();
+    const col = sim.B[i].kind === "home" ? homeCol(sim.B[i]) : TCOL[sim.B[i].type], hd = sim.B[i].house ? sim.driveway(i) : undefined, f = hd === undefined ? 0 : 0.8, px = kx(L, p.k) + (f && (keyX(hd) - p.x) * f * cs), py = ky(L, p.k) + (f && (keyY(hd) - p.y) * f * cs), a = 0.55 + 0.45 * Math.sin(now * 5);
+    G.save(); G.globalAlpha = a; G.strokeStyle = col; G.lineWidth = 3; G.setLineDash([5, 4]); G.beginPath(); G.arc(px, py, cs * (f ? 0.4 : 0.46), 0, 6.28); G.stroke(); G.restore();
   }
   // labels, badges
   const lab = labels(sim, L);

@@ -98,7 +98,31 @@ export class Sim {
       const r = this.roads.get(p.k);
       if (r) { r.port = i; r.fixed = true; r.ctl = null; } else this.roads.set(p.k, { fast: false, ctl: null, bridge: false, born: this.time, port: i, fixed: true });
     }
+    if (b.house) this.joinDriveways([this.driveway(i)]);
     this.version++;
+  }
+  // the neighbouring cell a small house's driveway points at: where its road goes, or went, or else a free side facing the main home
+  driveway(i) {
+    const b = this.B[i], k = b.ports[0].k, [linked] = this.neighbors(k);
+    if (linked !== undefined) return (b.dir = linked);
+    if (b.dir === undefined || this.footOwner.has(b.dir)) {
+      const main = this.B[this.world.homes[0]], x0 = cx(k), y0 = cy(k);
+      const free = this.around(k).filter((q) => !this.footOwner.has(q) && !this.isPort(q) && !this.world.river.has(q));
+      const score = (q) => Math.hypot(cx(q) - main.x - 0.5, cy(q) - main.y - 0.5) + (cx(q) !== x0 && cy(q) !== y0 ? 0.9 : 0);
+      b.dir = free.sort((p, q) => score(p) - score(q) || p - q)[0];
+    }
+    return b.dir;
+  }
+  // a road on the cell a driveway points at meets it: the house is connected
+  joinDriveways(cells) {
+    const out = [];
+    for (const i of this.homesActive()) {
+      const b = this.B[i];
+      if (!b.house || this.neighbors(b.ports[0].k).size) continue;
+      const d = this.driveway(i);
+      if (d !== undefined && cells.includes(d) && this.roads.has(d) && this.link(b.ports[0].k, d)) out.push([b.ports[0].k, d]);
+    }
+    return out;
   }
 
   // ---- graph ------------------------------------------------------------------------------------------------
@@ -198,6 +222,7 @@ export class Sim {
       for (const h of [a, b]) if (this.isHouse(h) && !this.neighbors(a).has(b)) for (const q of this.neighbors(h)) turned.push([h, q]);
       if (a !== b && this.exists(a) && this.exists(b) && this.link(a, b)) links.push([a, b]);
     }
+    links.push(...this.joinDriveways(cells.filter((k) => !over.has(k))));
     if (built.length || links.length) { this.version++; this.history.push({ t: "build", built, links, turned }); if (this.history.length > 40) this.history.shift(); }
     return built.length;
   }
