@@ -568,7 +568,7 @@ export function drawStart(L, ui, now) {
   let y = ui.linesY;
   ui.lines.forEach((s) => { wrap(s, W - 44, 16, "500").forEach((ln) => { R.text(ln, W / 2, y, 16, { weight: "500" }); y += 22; }); y += 4; });
   // the four kinds
-  const lw = (W - 24) / 4;
+  const lw = (W - 24) / TYPES.length;
   TYPES.forEach((tp, i) => { const x = W - 12 - lw * (i + 0.5); glyph(i, x, y + 14, 22, tp.color); R.text(tp.name, x, y + 40, 14, { color: INK }); });
   if (ui.best) R.text(ui.best, W / 2, H - 18, 14, { weight: "500" });
 }
