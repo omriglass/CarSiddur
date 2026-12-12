@@ -42,7 +42,7 @@ function buildUi() {
   if (screen === "start") {
     ui = {
       subtitle: "מבוסס על נסיעות אמיתיות של קיבוץ נבו",
-      lines: ["גוררים אצבע מהכניסה הקטנה של הבית אל הכניסה של המקום", "הרכבים יוצאים לבד למקום הקרוב מהסוג שצריכים, וחוזרים", "אל תתנו לטבעת של אף בית או מקום להתמלא!"],
+      lines: ["גוררים אצבע מהכניסה הקטנה של הבית אל הכניסה של המקום", "כל בית שולח רק למקומות בצבע שלו, והבית הראשי לכולם", "אל תתנו לטבעת של אף בית או מקום להתמלא!"],
       linesY: H < 700 ? 404 : 496,
       best: "שיא: " + best("real") + "   |   דמיוני: " + best("fake"),
       buttons: [
@@ -305,6 +305,7 @@ function handleEvents() {
     if (e.type === "deliver") { fx.push({ type: "deliver", x: e.x, y: e.y, n: e.n, age: 0 }); A.pluck(); }
     else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "בית חדש: " : "מקום חדש: ") + d.name, 2.5, S.cellY(L, 0, d.y) < L.H / 2); // on the half of the map where the new place is not
       fx.push({ type: "ring", x: d.x + d.w / 2 - 0.5, y: d.y + d.h / 2 - 0.5, age: 0 }); A.newDest(); }
+    else if (e.type === "full") say("כל המקומות נפתחו. מעכשיו הביקוש רק עולה!", 4);
     else if (e.type === "armed") { if (tut && tut.step === 0) { tut.step = 1; tut.t = 0; } A.pluck(); }
     else if (e.type === "warn") A.warn();
     else if (e.type === "over") {

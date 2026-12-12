@@ -146,7 +146,9 @@ export function buildWorld(raw, seed = 1) {
   const homes = homeNames.slice(0, 4).map((name, i) => {
     const mix = typeTotals.map((v) => (0.5 * v) / shareTot + 0.5 / 4).map((v) => v * (0.55 + rnd() * 0.9));
     const ms = mix.reduce((a, b) => a + b, 0);
-    return addBuilding({ kind: "home", name, w: 2, h: i === 0 ? 2 : 1, wt: i === 0 ? 1 : 0.65 + rnd() * 0.3, mix: mix.map((v) => v / ms), idx: i }, homeTargets[i][0], homeTargets[i][1], i === 0 ? 2 : 1);
+    // every home but the first has one colour and sends people only to places of that colour; the first sends everywhere
+    const only = i === 0 ? -1 : TYPES.findIndex((t) => t.id === ["other", "city", "health"][i - 1]);
+    return addBuilding({ kind: "home", name, w: 2, h: i === 0 ? 2 : 1, wt: i === 0 ? 1 : 0.65 + rnd() * 0.3, type: only, mix: mix.map((v, t) => (only < 0 ? v / ms : t === only ? 1 : 0)), idx: i }, homeTargets[i][0], homeTargets[i][1], i === 0 ? 2 : 1);
   });
   // destinations in order of closeness, placed by direction x sqrt(distance)
   const rel = dd.map((d) => {

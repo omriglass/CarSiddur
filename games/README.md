@@ -11,7 +11,7 @@ dependencies, not linted or tested by the repo (`eslint.config.js` and `vitest.c
   Keys D F J K (L S for hard, space in the middle for normal), or tap the lanes. `?auto=1` plays itself.
 - `packing/` — "תאכלס, מי נכנס?": a packing puzzle (exact fit, loading order through the doors, folding seats, trailer) in an assembly-manual look (3D line art on canvas). Each level is a real ride's load (adults, child seats, boosters, large luggage, tow hitch) to seat in a cut-away car with its real seat configurations; merged rides and "which car fits?" levels, endless made-up levels. Tap-tap or drag; works without data (made-up levels).
 - `runner/` — "הטרמפ האחרון": a cel-shaded comic 3D lane runner (own WebGL renderer, no build). Each run is one real ride of a real day (destination, distance, riders = people to collect); finishing a ride unlocks the car's next ride that day. Swipe / arrows to change lane, swipe up to hop; gas, fuel, speed cameras, ramps and a countdown; `window.__runner` is the test hook. Works with made-up rides when `data/runner.json` is missing.
-- `duel/` — Sadran duel (split-flap board), `roads/` — road-building game (several homes, four kinds of places, jams). See each folder.
+- `duel/` — Sadran duel (split-flap board), `roads/` — road-building game (homes send only to places of their colour, the main home to all; jams). See each folder.
 
 ## Data
 

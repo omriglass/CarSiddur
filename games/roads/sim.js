@@ -57,6 +57,7 @@ export class Sim {
     this.version = 0; this.dc = new Map(); this.dcv = -1;
     this.over = null; this.pending_ = null; this.events = [];
     this.armed = false; this.armedAt = 0; this.armCheck = 0;
+    this.noRoom = 0; this.fullAt = Infinity;
     this.revIdx = 0; this.nextReveal = Infinity;
     this.serial = 0; this.firstDelivery = false;
     world.start.forEach((i) => this.activate(i));
@@ -240,7 +241,7 @@ export class Sim {
   makeOptions() {
     const pool = [];
     pool.push({ id: "light", icon: "light", title: "רמזור", sub: "+2", desc: "מסדר את התנועה בצומת עמוס", apply: () => { this.inv.light += 2; } });
-    pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+2", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 2; } });
+    pool.push({ id: "round", icon: "round", title: "כיכר", sub: "+1", desc: "צומת זורם בלי לעצור", apply: () => { this.inv.round += 1; } });
     pool.push({ id: "hwy", icon: "hwy", title: "כביש מהיר", sub: "+10 קטעים", desc: "רכבים נוסעים בו פי שניים מהר", apply: () => { this.inv.hwy += 10; } });
     pool.push({ id: "bridge", icon: "bridge", title: "גשר", sub: "+2", desc: "מעבר מעל הנחל", apply: () => { this.inv.bridges += 2; } });
     pool.push({ id: "roads", icon: "road", title: "עוד כביש", sub: "+12 משבצות", desc: "תקציב כבישים נוסף", apply: () => { this.inv.roads += 12; } });
@@ -306,14 +307,17 @@ export class Sim {
   nextBuilding() { return this.world.order[this.revIdx] ?? -1; }
   reveal() {
     const nxt = this.nextBuilding();
-    if (nxt < 0) { this.nextReveal = Infinity; return; }
+    if (nxt < 0 || this.noRoom >= this.world.order.length - this.revIdx) { // nothing left to open: from here demand itself grows
+      this.nextReveal = Infinity; this.fullAt = this.time; this.events.push({ type: "full" });
+      return;
+    }
     if (!this.spotFree(nxt, 0, 0) && !this.moveOffRoads(nxt)) { // no room now: try the next one, come back to this one later
       const o = this.world.order; o.push(o.splice(this.revIdx, 1)[0]);
-      this.nextReveal = this.time + 5;
+      this.nextReveal = this.time + 5; this.noRoom++;
       return;
     }
     if (this.viewRect && !this.inView(nxt)) return; // the camera is still zooming out toward it
-    this.revIdx++;
+    this.revIdx++; this.noRoom = 0;
     this.activate(nxt);
     this.nextReveal = this.time + REVEAL_EVERY;
     this.events.push({ type: "newBuilding", i: nxt });
@@ -324,7 +328,7 @@ export class Sim {
     this.pending_ = this.makeOptions();
   }
   spawn(dH) {
-    const ramp = Math.min(3.2, 1 + 0.2 * this.weekIndex) * (this.homesActive().length < 2 ? 1.8 : 1), h = Math.floor(this.hour), dow = this.dow, w = this.world;
+    const ramp = Math.min(3.2, 1 + 0.2 * this.weekIndex) * (this.homesActive().length < 2 ? 1.8 : 1) * (1 + (0.15 * Math.max(0, this.time - this.fullAt)) / WEEK_SECONDS), h = Math.floor(this.hour), dow = this.dow, w = this.world;
     for (const hi of this.homesActive()) {
       const hb = this.B[hi];
       for (let t = 0; t < TYPES.length; t++) {

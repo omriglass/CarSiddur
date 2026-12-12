@@ -13,6 +13,7 @@ const { PAL, INK, SOFT, ACCENT, BG } = R;
 const EDGE = "#a9b0b9", SURF = "#d7dbe0", HEDGE = "#cf8a1e", HSURF = "#f6bb4e", GOOD = "#2f9e6b", BAD = "#e63946";
 const GRASS = "#e9f0d8", TUFT = "#d9e5c0", WATER = "#cfe4f1", WATER2 = "#b6d4e8", SAND = "#efe3bf", ROOF = "#c9573a", HOMEBODY = "#f4e8d3";
 export const TCOL = TYPES.map((t) => t.color);
+const homeCol = (b) => (b.type >= 0 ? TCOL[b.type] : ROOF); // a home's colour is the kind of place it sends to
 const homeLabel = (b) => b.name;
 
 export function layout(W, H) {
@@ -205,8 +206,11 @@ function drawBuilding(sim, L, i, now) {
   if (b.kind === "home") {
     G.fillStyle = HOMEBODY; G.beginPath(); G.roundRect(bx, by, bw, bh, rr); G.fill();
     const rh = bh * (b.h === 1 ? 0.58 : 0.5);
-    G.fillStyle = ROOF; G.beginPath(); G.roundRect(bx - m * 0.4, by - m * 0.3, bw + m * 0.8, rh, rr); G.fill();
-    G.fillStyle = "rgba(255,255,255,0.18)"; G.fillRect(bx + bw * 0.04, by + rh * 0.18, bw * 0.92, rh * 0.14); // roof tile line
+    G.fillStyle = homeCol(b); G.beginPath(); G.roundRect(bx - m * 0.4, by - m * 0.3, bw + m * 0.8, rh, rr); G.fill();
+    if (b.type < 0) { // sends everywhere: all four colours on the roof
+      G.fillStyle = "#fff"; G.fillRect(bx + bw * 0.06, by + rh * 0.12, bw * 0.88, rh * 0.36);
+      TCOL.forEach((c, j) => { G.fillStyle = c; G.fillRect(bx + bw * (0.08 + j * 0.213), by + rh * 0.17, bw * 0.2, rh * 0.26); });
+    } else { G.fillStyle = "rgba(255,255,255,0.18)"; G.fillRect(bx + bw * 0.04, by + rh * 0.18, bw * 0.92, rh * 0.14); } // roof tile line
     G.fillStyle = "rgba(0,0,0,0.16)"; G.fillRect(bx + bw * 0.04, by + rh * 0.62, bw * 0.92, rh * 0.1);
     G.fillStyle = "#8a4a33"; G.fillRect(bx + bw * 0.78, by - m * 0.9, cs * 0.16, cs * 0.26); // chimney
     const dy = by + rh + (bh - rh) * 0.1, dh = by + bh - dy;
@@ -235,7 +239,7 @@ function drawBuilding(sim, L, i, now) {
   }
   G.restore();
   // the driveway threshold(s): a colour strip across the doorway
-  const tc = b.kind === "home" ? ROOF : TCOL[b.type];
+  const tc = b.kind === "home" ? homeCol(b) : TCOL[b.type];
   for (const p of b.ports) {
     const px = cellX(L, p.x), py = cellY(L, 0, p.y), t = cs * 0.09, ww = cs * 0.5;
     G.fillStyle = tc;
@@ -337,7 +341,7 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
   const act = sim.B.map((_, i) => i).filter((i) => sim.active[i]).sort((a, b) => sim.B[a].y - sim.B[b].y);
   act.forEach((i) => drawBuilding(sim, L, i, now));
   for (const i of act) for (const p of sim.B[i].ports) if (sim.neighbors(p.k).size === 0) { // an entrance with no road yet pulses
-    const col = sim.B[i].kind === "home" ? ROOF : TCOL[sim.B[i].type], px = kx(L, p.k), py = ky(L, p.k), a = 0.55 + 0.45 * Math.sin(now * 5);
+    const col = sim.B[i].kind === "home" ? homeCol(sim.B[i]) : TCOL[sim.B[i].type], px = kx(L, p.k), py = ky(L, p.k), a = 0.55 + 0.45 * Math.sin(now * 5);
     G.save(); G.globalAlpha = a; G.strokeStyle = col; G.lineWidth = 3; G.setLineDash([5, 4]); G.beginPath(); G.arc(px, py, cs * 0.46, 0, 6.28); G.stroke(); G.restore();
   }
   // labels, badges
@@ -439,11 +443,11 @@ export function drawHud(sim, L, ui) {
   else { R.text("שבוע " + sim.week, (left + right) / 2, 14, 14); R.text(dayName + " " + hh, (left + right) / 2, 31, 13, { weight: "600" }); }
   // coming soon: the next buildings, as outlines (a house or a place of some kind)
   R.text("בקרוב", W - 12, 58, 13, { align: "right", weight: "600" });
-  const rest = sim.world.order.slice(sim.revIdx);
+  const rest = sim.fullAt < Infinity ? [] : sim.world.order.slice(sim.revIdx);
   rest.slice(0, 8).forEach((id, j) => {
     const b = sim.B[id], x = W - 70 - j * 28, y = 58;
     G.save(); G.globalAlpha = j === 0 ? 1 : 0.6;
-    if (b.kind === "home") houseGlyph(x, y, 15, ROOF, false);
+    if (b.kind === "home") houseGlyph(x, y, 15, homeCol(b), false);
     else { G.strokeStyle = TCOL[b.type]; G.lineWidth = 2.2; G.beginPath(); G.roundRect(x - 9, y - 9, 18, 18, 5); G.stroke(); glyph(b.type, x, y, 11, TCOL[b.type]); }
     G.restore();
     if (j === 0 && sim.armed) { const f = Math.min(1, Math.max(0, 1 - (sim.nextReveal - sim.time) / 30)); G.strokeStyle = INK; G.lineWidth = 2; G.beginPath(); G.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + f * 6.2832); G.stroke(); }
@@ -564,7 +568,7 @@ export function drawTutorial(sim, L, tut, now) {
   const G = R.G, { W } = L, hb = sim.B[sim.world.homes[0]], db = sim.B[sim.world.start[1]];
   const hp = hb.ports[0], dp = db.ports[0];
   const hx = cellX(L, hp.x), hy = cellY(L, 0, hp.y), dx = cellX(L, dp.x), dy = cellY(L, 0, dp.y);
-  const texts = ["גררו אצבע מהכניסה הקטנה של הבית אל הכניסה של " + db.name + ". כביש שנוגע רק בצד לא מתחבר", "רכב יוצא! הוא נוסע למקום הקרוב מהסוג שצריך, ואחר כך חוזר הביתה", "אל תתנו לטבעת האדומה להתמלא. היא מתמלאת כשנוסעים מחכים יותר מדי", "טעות? בחרו במחק וגעו בכביש כדי למחוק"];
+  const texts = ["גררו אצבע מהכניסה הקטנה של הבית אל הכניסה של " + db.name + ". כביש שנוגע רק בצד לא מתחבר", "רכב יוצא! כל בית שולח רק למקומות בצבע שלו, ורק מ" + hb.name + " נוסעים לכל הצבעים", "אל תתנו לטבעת האדומה להתמלא. היא מתמלאת כשנוסעים מחכים יותר מדי", "טעות? בחרו במחק וגעו בכביש כדי למחוק"];
   const w = Math.min(W - 24, 350), lines = wrap(texts[tut.step], w - 24, 15), h = 14 + lines.length * 20, y0 = TOP + 8;
   R.rrect(W / 2 - w / 2, y0, w, h, 8, "#fff", INK, 1.5);
   lines.forEach((s, i) => R.text(s, W / 2, y0 + 17 + i * 20, 15));
