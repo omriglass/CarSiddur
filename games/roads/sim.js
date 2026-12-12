@@ -9,7 +9,7 @@ const CAR_SPEED = 2.0; // cells per second
 const GAP = 0.45; // spacing between cars on one road piece (in cells)
 const INF = 1e9;
 export const key = (x, y) => y * COLS + x;
-export const REVEAL_FIRST = 28, REVEAL_EVERY = 30, LIGHT_PERIOD = 2.5, GRACE = 30;
+export const REVEAL_FIRST = 28, REVEAL_EVERY = 30, LIGHT_PERIOD = 3.5, GRACE = 30;
 export const HOME_CAP = 3; // trips waiting at home beyond this start the ring
 export const RATE = 0.019; // trips per game hour per home weight and kind share (before the weekly ramp)
 
@@ -269,12 +269,39 @@ export class Sim {
     const v = this.viewRect, b = this.B[i];
     if (!v) return true;
     const x0 = Math.min(b.x, ...b.ports.map((p) => p.x)), x1 = Math.max(b.x + b.w, ...b.ports.map((p) => p.x + 1)), y0 = Math.min(b.y, ...b.ports.map((p) => p.y)), y1 = Math.max(b.y + b.h, ...b.ports.map((p) => p.y + 1));
-    return x0 > v.x0 + 0.5 && x1 < v.x1 - 0.5 && y0 > v.y0 + 1.6 && y1 < v.y1 - 1.2;
+    return x0 >= v.x0 - 0.05 && x1 <= v.x1 + 0.05 && y0 >= v.y0 - 0.05 && y1 <= v.y1 + 0.05;
+  }
+  // could building i stand (dx, dy) cells away without touching a road, the water or another building (shown or still to come)?
+  spotFree(i, dx, dy) {
+    const b = this.B[i], river = this.world.river;
+    const x0 = b.x + dx, y0 = b.y + dy, moved = dx !== 0 || dy !== 0;
+    if (x0 < 1 || y0 < 1 || x0 + b.w > COLS - 1 || y0 + b.h > ROWS - 1) return false;
+    const cells = b.ports.map((p) => [p.x + dx, p.y + dy]);
+    if (cells.some(([x, y]) => x < 1 || y < 1 || x > COLS - 2 || y > ROWS - 2)) return false;
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) cells.push([x0 + x, y0 + y]);
+    if (cells.some(([x, y]) => this.roads.has(key(x, y)) || river.has(key(x, y)))) return false;
+    return !moved || !this.B.some((o, j) => j !== i && cells.some(([x, y]) =>
+      (x >= o.x - 1 && x <= o.x + o.w && y >= o.y - 1 && y <= o.y + o.h) || o.ports.some((p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1)));
+  }
+  moveOffRoads(i) {
+    const b = this.B[i], spots = [];
+    for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) if (dx || dy) spots.push([dx, dy, dx * dx + dy * dy]);
+    spots.sort((p, q) => p[2] - q[2]);
+    const s = spots.find(([dx, dy]) => this.spotFree(i, dx, dy));
+    if (!s) return false;
+    b.x += s[0]; b.y += s[1];
+    b.ports = b.ports.map((p) => ({ ...p, x: p.x + s[0], y: p.y + s[1], k: key(p.x + s[0], p.y + s[1]) }));
+    return true;
   }
   nextBuilding() { return this.world.order[this.revIdx] ?? -1; }
   reveal() {
     const nxt = this.nextBuilding();
     if (nxt < 0) { this.nextReveal = Infinity; return; }
+    if (!this.spotFree(nxt, 0, 0) && !this.moveOffRoads(nxt)) { // no room now: try the next one, come back to this one later
+      const o = this.world.order; o.push(o.splice(this.revIdx, 1)[0]);
+      this.nextReveal = this.time + 5;
+      return;
+    }
     if (this.viewRect && !this.inView(nxt)) return; // the camera is still zooming out toward it
     this.revIdx++;
     this.activate(nxt);
@@ -283,7 +310,7 @@ export class Sim {
   }
   endOfWeek() {
     this.weekIndex++;
-    this.inv.roads += 10;
+    this.inv.roads += 20; this.inv.bridges += 1;
     this.pending_ = this.makeOptions();
   }
   spawn(dH) {
@@ -292,6 +319,9 @@ export class Sim {
       const hb = this.B[hi];
       for (let t = 0; t < TYPES.length; t++) {
         if (!this.typeAvailable(t)) continue;
+        // a home or a kind of place that has just appeared gets time to be connected before people ask for it
+        const since = Math.max(this.appearAt[hi], Math.min(...this.B.map((b, i) => (this.active[i] && b.kind === "dest" && b.type === t ? this.appearAt[i] : Infinity))));
+        if (since > 0 && this.time < since + 20 && !this.chooseDest(hi, t)) continue;
         let mean = RATE * hb.wt * hb.mix[t] * 4 * w.typeHf[t][h] * w.typeDf[t][dow] * ramp * dH;
         while (mean > 0) { if (this.rng() < Math.min(1, mean)) this.pending[hi].push({ t: this.time, type: t, pax: this.rng() < 0.35 ? 2 : 1 }); mean -= 1; }
       }
@@ -384,10 +414,10 @@ export class Sim {
         const ax = this.axisOf(w.path[w.pi], J);
         let ok;
         if (ctl === "round") ok = taken < 3;
-        else if (ctl === "light") ok = (ax === green || !list.some((x) => this.axisOf(x.path[x.pi], J) === green)) && taken < 2 && here.every((o) => o.grantAxis === ax);
+        else if (ctl === "light") ok = ax === green && taken < 3 && here.every((o) => o.grantAxis === ax);
         else ok = taken === 0;
         if (ok && w.p > 0.25) { w.grant = J; w.grantAxis = ax; taken++; here.push(w); }
-        if (!ok && ctl !== "round") break;
+        if (!ok && !ctl) break;
       }
     }
     const qlen = this.B.map(() => 0);
@@ -418,12 +448,13 @@ export class Sim {
       else {
         let lim = 9;
         for (const o of edge.get(c.path[c.pi] * 4096 + b) ?? []) if (o !== c && !o.gone && (o.p > c.p || (o.p === c.p && o.id < c.id))) lim = Math.min(lim, o.p - GAP);
-        if (c.grant !== b && c.p < 0.5 && this.isJunction(b)) lim = Math.min(lim, 0.46);
+        let red = false; // waiting at a red light is not being stuck: such a car never pushes through
+        if (c.grant !== b && c.p < 0.5 && this.isJunction(b)) { lim = Math.min(lim, 0.46); red = this.roads.get(b).ctl === "light"; }
         if (c.pi + 2 < c.path.length) for (const o of edge.get(c.path[c.pi + 1] * 4096 + c.path[c.pi + 2]) ?? []) if (o.p < GAP + 0.08) lim = Math.min(lim, 0.999);
         if (lastEdge && c.phase === "out" && !this.canEnter(c.dest)) lim = Math.min(lim, 0.86);
         const want = np;
         np = Math.min(np, Math.max(c.p, lim));
-        if (np < want - 1e-6 && np - c.p < 1e-4) { c.blocked += dt; c.still += dt; if (c.blocked > 6) { c.free = 0.9; c.blocked = 0; } } else { c.blocked = 0; c.still = 0; }
+        if (np < want - 1e-6 && np - c.p < 1e-4) { if (!red) c.blocked += dt; c.still += dt; if (c.blocked > 6) { c.free = 0.9; c.blocked = 0; } } else { c.blocked = 0; c.still = 0; }
       }
       c.p = np;
       c.hold = lastEdge && c.phase === "out" && c.p >= 0.8 && !this.canEnter(c.dest);

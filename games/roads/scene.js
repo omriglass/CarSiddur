@@ -286,6 +286,11 @@ export function drawMap(sim, L, st, fx, now, ui, bare = false) {
       G.fillStyle = "#8fcf9f"; G.beginPath(); G.arc(x, y, cs * 0.16, 0, 6.28); G.fill();
     } else if (r.ctl === "light") {
       const g = sim.lightGreen(), bx = x + cs * 0.3, by = y - cs * 0.46;
+      for (const n of sim.neighbors(k)) { // a stop line on every way in, in the colour its cars see
+        const a = Math.atan2(ky(L, n) - y, kx(L, n) - x);
+        G.save(); G.translate(x, y); G.rotate(a); G.fillStyle = sim.axisOf(n, k) === g ? GOOD : BAD;
+        G.fillRect(cs * 0.42, -cs * 0.26, Math.max(3, cs * 0.1), cs * 0.52); G.restore();
+      }
       G.fillStyle = INK; G.beginPath(); G.roundRect(bx - 4.5, by - 7, 9, 14, 3); G.fill();
       G.fillStyle = g === 0 ? GOOD : BAD; G.beginPath(); G.arc(bx, by - 3, 2.4, 0, 6.28); G.fill();
       G.fillStyle = g === 1 ? GOOD : BAD; G.beginPath(); G.arc(bx, by + 3, 2.4, 0, 6.28); G.fill();
@@ -424,14 +429,14 @@ export function drawHud(sim, L, ui) {
   R.text("גשרים " + inv.bridges, 14, H - BOTTOM + 15, 14, { align: "left", weight: "500" });
   for (const b of ui.buttons) drawButton(b, ui);
   const box = (text, y) => {
-    const w = Math.min(W - 24, 340), lines = wrap(text, w - 24, 15), h = 12 + lines.length * 20;
+    const w = Math.min(W - 24, 340, R.measure(text, 15) + 32), lines = wrap(text, w - 24, 15), h = 12 + lines.length * 20;
     R.rrect(W / 2 - w / 2, y, w, h, 8, "#fff", INK, 1.5);
     lines.forEach((s, i) => R.text(s, W / 2, y + 6 + 10 + i * 20, 15));
     return h;
   };
   let yy = TOP + 8;
   if (ui.hint) yy += box(ui.hint, yy) + 8;
-  if (ui.toast && !ui.noToast) box(ui.toast, yy);
+  if (ui.toast && !ui.noToast) box(ui.toast, ui.toastLow ? H - BOTTOM - 42 : yy);
 }
 
 export function drawButton(b, ui = {}) {

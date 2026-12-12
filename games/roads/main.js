@@ -16,7 +16,7 @@ let ptr = null, drag = null, erase = null, held = false, lastRoads = 0, pulse = 
 let cam = { cx: 6.5, cy: 11.5, z: 40 };
 
 const best = (m) => Number(localStorage.getItem("roads_best_" + m)) || 0;
-const say = (text, secs = 3) => { toast = { text, left: secs }; };
+const say = (text, secs = 3, low = false) => { toast = { text, left: secs, low }; };
 
 function resize() {
   const vv = window.visualViewport;
@@ -72,7 +72,7 @@ function buildUi() {
       ...defs.map(([id, label], i) => btn(id, W - 10 - w - i * (w + g), y, w, h, label, { icon: id, active: tool === id, count: cnt[id], flat: cnt[id] === 0, off: id === "undo" && !sim?.canUndo, pulse: tut?.step === 3 && id === "erase" })),
     ],
     hint: null,
-    toast: toast && toast.left > 0 ? toast.text : null,
+    toast: toast && toast.left > 0 ? toast.text : null, toastLow: !!toast?.low,
   };
   if (sim && !tut && !sim.armed) ui.hint = "גררו אצבע מהכניסה של הבית אל הכניסה של " + sim.B[sim.world.start[1]].name;
   if (tut && screen === "play") ui.buttons.push(btn("skip", W / 2 - 40, S.TOP + 54, 80, 30, "דלג", { flat: true }));
@@ -267,7 +267,8 @@ window.addEventListener("keydown", (e) => { if (e.key === "p" && screen === "pla
 function handleEvents() {
   for (const e of sim.events.splice(0)) {
     if (e.type === "deliver") { fx.push({ type: "deliver", x: e.x, y: e.y, n: e.n, age: 0 }); A.pluck(); }
-    else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "בית חדש: " : "מקום חדש: ") + d.name, 4); fx.push({ type: "ring", x: d.x + d.w / 2 - 0.5, y: d.y + d.h / 2 - 0.5, age: 0 }); A.newDest(); }
+    else if (e.type === "newBuilding") { const d = sim.B[e.i]; say((d.kind === "home" ? "בית חדש: " : "מקום חדש: ") + d.name, 2.5, S.cellY(L, 0, d.y) < L.H / 2); // on the half of the map where the new place is not
+      fx.push({ type: "ring", x: d.x + d.w / 2 - 0.5, y: d.y + d.h / 2 - 0.5, age: 0 }); A.newDest(); }
     else if (e.type === "armed") { if (tut && tut.step === 0) { tut.step = 1; tut.t = 0; } A.pluck(); }
     else if (e.type === "warn") A.warn();
     else if (e.type === "over") {
@@ -288,10 +289,10 @@ function frame(t) {
     pulse = Math.max(0, pulse - dt * 1.8);
   }
   if (screen === "play" && !paused) {
-    const tg = S.cameraTarget(sim, L, cam.z), k = 1 - Math.exp(-dt / 1.4);
+    const tg = S.cameraTarget(sim, L, cam.z), k = 1 - Math.exp(-dt / 2);
     if (!held) { // the map never moves under a finger
       cam.cx += (tg.cx - cam.cx) * k; cam.cy += (tg.cy - cam.cy) * k;
-      cam.z = tg.z < cam.z ? Math.max(tg.z, cam.z * (1 - 0.016 * dt)) : Math.min(tg.z, cam.z * (1 + 0.06 * dt));
+      cam.z += (tg.z - cam.z) * k; // together with the pan, so no place ever slides out of sight
     }
     S.applyCamera(L, cam); sim.viewRect = S.viewRect(L);
     for (let i = fast ? 2 : 1; i > 0; i--) { sim.update(dt); handleEvents(); if (screen !== "play") break; }
