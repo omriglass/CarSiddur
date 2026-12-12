@@ -164,14 +164,20 @@ Models, fuels and colours are from the owner (2026-12-12); all cars are from 202
 | סילביה | Renault Arkana | white | purple |
 | טוסיה | Opel Combo | white | orange |
 | מישל | Chery Tiggo 8, plug-in hybrid | white | teal |
-| מריסה | Renault Mégane Grand Coupé | light grey | pink |
+| מריסה | Renault Mégane Grand Coupé | dark grey | pink |
 | ריטה | Ford Focus estate | medium grey | red |
-| חושי | Renault Mégane Grand Coupé | dark grey | yellow |
+| חושי | Renault Mégane Grand Coupé | light grey | yellow |
 
 Five white cars and three greys look the same at speed. **Decided (owner): no painted accents; the car looks as real as possible.**
-Instead each car flies a **flag on both rear windows**, as on Independence Day. The player picks its colour (ten to choose from); the map
-dot has the same colour. In multiplayer, no two cars may have the same flag. The yellow number plate shows the car's name. Seven bodies
-are needed, not eight.
+Instead each car flies **one flag, on the left rear window** (owner, 2026-12-12: two were too much), as on Independence Day. The
+player picks it: the Israeli flag, השומר הצעיר (red, gold emblem and tassels), the pride flag, or one of ten plain colours
+(`flags.js`). The map dot takes the flag's main colour. The yellow number plate shows the car's name. Seven bodies are needed,
+not eight. Open for multiplayer: may two cars fly the same flag, and what tells their map dots apart?
+
+**Size:** all cars share one scale, so ברונו (4.1 m long, 1.5 m high) is as much smaller than טוסיה (1.8 m high) and מישל (4.7 m long) as in real life.
+
+**Choosing a car:** the car turns on a turntable with its flag; arrows (or a swipe, or the arrow keys) bring the next one. The
+neighbours wait on both sides at the same scale, which also shows the difference in size.
 
 ### D12 — How are the models made?
 

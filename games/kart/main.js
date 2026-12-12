@@ -1,8 +1,9 @@
 import { createRenderer, rgb } from "./gl.js";
 import { TRACKS, buildTrack, angDiff } from "./track.js";
 import { CARS, FEEL, DT, newCar, stepCar, botInput } from "./sim.js";
-import { buildWorld, buildCar } from "./meshes.js";
+import { buildWorld, buildBits } from "./meshes.js";
 import { buildCarModel, drawCarModel } from "./carkit.js";
+import { FLAGS, flagCanvas, loadFlags } from "./flags.js";
 import megane from "./cars/megane.js"; import mazda2 from "./cars/mazda2.js"; import p2008 from "./cars/p2008.js"; import focus from "./cars/focus.js"; import arkana from "./cars/arkana.js"; import combo from "./cars/combo.js"; import tiggo8 from "./cars/tiggo8.js";
 import * as A from "./audio.js";
 
@@ -16,9 +17,8 @@ const env = { fog: rgb(0xf3e3c6), skyTop: rgb(0xbfe0ea), skyLow: rgb(0xf3e3c6), 
 
 const trackId = "mat1", T = buildTrack(TRACKS[trackId]);
 let R; try { R = createRenderer($("gl")); } catch { $("msg").className = "small"; $("msg").textContent = "המכשיר לא תומך בתלת־ממד"; }
-const world = buildWorld(R, T), M = buildCar(R), MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8 };
-const models = Object.fromEntries(CARS.filter((c) => c.model).map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)]));
-const FLAGS = [0x2f6fc4, 0x57a639, 0xf0b429, 0xd8433b, 0x8a4fc0, 0xf06a9a, 0xf07f2e, 0x1fa39a, 0xffffff, 0x23262b];
+const world = buildWorld(R, T), M = buildBits(R), MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8 };
+const models = Object.fromEntries(CARS.map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)])); loadFlags(R);
 
 // ---------- the stage: always sideways ----------
 const S = { w: 0, h: 0, turned: false, q: 1 };
@@ -54,6 +54,7 @@ addEventListener("blur", () => { keys.clear(); driftIds.clear(); steerId = null;
 const knob = () => { $("knob").style.transform = `translateX(${touchSteer * 50}px)`; };
 addEventListener("keydown", (e) => {
   if (/^Arrow|^Space$/.test(e.code)) e.preventDefault(); if (e.repeat) return; A.unlock(); keys.add(e.code);
+  if (G.mode === "menu" && /^Arrow(Left|Right)$/.test(e.code)) pick(e.code === "ArrowLeft" ? 1 : -1);
   if (e.code === "Enter") { if (G.mode === "menu") start(); else if (G.mode === "end") start(); } if (e.code === "Escape" && G.mode !== "menu") menu();
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
@@ -117,28 +118,37 @@ function camera(dt, c, snap = 0) {
   return { pos: [x + (Math.random() - 0.5) * sh, CAM.height + (Math.random() - 0.5) * sh, z], target: [c.x + Math.sin(K.a) * CAM.ahead, 1.2, c.z + Math.cos(K.a) * CAM.ahead], fov: K.fov };
 }
 const hex = (c) => "#" + c.toString(16).padStart(6, "0");
-const SIN = Math.sin, COS = Math.cos;
+const SIN = Math.sin;
+const SIZE = 0.92, lightEnv = { ...env, fogN: 16, fogF: 34 }; // one scale for all cars: the toys are as different in size as the real ones
+const shadow = (m, o) => R.draw(M.shadow, { y: 0.06, alpha: 0.32, outline: false, gloss: 0, sx: (m.spec.halfW + 0.38) * SIZE, sz: (m.len / 2 + 0.3) * SIZE, ...o });
 function drawCar(c, spec, o = {}) {
-  const hop = c.hop ? SIN((0.22 - c.hop) / 0.22 * Math.PI) * 0.55 : 0, yaw = c.th - (c.drift || 0) * 0.28, roll = (c.st || 0) * (c.drift ? 0.1 : 0.05), tint = rgb(spec.color), a = o.alpha ?? 1;
-  const at = (lx, y, lz) => ({ x: c.x + lx * COS(yaw) + lz * SIN(yaw), y, z: c.z - lx * SIN(yaw) + lz * COS(yaw) });
-  if (!o.ghost) R.draw(M.shadow, { x: c.x, y: 0.06, z: c.z, yaw, alpha: 0.32, outline: false, gloss: 0, s: 1 - hop * 0.2 });
-  const flag = o.flag ?? spec.flag, real = models[spec.id], wind = clamp((c.v ?? 24) / 30, 0, 1.3);
-  if (real && !o.ghost) { c.spin = ((c.spin || 0) + (c.v || 0) * o.dt * 2.2) % 6.2832; G.spin = c.spin; drawCarModel(R, real, { x: c.x, y: hop, z: c.z, yaw, roll, s: 0.92, color: spec.color, flag, steer: -(c.st || 0), spin: c.spin, t: G.t, wind }); return; }
-  if (real) { R.draw(real.body, { x: c.x, y: 0, z: c.z, yaw, s: 0.92, alpha: a, outline: false, paint: real.paint, tint }); return; }
-  const opt = { x: c.x, y: hop, z: c.z, yaw, roll, alpha: a, outline: !o.ghost, hull: 0.03, outlineFar: 70 };
-  R.draw(M.body, { ...opt, tint }); R.draw(M.trim, { ...opt, outline: false });
-  if (!o.ghost) for (const e of [-1, 1]) { const p = at(e * 0.8, 1.45 + hop, -0.95), f = { ...p, s: 1.4, yaw, roll: roll - e * 0.12, outline: false }; R.draw(M.pole, f); R.draw(M.cloth, { ...f, yaw: yaw - e * 0.75, tint: rgb(flag), gloss: 0, wave: [G.t * (7 + 9 * wind), 0.1] }); }
-  if (!o.ghost) for (const [lx, lz] of [[-0.95, 1.25], [0.95, 1.25], [-0.95, -1.25], [0.95, -1.25]]) R.draw(M.wheel, { ...at(lx, 0.44 + hop, lz), yaw: yaw - (lz > 0 ? (c.st || 0) * 0.45 : 0), hull: 0.025 });
+  const m = models[spec.id], hop = c.hop ? SIN((0.22 - c.hop) / 0.22 * Math.PI) * 0.55 : 0, yaw = c.th - (c.drift || 0) * 0.28, roll = (c.st || 0) * (c.drift ? 0.1 : 0.05);
+  if (o.ghost) { R.draw(m.body, { x: c.x, z: c.z, yaw, s: SIZE, alpha: o.alpha, outline: false, paint: m.paint, tint: rgb(spec.color) }); return; }
+  shadow(m, { x: c.x, z: c.z, yaw }); G.spin = ((G.spin || 0) + c.v * o.dt * 2.2) % 6.2832;
+  drawCarModel(R, m, { x: c.x, y: hop, z: c.z, yaw, roll, s: SIZE, color: spec.color, flag: o.flag, steer: -(c.st || 0), spin: G.spin, t: G.t, wind: clamp(c.v / 30, 0, 1.3) });
+}
+/** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
+const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) }, n8 = CARS.length;
+function drawPicker(dt) {
+  SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt)); if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
+  R.begin({ pos: [0, 2.5, 11.5], target: [0, 0.62, 0], fov: 0.37 }, lightEnv); R.draw(M.floor, { outline: false, weave: true });
+  R.draw(M.table, { yaw: SHOW.yaw[G.car], outline: false, gloss: 0.2 });
+  CARS.forEach((spec, i) => {
+    const off = ((((i - SHOW.at + n8 / 2) % n8) + n8) % n8) - n8 / 2; if (Math.abs(off) > 1.6) return;
+    const m = models[spec.id], on = i === G.car, near = clamp(1 - Math.abs(off), 0, 1);
+    SHOW.yaw[i] = on ? SHOW.yaw[i] - dt * 0.45 : SHOW.yaw[i] + angDiff(off > 0 ? 0.6 : -0.6, SHOW.yaw[i]) * (1 - Math.exp(-6 * dt));
+    const x = -off * 5, y = 0.25 * clamp(near * 2, 0, 1), z = -1.6 * (1 - near), yaw = SHOW.yaw[i];
+    shadow(m, { x, y: y + 0.02, z, yaw }); drawCarModel(R, m, { x, y, z, yaw, s: SIZE, color: spec.color, flag: on ? G.flag : null, t: G.t, wind: 0.25 });
+  });
 }
 function draw(dt) {
-  let c = G.me, cam;
-  if (G.mode === "menu" || !c) { const p = T.at(G.t * 14), K = G.t * 0.1; cam = { pos: [p.x + SIN(K) * 30, 22, p.z + COS(K) * 30], target: [p.x, 0, p.z], fov: 0.9 }; }
-  else { const u = G.acc / DT, a = G.prev; c = { ...c, x: lerp(a.x, c.x, u), z: lerp(a.z, c.z, u), th: a.th + angDiff(c.th, a.th) * u, mv: a.mv + angDiff(c.mv, a.mv) * u }; cam = camera(dt, c); }
+  if (G.mode === "menu") { drawPicker(dt); return; }
+  let c = G.me, cam; { const u = G.acc / DT, a = G.prev; c = { ...c, x: lerp(a.x, c.x, u), z: lerp(a.z, c.z, u), th: a.th + angDiff(c.th, a.th) * u, mv: a.mv + angDiff(c.mv, a.mv) * u }; cam = camera(dt, c); }
   R.begin(cam, env);
   R.draw(world.floor, { outline: false, gloss: 0 }); R.draw(world.ground, { outline: false, weave: true }); R.draw(world.deco, { outline: false, gloss: 0.4 });
   R.draw(world.bar, { x: world.gate.x, z: world.gate.z, yaw: world.gate.th, outline: false });
-  if (G.mode !== "menu" && c) {
-    c.spin = G.spin || 0; drawCar(c, c.spec, { flag: G.flag, dt });
+  {
+    drawCar(c, c.spec, { flag: G.flag, dt });
     for (const p of G.parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; R.draw(M.puff, { x: p.x, y: p.y, z: p.z, s: p.s * (0.25 + (0.45 - p.t) * 1.3), tint: p.tint, alpha: clamp(p.t * 2.4, 0, 1), outline: false, gloss: 0 }); }
     G.parts = G.parts.filter((p) => p.t > 0);
     const g = ghostAt(c.t), near = Math.hypot(g.x - c.x, g.z - c.z); drawCar(g, CARS[G.ghost.car], { ghost: true, alpha: clamp(near / 14, 0.12, 0.45) });
@@ -151,7 +161,7 @@ function drawMap() {
   mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); mc.closePath(); mc.lineJoin = "round";
   mc.lineWidth = 15; mc.strokeStyle = "#2a2320"; mc.stroke(); mc.lineWidth = 9; mc.strokeStyle = "#fffaf0"; mc.stroke();
   const dot = (o, col, r) => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 3; mc.strokeStyle = "#2a2320"; mc.stroke(); };
-  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, hex(G.flag), 11);
+  dot(ghostAt(G.me.t), "#b9b1a4", 8); dot(G.me, hex(G.flag.color), 11);
 }
 function hud() {
   const c = G.me; $("lap").textContent = `הקפה ${Math.min(Math.max(1, c.lap), T.laps)} מתוך ${T.laps}`; $("time").textContent = fmt(c.t); $("speed").textContent = Math.round(c.v * 3.6);
@@ -169,21 +179,27 @@ function frame(now) {
     if (G.count <= 0) { G.acc += dt; while (G.acc >= DT) { G.acc -= DT; step(); } }
     const c = G.me; A.motor(c.v, G.mode === "race", !!c.drift, c.rug, c.boost > 0); hud();
   }
-  draw(dt);
-  // resolution gives way before the frame rate does
+  // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
   if (!document.hidden && dt < 0.1) { if (dt > 1 / 48) { slow++; fast = 0; } else { slow = Math.max(0, slow - 0.5); fast++; } if (slow > 40 && S.q > 0.5) { S.q = Math.max(0.5, S.q - 0.15); slow = 0; layout(); } }
+  draw(dt);
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) A.motor(0, false); });
 
 // ---------- menu ----------
 function menu() { setMode("menu"); $("mute").textContent = A.isMuted() ? "סאונד כבוי" : "סאונד פועל"; $("how").textContent = touch ? "הגז אוטומטי. שמאל: גוררים כדי לפנות. ימין: מחזיקים בפנייה להחלקה, ומשחררים לדחיפה." : "חיצים לפנייה, רווח בפנייה להחלקה ושחרור לדחיפה. הגז אוטומטי."; }
-$("cars").innerHTML = CARS.map((c, i) => `<button data-i="${i}"><span class="n"><i style="background:${hex(c.color)}"></i>${c.name}</span><span class="b">${[["מהירות", c.speed], ["תאוצה", c.accel], ["פניות", c.handling], ["משקל", c.weight]].map(([n, v]) => `${n}<u style="--w:${v * 20}%"></u>`).join("")}</span></button>`).join("");
-const flagOf = (i) => { const f = store.get("flag", null); return f ?? CARS[i].flag; };
-$("flags").innerHTML = "דגל" + FLAGS.map((f) => `<button data-f="${f}" style="background:${hex(f)}" aria-label="צבע דגל"></button>`).join("");
-$("flags").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { store.set("flag", +b.dataset.f); mark(); } });
-const mark = () => { G.flag = flagOf(G.car); [...$("flags").querySelectorAll("button")].forEach((b) => b.classList.toggle("sel", +b.dataset.f === G.flag)); markCar(); };
-const markCar = () => [...$("cars").children].forEach((b, i) => b.classList.toggle("sel", i === G.car));
-$("cars").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { G.car = +b.dataset.i; mark(); } }); mark();
+const flagOf = (i) => FLAGS.find((f) => f.id === store.get("flag", null)) || FLAGS.find((f) => f.id === CARS[i].flag);
+for (const f of FLAGS) { const b = document.createElement("button"), c = flagCanvas(f, 96, 64); b.setAttribute("aria-label", f.name); b.append(c); b.onclick = () => { store.set("flag", f.id); pick(0); }; $("flags").append(b); }
+const bar = (n, v) => `<span>${n}<u style="--w:${v * 20}%"></u></span>`;
+/** d: 1 = the car waiting on the left, -1 = the one on the right */
+function pick(d) {
+  SHOW.to += d; G.car = (((G.car + d) % n8) + n8) % n8; const c = CARS[G.car], m = models[c.id]; G.flag = flagOf(G.car); store.set("car", G.car);
+  $("name").innerHTML = `${c.name}<small>אורך ${m.len.toFixed(1)} מ׳ · גובה ${m.high.toFixed(1)} מ׳</small>`;
+  $("stats").innerHTML = bar("מהירות", c.speed) + bar("תאוצה", c.accel) + bar("פניות", c.handling) + bar("משקל", c.weight);
+  [...$("flags").children].forEach((b, i) => b.classList.toggle("sel", FLAGS[i] === G.flag));
+}
+SHOW.at = SHOW.to = G.car; pick(0); $("next").onclick = () => pick(1); $("prev").onclick = () => pick(-1);
+let swipe = null; $("menu").addEventListener("pointerdown", (e) => { swipe = e.target.closest("button") ? null : toStage(e).x; });
+addEventListener("pointerup", (e) => { if (swipe === null) return; const d = toStage(e).x - swipe; swipe = null; if (G.mode === "menu" && Math.abs(d) > 40) pick(d > 0 ? 1 : -1); });
 $("go").onclick = start; $("again").onclick = start; $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
 
 // ---------- tuning panel (?tune=1) ----------

@@ -1,5 +1,4 @@
-// Plain shapes for the first version: the rug with its road, toy blocks beside it, and one stand-in toy car.
-// The real cars come from the generator (docs/KART_DESIGN_2026-12.md §5.1).
+// The rug with its road, the toy blocks beside it, and a few small shapes. The cars come from carkit.js.
 import { MB, rgb } from "./gl.js";
 const C = { rug: rgb(0x7fae62), verge: rgb(0x93be72), road: rgb(0x6d7078), edge: rgb(0xf4efe0), dash: rgb(0xf6d65b), red: rgb(0xd9503f), fringe: rgb(0xeadfc3), floor: rgb(0xc99e6c) };
 const BLOCKS = [0xe2574c, 0x3f7fd0, 0xf2b632, 0x55a868, 0xf08a3c, 0x8c63b5].map(rgb);
@@ -45,20 +44,12 @@ export function buildWorld(R, T) {
   return { ground: R.upload(ground), deco: R.upload(deco), floor: R.upload(floor), bar: R.upload(bar), gate: p0, box: { x0, x1, z0, z1 } };
 }
 
-/** Stand-in: a wooden toy car, 4 long, facing +z. Body is white so a tint colours it. */
-export function buildCar(R) {
-  const b = new MB(), g = new MB(), w = new MB(), W = [1, 1, 1], glass = rgb(0x29343f);
-  b.box(0, 0.42, 0, 0.98, 0.62, 2.02, W, 0.92, 1.95); // body
-  b.box(0, 1.04, -0.25, 0.86, 0.62, 1.2, W, 0.68, 0.82, -0.05); // cabin
-  g.box(0, 1.1, -0.25, 0.875, 0.42, 1.12, glass, 0.74, 0.88, -0.03); g.box(0, 1.1, -0.25, 0.8, 0.42, 1.235, glass, 0.68, 0.96, -0.03);
-  for (const s of [-1, 1]) { g.box(s * 0.66, 0.68, 2, 0.2, 0.2, 0.05, rgb(0xfff3c4)); g.box(s * 0.68, 0.7, -2, 0.2, 0.18, 0.05, rgb(0xd8352c)); }
-  g.box(0, 0.4, 0, 1.0, 0.14, 2.06, rgb(0x3a3d44));
-  w.cyl(0, 0, 0, 0.44, 0.34, rgb(0x2a2b30), "x", 0.44, 12); w.cyl(0, 0, 0, 0.22, 0.38, rgb(0xd9d6cc), "x", 0.22, 8);
-  // a flag on each rear window, as on the real models (carkit.js)
-  const po = new MB(), fl = new MB(); po.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6);
-  for (let i = 0; i < 8; i++) for (const n of [1, -1]) fl.quad([0, 0.24, -i * 0.055], [0, 0.24, -(i + 1) * 0.055], [0, 0.53, -(i + 1) * 0.055], [0, 0.53, -i * 0.055], W, null, [n, 0, 0]);
-  const sh = new MB(); sh.disc(0, 0, 0, 1.35, 2.5, [0.1, 0.12, 0.1], 14);
-  const puff = new MB(); puff.sphere(0, 0, 0, 1, 1, 1, W, 6, 4);
-  const spark = new MB(); spark.box(0, 0, 0, 0.12, 0.12, 0.5, W);
-  return { body: R.upload(b), trim: R.upload(g), pole: R.upload(po), cloth: R.upload(fl), wheel: R.upload(w), shadow: R.upload(sh), puff: R.upload(puff), spark: R.upload(spark) };
+/** Small shared shapes: the shadow under a car (1 × 1, half sizes), smoke, and the turntable of the car picker. */
+export function buildBits(R) {
+  const W = [1, 1, 1], sh = new MB(), puff = new MB(), table = new MB(), floor = new MB();
+  sh.disc(0, 0, 0, 1, 1, [0.1, 0.12, 0.1], 18); puff.sphere(0, 0, 0, 1, 1, 1, W, 6, 4);
+  table.cyl(0, 0.12, 0, 2.95, 0.24, rgb(0xd9a86a), "y", 2.95, 48); table.disc(0, 0.245, 0, 2.95, 2.95, rgb(0xe9c48d), 48);
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.2832, b = ((i + 1) / 24) * 6.2832, p = (t, r) => [Math.cos(t) * r, 0.255, Math.sin(t) * r]; table.quad(p(a, 2.6), p(a, 2.82), p(b, 2.82), p(b, 2.6), i % 2 ? C.red : C.edge, null, [0, 1, 0]); }
+  for (let a = -8; a < 8; a++) for (let b = -8; b < 8; b++) floor.flat(a * 6 + 3, 0, b * 6 + 3, 3, 3, C.rug);
+  return { shadow: R.upload(sh), puff: R.upload(puff), table: R.upload(table), floor: R.upload(floor) };
 }

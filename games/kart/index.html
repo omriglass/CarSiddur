@@ -19,24 +19,24 @@
   #msg.small{font-size:30px}
   #pad{position:absolute;width:150px;height:56px;margin:-28px 0 0 -75px;border-radius:30px;background:#fff5;border:2px solid #fffb;display:none;pointer-events:none}
   #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:#fffaf0;box-shadow:0 2px 0 #0004}
-  #drift{position:absolute;right:max(22px,var(--sr));bottom:24px;width:112px;height:112px;border-radius:50%;background:#fffaf0e0;display:grid;place-items:center;font-size:21px;pointer-events:none;box-shadow:0 4px 0 #0004}
+  #drift{position:absolute;right:max(22px,var(--sr));bottom:24px;width:112px;height:112px;border-radius:50%;background:#fffaf0e0;place-items:center;font-size:21px;pointer-events:none;box-shadow:0 4px 0 #0004}
   #drift.on{transform:translateY(3px);box-shadow:none} #drift.l1{background:#ffb43a} #drift.l2{background:#ff5d8f;color:#fff}
   .hud{display:none} .race .hud{display:block} .race #drift.hud{display:grid}
-  #menu{position:absolute;inset:0;display:none;background:#fffaf0;padding:16px max(20px,var(--sr)) 16px max(20px,var(--sl));overflow:hidden}
-  .menu #menu{display:flex;flex-direction:column;gap:12px}
-  #menu h1{margin:0;font-size:30px;line-height:1.1} #menu h1 small{font-size:17px;font-weight:500;margin-inline-start:10px;color:#6a5f52}
-  #cars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:1;min-height:0}
-  #cars button{font:inherit;color:inherit;text-align:right;border:3px solid transparent;border-radius:12px;background:#f1e7d3;padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0}
-  #cars button.sel{border-color:#2a2320;background:#ffe39a}
-  #cars .n{display:flex;align-items:center;gap:7px;font-size:20px} #cars .n i{width:28px;height:20px;border-radius:6px 6px 3px 3px;border:1.5px solid #2a2320;flex:none}
-  #cars .b{display:grid;grid-template-columns:auto 1fr;gap:1px 7px;font-size:13px;line-height:1.15;font-weight:500;align-items:center}
-  #cars .b u{display:block;height:6px;border-radius:3px;background:#d8cbb0;overflow:hidden} #cars .b u::before{content:"";display:block;height:100%;width:var(--w);background:#4d4339}
-  #flags{display:flex;align-items:center;gap:7px;font-size:16px;flex:none} #flags button{width:30px;height:24px;border:2px solid #2a232055;border-radius:3px 7px 7px 3px;padding:0} #flags button.sel{outline:3px solid #2a2320;outline-offset:1px}
+  #menu{position:absolute;inset:0;display:none;padding:12px max(16px,var(--sr)) 12px max(16px,var(--sl));overflow:hidden}
+  .menu #menu{display:flex;flex-direction:column;gap:8px}
+  #menu h1{margin:0;white-space:nowrap;font-size:26px;line-height:1.1} #menu h1 small{font-size:15px;font-weight:500;margin-inline-start:10px;color:#6a5f52}
+  #menu .mid{flex:1;display:flex;align-items:center;justify-content:space-between;min-height:0}
+  .arrow{font:inherit;font-size:40px;line-height:1;width:64px;height:84px;border:0;border-radius:18px;background:#fffaf0e0;color:inherit;box-shadow:0 4px 0 #0003;direction:ltr} .arrow:active{transform:translateY(3px);box-shadow:none}
+  #card{background:#fffaf0;border-radius:16px;padding:8px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:6px 16px;align-items:center;box-shadow:0 3px 0 #0003}
+  #name{font-size:25px;line-height:1.1;min-width:150px} #name small{display:block;font-size:12.5px;font-weight:500;color:#6a5f52}
+  #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;font-size:13px;font-weight:500} #stats u{display:block;height:7px;border-radius:4px;background:#e3d8c0;overflow:hidden} #stats u::before{content:"";display:block;height:100%;width:var(--w);background:#4d4339}
+  #flags{grid-column:1/3;display:flex;gap:6px;min-width:0} #flags button{flex:1 1 0;max-width:46px;min-width:0;aspect-ratio:3/2;border:0;border-radius:4px;padding:0;overflow:hidden;box-shadow:0 0 0 1px #2a232055} #flags canvas{display:block;width:100%;height:100%} #flags button.sel{box-shadow:0 0 0 2px #fffaf0,0 0 0 5px #2a2320}
+  #card .go{grid-column:3;grid-row:1/3}
   .row{display:flex;gap:10px;align-items:center;justify-content:space-between}
   .go{font:inherit;font-size:24px;border:0;border-radius:14px;background:#d9503f;color:#fff;padding:10px 34px;box-shadow:0 4px 0 #9c3327}
   .alt{font:inherit;font-size:18px;border:0;border-radius:12px;background:#f1e7d3;color:inherit;padding:11px 16px}
-  .how{font-weight:500;font-size:15px;min-width:0} .row button{white-space:nowrap;flex:none} .row .row{flex:none}
-  @container (max-height:375px){#menu{padding-top:8px!important;padding-bottom:10px!important;gap:7px!important} #menu h1{font-size:23px} #menu h1 small{display:none} #cars{gap:6px} #cars button{padding:2px 9px;gap:1px;border-width:2px} #cars .n{font-size:17px} #cars .b{font-size:12px} .how{font-size:13.5px} .go{font-size:20px;padding:8px 24px} .alt{font-size:15px;padding:9px 12px}}
+  .how{font-weight:500;font-size:14px;text-align:center;background:#fffaf0c8;border-radius:9px;padding:2px 10px;align-self:center} .row button{white-space:nowrap;flex:none} .row .row{flex:none}
+  @container (max-height:375px){#menu{padding-top:8px;padding-bottom:8px;gap:4px} #menu h1{font-size:21px} #menu h1 small{display:none} #card{padding:6px 10px;gap:5px 12px} #name{font-size:21px;min-width:140px} .how{font-size:13px} .arrow{height:70px;width:56px} .go{font-size:20px;padding:10px 22px}}
   #end{position:absolute;inset:0;display:none;place-items:center;background:#2a232066} .end #end{display:grid}
   #end>div{background:#fffaf0;border-radius:18px;padding:18px 26px;min-width:320px;text-align:center} #end h2{margin:0 0 4px;font-size:30px} #end p{margin:4px 0 14px;font-weight:500}
   #end bdi{font-variant-numeric:tabular-nums}
@@ -54,9 +54,9 @@
   <button id="quit">יציאה</button>
   <div id="msg"></div>
   <div id="menu">
-    <div class="row"><h1>מרוץ השטיח<small>גרסת ניסיון</small></h1><div id="flags"></div></div>
-    <div id="cars"></div>
-    <div class="row"><span class="how" id="how"></span><span class="row"><button class="alt" id="mute"></button><button class="go" id="go">יאללה</button></span></div>
+    <div class="row"><h1>מרוץ השטיח<small>גרסת ניסיון</small></h1><div class="how" id="how"></div><button class="alt" id="mute"></button></div>
+    <div class="mid"><button class="arrow" id="prev" aria-label="הרכב הקודם">›</button><button class="arrow" id="next" aria-label="הרכב הבא">‹</button></div>
+    <div id="card"><div id="name"></div><div id="stats"></div><button class="go" id="go">יאללה</button><div id="flags"></div></div>
   </div>
   <div id="end"><div><h2 id="eT"></h2><p id="eP"></p><div class="row"><button class="alt" id="back">החלפת רכב</button><button class="go" id="again">שוב</button></div></div></div>
   <button id="tuneBtn">tune</button><div id="tune"></div>

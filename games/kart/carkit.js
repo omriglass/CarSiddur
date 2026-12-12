@@ -109,13 +109,14 @@ export function buildCarModel(R, spec, name) {
   }
   // the number plate carries the car's name
   const pc = document.createElement("canvas"); pc.width = 256; pc.height = 64; const g = pc.getContext("2d"); g.fillStyle = "#f5c518"; g.fillRect(0, 0, 256, 64); g.strokeStyle = "#1a1a1a"; g.lineWidth = 5; g.strokeRect(3, 3, 250, 58); g.fillStyle = "#1a1a1a"; g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.direction = "rtl"; g.fillText(name, 128, 35);
-  // flag on the rear side window: a pole, and cloth that the shader waves
-  const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB();
-  for (let i = 0; i < 8; i++) { const a = -i * 0.055, b = -(i + 1) * 0.055; cloth.quad([0, 0.24, a], [0, 0.24, b], [0, 0.53, b], [0, 0.53, a], W, null, [1, 0, 0]); cloth.quad([0, 0.24, a], [0, 0.24, b], [0, 0.53, b], [0, 0.53, a], W, null, [-1, 0, 0]); }
-  return { spec, body: R.upload(mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
+  // flag on the left rear window: a pole, cloth that the shader waves, and gold tassels for flags that have them
+  const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB(), fringe = new MB();
+  for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const v = (k, y) => ({ p: [0, 0.24 + y * 0.29, -k * 0.055], n: [s * 0.4, 0.9, 0], c: W, u: [k / 8, 1 - y] }), q = [v(i, 0), v(i + 1, 0), v(i + 1, 1), v(i, 1)]; cloth.v.push(...(s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => q[k])); }
+  for (const s of [1, -1]) { for (let i = 0; i < 18; i++) { const z = -i * 0.0244; fringe.tri([0, 0.241, z], [0, 0.241, z - 0.0244], [0, 0.205, z - 0.0122], W, null, [s, 0, 0]); } for (let i = 0; i < 12; i++) { const y = 0.24 + i * 0.0242; fringe.tri([0, y, -0.439], [0, y + 0.0242, -0.439], [0, y + 0.0121, -0.475], W, null, [s, 0, 0]); } }
+  return { spec, body: R.upload(mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
 }
 
-/** o: x, y, z, yaw, roll, color, flag (colour or null), steer, spin, t (seconds), wind (0..1), s (size) */
+/** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size) */
 export function drawCarModel(R, M, o) {
   const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
   const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
@@ -123,5 +124,8 @@ export function drawCarModel(R, M, o) {
   R.draw(M.body, { ...base, paint: M.paint, tint }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.8 });
   const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, outline: false, paint: M.paint, gloss: 0.3 }); });
   for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, outline: false, paint: M.name, gloss: 0.2 });
-  if (o.flag != null) for (const e of o.flagSides || [-1, 1]) { const [x, y, z] = M.flagAt, p = at(e * x, y, z); const fs = s * 1.45; R.draw(M.pole, { ...p, s: fs, yaw, roll: roll - e * 0.12, outline: false }); /* blown a little outwards, so it shows from behind */ R.draw(M.cloth, { ...p, s: fs, yaw: yaw - e * 0.75, roll: roll - e * 0.12, outline: false, tint: rgb(o.flag), gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] }); }
+  if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind
+    const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12, outline: false }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
+    R.draw(M.pole, { ...f, yaw }); R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) }); if (o.flag.fringe) R.draw(M.fringe, { ...c, tint: rgb(o.flag.fringe) });
+  }
 }
