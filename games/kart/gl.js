@@ -91,7 +91,14 @@ attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aOff; attribute vec3 aC
 uniform mat4 uProj, uView; uniform vec3 uOff, uScale, uCam, uRight, uLight, uFogCol, uFogSun; uniform float uYaw, uRoll, uPitch, uFogF, uFlip, uGround; uniform vec2 uWave;
 varying vec3 vN, vCol, vW, vFogC; varying float vFog, vDist, vUp; varying vec2 vUV;
 uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uHigh; // ground heights of a real place: everything is built on flat ground and lifted here
-float ground(vec2 p){ return uHigh > 0.5 ? texture2D(uLand, (p - uBox.xy) * uBox.zw).r : 0.0; }
+uniform sampler2D uBank; uniform vec4 uBankBox; uniform float uBankH; // how much of the bank under the road there is at a place, 0 … 1 (a finer picture than the heights)
+float bank(vec2 p){ return uHigh > 0.5 ? texture2D(uBank, (p - uBankBox.xy) * uBankBox.zw).r * uBankH : 0.0; }
+float base(vec2 p){ return uHigh > 0.5 ? texture2D(uLand, (p - uBox.xy) * uBox.zw).r : 0.0; }
+#if M == 11
+#define ground base
+#else
+float ground(vec2 p){ return base(p) + bank(p); }
+#endif
 vec3 turn(vec3 p){
   float cp = cos(uPitch), sp = sin(uPitch); p = vec3(p.x, p.y*cp - p.z*sp, p.y*sp + p.z*cp);
   float cr = cos(uRoll), sr = sin(uRoll); p = vec3(p.x*cr - p.y*sr, p.x*sr + p.y*cr, p.z);
@@ -112,7 +119,11 @@ void main(){
   float g = ground(foot); vUp = w.y; vW = vec3(w.x, w.y + g, w.z); vec3 to = vW - uCam; vDist = length(to); gl_Position = uProj * uView * vec4(w.x, w.y * uFlip + g, w.z, 1.0);
   vN = turn(aNrm);
 #if M == 3 || M == 11
-  if (uHigh > 0.5) vN = normalize(vec3(ground(foot - vec2(9.0, 0.0)) - ground(foot + vec2(9.0, 0.0)), 18.0, ground(foot - vec2(0.0, 9.0)) - ground(foot + vec2(0.0, 9.0))));
+  if (uHigh > 0.5) { vN = vec3(base(foot - vec2(9.0, 0.0)) - base(foot + vec2(9.0, 0.0)), 18.0, base(foot - vec2(0.0, 9.0)) - base(foot + vec2(0.0, 9.0)));
+  #if M == 3
+   vN.xz += 14.0 * vec2(bank(foot - vec2(1.2, 0.0)) - bank(foot + vec2(1.2, 0.0)), bank(foot - vec2(0.0, 1.2)) - bank(foot + vec2(0.0, 1.2)));
+  #endif
+  vN = normalize(vN); }
 #endif
   vCol = aCol; vUV = aUV; float f = vDist / uFogF; vFog = 1.0 - exp(-f * f);
   vFogC = mix(uFogCol, uFogSun, pow(max(dot(to / vDist, normalize(vec3(uLight.x, 0.05, uLight.z))), 0.0), 4.0));
@@ -136,7 +147,8 @@ void out4(vec3 c, float a){ gl_FragColor = vec4(mix(c, vFogC, vFog), a); }
 #if M == 3 || M == 11
 /** The ground of a real place. The map picture says the colour and which way the rows run; photographs give it a surface. */
 vec3 landAt(vec3 big, vec3 mid, vec3 dry, vec3 lush, out float rowed){
-  vec2 p = vW.xz + (mid.rb - 0.5) * 3.0, uv = (p - uMapBox.xy) * uMapBox.zw; vec4 L = texture2D(uMap, uv);
+  vec2 p = vW.xz + (mid.rb - 0.5) * 3.0, uv = (p - uMapBox.xy) * uMapBox.zw; vec4 L = texture2D(uMap, uv); L.a = texture2D(uMap, (floor(uv * vec2(2048.0, 1024.0)) + 0.5) / vec2(2048.0, 1024.0)).a; // the direction of rows must not be blended between two fields
+ 
   vec2 q = floor(p / vec2(170.0, 120.0)); float h = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), out_ = smoothstep(0.0, 0.004, max(max(-uv.x, uv.x - 1.0), max(-uv.y, uv.y - 1.0))); // beyond the map: invented fields
   L = mix(L, vec4(mix(vec3(0.62, 0.55, 0.32), vec3(0.38, 0.42, 0.21), step(0.5, h)) * (0.85 + 0.3 * h), 0.0), out_);
   float top = max(L.r, max(L.g, L.b)), low = min(L.r, min(L.g, L.b)), grey = 1.0 - smoothstep(0.02, 0.06, top - low), far = 1.0 - smoothstep(12.0, 75.0, vDist), an = L.a * 3.14159; rowed = step(0.06, L.a);
@@ -175,10 +187,11 @@ void main(){
  #elif M == 11
   float rowed; base = landAt(big, mid, dry, lush, rowed); n = normalize(vN + vec3((mid.r - 0.5) * 0.4, 0.0, (mid.b - 0.5) * 0.4)); vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.85 + SUNC * s * 0.95)), 1.0);
  #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along; vCol = how much paint: all, edge lines, middle line
-  float d = abs(vUV.x), s = vUV.y, soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
+  float d = vCol.r < -0.5 ? 0.0 : abs(vUV.x), s = vUV.y, // vCol.r = -1: nothing but asphalt
+    soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
   float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.98, 0.98, 1.0) * (0.16 + lum * 0.72) * (0.82 + 0.3 * big.g);
-  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); // patches
-  float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = vCol.r * max(edge * vCol.g, dash * vCol.b) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
+  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); if (vCol.r < -0.5) tar *= 0.9; if (vCol.r < -1.5) { vec3 k = texture2D(uGravel, vW.xz * 0.31).rgb; tar = vec3(0.86, 0.82, 0.73) * (0.34 + 0.95 * dot(k, vec3(0.333))) * (0.84 + 0.26 * mid.r) * (0.9 + 0.2 * big.g); } // -2: kurkar, whitish gravel // patches
+  float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = max(vCol.r, 0.0) * max(edge * vCol.g, dash * vCol.b) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
   tar = mix(tar, vec3(0.84, 0.83, 0.78), line);
   float t = d - uHalf + (mid.b - 0.5) * 1.3, on = smoothstep(0.2, -0.12, t);
   vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.35, 0.6, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;
@@ -309,17 +322,22 @@ export function createRenderer(canvas, photos, post = true) {
     const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an && mips && repeat) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return t;
   };
-  /** The ground of a real place: { nx, nz, step, x0, z0, h: heights in metres }, and the picture of the map with the box it covers. null = flat again. */
-  let L = null; R.setLand = (g, picture, box) => {
-    if (L) { gl.deleteTexture(L.h); gl.deleteTexture(L.p); L = null; } if (!g || !gl2) return;
+  /** The ground of a real place: { nx, nz, step, x0, z0, h: heights in metres }, and the picture of the map with the box it covers. null = flat again.
+   *  bank = { nx, nz, box: [x0, x1, z0, z1], h: metres, v: bytes }: what lies higher, like the road on its bank. */
+  let L = null; R.setLand = (g, picture, box, bank) => {
+    if (L) { gl.deleteTexture(L.h); gl.deleteTexture(L.b); gl.deleteTexture(L.p); L = null; } if (!g || !gl2) return;
     gl.activeTexture(gl.TEXTURE11); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, g.nx, g.nz, 0, gl.RED, gl.FLOAT, g.h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const p = gl.createTexture(), [x0, x1, z0, z1] = box; gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, p); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, picture.width, picture.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture.data); gl.generateMipmap(gl.TEXTURE_2D);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, p); const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4); gl.activeTexture(gl.TEXTURE0);
-    L = { g, h: t, p, box: [g.x0 - g.step / 2, g.z0 - g.step / 2, 1 / (g.nx * g.step), 1 / (g.nz * g.step)], map: [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)] };
+    const b = gl.createTexture(), [bx0, bx1, bz0, bz1] = bank.box; gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, b); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bank.nx, bank.nz, 0, gl.RED, gl.UNSIGNED_BYTE, bank.v); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
+    L = { g, b, bank, bankBox: [bx0, bz0, 1 / (bx1 - bx0), 1 / (bz1 - bz0)], h: t, p, box: [g.x0 - g.step / 2, g.z0 - g.step / 2, 1 / (g.nx * g.step), 1 / (g.nz * g.step)], map: [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)] };
   };
   /** How high the ground is at a place, as the shader sees it. */
-  R.groundAt = (x, z) => { if (!L) return 0; const { g } = L, u = Math.max(0, Math.min(g.nx - 1.001, (x - g.x0) / g.step)), v = Math.max(0, Math.min(g.nz - 1.001, (z - g.z0) / g.step)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * g.nx + i; return (g.h[o] * (1 - a) + g.h[o + 1] * a) * (1 - b) + (g.h[o + g.nx] * (1 - a) + g.h[o + g.nx + 1] * a) * b; };
+  R.groundAt = (x, z) => (L ? baseAt(x, z) + bankAt(x, z) : 0);
+  const bankAt = (x, z) => { const { bank: k, bankBox: q } = L, u = (x - q[0]) * q[2] * k.nx - 0.5, v = (z - q[1]) * q[3] * k.nz - 0.5; if (!(u >= 0 && v >= 0 && u < k.nx - 1 && v < k.nz - 1)) return 0; const i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * k.nx + i; return (((k.v[o] * (1 - a) + k.v[o + 1] * a) * (1 - b) + (k.v[o + k.nx] * (1 - a) + k.v[o + k.nx + 1] * a) * b) / 255) * k.h; };
+  const baseAt = (x, z) => { const { g } = L, u = Math.max(0, Math.min(g.nx - 1.001, (x - g.x0) / g.step)), v = Math.max(0, Math.min(g.nz - 1.001, (z - g.z0) / g.step)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * g.nx + i; return (g.h[o] * (1 - a) + g.h[o + 1] * a) * (1 - b) + (g.h[o + g.nx] * (1 - a) + g.h[o + g.nx + 1] * a) * b; };
   const rise = (x, z) => (V.land ? R.groundAt(x, z) : 0);
   /** textured quad mesh facing +z (uv 0..1) */
   R.quadMesh = (w, h) => {
@@ -369,7 +387,7 @@ export function createRenderer(canvas, photos, post = true) {
   const ID = [1, 1, 1], use = (m) => {
     const P = prog(m), U = P.U; if (cur !== P) { gl.useProgram(P.p); cur = P; } if (P.frame === V.frame) return U; P.frame = V.frame;
     gl.uniformMatrix4fv(U.uProj, false, V.proj); gl.uniformMatrix4fv(U.uView, false, V.view); gl.uniform3fv(U.uCam, R.camPos); gl.uniform3fv(U.uRight, R.right); gl.uniform3fv(U.uLight, SUN); gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uFogSun, env.fogSun);
-    if (L) { gl.uniform4fv(U.uBox, L.box); gl.uniform4fv(U.uMapBox, L.map); gl.uniform1i(U.uMap, 12); } gl.uniform1i(U.uLand, 11); gl.uniform1f(U.uFlip, V.flip); gl.uniform1f(U.uTurn, TURN); gl.uniform1f(U.uMirror, R.fx >= 3 && !env.flat ? 1 : 0); gl.uniform1f(U.uRoughA2C, post ? 1 : 0); gl.uniform1i(U.uTex, 0); for (const [n, i] of Object.entries(UNIT)) if (U[n]) gl.uniform1i(U[n], i); return U;
+    if (L) { gl.uniform4fv(U.uBox, L.box); gl.uniform4fv(U.uMapBox, L.map); gl.uniform1i(U.uMap, 12); gl.uniform4fv(U.uBankBox, L.bankBox); gl.uniform1f(U.uBankH, L.bank.h); } gl.uniform1i(U.uBank, 13); gl.uniform1i(U.uLand, 11); gl.uniform1f(U.uFlip, V.flip); gl.uniform1f(U.uTurn, TURN); gl.uniform1f(U.uMirror, R.fx >= 3 && !env.flat ? 1 : 0); gl.uniform1f(U.uRoughA2C, post ? 1 : 0); gl.uniform1i(U.uTex, 0); for (const [n, i] of Object.entries(UNIT)) if (U[n]) gl.uniform1i(U[n], i); return U;
   };
   /** o: x, y, z, yaw, roll, pitch, s or sx/sy/sz, tint, alpha, gloss, mat (from MAT), tex, wave, dirt, add (glows: light is added), half (of a road), haze (its own distance of mist), loose (not lifted by the ground). paint = short for a painted car body. */
   R.draw = (m, o = {}) => {

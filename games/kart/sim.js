@@ -27,13 +27,13 @@ export const FEEL = {
 // even / road: a small trim of the top speed, found by thousands of races, so that every car wins about as often on a circuit / on a real road
 export const CARS = [
   { id: "bruno", model: "mazda2", fuel: "petrol", even: 1.0237, road: 1.0187, size: [3.75, 1.56], name: "ברונו", color: 0xf4f3ee, flag: "blue", speed: 2, accel: 4, handling: 5, weight: 1 }, // Mazda 2, petrol
-  { id: "shrek", model: "p2008", fuel: "petrol", even: 1.0086, road: 1.0055, size: [3.96, 1.63], name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
-  { id: "hushi", model: "megane", fuel: "diesel", even: 1.0151, road: 1.0232, size: [4.26, 1.67], name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
-  { id: "rita", model: "focus", fuel: "petrol", even: 1.0083, road: 0.9640, size: [4.30, 1.68], name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
-  { id: "silvia", model: "arkana", fuel: "petrol", even: 0.9839, road: 0.9945, size: [4.20, 1.67], name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
-  { id: "marisa", model: "megane", fuel: "diesel", even: 0.9690, road: 0.9672, size: [4.26, 1.67], name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "shrek", model: "p2008", fuel: "petrol", even: 1.0086, road: 1.0033, size: [3.96, 1.63], name: "שרק", color: 0xf4f3ee, flag: "green", speed: 3, accel: 4, handling: 3, weight: 2 }, // Peugeot 2008, petrol
+  { id: "hushi", model: "megane", fuel: "diesel", even: 1.0151, road: 1.0250, size: [4.26, 1.67], name: "חושי", color: 0xc3c7cb, flag: "yellow", speed: 3, accel: 3, handling: 4, weight: 2 }, // Renault Megane Grand Coupe, diesel
+  { id: "rita", model: "focus", fuel: "petrol", even: 1.0083, road: 0.9655, size: [4.30, 1.68], name: "ריטה", color: 0x868b91, flag: "red", speed: 3, accel: 3, handling: 3, weight: 3 }, // Ford Focus estate, petrol
+  { id: "silvia", model: "arkana", fuel: "petrol", even: 0.9839, road: 0.9925, size: [4.20, 1.67], name: "סילביה", color: 0xf4f3ee, flag: "purple", speed: 4, accel: 3, handling: 3, weight: 2 }, // Renault Arkana, petrol
+  { id: "marisa", model: "megane", fuel: "diesel", even: 0.9690, road: 0.9712, size: [4.26, 1.67], name: "מריסה", color: 0x4a4e54, flag: "pink", speed: 5, accel: 2, handling: 3, weight: 2 }, // Renault Megane Grand Coupe, diesel
   { id: "tosia", model: "combo", fuel: "diesel", even: 0.9956, road: 1.0180, size: [4.05, 1.70], name: "טוסיה", color: 0xf4f3ee, flag: "orange", speed: 3, accel: 2, handling: 2, weight: 5 }, // Opel Combo, diesel, tow hitch
-  { id: "michel", model: "tiggo8", fuel: "petrol", battery: true, even: 0.9915, road: 1.0035, size: [4.34, 1.71], name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
+  { id: "michel", model: "tiggo8", fuel: "petrol", battery: true, even: 0.9915, road: 1.0050, size: [4.34, 1.71], name: "מישל", color: 0xf4f3ee, flag: "teal", speed: 4, accel: 3, handling: 1, weight: 4 }, // Chery, plug-in hybrid, 7 seats
 ];
 const mul = (v, per) => 1 + (v - 3) * per;
 

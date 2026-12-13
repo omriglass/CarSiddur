@@ -425,7 +425,23 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   where the island stops a car (`edge`, read by `track.js` as `p.ex` / `p.wall`). Rings are a little larger than the real ones.
 - **Looking from the air** (`fly.js`): track sheet → "סיור מהאוויר", or `?fly=1&track=<id>`. Follows the road on its own, with a slider for the
   place, three speeds and three heights; or freely by finger, mouse or keys. No race runs meanwhile.
-- **Open:** the long straights are dull (owner agrees, 2026-12-13); what to do about them is not decided.
+- **Life on the straights** (owner 2026-12-13: "1-3 are all good, just make 3 not too often"): (1) ordinary traffic, oncoming and slow (car, van,
+  bus, tractor; `traffic.js`), which pulls out of the shoulder and back, never moves aside, and slows whoever hits it; passing close gives a little
+  push. (2) Slipstream: about a second close behind another car, then pulling out, gives a short burst (`RULES.sling`). (3) Roadworks: one lane closed
+  for 44 m, solid, in a bit over half of the races and never more than one (`TRAFFIC.works`). Traffic and roadworks follow from the race's seed
+  and clock, so all phones and the TV agree without a message. None on the circuit or in a race against the clock.
+- **The road has a body** (owner: some height to the road and the kerbs): it lies 0.8 m above the fields (`BANK` in `land.js`) and slopes down
+  behind its shoulder; everything that stands or drives there is lifted with it (a fine height picture beside the coarse ground heights, `R.setLand`).
+  Kerbs with a paved strip: plain inside the campus, red and white at roundabouts and at junctions with lights.
+- **Junctions with lights** are one paved area (`pads`, the outline of all roads that meet there) with crossings and stop lines.
+- **Givat Haviva as the owner describes it** (2026-12-13; `begin` and `halls` in `places/karkur.json`): up to the gate the road is one lane without
+  any paint (drawn 6.8 m wide; the gravel beside it drives like the road, so racing stays as before). Behind the start line is the parking lot of
+  kurkar, whitish gravel. The small houses next to the start are single-storey mobile homes with yellowish rough plaster, behind a waist-high
+  fence of oak planks. The gate is a tangerine sliding gate. The dining hall near the gate is one high room under a shingle roof over its main
+  part, with flat gables to the main road and to the campus (east and west).
+- **Bus stops** stand at a bay: the road widens by 3.2 m, with a red and yellow kerb and paving for 20 m each way; the shelter stops a car (`bays`).
+- **The finish** (owner) is near the plant nursery before Karkur junction: the road turns right and down into its parking lot, a greenhouse behind it
+  (`finish` in `places/karkur.json`). The nursery is not on the map; its exact place is our guess until the owner confirms it.
 - **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
   dashcam film taken by us would be the way to make single buildings recognisable.
 - **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then

@@ -26,7 +26,7 @@ export function makeTv({ useTrack, G, T, $, Q, stage, R, before, react, after, s
   });
   function mode(m) { V.mode = m; setMode(m === "podium" ? "podium" : m === "race" ? "race" : "menu"); stage.classList.add("tv"); wait(false); stage.classList.toggle("lobby", m === "menu"); }
   function begin(m) {
-    G.car = m.car; base = newRace(T, { me: m.car, grid: m.grid, solo: m.solo }); base.cars.forEach((c, i) => { c.flag = flagBy(m.flags[i]); c.nick = m.names[i]; c.bot = !m.people.includes(i); }); V.people = m.people; G.solo = false; V.one = m.solo; started = false; V.mode = null; G.race = base; G.me = base.cars[base.me]; G.vis = base.cars.map(() => ({ spin: 0 })); G.prev = base.cars.map((c) => ({ ...c })); G.was.clear(); G.parts = []; G.n = 0; G.acc = 0; G.count = 0; G.flash = G.shake = 0; G.warn = null; $("feed").textContent = "";
+    G.car = m.car; base = newRace(T, { me: m.car, grid: m.grid, solo: m.solo, seed: m.seed }); base.cars.forEach((c, i) => { c.flag = flagBy(m.flags[i]); c.nick = m.names[i]; c.bot = !m.people.includes(i); }); V.people = m.people; G.solo = false; V.one = m.solo; started = false; V.mode = null; G.race = base; G.me = base.cars[base.me]; G.vis = base.cars.map(() => ({ spin: 0 })); G.prev = base.cars.map((c) => ({ ...c })); G.was.clear(); G.parts = []; G.n = 0; G.acc = 0; G.count = 0; G.flash = G.shake = 0; G.warn = null; $("feed").textContent = "";
     G.dt = TICK; cut.i = base.me; cut.kind = "front"; cut.t = 0; cut.a = G.me.th; mode("race"); shown = ""; board(); drawMap();
   }
   /** One message of the phone becomes the race as it is now. */

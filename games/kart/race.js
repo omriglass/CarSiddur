@@ -3,6 +3,7 @@
 import { angDiff } from "./track.js";
 import { CARS, FEEL, DT, newCar, stepCar, hopY } from "./sim.js";
 import { ITEMS, POWERS, SPECIALS } from "./powers.js";
+import { TRAFFIC, planTraffic, vehicleAt, touching, closed } from "./traffic.js";
 export { ITEMS, POWERS, SPECIALS };
 
 /** Every number of items and fuel in one place (owner: "wild", and most powers need timing or aim). */
@@ -26,6 +27,7 @@ export const RULES = {
   barrage: { open: 0.8, n: 7, reach: 160, first: 1.3, gap: 0.2, hit: 3.3 },
   tank: 3, startFuel: 1, canBack: 1.6,
   draft: 0.05,                    // extra speed right behind another car
+  sling: { charge: 1.1, time: 0.95, top: 1.24, keep: 0.5 }, // after that long in its wind shadow, pulling out to pass gives a push; keep = how long the charge lasts outside
   petrol: { time: 1.0, top: 1.44 }, diesel: { time: 1.9, top: 1.35 }, // one portion of boost
   battery: 11,                    // seconds of drifting that give the plug-in hybrid one portion
   help: { from: 30, full: 200, gold: 0.5, tank: 2, burn: 0.6 }, // who is far behind the leader (metres: from … full): chance of the own power in any crate, more jerrycans, longer boosts
@@ -61,11 +63,13 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
   R.boxes = []; R.gold = []; rows.forEach((s, row) => { const at = T.def.half < 7 ? [-4, 0, 4] : [-5.4, -1.8, 1.8, 5.4]; R.row = at.length; R.gold.push(Math.floor(r() * at.length)); at.forEach((d, col) => R.boxes.push({ ...T.on(s, d), row, col, back: 0 })); });
   // cans: petrol and diesel side by side (choose your line), and petrol alone in between, because more cars need it
   R.cans = []; for (let i = 0; i < lots; i++) { const s = T.start + ((i + 0.6) / lots) * T.run, d = [4.6, -4.2, 2, -5, 5, -2][i % 6] * wide; R.cans.push({ ...T.on(s, d), kind: "petrol", back: 0 }); if (i % 2 === 0) R.cans.push({ ...T.on(s + 3, -d), kind: "diesel", back: 0 }); }
+  R.seed = seed; Object.assign(R, solo ? { traffic: [], works: null } : (({ list, works }) => ({ traffic: list, works }))(planTraffic(T, seed, rows))); R.road = []; // ordinary traffic; R.road = who is near the field right now, and where
+  if (R.works) for (const b of R.cans) if (closed(R.works, b.s, b.d, 3)) Object.assign(b, T.on(b.s, -b.d));
   moveUrea(R); if (solo) { R.boxes = []; R.cans = []; R.urea = null; R.cars[0].urea = null; R.cars[0].fuel = 0; }
   return R;
 }
 function moveUrea(R) {
-  if (R.T.open) { const T = R.T, front = Math.max(0, ...R.cars.filter((c) => !c.done).map((c) => c.prog)), f = Math.min(T.run - 60, front + 170 + R.r() * 260); R.urea = { ...T.on(T.start + f, (R.r() * 2 - 1) * 0.62 * R.T.def.half), f, kind: "urea", back: 0 }; return; } // always somewhere before the leader
+  if (R.T.open) { const T = R.T, front = Math.max(0, ...R.cars.filter((c) => !c.done).map((c) => c.prog)), f = Math.min(T.run - 60, front + 170 + R.r() * 260); R.urea = { ...T.on(T.start + f, (R.r() * 2 - 1) * 0.62 * R.T.def.half), f, kind: "urea", back: 0 }; if (closed(R.works, R.urea.s, R.urea.d, 3)) Object.assign(R.urea, T.on(R.urea.s, -R.works.side * 3)); return; } // always somewhere before the leader
   const f = [0.05, 0.22, 0.4, 0.53, 0.7, 0.92], was = R.urea ? R.urea.f : -1; let f2; do f2 = f[Math.floor(R.r() * f.length)]; while (f2 === was); R.urea = { ...R.T.on(f2 * R.T.len, (R.r() * 2 - 1) * 0.62 * R.T.def.half), f: f2, kind: "urea", back: 2 }; }
 
 /** Something is about to happen to car i: its kind, the seconds left and whether a jump helps; or null. The HUD warns with it, computer drivers react to it. */
@@ -77,6 +81,8 @@ export function threat(R, i) {
   for (const m of R.marks) if (m.x !== undefined && m.by !== i && Math.abs(c.s + c.v * m.t - m.s) % R.T.len < 6 && Math.abs(c.d - m.d) < RULES.barrage.hit) put("rocket", m.t, true);
   for (const m of R.minis) if (!m.on && m.k === i) { const q = Math.abs(ahead(R.T, m.s, c.s)); if (q < 40) put("swarm", q / Math.max(8, Math.abs(m.v - c.v)), true); }
   for (const h of R.hazards) if (h.by !== i) { const q = ahead(R.T, c.s, h.s); if (q > 0 && c.v > 5) { if (h.kind === "vortex" && q < 60) put("vortex", q / c.v, false); if (h.kind === "cam" && c.v > RULES.camTop && q < 45 && !h.seen.includes(i)) put("cam", q / c.v, false); } }
+  if (!c.done) for (const [v, o] of R.road) { const q = o.s - c.s, rel = c.v - o.v * v.dir; if (o.v > 1 && q > 0 && rel > 4 && q / rel < 1.5 && Math.abs(o.d - c.d) < v.wide / 2 + 1) put("traffic", q / rel, false); }
+  if (R.works && !c.done) { const w = R.works, q = w.a - c.s; if (q > 0 && q < 75 && c.v > 8 && (c.d - w.edge) * w.side > -1) put("works", q / c.v, false); }
   return best && best.t < 3 ? best : null;
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -154,6 +160,9 @@ export function stepRace(R, input, F = FEEL) {
     if (e.e === "down") cars.forEach((o, k) => { if (highY(o, F) < 1 && near(o, e, 3)) strike(k, "stomp", e.c); }); if (e.e === "finish" && !R.done.includes(e.c)) { c.done = true; c.doneAt = e.t; R.done.push(e.c); }
   }
 
+  // ordinary traffic near the field
+  if (R.traffic.length) { let lo = 1e9, hi = -1e9; for (const c of cars) if (!c.done) { lo = Math.min(lo, c.s); hi = Math.max(hi, c.s); } R.road = []; for (const v of R.traffic) if (Math.max(v.a, v.b) > lo - 30 && Math.min(v.a, v.b) < hi + 140) R.road.push([v, vehicleAt(v, R.t)]); }
+
   // 1. every car drives
   cars.forEach((c, i) => {
     if (!own(i)) return puppet(c, i);
@@ -166,7 +175,8 @@ export function stepRace(R, input, F = FEEL) {
     c.tempo = c.slowed > 0 ? RULES.slowmo.tempo : 1;
     if (R.calm && i === R.me && input.drift) q = { ...q, drift: true }; // on the test ground the computer steers and you only jump
     c.band = 1; if (c.bot && person && !c.done) { const g = clamp((person.prog - c.prog) / 140, -1, 1); c.band = L.top * (1 + (g < 0 ? g * L.wait : g * L.rush)); }
-    c.draft = !c.done && c.v > 15 && cars.some((o) => { if (o === c) return false; const w = ahead(T, c.s, o.s); return w > 4 && w < 17 && Math.abs(o.d - c.d) < 2.2; }); if (c.draft) c.band += RULES.draft; if (c.mud > 0) c.band *= RULES.mudTop;
+    c.draft = !c.done && c.v > 15 && cars.some((o) => { if (o === c) return false; const w = ahead(T, c.s, o.s); return w > 4 && w < 17 && Math.abs(o.d - c.d) < 2.2; }); if (c.draft) c.band += RULES.draft;
+    { const G = RULES.sling; if (c.draft && c.hit <= 0 && !c.rug) { c.sling = Math.min(G.charge, (c.sling || 0) + DT); c.free = 0; } else if (c.sling) { if (c.sling >= G.charge && c.hit <= 0 && !c.rug && c.v > 15 && cars.some((o) => { const w = ahead(T, c.s, o.s); return o !== c && w > -2 && w < 19 && Math.abs(o.d - c.d) >= 1.9; })) { c.boost = Math.max(c.boost, G.time); c.bk = Math.max(c.bk, G.top); c.sling = 0; say("sling", i); } else if ((c.free = (c.free || 0) + DT) > G.keep) c.sling = 0; } } if (c.mud > 0) c.band *= RULES.mudTop;
     if (c.cling) c.band *= RULES.swarm.slow; if (q.item && !c.usedItem) { if (c.train > 0 && c.train < RULES.train.time - 0.4) loose(c, i); else use(i); } if (q.fuel && !c.usedFuel) burn(i); c.usedItem = !!q.item; c.usedFuel = !!q.fuel;
     if (R.force === i) { R.force = null; if (c.train > 0) loose(c, i); else use(i); }
     for (const t of TIMERS) if (c[t] > 0) { c[t] = Math.max(0, c[t] - DT); if (!c[t] && t !== "nitro" && t !== "mud") say("over", i, { item: t }); }
@@ -262,7 +272,7 @@ export function stepRace(R, input, F = FEEL) {
     else { const had = c.fuel >= 1 || c.nitro > 0; if (c.nitro > 0) { c.nitro = 0; c.boost = 0; } else c.fuel = Math.max(0, c.fuel - 1); if (had) say("wrong", i); }
   }
   for (const h of R.hazards) {
-    h.life -= DT; h.age += DT; if (h.kind === "tractor") Object.assign(h, T.on(h.s + RULES.tractorV * DT, h.d)); if (h.kind === "wagon" && h.v > 0.1) { h.v *= Math.exp(-0.9 * DT); const side = (h.goal - h.d) * 2.6; Object.assign(h, T.on(h.s + h.v * DT, h.d + side * DT)); h.yaw += angDiff(h.th - Math.atan2(side, Math.max(6, h.v)), h.yaw) * Math.min(1, DT * 9); }
+    h.life -= DT; h.age += DT; if (h.kind === "tractor") Object.assign(h, T.on(h.s + RULES.tractorV * DT, R.works && closed(R.works, h.s + 18, h.d, 20) ? h.d + clamp(-R.works.side * 3 - h.d, -3 * DT, 3 * DT) : h.d)); if (h.kind === "wagon" && h.v > 0.1) { h.v *= Math.exp(-0.9 * DT); const side = (h.goal - h.d) * 2.6; Object.assign(h, T.on(h.s + h.v * DT, h.d + side * DT)); h.yaw += angDiff(h.th - Math.atan2(side, Math.max(6, h.v)), h.yaw) * Math.min(1, DT * 9); }
     cars.forEach((c, i) => {
       if (c.done || h.life <= 0 || (i === h.by && h.age < 1)) return;
       const y = highY(c, F);
@@ -276,6 +286,21 @@ export function stepRace(R, input, F = FEEL) {
     });
   }
   R.hazards = R.hazards.filter((h) => h.life > 0);
+  // 5. ordinary traffic: it does not give way. Past it with a hand's width of air = a short push
+  if (R.road.length) cars.forEach((c, i) => {
+    if (!own(i) || c.done || c.inside) return; const y = highY(c, F);
+    for (const [v, o] of R.road) {
+      if (Math.abs(o.s - c.s) > 16) continue; const p = T.at(c.s);
+      if (y < (v.kind === "bus" ? 2.6 : 1.5) && touching(c, v, o)) { const side = Math.sign(c.d - o.d) || 1; c.kx += p.rx * side * 26 * DT * 6; c.kz += p.rz * side * 26 * DT * 6; if (strike(i, "traffic")) { c.v *= 0.35; c.met = v.id; } continue; }
+      const k = v.dir < 0 && o.v > 5 ? c.s - o.s : -1; if (k > 0 && k < 3 && c.met !== v.id) { c.met = v.id; const air = Math.abs(o.d - c.d) - v.wide / 2 - c.spec.size[1] / 2; if (y < 1 && c.v > 22 && c.hit <= 0 && c.safe <= 0 && air < TRAFFIC.close) { c.boost = Math.max(c.boost, TRAFFIC.closeTime); c.bk = Math.max(c.bk, TRAFFIC.closeTop); say("close", i, { v: v.id }); } }
+    }
+  });
+  // roadworks: the barriers are solid; whoever is behind them by some trick is pushed out
+  if (R.works) { const w = R.works; cars.forEach((c, i) => {
+    if (!own(i) || c.done || c.inside || c.skyway > 0 || highY(c, F) > 1.2 || c.s < w.a - 1.6 || c.s > w.b) return; const over = (c.d - w.edge) * w.side + c.spec.size[1] / 2; if (over <= 0) return; const p = T.at(c.s), m = Math.min(over, 0.24);
+    if (c.s < w.a + 2 && over > 0.5 && c.v > 9) { strike(i, "works"); c.v = Math.min(c.v, 6); } else if (over < 0.6 && c.bump <= 0 && Math.abs(Math.sin(angDiff(c.mv, p.th))) * c.v > 4) { say("bump", i); c.bump = 0.35; c.v *= 0.85; }
+    c.x -= p.rx * w.side * m; c.z -= p.rz * w.side * m; if (c.s < w.a + 1) { c.x -= p.tx * Math.max(0, c.v * DT); c.z -= p.tz * Math.max(0, c.v * DT); }
+  }); }
   return out;
 }
 const near = (c, o, q) => !c.inside && Math.abs(c.x - o.x) < q && Math.abs(c.z - o.z) < q && Math.hypot(c.x - o.x, c.z - o.z) < q;
@@ -299,7 +324,13 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   if (m.want) { const q = ahead(T, c.s, m.want.s); if (q < 1) m.want = null; else want = m.want.d; }
   for (const [s, d, w] of m.shy || []) if (ahead(T, c.s, s) > 0 && Math.abs(want - d) < w) want = d + (c.d >= d ? w : -w) * (Math.abs(d + (c.d >= d ? w : -w)) > half - 0.8 ? -1 : 1);
   for (const o of cars) { if (o === c) continue; const q = ahead(T, c.s, o.s); if (q > 1 && q < 11 && o.v < c.v + 1 && Math.abs(want - o.d) < 2.5) { want = o.d + (c.d >= o.d ? 2.7 : -2.7); break; } } // overtake
-  want = clamp(want, -half + 1.2, half - 1.2); m.d = (m.d ?? c.d) + (want - (m.d ?? c.d)) * Math.min(1, DT * 4);
+  let quick = 4;
+  if (R.road.length && !c.done) { // oncoming and slow traffic: the free lane with most room, judged by how soon they meet
+    const bad = []; for (const [v, o] of R.road) { const q = o.s - c.s, rel = c.v - o.v * v.dir; if (q < -v.len / 2 - 1 || rel < 2 || q / rel > 1.1 + skill * 0.8 || Math.abs(o.d) > half + 1.5) continue; if (m.road !== v.id && !(m.seenRoad ||= {})[v.id]) { m.seenRoad[v.id] = 1; if (r() > 0.93 + skill * 0.06) m.road = v.id; } if (m.road !== v.id) bad.push([o.d, v.wide / 2 + c.spec.size[1] / 2 + 0.45 + (1 - skill) * 0.4, q / rel]); }
+    if (bad.some(([d, w]) => Math.abs(want - d) < w || Math.abs(c.d - d) < w)) { let best = -1e9, to = want; for (let d = -half + 1; d <= half - 1; d += 0.5) { let k = -Math.abs(d - want) * 0.25 - Math.abs(d - c.d) * 0.5; for (const [x, w, t] of bad) { const a = Math.abs(d - x); if (a < w) k -= 12 * (w - a + 0.5) / (0.3 + Math.max(0, t)); } if (k > best) { best = k; to = d; } } want = to; quick = 8; }
+  }
+  if (R.works && !c.done) { const w = R.works, q = w.a - c.s; if (q < 55 + skill * 40 && c.s < w.b + 2 && (want - w.edge) * w.side > -1.6) { want = -w.side * clamp(Math.abs(want), 1.8, half - 1.4); quick = 6; } }
+  want = clamp(want, -half + 1.2, half - 1.2); m.d = (m.d ?? c.d) + (want - (m.d ?? c.d)) * Math.min(1, DT * quick);
   const tx = p.x + p.rx * m.d, tz = p.z + p.rz * m.d, err = angDiff(Math.atan2(tx - c.x, tz - c.z), c.mv);
   let bend = 0; for (let a = 4; a < 34; a += 5) bend += T.at(c.s + a).k * 5; // turn over the next stretch
   m.wait = Math.max(0, (m.wait || 0) - DT); const was = m.hold;

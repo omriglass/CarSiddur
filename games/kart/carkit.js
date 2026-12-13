@@ -143,7 +143,7 @@ export function drawCarModel(R, M, o) {
     R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(D.inner, { ...base, gloss: 0 }); R.draw(D.room, { ...base, gloss: 0 }); R.draw(D.lid, { ...l, paint: M.paint, tint, gloss: 1 }); R.draw(D.lining, { ...l, gloss: 0 });
   } else R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.6 });
   const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.4 }); });
-  for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
+  if (!o.plain) for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
   if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind
     const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12 }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
     R.draw(M.pole, { ...f, yaw }); R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) }); if (o.flag.fringe) R.draw(M.fringe, { ...c, tint: rgb(o.flag.fringe) });

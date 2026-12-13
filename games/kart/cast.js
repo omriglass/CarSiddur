@@ -1,11 +1,11 @@
 // The phone's side of the TV: whoever leads the room sends the screens what happens, 20 times a second. The game itself does not change.
 /** What a screen needs to know about a car; what is zero, false or null is left out. */
-export const CAR_KEYS = ["x", "z", "th", "mv", "v", "st", "s", "d", "i", "prog", "lap", "place", "t", "drift", "level", "hop", "hit", "safe", "boost", "nitro", "mud", "shield", "leap", "toss", "alt", "slowmo", "slowed", "skyway", "tempo", "cast", "cars", "inside", "smoke", "rug", "item", "roll", "doneAt", "done"], THINGS = ["hazards", "shots", "waves", "marks", "minis", "portals"], EVERY = 3;
+export const CAR_KEYS = ["x", "z", "th", "mv", "v", "st", "s", "d", "i", "prog", "lap", "place", "t", "drift", "level", "hop", "hit", "safe", "boost", "nitro", "mud", "shield", "draft", "sling", "leap", "toss", "alt", "slowmo", "slowed", "skyway", "tempo", "cast", "cars", "inside", "smoke", "rug", "item", "roll", "doneAt", "done"], THINGS = ["hazards", "shots", "waves", "marks", "minis", "portals"], EVERY = 3;
 const DASHCAST = { app: "84912283", ns: "urn:x-cast:com.madmod.dashcast" };
 export function makeCast({ G, ROOM }) {
   let ev = [], n = 0; const C = { get on() { return ROOM.tv > 0 && (ROOM.race && !ROOM.race.out ? !!ROOM.boss() : ROOM.lead()); } }, send = (m) => ROOM.tell(m);
   const slim = (c) => { const o = Object.fromEntries(CAR_KEYS.filter((k) => c[k]).map((k) => [k, c[k]])); if (c.err) { o.x += c.err.x; o.z += c.err.z; o.th = c.th + c.err.th; } return o; }, backs = (L) => L.map((b) => (b.back > 0 ? 1 : 0)).join("");
-  const head = () => ({ k: "race", track: G.track, grid: G.race.cars.map((c) => c.k), car: G.car, solo: G.solo, flags: G.race.cars.map((c) => c.flag.id), names: G.race.cars.map((c) => c.nick || ""), people: ROOM.race ? ROOM.race.setup.owner.flatMap((p, i) => (p ? [i] : [])) : [G.race.me] });
+  const head = () => ({ k: "race", seed: G.race.seed, track: G.track, grid: G.race.cars.map((c) => c.k), car: G.car, solo: G.solo, flags: G.race.cars.map((c) => c.flag.id), names: G.race.cars.map((c) => c.nick || ""), people: ROOM.race ? ROOM.race.setup.owner.flatMap((p, i) => (p ? [i] : [])) : [G.race.me] });
   const state = () => { const R = G.race, o = { k: "s", t: R.t, c: R.cars.map(slim), b: backs(R.boxes), j: backs(R.cans), g: R.gold, e: ev }; for (const k of THINGS) if (R[k].length) o[k] = R[k]; if (R.urea) o.u = R.urea; ev = []; return o; };
   /** Everything from the beginning, for a screen that has just joined, or when this phone has just begun to lead. */
   C.hello = () => { if (!C.on) return; if (G.mode === "menu") C.menu(); else if (G.mode === "podium" && C.last) send(C.last); else if (G.race) { send(head()); send(state()); } };

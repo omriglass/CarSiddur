@@ -3,7 +3,7 @@ import { TRACKS, buildTrack, roadOf, angDiff } from "./track.js"; import { ROADS
 import { CARS, FEEL, DT, hopY } from "./sim.js";
 import { RULES, LEVELS, newRace, stepRace, threat, highY, ahead } from "./race.js";
 import { INFO, ITEMS, POWERS, SPECIALS } from "./powers.js";
-import { makeEffects } from "./effects.js";
+import { makeTraffic } from "./trafficview.js"; import { makeEffects } from "./effects.js";
 import { makeIcons } from "./icons.js";
 import { makeLab } from "./lab.js"; import { makeFly } from "./fly.js";
 import { buildDash } from "./dash.js";
@@ -133,7 +133,7 @@ function drawPodium(dt) {
 }
 function say(t, ms = 900, small = false) { $("msg").textContent = t; $("msg").className = small ? "small" : ""; clearTimeout(say.t); say.t = setTimeout(() => ($("msg").textContent = ""), ms); }
 // what is written when something happens to you, and when something of yours happens to another car
-const WHY = { hole: "נפלת לבור!", tractor: "נתקעת בפקק!", train: "הרכבת העיפה אותך!", rocket: "רקטה פגעה בך!", quake: "גל ההדף העיף אותך!", stomp: "נחתו עליך!", back: "חטפת בחזרה!" };
+const WHY = { hole: "נפלת לבור!", tractor: "נתקעת בפקק!", train: "הרכבת העיפה אותך!", rocket: "רקטה פגעה בך!", quake: "גל ההדף העיף אותך!", stomp: "נחתו עליך!", back: "חטפת בחזרה!", traffic: "תנועה רגילה לא זזה הצידה!", works: "עבודות בכביש!" };
 const MINE = { mud: (n) => `בוץ על ${n}!`, hole: (n) => `${n} בבור שלך!`, tractor: (n) => `${n} בפקק שלך!`, train: (n) => `הרכבת פגעה: ${n}!`, rocket: (n) => `הרקטה פגעה: ${n}!`, quake: (n) => `${n} באוויר!`, stomp: (n) => `נחתת על ${n}!`, swarm: (n) => `ברונו קטן תפס את ${n}!`, eaten: (n) => `${n} יצא מתא המטען!`, back: (n) => `חזר אל ${n}!`, flash: (n) => `${n} בצילום!`, swap: (n) => `התחלפת עם ${n}` };
 const TAG = { mud: "בוץ", hole: "בור", tractor: "פקק", train: "רכבת", rocket: "פגיעה", quake: "הדף", stomp: "נחיתה", swarm: "נתפס", eaten: "נשאב", back: "בומרנג", flash: "צולם", swap: "החלפה" };
 /** A line at the top about something you did to somebody. */
@@ -166,6 +166,7 @@ function react(ev) {
     if (e.e === "swap") { G.vis[e.c].glide = glide(G.prev[e.c], c, e.by === e.c ? 1 : -1); G.prev[e.c] = { ...c }; burst(c.x, 1, c.z, 40, [0.55, 0.85, 1], true); }
     // who was hurt, by whom: over the car itself, and in words when it is yours
     if (kind in TAG && !(e.e === "swap" && e.by === e.c)) tagOn(e.c, TAG[kind], e.by === me); if (e.by === me && !mine) { if (kind in MINE) feed(MINE[kind](name)); else if (e.e === "dodge") feed(`בקפיצה מעל: ${name}`, false); else if (e.e === "saved" || e.e === "perfect" ) feed(e.back ? `${name} החזיר/ה לך את זה!` : `נעצר במגן: ${name}`, false); if (kind in MINE) A.sfx.score(); }
+    if (e.e === "sling") for (let i = 0; i < 10; i++) puff(c, 1.1, [0.75, 0.9, 1], 0.4, false, true); if (e.e === "close" && mine) say("שנייה משם!", 600, true);
     if (mine && from && kind in TAG) feed(`${TAG[kind]} מאת ${nameOf(from)}`, false);
     if (TV && from && kind in TAG) feed(`${name}: ${TAG[kind]} מאת ${nameOf(from)}`); if (TV && e.c === TV.focus()) A.sfx[e.e]?.(e); if (!mine) continue; A.sfx[e.e]?.(e);
     if (e.e === "lap") say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
@@ -183,7 +184,7 @@ function react(ev) {
 }
 /** Smoke, dust and tyre marks of every moment. */
 function after() {
-  const R0 = G.race, me = R0.me; if (!TV) { const th = G.me.done ? null : threat(R0, me); if (th && (!G.warn || G.warn.kind !== th.kind)) A.sfx.warn(); G.warn = th; }
+  const R0 = G.race, me = R0.me; if (!TV) { const th = G.me.done ? null : threat(R0, me); if (th && (!G.warn || G.warn.kind !== th.kind)) { if (th.kind === "traffic") A.sfx.horn(); else A.sfx.warn(); } G.warn = th; }
   R0.cars.forEach((c, i) => {
     const n = G.n + i, slide = c.drift || (c.hit > 0 && c.v > 6); if (c.drift && n % 2 === 0) puff(c, 0.75, [0.72, 0.7, 0.67], 0.7); if (c.level && n % 2 === 0) puff(c, 0.13, c.level === 2 ? [1, 0.3, 0.5] : [1, 0.66, 0.2], 0.3, false, true);
     else if (c.rug && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
@@ -267,12 +268,14 @@ function emerge(p) {
 /** A point of the car: sideways, up and along, in its own metres. */
 const spot = (p, x, y, z) => [p.x + (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) * p.s, p.y + y * p.s, p.z + (z * Math.cos(p.yaw) - x * Math.sin(p.yaw)) * p.s];
 const BUBBLE = { shield: [0.35, 0.75, 1] };
+/** The wind shadow of the car ahead: streaks of air along both sides, longer and brighter as the push builds up. */
+function wind(p) { const c = p.c, u = clamp((c.sling || 0) / RULES.sling.charge, 0, 1); if (!c.draft || u < 0.12 || p.dist > 90) return; const L = p.m.len / 2, w = p.m.spec.halfW, full = u >= 1; for (const e of [-1, 1]) for (let k = 0; k < 5; k++) { const q = (G.t * 2.6 + k * 0.2 + (e > 0 ? 0.1 : 0)) % 1; for (let n = 0; n < 3; n++) { const z = spot(p, e * (w + 0.22 + 0.1 * Math.sin(k * 2.1)), 0.35 + k * 0.24, L * (1.1 - q * 2.6) - n * 0.26); glow(z[0], z[1], z[2], 0.1 + 0.08 * u, full ? [1, 0.85, 0.45] : [0.7, 0.88, 1], (0.25 + 0.5 * u) * Math.sin(q * 3.14)); } } }
 /** Light that belongs to a car: lamps, flames, its bubble, and the thread of a swap that is being cast. */
 function aura(p) {
   const c = p.c, back = p.m.len / 2, w = p.m.spec.halfW; if (p.dist > 190) return;
   if ((R.camPos[0] - p.x) * Math.sin(p.yaw) + (R.camPos[2] - p.z) * Math.cos(p.yaw) < 0) for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.25, [1, 0.1, 0.05], 0.6);
   else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6);
-  if (c.boost > 0) for (const e of [-1, 1]) for (let k = 0; k < 4; k++) glow(...spot(p, e * w * 0.55, 0.3, -back - 0.1 - k * 0.28 * (0.8 + Math.random() * 0.5)), 0.34 - k * 0.05, c.nitro > 0 ? (k < 2 ? [0.5, 0.7, 1] : [0.35, 0.4, 1]) : k < 2 ? [1, 0.75, 0.35] : [1, 0.35, 0.1], 0.85 - k * 0.15);
+  wind(p); if (c.boost > 0) for (const e of [-1, 1]) for (let k = 0; k < 4; k++) glow(...spot(p, e * w * 0.55, 0.3, -back - 0.1 - k * 0.28 * (0.8 + Math.random() * 0.5)), 0.34 - k * 0.05, c.nitro > 0 ? (k < 2 ? [0.5, 0.7, 1] : [0.35, 0.4, 1]) : k < 2 ? [1, 0.75, 0.35] : [1, 0.35, 0.1], 0.85 - k * 0.15);
   for (const [k, tint] of Object.entries(BUBBLE)) if (c[k] > 0) { const fresh = k === "shield" ? clamp((c.shield - RULES.shield + RULES.perfect) / RULES.perfect, 0, 1) : 0, dying = c[k] < 0.7 ? 0.5 + 0.5 * SIN(G.t * 30) : 1; R.draw(M.ball, { x: p.x, y: p.y + 0.75, z: p.z, yaw: p.yaw, sx: w * 1.55, sy: 1.5 + fresh * 0.25, sz: back * 1.28, tint, mat: MAT.bubble, alpha: (0.75 + fresh * 0.25) * dying }); }
   if (c.safe > 0 && c.hit <= 0 && SIN(G.t * 22) > 0) glow(p.x, 0.9 + p.y, p.z, 2.4, [0.8, 0.9, 1], 0.16);
   if (c.cast) { const o = G.now[c.cast.k], q = 1 - c.cast.t / RULES.cast; for (let k = 0; k < 16; k++) { const u = (k / 16 + G.t * 0.9) % 1; glow(lerp(c.x, o.x, u), 1 + SIN(u * 3.14) * 2.2, lerp(c.z, o.z, u), 0.22 + q * 0.25, [0.4, 0.8, 1], 0.8); } for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283 + G.t * 4, r = 3.4 - q * 1.4; glow(o.x + Math.cos(a) * r, 0.5 + q, o.z + Math.sin(a) * r, 0.3, [0.4, 0.8, 1], 0.9); } }
@@ -281,6 +284,7 @@ const sprite = (x, y, z, s, tint, alpha, _l, _r) => R.draw(M.puff, { x, y, z, s,
 const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) => R.draw(M.puff, { x, y, z, sx: s, sy: s * long, roll, tint, alpha, add: true, mat: MAT.glow, both: true, yaw: Math.atan2(R.camPos[0] - x, R.camPos[2] - z) });
 const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, limitTex, glow }); layout(); const DASH = buildDash($("speed"));
 const FXS = makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat: world.tex, size: SIZE });
+const ROADSIDE = makeTraffic({ R, M, T, G, models, glow, flat: world.tex, blob: (m, o) => blob(m, o), size: SIZE }); ROADSIDE.knocked = (c) => { burst(c.x, 0.5, c.z, 5, [1, 0.6, 0.25], true); if (Math.hypot(c.x - G.me.x, c.z - G.me.z) < 3) A.sfx.knock(); };
 const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env });
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
 const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) }, n8 = CARS.length;
@@ -302,8 +306,8 @@ function draw(dt) {
   R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); if (TV) R.rush *= 0.4; R.begin(TV ? TV.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
   if (R.fx >= 3) { R.mirror(true); scene.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } scene.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
-  for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
-  for (const h of hazards) if (h.kind === "tractor" && on(h, 260)) R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true }); FXS.shadows(cars, hazards); R.shadows(false);
+  ROADSIDE.look(race, race.t - G.dt + G.acc, dt); ROADSIDE.blobs(); for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
+  for (const h of hazards) if (h.kind === "tractor" && on(h, 260)) R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true }); FXS.shadows(cars, hazards); ROADSIDE.shadows(); R.shadows(false);
   for (const b of race.boxes) if (b.back <= 0 && on(b)) { const gold = race.gold[b.row] === b.col, y = 0.45 + SIN(t * 2 + b.d) * 0.1; shadow1(b, 0.9); R.draw(gold ? M.gold : M.crate, { x: b.x, y, z: b.z, yaw: b.th + t * (gold ? 1.6 : 0.9) + b.d, mat: MAT.built, tex: world.tex.surf, gloss: gold ? 1 : 0 }); if (gold) { glow(b.x, y + 0.8, b.z, 2.6, [1, 0.72, 0.2], 0.34 + 0.08 * SIN(t * 5)); for (let k = 0; k < 9; k++) { const a = k * 2.4 + t * 1.3, q = (t * 0.6 + k * 0.37) % 1; glow(b.x + Math.cos(a) * 1.25, 0.3 + q * 2.4, b.z + Math.sin(a) * 1.25, 0.17 * Math.abs(SIN(t * 7 + k * 1.9)) + 0.03, [1, 0.95, 0.7], 1 - q); } } }
   for (const b of [...race.cans, ...(race.urea ? [race.urea] : [])]) if (b.back <= 0 && on(b)) { shadow1(b, 0.8); R.draw(M[b.kind], { x: b.x, y: 0.2 + SIN(t * 2.4 + b.s) * 0.06, z: b.z, yaw: b.th + Math.PI + SIN(t * 1.3 + b.s) * 0.5, s: 1.15, mat: MAT.built, tex: world.tex.surf, gloss: 0.5 }); }
   for (const h of hazards) if (on(h, 260)) {
@@ -311,11 +315,11 @@ function draw(dt) {
     if (h.kind === "cam") { const p = T.at(h.s), d = p.half + 1.2; R.draw(M.line, { x: h.x, z: h.z, yaw: p.th, gloss: 0 }); R.draw(M.cam, { x: h.x + p.rx * d, z: h.z + p.rz * d, yaw: p.th }); if (SIN(t * 6) > 0.3) glow(h.x + p.rx * d, 4.35, h.z + p.rz * d, 0.5, [1, 0.6, 0.1], 0.9); }
     if (h.kind === "tractor") { R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, gloss: 0.4 }); if (SIN(t * 8) > 0) glow(h.x - Math.sin(h.th) * 0.8, 3.05, h.z - Math.cos(h.th) * 0.8, 0.55, [1, 0.6, 0.1], 0.9); }
   }
-  for (const p of P) drawCarModel(R, p.m, p); FXS.solids(cars, hazards, minis);
+  for (const p of P) drawCarModel(R, p.m, p); FXS.solids(cars, hazards, minis); ROADSIDE.solids();
   for (const h of shots) if (on(h, 300)) { shadow1(h, 0.6); R.draw(M.lump, { x: h.x, y: h.y, z: h.z, yaw: t * 9, pitch: t * 13, s: 1.15, gloss: 0.6 }); }
   if (G.solo) { const g = ghostAt(me.t), spec = CARS[G.ghost.car], m = models[spec.id]; R.draw(m.body, { x: g.x, z: g.z, yaw: g.th, s: SIZE, alpha: clamp(Math.hypot(g.x - me.x, g.z - me.z) / 14, 0.12, 0.45), paint: m.paint, tint: rgb(spec.color) }); }
   for (const p of G.parts) { p.t -= dt; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; if (p.fall) p.vy -= p.fall * dt; const k = 1 - p.t / p.life; if (p.t > 0 && R.sees(p.x, p.z)) (p.glow ? glow : sprite)(p.x, p.y, p.z, p.fall ? p.s : p.s * (0.45 + k * 1.4), p.tint, p.glow ? clamp((1 - k) * 2, 0, 1) : clamp((1 - k) * 1.2, 0, 0.55), p.fall && p.glow ? 4.5 : 1, p.roll); }
-  G.parts = G.parts.filter((p) => p.t > 0); for (const p of P) aura(p); FXS.lights(cars, hazards, race.waves); R.end(); tags(P, dt);
+  G.parts = G.parts.filter((p) => p.t > 0); for (const p of P) aura(p); FXS.lights(cars, hazards, race.waves); ROADSIDE.lights(); R.end(); tags(P, dt);
 }
 /** Names over the cars near you; a car that was just hurt says by what. */
 const TAGS = CARS.map(() => { const d = document.createElement("div"); $("tags").append(d); return d; });
@@ -354,7 +358,7 @@ function hud() {
   wipe(c); set("mud", Math.ceil(clamp(c.mud * 1.6, 0, 1) * 20), (el, v) => (el.style.opacity = v / 20)); set("haze", c.smoke, (el, v) => (el.style.opacity = v * 0.5)); G.flash = Math.max(0, (G.flash || 0) - 0.04); set("flash", Math.ceil(G.flash * 10), (el, v) => (el.style.opacity = v / 10));
   if (c.wrong > 1.2) say("הפוך!", 400); drawMap();
 }
-const ROLL = Object.keys(ITEMS), WARN = { mud: "כדור בוץ מאחור", rocket: "רקטה: צאו מהטבעת", swap: "מחליפים איתך", quake: "גל הדף", slowmo: "גל זמן", swarm: "ברונו קטן בדרך אליך", vortex: "חור שחור: תתרחקו", cam: "מצלמה! מעל 120" };
+const ROLL = Object.keys(ITEMS), WARN = { mud: "כדור בוץ מאחור", rocket: "רקטה: צאו מהטבעת", swap: "מחליפים איתך", quake: "גל הדף", slowmo: "גל זמן", swarm: "ברונו קטן בדרך אליך", vortex: "חור שחור: תתרחקו", cam: "מצלמה! מעל 120", traffic: "רכב ממול!", works: "עבודות בכביש" };
 /** The fuel gauge is the outline of what you collect, a jerrycan or a barrel, and fills with it. */
 const SHAPE = {
   petrol: ["M10 22h26v-7h10v7h2a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z", '<path d="M18 30l28 28M46 30 18 58"/>', "M14 22v-9h19v9", "#e0382c"],
@@ -444,6 +448,6 @@ $("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => she
 $("castAddr").textContent = CAST.address; field("roomField", (v) => ROOM.join(v)); field("castCode", (v) => ROOM.move(v)); $("roomShare").style.display = navigator.share ? "" : "none"; $("roomShare").onclick = () => navigator.share({ title: "המרוץ להגשמה", text: `בואו למרוץ! חדר ${ROOM.code}`, url: new URL(`./?room=${ROOM.code}`, location.href).href }).catch(() => {});
 if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
 roomUi(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) { ROOM.join(Q.get("room")); if (!G.nick) sheet("room", true); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?")); }
-window.__kart = { FLY, useTrack, land: () => land, CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
+window.__kart = { ROADSIDE, FLY, useTrack, land: () => land, CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
 const fly = async () => { sheet("tracks", false); await useTrack(G.track); keys.clear(); setMode("fly"); FLY.start(); }; $("flyBtn").onclick = fly; $("flyX").onclick = menu; $("trackBtn").onclick = () => sheet("tracks", true); $("tracksX").onclick = () => sheet("tracks", false);
 if (!TV) { menu(); pickTrack(Q.get("track") || G.track); } if (Q.has("fly")) fly(); if (Q.has("lab")) useTrack("mat1").then(() => LAB.start()); requestAnimationFrame(frame);

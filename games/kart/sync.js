@@ -5,7 +5,7 @@ import { highY } from "./race.js";
 import { stepCar, DT } from "./sim.js";
 /** Everything about a car that another phone needs; zero, false and null are left out. */
 const KEYS = ["x", "z", "th", "mv", "v", "st", "s", "d", "i", "prog", "lap", "lapStart", "t", "drift", "level", "charge", "hop", "held", "hit", "safe", "slow", "boost", "bk", "band", "kx", "kz", "nitro", "mud", "shield", "leap", "toss", "alt", "fall", "slowmo", "slowed", "skyway", "train", "tempo", "cast", "cars", "cling", "inside", "smoke", "item", "roll", "doneAt", "done"];
-const NULLS = new Set(["cast", "cars", "cling", "inside", "item"]), OBJECTS = ["hazards", "shots", "waves", "marks", "minis", "portals"], QUIET = new Set(["box", "boom", "knock", "fuel", "item", "no", "over", "charge1", "charge2", "urea", "wrong"]), SPAN = 1e6;
+const NULLS = new Set(["cast", "cars", "cling", "inside", "item"]), OBJECTS = ["hazards", "shots", "waves", "marks", "minis", "portals"], QUIET = new Set(["box", "boom", "knock", "fuel", "item", "no", "over", "charge1", "charge2", "urea", "wrong", "close", "sling"]), SPAN = 1e6;
 const JUMPS = new Set(["swap", "warp", "eaten", "out"]), SPOT = ["x", "z", "th", "mv", "v", "i", "s", "d", "prog", "lap", "lapStart", "inside"];
 /** owner: for every car the number of its phone; me: this phone; host: the phone that also drives the computer's cars. */
 export function claim(R, owner, me, host) { R.own = owner.map((p) => (p ?? host) === me); R.host = host === me; if (!R.id || Math.floor(R.id / SPAN) !== me) R.id = R.sent = me * SPAN; R.cars.forEach((c, i) => { if (R.own[i]) c.err = null; }); }
