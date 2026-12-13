@@ -451,6 +451,16 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   roadway is) and brings the walls in behind the kerb; `city.js` builds pavements, the planted strip with its path, lamps, zebra crossings, arcades
   with invented shops, and blocks of flats whose upper floors step back. Streets and footprints are from the map; looks follow public photographs of
   the street by rule. Traffic there is 0.6 of the usual, without tractors, and one-way on the avenue.
+- **A big road below the race road** (motorway or trunk): it lies 7 m lower and runs into a concrete mouth on each side, in line with the road itself,
+  both carriageways side by side; the ground goes on over it up to 18 m from the middle of the race road (`under` in the map, `portals` in `city.js`).
+- **Short cuts** (`cuts` in a track): a second way that leaves the road and comes back to it. A car in one has a progress `s` beyond the end of the
+  road (1000 m per cut); `T.flat(s)` turns it into the place along the road, for ranks and distances. First one: through the shopping centre of
+  Harish, right before the roundabout, 319 m instead of 410; about 43% of the computer drivers take it.
+- **Ma'anit and back** (`maanit`, 3.3 km, about 1½ minutes) and **Metzer and back** (`metzer`, 10.7 km, about 5 minutes; home through Meiser and the
+  woods). A race may use field tracks (`paths: true`: brown earth, dust) and join gaps of the map (`links`). Villages (`village`) have low houses
+  and pavements; where the map has no houses they are made up (`fill`). Single buildings known from photographs are in `landmarks.js` (`marks`: the silo and
+  vats of Ma'anit, the dining hall of Metzer; seen on Wikimedia Commons, modelled by hand, no picture is shipped).
+- **Menu**: one button with the picture of the track, one button for level and number of computer drivers ("קל, 2 בוטים"). Harish is the first choice.
 - **Tractor** (`tractor.js`): a model in real proportions with ribbed wheels that turn, and a hay wagon; also the one of the power פקק.
 - **Givat Haviva as the owner describes it** (2026-12-13; `begin` and `halls` in `places/haviva.json`): up to the gate the road is one lane without
   any paint (drawn 6.8 m wide; the gravel beside it drives like the road, so racing stays as before). Behind the start line is the parking lot of

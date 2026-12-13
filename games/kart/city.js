@@ -100,11 +100,19 @@ export function mallHouse(c, { L, E, tris, cx, cz, m, area }) {
   const r = Math.sqrt(area); shade(m.dark, cx, cz, 11 + r * 0.45, r * 1.25, r * 0.62);
 }
 
-/** Where the race road is a bridge: a parapet on both sides, and below it the mouths of the road that passes underneath. */
+/** Where a big road passes below the race road: the mouth it runs into on each side, with the ground going on over it. */
 export function portals(c) {
-  const { R, T, M, v, piece } = c, A = v + 0.3, B = v + 16, TONE = [0.95, 0.93, 0.9]; // the cover over the road below reaches from A to B metres beside the middle
-  for (const [s, half] of M.under) for (const e of [-1, 1]) { const p = T.at(s), m = piece(p).built, n = [p.rx * e, 0, p.rz * e], H = half + 2, P = (t, d) => [p.x + p.tx * t + p.rx * e * d, p.z + p.tz * t + p.rz * e * d], foot = P(0, B + 12), low = R.groundAt(...foot), lie = (t) => R.groundAt(...P(t, v - 3)) - low - 0.45, Y = (t, y) => (y > -5 ? Math.max(0.2, lie(t) + y) : 0), Q = (t, y, d) => { const [x, z] = P(t, d); return [x, Y(t, y), z]; }; // all of it stands on the low ground (nothing may lie below it: puddles would mirror that into the sky)
-    level(m, ...foot, (mb) => { face(mb, Q(-H, 0, A), Q(H, 0, A), Q(H, 0.1, B), Q(-H, 0.1, B), UP, "grass", [1.15, 0.86, 0.55]); for (const t of [-H, H]) face(mb, Q(t, -9, A), Q(t, -9, B), Q(t, 0.1, B), Q(t, 0, A), [p.tx * Math.sign(t), 0, p.tz * Math.sign(t)], "concrete", TONE); for (const [a, b, y0, y1] of [[-H, H, -1.8, 0.9], [-H, -H + 1.6, -9, -1.8], [H - 1.6, H, -9, -1.8], [-0.6, 0.6, -9, -1.8]]) face(mb, Q(a, y0, B), Q(b, y0, B), Q(b, y1, B), Q(a, y1, B), n, "concrete", TONE); face(mb, Q(-H, 0.9, B), Q(H, 0.9, B), Q(H, 0.9, B - 0.4), Q(-H, 0.9, B - 0.4), UP, "concrete", TONE); face(mb, Q(-H, -9, B - 2), Q(H, -9, B - 2), Q(H, -1.8, B - 2), Q(-H, -1.8, B - 2), n, "plain", [0.03, 0.03, 0.035]); }); }
+  const { R, M, home } = c, TONE = [0.95, 0.93, 0.9], DARK = [0.4, 0.39, 0.38], IN = 7;
+  for (const [x, z, dx, dz, H, b0, b1] of M.under) {
+    const backAt = (t) => b0 + ((b1 - b0) * (t + H)) / (2 * H), P = (t, d) => [x + dz * t - dx * d, z - dx * t - dz * d], low = R.groundAt(x, z), far = Math.max(...[-H, 0, H].map((t) => R.groundAt(...P(t, backAt(t))))) - low, top = Math.max(6.4, Math.min(8.5, far)), gate = Math.min(5.4, top - 1.2), m = home(x, z), n = [dx, 0, dz], Q = (t, y, d) => { const [a, b] = P(t, d); return [a, y, b]; }, r = [dz, 0, -dx], l = [-dz, 0, dx], piers = H > 9 ? [[-H, -H + 1.2], [-0.5, 0.5], [H - 1.2, H]] : [[-H, -H + 1.2], [H - 1.2, H]];
+    level(m.built, x, z, (mb) => { const wall = (t0, t1, y0, y1, d, col = TONE, skin = "concrete") => face(mb, Q(t0, y0, d), Q(t1, y0, d), Q(t1, y1, d), Q(t0, y1, d), n, skin, col);
+      for (let t = -H; t < H - 0.1; t += H / 2) wall(t, t + H / 2, gate, top + 0.9, 0); face(mb, Q(-H, top + 0.9, 0), Q(H, top + 0.9, 0), Q(H, top + 0.9, 0.5), Q(-H, top + 0.9, 0.5), UP, "concrete", TONE); face(mb, Q(-H, top, 0.5), Q(H, top, 0.5), Q(H, top + 0.9, 0.5), Q(-H, top + 0.9, 0.5), [-dx, 0, -dz], "concrete", TONE);
+      for (const [a, b] of piers) { wall(a, b, 0, gate, 0); for (const [t, q] of [[a, l], [b, r]]) if (Math.abs(t) < H) face(mb, Q(t, 0, 0), Q(t, 0, IN), Q(t, gate, IN), Q(t, gate, 0), q, "concrete", DARK); }
+      wall(-H, H, 0, gate, IN, [0.03, 0.03, 0.035], "plain"); face(mb, Q(-H, gate, 0), Q(H, gate, 0), Q(H, gate, IN), Q(-H, gate, IN), [0, -1, 0], "concrete", DARK);
+      for (const [t, q, back] of [[-H, l, b0], [H, r, b1]]) for (let d = 0; d < back - 0.1; d += back / 3) { const y = (d) => top + (far - top) * (d / back); face(mb, Q(t, 0, d), Q(t, 0, d + back / 3), Q(t, y(d + back / 3), d + back / 3), Q(t, y(d), d), q, "concrete", TONE); } });
+    // the top is the same ground as all around
+    const V = [[-H, 0.3, top], [H, 0.3, top], [H, b1, far], [-H, b0, far]].map(([t, d, y]) => { const [a, b] = P(t, d); return { p: [a, low + y - R.groundAt(a, b) + 0.02, b], n: UP, c: [1, 1, 1] }; }), side = (a, b, q) => (b.p[0] - a.p[0]) * (q.p[2] - a.p[2]) - (b.p[2] - a.p[2]) * (q.p[0] - a.p[0]); for (const I of [[0, 1, 2], [0, 2, 3]]) { const [a, b, q] = I.map((i) => V[i]); m.land.v.push(...(side(a, b, q) < 0 ? [a, b, q] : [a, q, b])); }
+  }
 }
 
 /** The end of the race: the paved yard of a school, its classrooms ahead, benches, trees in boxes, a court with two hoops. */
