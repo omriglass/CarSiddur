@@ -6,7 +6,7 @@
   "lead": 75,
   "begin": { "lot": "kurkar", "homes": 66, "lane": 3.4, "gate": "orange" },
   "halls": [{ "of": [-1150, -236], "at": [-1150.7, -231.8], "to": [-1130.5, -236.2], "half": 7.6, "wall": 6.2, "ridge": 11 }],
-  "finish": { "at": [32.46378, 34.99558], "run": 20, "turn": 78, "radius": 20, "in": 50, "drop": 3.4, "kind": "nursery" },
+  "finish": { "at": [32.46444, 34.99482], "run": 16, "turn": 88, "radius": 20, "in": 36, "drop": 3, "kind": "nursery" },
   "half": 6, "verge": 9, "rise": 1.5,
   "far": [{ "kind": "stacks", "name": "ארובות חדרה", "at": [32.4702, 34.8893] }]
 }

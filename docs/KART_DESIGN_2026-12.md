@@ -441,7 +441,7 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   part, with flat gables to the main road and to the campus (east and west).
 - **Bus stops** stand at a bay: the road widens by 3.2 m, with a red and yellow kerb and paving for 20 m each way; the shelter stops a car (`bays`).
 - **The finish** (owner) is near the plant nursery before Karkur junction: the road turns right and down into its parking lot, a greenhouse behind it
-  (`finish` in `places/karkur.json`). The nursery is not on the map; its exact place is our guess until the owner confirms it.
+  (`finish` in `places/karkur.json`). It stands where the map still has the restaurant אורייתא (owner, 2026-12-13).
 - **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
   dashcam film taken by us would be the way to make single buildings recognisable.
 - **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then
