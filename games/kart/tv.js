@@ -7,8 +7,9 @@ import { CARS } from "./sim.js";
 import { makeDirector, showTable, callIt } from "./director.js";
 const TICK = 1 / 20, SOFT = ["hop", "hit", "leap", "toss", "mud", "shield", "safe", "slowmo", "skyway", "st"];
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const keep = (v) => { try { return v ? sessionStorage.setItem("kart.tv", v) : sessionStorage.getItem("kart.tv"); } catch { return null; } }; // inside another page it may be forbidden
 export function makeTv({ useTrack, G, T, $, Q, stage, R, before, react, after, setMode, flagBy, SHOW, POD, say, hopY, highY, angDiff, drawMap, fmt }) {
-  const V = { tick: TICK }, queue = [], code = /^\d{4}$/.test(Q.get("tv") || "") ? Q.get("tv") : sessionStorage.getItem("kart.tv") || String(1000 + Math.floor(Math.random() * 9000)); sessionStorage.setItem("kart.tv", code); let base = null, started = false, alone = 0;
+  const V = { tick: TICK }, queue = [], code = /^\d{4}$/.test(Q.get("tv") || "") ? Q.get("tv") : keep() || String(1000 + Math.floor(Math.random() * 9000)); keep(code); let base = null, started = false, alone = 0;
   const DIR = makeDirector({ G, T, R, hopY, highY, angDiff, fmt, title: (t) => say(t, 1900, true), people: () => V.people, turned: (c) => (G.me = c) }), cut = DIR.cut; V.focus = DIR.focus; V.camera = DIR.camera;
   // ---------- waiting ----------
   const link = new URL(`./?room=${code}`, location.href).href; drawQr($("qr"), link, 8); $("tvCode").textContent = code;

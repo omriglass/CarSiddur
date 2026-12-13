@@ -13,7 +13,7 @@ export const RULES = {
   roll: 0.9,                      // seconds the item wheel turns
   shield: 3, perfect: 0.45,       // the shield's life; raised this shortly before the hit, it throws the hit back
   mud: 3.4, mudV: 40, mudLife: 1.9, mudTop: 0.86, splash: 5,
-  hole: 40, cam: 25, camTop: 33.4, camSlow: 1.6, // = 120 km/h: plain driving and a slipstream pass, a boost does not
+  hole: 40, cam: 25, camTop: 35.6, camSlow: 1.6, // = 128 km/h: plain driving and a slipstream pass, a boost does not
   tractor: 14, tractorV: 9, tractorLead: 55,
   cast: 1, castFar: 90,           // car swap: seconds until it happens, and how far ahead it reaches
   // the eight special powers

@@ -480,3 +480,17 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   car's own power (up to half of them), more jerrycans come out of crates, and a fuel boost lasts up to 60% longer. Same for people and
   computer drivers. The person's car itself never gets faster. Before it 22% of road races were won by a car that started in the back half of the grid, with it about 32%.
 - Each car has a small trim of its top speed, one for the circuit (`even`) and one for roads (`road`), so each wins about one race in eight.
+
+### After the first evening on the public site (2026-12-13)
+
+Owner: the cast stays on its first screen, its film is choppy, the sound is poor, the podium comes too early, the cars are a little slow.
+
+- **Cast:** the page is now opened *inside* DashCast (`force: false`). Before, it replaced DashCast, so a TV that still showed an old game
+  did not hear the next cast. A TV left over from the old version needs its cast stopped once.
+- **Film:** whole phone pictures at an even pace (aim 30 a second), simpler effects, 3 Mbit/s, a 0.12 s buffer on the TV. The TV reports every
+  2 s what it really shows, and the phone films smaller when the TV cannot follow. Smoothness from a real phone is not measured yet.
+- **Sound:** recordings instead of generated tones: `kart/sounds.wav`, made by `kart/tools/sounds.mjs` from CC0 packs (see `img/CREDITS.md`).
+- **Speed:** top speed 32 (was 30). Extra speed from fuel fades slowly; a hit, mud or a crash still takes it at once.
+- **Finish:** on open roads 6.5 s of the destination before the podium (7 s with friends). The podium stands at the destination: the school, the nursery, the campus.
+- **Full screen:** a phone that allows it goes to full screen and lies on its side during a race, so that a finger at the edge does not pull down its
+  own menu. iPhones do not allow this for pages.

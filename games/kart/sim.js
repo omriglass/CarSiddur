@@ -5,7 +5,7 @@ export const DT = 1 / 60;
 
 /** Every number that decides how driving feels. The tuning panel (?tune=1) edits a copy of this. */
 export const FEEL = {
-  top: 30,        // top speed, units/s (a car is about 4 long)
+  top: 32,        // top speed, units/s (a car is about 4 long)
   accel: 15,      // pull at standstill
   turn: 1.75,     // radians/s at full steering
   steerIn: 11,    // how fast the wheel follows the finger
@@ -15,6 +15,7 @@ export const FEEL = {
   driftHold: 0.42,// how far you can open a drift by steering out (1 = all the way straight)
   charge1: 0.75, charge2: 1.7, // seconds of drift for the small / big boost
   boost1: 0.75, boost2: 1.5,   // seconds of boost they give
+  coast: 2.2,     // how gently the extra speed of a boost goes away (a crash, mud or the verge still take it at once)
   boostTop: 1.34, boostPull: 46,
   rug: 0.56,      // top speed off the road
   hop: 0.4, hopHigh: 0.95, // jump: seconds in the air, height
@@ -82,7 +83,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) { // a shorter dt = 
   const top = top0 * c.band * (c.hit > 0 ? 0.22 : c.slow > 0 ? 0.5 : c.boost > 0 ? c.bk : c.rug ? F.rug : 1) * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
   if (input.brake) c.v = Math.max(0, c.v - 34 * dt);
   else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : pull * (1.15 - c.v / top)) * dt);
-  else c.v = Math.max(top, c.v - (c.hit > 0 || c.slow > 0 ? 45 : c.rug ? 30 : 11) * dt);
+  else c.v = Math.max(top, c.v - (c.hit > 0 || c.slow > 0 ? 45 : c.rug ? 30 : c.mud > 0 || c.slowed > 0 || c.boost > 0 ? 11 : F.coast + 0.35 * (c.v - top)) * dt);
 
   c.x += (Math.sin(c.mv) * c.v + c.kx) * dt; c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading
   const fade = Math.exp(-6 * dt); c.kx *= fade; c.kz *= fade;

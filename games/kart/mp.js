@@ -33,7 +33,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       if (m.phones[0] !== M.phones[0]) best = 1e9; const came = m.phones.filter((p) => !M.phones.includes(p)), first = !M.me, tvs = M.tv; M.me = m.you; M.phones = m.phones; M.tv = m.tv; M.status = "on"; for (const p of [...M.players.keys()]) if (!m.phones.includes(p)) M.players.delete(p);
       if (first || came.length) { const p = mine(); M.players.set(M.me, p); all({ k: "me", id: M.me, ...p }); if (M.race && M.boss()) all(busy()); else if (!M.race && M.phones[0] === m.you) all({ k: "idle" }); } if (first) { best = 1e9; sound(); } owners(); hooks.changed(tvs < m.tv); return;
     }
-    if (m.k === "eyes" || m.k === "answer") return hooks.eyes(m);
+    if (m.k === "eyes" || m.k === "answer" || m.k === "seen") return hooks.eyes(m);
     if (m.k === "move") { if (!M.race) M.join(m.code); return; }
     if (m.k === "me") { M.players.set(m.id, { car: m.car, flag: m.flag, nick: tidy(m.nick), ready: !!m.ready, bots: +m.bots || 0, track: String(m.track || "mat1"), out: !!m.out }); if (m.car === G.car && m.id < M.me && !M.race && G.mode !== "race") hooks.move(M.free(G.car, 1)); owners(); return hooks.changed(); }
     if (m.k === "ping") { if (m.to === M.me) all({ k: "pong", to: m.by, c: m.c, h: now() }); return; }
@@ -71,7 +71,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.after = (ev) => {
     const R = G.race, q = M.race; fade(R); if (!q) return; const v = news(R, ev); if (v && M.friends()) all(v); if (++n % 4 === 0 && M.friends()) all({ ...state(R), id: M.me }, true);
     for (const p of new Set(q.setup.owner)) if (p && p !== M.me && here(p) && R.t > 4 && performance.now() - (q.heard[p] ??= performance.now()) > 3500) { q.away.add(p); owners(); } // silent: the computer drives until it is back
-    if (!M.boss()) return; const people = R.cars.filter((c, i) => q.setup.owner[i] && here(q.setup.owner[i])); if (!q.over && (people.every((c) => c.doneAt !== undefined) || (R.done.length && R.t > R.cars[R.done[0]].doneAt + 75))) q.over = R.t + 2.6;
+    if (!M.boss()) return; const people = R.cars.filter((c, i) => q.setup.owner[i] && here(q.setup.owner[i])); if (!q.over && (people.every((c) => c.doneAt !== undefined) || (R.done.length && R.t > R.cars[R.done[0]].doneAt + 75))) q.over = R.t + (R.T.open ? 7 : 2.6);
     if (q.over && R.t > q.over) { const list = table(); all({ k: "end", seed: q.setup.seed, list }); M.race = null; hooks.end(list); hooks.changed(); }
   };
   const table = () => G.race.cars.map((c, i) => [i, c.doneAt ?? null, c.prog]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9) || b[2] - a[2]);

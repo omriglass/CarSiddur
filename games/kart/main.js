@@ -118,7 +118,7 @@ function finish() {
   } else {
     const k = G.race.done.indexOf(G.race.me) + 1; $("eT").textContent = k === 1 ? "מקום ראשון!" : `מקום ${k}`;
   }
-  setTimeout(() => { if (G.mode === "race" && G.me === c) { if (G.solo) setMode("end"); else if (G.net) say("מחכים שכולם יסיימו", 1e6, true); else podium(); } }, 1500);
+  setTimeout(() => { if (G.mode === "race" && G.me === c) { if (G.solo) setMode("end"); else if (G.net) say("מחכים שכולם יסיימו", 1e6, true); else podium(); } }, T.open && !G.solo ? 6500 : 1500); // a real road ends somewhere worth a look
 }
 /** The others drive home without pictures, so that the table is complete; then the first three go up. */
 function podium(list) {
@@ -170,7 +170,7 @@ function react(ev) {
     if (mine && from && kind in TAG) feed(`${TAG[kind]} מאת ${nameOf(from)}`, false);
     if ((TV || FILM.on) && from && kind in TAG) (TV ? feed : FILM.feed)(`${name}: ${TAG[kind]} מאת ${nameOf(from)}`); if (TV && e.c === TV.focus()) A.sfx[e.e]?.(e); if (!mine) continue; A.sfx[e.e]?.(e);
     if (e.e === "lap") say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
-    if (e.e === "finish") { say("סיום!", 1300); finish(); }
+    if (e.e === "finish") { say("סיום!", 1300); if (T.open) stage.classList.add("home"); finish(); }
     if (e.e === "bump" || (e.e === "knock" && e.f > 6)) { G.shake = 0.2; navigator.vibrate?.(20); }
     if (e.e === "hit") { G.shake = 0.45; navigator.vibrate?.(60); say(WHY[e.why], 1100, true); }
     if (e.e === "saved") say("המגן עצר את זה", 1000, true); if (e.e === "perfect") say("תזמון מושלם! חזר לשולח", 1200, true); 
@@ -243,10 +243,11 @@ function wipe(c) {
 function camera(dt, c) {
   const K = G.cam, aim = c.th + angDiff(c.mv, c.th) * 0.55;
   K.a += angDiff(aim, K.a) * (1 - Math.exp(-CAM.lag * dt));
-  const fast = clamp((c.v - 20) / 22, 0, 1), fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0); K.fov += (fov - K.fov) * Math.min(1, dt * 5);
+  const fast = clamp((c.v - 20) / 22, 0, 1), fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0.12 * clamp((c.v - F.top - 2) / 8, 0, 1)); K.fov += (fov - K.fov) * Math.min(1, dt * (fov < K.fov ? 2.2 : 5));
   G.shake = Math.max(0, (G.shake || 0) - dt); const sh = (G.shake || 0) * 1.1;
   K.tow = (K.tow || 0) + ((c.cars ? 1 : 0) - (K.tow || 0)) * Math.min(1, dt * 4); const back = CAM.dist + K.tow * 4.5, x = c.x - Math.sin(K.a) * back, z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
   const up = highY(c, F) - hopY(c, F); K.up = (K.up || 0) + (up - (K.up || 0)) * Math.min(1, dt * 9); R.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : 0) - R.cold) * Math.min(1, dt * 7);
+  if (T.open && c.done) K.end = Math.min(1, (K.end || 0) + dt / 5); else K.end = 0; if (K.end) { const e = K.end * K.end * (3 - 2 * K.end), a = K.a + e * 0.5, far = back + e * 9; return { pos: [c.x - Math.sin(a) * far, CAM.height + e * 5.5, c.z - Math.cos(a) * far], target: [c.x + Math.sin(K.a) * CAM.ahead * (1 + e), 1.2 + e * 1.6, c.z + Math.cos(K.a) * CAM.ahead * (1 + e)], fov: K.fov }; } // at the end of a road: up and back, to see where we have come to
   if (LAB.on && LAB.view !== "chase") { const t = LAB.view === "front" ? { d: -15, h: 5.2, a: 2 } : { d: 17, h: 19, a: 13 }; return { pos: [c.x - Math.sin(K.a) * t.d, t.h + K.up * 0.8, c.z - Math.cos(K.a) * t.d], target: [c.x + Math.sin(K.a) * t.a * (LAB.view === "front" ? -2 : 1), 0.8 + K.up * 0.7, c.z + Math.cos(K.a) * t.a * (LAB.view === "front" ? -2 : 1)], fov: 0.95 }; }
   return { pos: [x + (Math.random() - 0.5) * sh, CAM.height + K.tow * 3.4 + K.up * 0.85 + (Math.random() - 0.5) * sh, z], target: [c.x + Math.sin(K.a) * CAM.ahead, 1.2 + K.up * 0.7, c.z + Math.cos(K.a) * CAM.ahead], fov: K.fov };
 }
@@ -285,7 +286,7 @@ const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) => R.draw(M.puff, { x
 const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, limitTex, glow }); layout(); const DASH = buildDash($("speed"));
 const FXS = makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat: world.tex, size: SIZE });
 const ROADSIDE = makeTraffic({ R, M, T, G, models, glow, flat: world.tex, blob: (m, o) => blob(m, o), size: SIZE }); ROADSIDE.knocked = (c) => { burst(c.x, 0.5, c.z, 5, [1, 0.6, 0.25], true); if (Math.hypot(c.x - G.me.x, c.z - G.me.z) < 3) A.sfx.knock(); };
-const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env });
+const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land });
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
 const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) }, n8 = CARS.length;
 function drawPicker(dt) {
@@ -304,7 +305,7 @@ function draw(dt, cam = TV) {
   env.land = !!land; if (G.mode === "fly") { const w = land || world; R.cold = 0; R.hole = null; R.begin(FLY.camera(dt), { ...env, far: 820 }); if (R.fx >= 3) { R.mirror(true); w.drawTall(); R.mirror(false); } w.draw(); ROADSIDE.look(FLY.road(), G.t, dt, true); ROADSIDE.blobs(); R.shadows(true); ROADSIDE.shadows(); R.shadows(false); ROADSIDE.solids(); ROADSIDE.lights(); R.end(); return; }
   const scene = land || world, u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
   const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return (TV ? (o) => TV.soften(o, a, u) : (o) => o)(dash({ ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }, G.vis[i])); })), me = cars[cam ? cam.focus() : race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
-  R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); if (cam) R.rush *= 0.4; R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
+  const full = F.top + 2; G.haste = (G.haste || 0) + ((me.boost > 0 ? 1 : clamp((me.v - full) / 8, 0, 1)) - (G.haste || 0)) * Math.min(1, (dt || 0.016) * 6); R.rush = clamp((me.v - full) / 26, 0, 0.5) + 0.45 * G.haste + (G.vis[race.me].glide ? 0.5 : 0); if (cam) R.rush *= 0.4; R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
   if (R.fx >= 3) { R.mirror(true); scene.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } scene.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
   ROADSIDE.look(race, race.t - G.dt + G.acc, dt); ROADSIDE.blobs(); for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
@@ -369,15 +370,15 @@ const SHAPE = {
 function buildGauge(f) { const [d, inner, handle, col] = SHAPE[f]; $("fuel").innerHTML = `<svg viewBox="0 0 64 68"><linearGradient id="tube"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".3" stop-color="#fff" stop-opacity=".4"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient><linearGradient id="steel" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#98a2a8"/><stop offset=".55" stop-color="#59636a"/><stop offset="1" stop-color="#dde2e5"/></linearGradient><clipPath id="can"><path d="${d}"/></clipPath><path d="${d}" fill="#0c0f12cc"/><g clip-path="url(#can)"><g id="fuelFill"><rect x="0" y="5" width="64" height="62" fill="${col}"/><rect x="0" y="5" width="64" height="62" fill="url(#tube)"/><ellipse cx="32" cy="6" rx="30" ry="3.500" fill="#fff" opacity=".55"/></g><path d="M0 25h64M0 45h64" stroke="#000a" stroke-width="1.5"/><path d="M8 0h14v68H8z" fill="#fff" opacity=".16"/></g><g fill="none" stroke="#fff" stroke-width="2" opacity=".35">${inner}</g><path d="${d}${handle}" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round" opacity=".6"/><path d="${d}${handle}" fill="none" stroke="url(#steel)" stroke-width="3.600" stroke-linejoin="round"/></svg><span>${f === "diesel" ? "סולר" : "בנזין"}</span>`; }
 // ---------- loop ----------
 let last = performance.now(), slow = 0; const STEPS = [[0.82], [0, 2], [0.68], [0, 1], [0.55], [0.45]]; // [resolution, effects]: what is given up, one after the other
-let given = 0; const lower = (dt = 0) => { const k = STEPS[given]; if (Q.has("fx")) return; if (!k) { if (FILM.on) FILM.every = 1 / 21; else if (TV && dt > 1 / 26) weak(); return; } given++; store.set("given", given); if (k[0]) S.q = k[0]; if (k[1]) R.fx = k[1]; layout(); };
+let given = 0; const lower = (dt = 0) => { const k = STEPS[given]; if (Q.has("fx")) return; if (!k) { if (TV && dt > 1 / 26) weak(); return; } given++; store.set("given", given); if (k[0]) S.q = k[0]; if (k[1]) R.fx = k[1]; layout(); };
 for (let n = store.get("given", 0) - 1; n > 0; n--) lower(); // start where this phone ended last time, one step better
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; G.t += dt;
   if (TV) TV.frame(dt); else if (G.mode === "race" || G.mode === "end") {
     if (G.net) G.count = ROOM.left(); if (G.count > 0 || G.lastCount > 0) { if (!G.net) G.count -= dt; const n = Math.max(0, Math.ceil(G.count)); if (n !== G.lastCount && n < 4) { G.lastCount = n; CAST.count(n); if (n > 0) { say(String(n), 900); A.sfx.count(); } else { say("סעו!", 800); A.sfx.go(); } } }
     if (G.count <= 0) { G.acc += G.net ? ROOM.pace(dt, G.race.t + G.acc) : dt * (LAB.on ? LAB.rate : 1); while (G.acc >= DT) { G.acc -= DT; if (LAB.on) LAB.tick(); step(); if (G.mode === "podium") break; } }
-    const c = G.me; A.motor(c.v, G.mode === "race", !!c.drift, c.rug, c.boost > 0); hud();
-  }
+    const c = G.me; A.motor(c.v, G.mode === "race" && (!c.done || c.v > 1), !!c.drift, c.rug, c.boost > 0, c.spec.fuel === "diesel"); hud();
+  } else if (G.noisy) A.motor(0, false); G.noisy = G.mode === "race" || G.mode === "end";
   // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
   if (!document.hidden && dt < 0.1) { if (dt > 1 / 48) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 40) { slow = 0; lower(dt); } }
   FILM.frame(dt, CAST.on); draw(dt);
@@ -411,7 +412,7 @@ function pick(d) {
 SHOW.at = SHOW.to = G.car; pick(0); $("next").onclick = () => pick(1); $("prev").onclick = () => pick(-1);
 let swipe = null; $("menu").addEventListener("pointerdown", (e) => { swipe = e.target.closest("button") ? null : toStage(e).x; });
 addEventListener("pointerup", (e) => { if (swipe === null) return; const d = toStage(e).x - swipe; swipe = null; if (G.mode === "menu" && !$("help").classList.contains("open") && Math.abs(d) > 40) pick(d > 0 ? 1 : -1); });
-$("go").onclick = go; $("again").onclick = () => (G.solo ? start(true) : go()); $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
+$("go").onclick = go; $("again").onclick = () => { wide(); if (G.solo) start(true); else go(); }; $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
 
 const LAB = makeLab({ G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: pick }); $("labBtn").onclick = async () => { help(false); await useTrack("mat1"); LAB.start(); };
 
@@ -439,7 +440,14 @@ if (Q.has("tune")) {
 }
 // ---------- together, and on a TV ----------
 /** With friends the one who came first starts for everybody. */
-function go() { if (!ROOM.friends()) return start(false); if (ROOM.lead()) { if (!ROOM.race) ROOM.start(); } else if (!G.ready) { G.ready = true; ROOM.pick(); roomUi(); } }
+/** A phone held upright turns the picture by itself, but its own top edge is then at the side of the race, and a finger there pulls down the phone's menu.
+ * So the race fills the whole screen and asks for a lying one. An iPhone has no such thing for pages: there everything stays as it is. */
+function wide() {
+  if (!touch || TV || !document.documentElement.requestFullscreen) return; const lie = () => screen.orientation?.lock?.("landscape").catch(() => {});
+  if (document.fullscreenElement) lie(); else document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(lie).catch(() => {});
+}
+if (touch) addEventListener("pointerup", (e) => { if (G.mode === "race" && !document.fullscreenElement && !e.target.closest?.("button")) wide(); }, true); // a friend started the race, or the phone left the full screen
+function go() { wide(); if (!ROOM.friends()) return start(false); if (ROOM.lead()) { if (!ROOM.race) ROOM.start(); } else if (!G.ready) { G.ready = true; ROOM.pick(); roomUi(); } }
 function roomUi() {
   const { code, status: s } = ROOM, n = ROOM.others(), lead = ROOM.lead() || !n, run = !!ROOM.race, text = run ? "מרוץ באמצע…" : lead ? (n ? `למרוץ! (${n + 1})` : "למרוץ") : G.ready ? "מחכים למארח/ת" : "זה הרכב שלי"; for (const id of ["go", "again"]) { $(id).textContent = id === "again" && !n ? "שוב" : text; $(id).disabled = !!n && ((!lead && G.ready) || run) && !(id === "again" && G.solo); }
   { const id = lead ? G.track : ROOM.leader()?.track || "mat1"; $("trackBtn").lastChild.textContent = trackOf(id).name.split("–").pop().trim(); if ($("trackBtn").dataset.id !== id) { $("trackBtn").dataset.id = id; outline($("trackBtn").firstChild, trackOf(id)); } $("trackBtn").classList.toggle("off", !lead); for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id); if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id).catch(() => {}); } $("castBtn").classList.toggle("on", ROOM.tv > 0); $("friends").classList.toggle("on", n > 0);
@@ -452,7 +460,7 @@ function roomUi() {
 const moreBots = (d) => { G.bots = clamp((ROOM.friends() ? ROOM.bots() : Math.max(1, G.bots)) + d, 0, CARS.length - 1); store.set("bots", G.bots); ROOM.pick(); roomUi(); }; $("botsLess").onclick = () => moreBots(-1); $("botsMore").onclick = () => moreBots(1);
 $("nick").value = G.nick; $("nick").oninput = (e) => { G.nick = tidy(e.target.value); store.set("nick", G.nick); ROOM.pick(); roomUi(); }; $("nick").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") e.target.blur(); };
 const sheet = (id, on) => { $(id).classList.toggle("open", on); if (on) roomUi(); }, field = (id, then) => { $(id).oninput = (e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 4); e.target.value = v; if (v.length === 4) { then(v); e.target.blur(); } }; $(id).onkeydown = (e) => e.stopPropagation(); };
-$("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => sheet("room", false); $("castBtn").onclick = () => { sheet("cast", true); CAST.ready().then((ok) => ($("castGo").style.display = ok ? "" : "none")); }; $("castGo").onclick = () => { if (!ROOM.code) ROOM.join(randomCode(), true); CAST.show().catch((e) => { if ((e?.code ?? e) !== "cancel") $("castState").textContent = "השידור לא הצליח"; }); }; $("castX").onclick = () => sheet("cast", false); $("roomNew").onclick = () => ROOM.join(randomCode(), true); $("roomOut").onclick = $("castStop").onclick = () => { if (CAST.loading) CAST.hide(); $("castCode").value = $("roomField").value = ""; ROOM.leave(); };
+$("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => sheet("room", false); $("castBtn").onclick = () => { sheet("cast", true); CAST.ready().then((ok) => ($("castGo").style.display = ok ? "" : "none")); }; $("castGo").onclick = () => { if (!ROOM.code) ROOM.join(randomCode(), true); CAST.show().catch((e) => { if ((e?.code ?? e) !== "cancel") $("castState").textContent = "השידור לא הצליח. לוחצים שוב"; }); }; $("castX").onclick = () => sheet("cast", false); $("roomNew").onclick = () => ROOM.join(randomCode(), true); $("roomOut").onclick = $("castStop").onclick = () => { if (CAST.loading) CAST.hide(); $("castCode").value = $("roomField").value = ""; ROOM.leave(); };
 $("castAddr").textContent = CAST.address; field("roomField", (v) => ROOM.join(v)); field("castCode", (v) => ROOM.move(v)); $("roomShare").style.display = navigator.share ? "" : "none"; $("roomShare").onclick = () => navigator.share({ title: "המרוץ להגשמה", text: `בואו למרוץ! חדר ${ROOM.code}`, url: new URL(`./?room=${ROOM.code}`, location.href).href }).catch(() => {});
 if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
 roomReady = true; roomUi(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) { ROOM.join(Q.get("room")); if (!G.nick) sheet("room", true); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?")); }

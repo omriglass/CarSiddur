@@ -3,7 +3,7 @@
 import http from "node:http"; import { createHash } from "node:crypto"; import { readFile, stat } from "node:fs/promises"; import { fileURLToPath } from "node:url"; import path from "node:path";
 import { Room, ROOM_PATH } from "../kart/room.js";
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), PORT = +(process.argv[2] || 8097), rooms = new Map();
-const TYPE = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ico": "image/x-icon" };
+const TYPE = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ico": "image/x-icon" };
 const server = http.createServer(async (q, a) => {
   try {
     const u = new URL(q.url, "http://x"); let f = path.join(ROOT, path.normalize(decodeURIComponent(u.pathname))); if (!f.startsWith(ROOT)) throw 0;
