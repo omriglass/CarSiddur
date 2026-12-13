@@ -4,7 +4,7 @@
 // World: x/z on the ground, y up. Heading th: forward = (sin th, cos th). Steering right makes th smaller.
 export const TRACKS = {
   mat1: {
-    name: "גבעת חביבה", laps: 3, half: 8, verge: 9,
+    name: "מסלול נסיון", laps: 3, half: 8, verge: 9,
     // control points (x, z, half width?) in driving order
     pts: [[-70, -100], [0, -104], [80, -102], [138, -84], [156, -38], [128, -2], [78, 6], [52, 34], [76, 66], [122, 78], [132, 116], [88, 138], [24, 128],
       [-14, 92], [-20, 36], [-52, 8], [-92, 24], [-104, 72], [-146, 98], [-186, 66], [-180, 4], [-164, -56], [-128, -92]],

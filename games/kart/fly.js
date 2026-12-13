@@ -1,5 +1,6 @@
 // Flying over a track to look at it without driving: along the road on its own, or freely by hand. Nothing of the race runs meanwhile.
 // Keys: arrows or WASD move, Q / E lower and higher, Shift faster, space = go on along the road. Finger or mouse: drag to look, two fingers to move, pinch or wheel for height.
+import { planTraffic } from "./traffic.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), SPEEDS = [20, 45, 110];
 export function makeFly({ T, R, $, keys, toStage, S }) {
   const V = { on: false, auto: true, s: 0, speed: 1, pos: [0, 30, 0], yaw: 0, pitch: -0.35, high: 26, look: 0, stick: null }, box = $("fly"), bar = $("flyBar"), touch = new Map(); let pinch = null;
@@ -28,6 +29,8 @@ export function makeFly({ T, R, $, keys, toStage, S }) {
     if (!bar.matches(":active")) bar.value = (V.s / T.len) * 1000; const at = T.open ? clamp(V.s - T.start, 0, T.run) : V.s; $("flyAt").textContent = `${(at / 1000).toFixed(2)} ק״מ`;
     const p = clamp(V.pitch, -1.45, 0.5), c = Math.cos(p); return { pos: [...V.pos], target: [V.pos[0] + Math.sin(V.yaw) * c * 10, V.pos[1] + Math.sin(p) * 10, V.pos[2] + Math.cos(V.yaw) * c * 10], fov: 1 };
   };
+  /** Traffic and roadworks as in a race, only without one. */
+  V.road = () => (V.plan?.T === T && V.plan.id === T.def.id ? V.plan : (V.plan = { T, id: T.def.id, seed: "fly" + T.def.id, cars: [], ...(({ list, works }) => ({ traffic: list, works }))(planTraffic(T, 20)) }));
   V.stop = () => { V.on = false; touch.clear(); };
   return V;
 }

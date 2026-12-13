@@ -33,13 +33,13 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
   const look = (v) => (v.kind === "car" ? LOOKS[v.look % LOOKS.length] : ["combo", VANS[v.look % VANS.length]]), model = Object.fromEntries([...CARS_BY(models)]);
   function* CARS_BY(m) { for (const q of Object.values(m)) yield [q.spec.id, q]; }
   /** Once for each picture, before anything is drawn: who can be seen. */
-  V.look = (race, t, dt) => {
+  V.look = (race, clock, dt, loop = false) => { V.race = race; /* loop: nobody is racing, so every vehicle drives its stretch again and again */
     if (key !== race.seed + race.T?.name) { key = race.seed + race.T?.name; if (works) R.free(works); works = race.works ? up(worksMesh(T, race.works)) : null; cones = []; const w = race.works; if (w) for (let s = w.taper; s < w.a - 0.5; s += 3) { const u = (s - w.taper) / (w.a - w.taper), q = T.on(s, w.side * (T.def.half + 1) * (1 - u) + (w.edge + w.side * 0.3) * u); cones.push({ x: q.x, z: q.z, y: 0, s }); } }
-    V.now = []; for (const v of race.traffic || []) { const o = placeVehicle(T, v, t); if (!R.sees(o.x, o.z, 8)) continue; const far = Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]); if (far > 480 || far < 3) continue; V.now.push({ ...o, v, far }); }
+    V.now = []; for (const v of race.traffic || []) { const t = loop ? v.t0 + ((clock + v.look % 97) % (Math.abs(v.b - v.a) / v.v + v.v / 4 + 3)) : clock, o = placeVehicle(T, v, t); if (loop && o.gone) continue; if (!R.sees(o.x, o.z, 8)) continue; const far = Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]); if (far > 480 || far < 3) continue; V.now.push({ ...o, v, far }); }
     for (const c of cones) { if (!c.v) for (const q of race.cars) if (Math.abs(q.x - c.x) < 1.2 && Math.abs(q.z - c.z) < 1.2 && Math.hypot(q.x - c.x, q.z - c.z) < 1.15 && !q.inside && !(q.alt > 0.6)) { c.v = [Math.sin(q.mv) * q.v * 0.7 + (Math.random() - 0.5) * 5, 3 + Math.random() * 3, Math.cos(q.mv) * q.v * 0.7 + (Math.random() - 0.5) * 5]; c.spin = 0; V.knocked?.(c); break; } if (c.v && !c.still) { c.v[1] -= 16 * dt; c.x += c.v[0] * dt; c.z += c.v[2] * dt; c.y += c.v[1] * dt; c.spin += dt * 9; if (c.y < 0.12) { c.y = 0.12; c.v = [c.v[0] * 0.55, -c.v[1] * 0.35, c.v[2] * 0.55]; if (Math.hypot(c.v[0], c.v[2]) < 1) { c.still = true; c.spin = Math.PI / 2; } } } }
   };
   const part = (o, l) => ({ x: o.x + Math.sin(o.th) * l, z: o.z + Math.cos(o.th) * l, yaw: o.th });
-  V.shadows = () => { const o = { mat: MAT.cast, alpha: 0.62, both: true }; for (const q of V.now) if (q.far < 150) { if (q.v.kind === "bus") R.draw(bus, { ...part(q, 0), ...o }); else if (q.v.kind === "tractor") { drawTractor(R, M.tractor, { ...part(q, 1.95), ...o }); R.draw(M.tractor.wagon, { ...part(q, -2.65), ...o }); } else R.draw(model[look(q.v)[0]].far, { ...part(q, 0), s: size, ...o }); } if (works) { R.draw(works, o); const w = G.race.works, d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, ...o }); } };
+  V.shadows = () => { const o = { mat: MAT.cast, alpha: 0.62, both: true }; for (const q of V.now) if (q.far < 150) { if (q.v.kind === "bus") R.draw(bus, { ...part(q, 0), ...o }); else if (q.v.kind === "tractor") { drawTractor(R, M.tractor, { ...part(q, 1.95), ...o }); R.draw(M.tractor.wagon, { ...part(q, -2.65), ...o }); } else R.draw(model[look(q.v)[0]].far, { ...part(q, 0), s: size, ...o }); } if (works) { R.draw(works, o); const w = V.race.works, d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, ...o }); } };
   V.blobs = () => { for (const q of V.now) if (q.far < 220 && (q.v.kind === "car" || q.v.kind === "van")) blob(model[look(q.v)[0]], { x: q.x, z: q.z, yaw: q.th }); };
   V.solids = () => {
     for (const q of V.now) {
@@ -47,7 +47,7 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
       else if (q.v.kind === "tractor") { drawTractor(R, M.tractor, part(q, 1.95), q.v.look, q.s * q.v.dir); R.draw(M.tractor.wagon, { ...part(q, -2.65), tex: flat.surf, mat: MAT.built, gloss: 0.2 }); }
       else { const [id, color] = look(q.v); drawCarModel(R, model[id], { ...part(q, 0), s: size, color, far: q.far > 30, spin: t, plain: true }); }
     }
-    if (works) { const w = G.race.works, mid = T.on(w.a + 10); if (Math.hypot(mid.x - R.camPos[0], mid.z - R.camPos[2]) < 420) { R.draw(works, { gloss: 0.1 }); const d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, gloss: 0.4 }); for (const c of cones) if (R.sees(c.x, c.z)) R.draw(cone, { x: c.x, y: c.y, z: c.z, pitch: c.spin || 0, gloss: 0.2, s: 1.15 }); } }
+    if (works) { const w = V.race.works, mid = T.on(w.a + 10); if (Math.hypot(mid.x - R.camPos[0], mid.z - R.camPos[2]) < 420) { R.draw(works, { gloss: 0.1 }); const d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, gloss: 0.4 }); for (const c of cones) if (R.sees(c.x, c.z)) R.draw(cone, { x: c.x, y: c.y, z: c.z, pitch: c.spin || 0, gloss: 0.2, s: 1.15 }); } }
   };
   V.lights = () => {
     for (const q of V.now) {
@@ -56,7 +56,7 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
       if (q.lamp && Math.sin(G.t * 11) > 0) for (const z of [L, -L]) glow(...at(q.lamp * -w * 0.95, y + 0.1, z), 0.45, [1, 0.55, 0.08], 0.95);
       if (q.v.kind === "tractor" && Math.sin(G.t * 8) > 0) glow(...at(0, 2.8, 1.2), 0.5, [1, 0.6, 0.1], 0.9);
     }
-    if (works) { const w = G.race.works, b = T.on(w.a + 1.02, w.side * (T.def.half / 2 + 0.6)), c = Math.cos(b.th), s = Math.sin(b.th); if (Math.hypot(b.x - R.camPos[0], b.z - R.camPos[2]) < 300) { const run = Math.floor(G.t * 5) % 4; for (let k = 0; k < 4; k++) if (k <= run) for (const [u, y] of [[0, 0], [-0.22, 0.28], [-0.22, -0.28]]) { const x = ((k - 1.5) * 0.48 + u) * w.side; glow(b.x + x * c, 1.8 + y, b.z - x * s, 0.17, [1, 0.62, 0.1], 1); } for (let k = 0; k < cones.length; k += 2) if (!cones[k].v && Math.sin(G.t * 7 - k * 0.8) > 0.2) glow(cones[k].x, 1, cones[k].z, 0.3, [1, 0.6, 0.1], 0.9); } }
+    if (works) { const w = V.race.works, b = T.on(w.a + 1.02, w.side * (T.def.half / 2 + 0.6)), c = Math.cos(b.th), s = Math.sin(b.th); if (Math.hypot(b.x - R.camPos[0], b.z - R.camPos[2]) < 300) { const run = Math.floor(G.t * 5) % 4; for (let k = 0; k < 4; k++) if (k <= run) for (const [u, y] of [[0, 0], [-0.22, 0.28], [-0.22, -0.28]]) { const x = ((k - 1.5) * 0.48 + u) * w.side; glow(b.x + x * c, 1.8 + y, b.z - x * s, 0.17, [1, 0.62, 0.1], 1); } for (let k = 0; k < cones.length; k += 2) if (!cones[k].v && Math.sin(G.t * 7 - k * 0.8) > 0.2) glow(cones[k].x, 1, cones[k].z, 0.3, [1, 0.6, 0.1], 0.9); } }
   };
   return V;
 }
