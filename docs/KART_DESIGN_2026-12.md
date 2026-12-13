@@ -383,6 +383,7 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 - The map, the standings, the car picker and the podium show on the TV as well. Both sides reconnect by themselves.
 - Rooms (`room.js`) only pass messages on. Today `tools/serve.mjs` runs them on the home network; on the internet the same class needs
   the Worker in `games/cloudflare/` (see below), **not deployed yet**. On the app's own `/extras/` the two buttons are hidden.
+- **Published 2026-12-13** (owner's go-ahead): https://kart.carsiddur.workers.dev, Worker `kart` on the same Cloudflare account as the app, free plan. Update: `npx wrangler@4 deploy` in `games/cloudflare`.
 - Cast button (owner 2026-12-12: TV browsers are cumbersome): in the "טלוויזיה" sheet, on https in Chrome for Android or a computer.
   It opens our `?tv` page on a Chromecast through DashCast, a free public receiver. Not tried on a real Chromecast yet. iPhones have no
   such button in any browser.
