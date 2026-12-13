@@ -44,7 +44,7 @@ const ODDS = [ // by place: first, 2–4, 5–8
 const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** How far b is ahead of a along the track; on a closed one -len/2 … len/2. */
-export const ahead = (T, a, b) => { if (T.open) return b - a; const d = (((b - a) % T.len) + T.len) % T.len; return d > T.len / 2 ? d - T.len : d; };
+export const ahead = (T, a, b) => { if (T.open) return T.gap(a, b); const d = (((b - a) % T.len) + T.len) % T.len; return d > T.len / 2 ? d - T.len : d; };
 const TIMERS = ["shield", "mud", "nitro", "leap", "slowmo", "slowed", "skyway", "train"];
 /** Height above the road, whatever the reason: a jump, a leap, the road of light, thrown up by a shock wave. */
 export const highY = (c, F) => hopY(c, F) + (c.alt || 0);
@@ -128,8 +128,8 @@ export function stepRace(R, input, F = FEEL) {
   /** Cars ahead of car i (or behind it, when far is negative), the nearest first. */
   const others = (i, far) => cars.map((o, k) => [k, o.prog - cars[i].prog]).filter(([k, q]) => k !== i && !cars[k].done && (far > 0 ? q > 0 && q < far : q < 0 && q > far)).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1])).map(([k]) => k);
   const wave = (kind, c, by) => R.waves.push({ id: ++R.id, kind, by, x: c.x, z: c.z, s: c.s, r: 0, v: RULES[kind].v, reach: RULES[kind].reach, seen: [] });
-  /** Put a car somewhere else on the track, by metres forward or back. */
-  const shift = (c, m, d) => { const q = T.on(c.s + m, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: Math.floor(q.s / T.ds) % T.N, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null }); c.prog += m; };
+  /** Put a car somewhere else on the track: m metres from progress s. */
+  const seat = (c, s, d, prog) => { const q = T.on(s, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: T.idx(q.s), prog, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null }); }, shift = (c, m, d) => seat(c, c.s + m, d, c.prog + (T.open ? T.gap(c.s, T.wrap(c.s + m)) : m));
   /** The trailers are let go: they roll on alone, fan out over the whole road and become things on it. */
   const loose = (c, i) => { const way = c.d > 0 ? 1 : -1; for (const [n, w] of (c.cars || []).entries()) { const q = T.locate(w.x, w.z, c.i); R.hazards.push({ ...T.on(q.s, q.d), d: q.d, yaw: w.th, n, kind: "wagon", id: ++R.id, life: RULES.train.roll, age: 0, by: i, seen: [], v: c.v * (0.8 - n * 0.08), goal: [way, -way, 0][n] * T.def.half * RULES.train.spread }); } c.cars = null; c.train = 0; say("loose", i); };
   // a car swap in two halves, because the other car may belong to another phone: it answers with the place it leaves, or not at all
@@ -146,7 +146,7 @@ export function stepRace(R, input, F = FEEL) {
     let px = c.x - Math.sin(c.th) * (c.spec.size[0] / 2), pz = c.z - Math.cos(c.th) * (c.spec.size[0] / 2), pull = c.th - c.drift * 0.9; const arm = 3;
     for (const t of c.cars) { t.th += clamp(angDiff(pull, t.th), -1.3, 1.3) * Math.min(1, (c.v / arm) * DT * 1.05); t.x = px - Math.sin(t.th) * arm; t.z = pz - Math.cos(t.th) * arm; px = t.x; pz = t.z; pull = t.th; cars.forEach((o, k) => { if (k !== i && near(o, t, 2.3) && highY(o, F) < 0.9) strike(k, "train", i); }); }
   };
-  const carry = (c) => { const V = RULES.vortex, u = cars[c.inside.by]; shift(c, u.prog - V.back - c.prog, c.inside.d); c.v = u.v; c.t += DT; c.safe = 1.2; c.inside.t -= DT; return u; };
+  const carry = (c) => { const V = RULES.vortex, u = cars[c.inside.by]; seat(c, u.s - V.back, c.inside.d, u.prog - V.back); c.v = u.v; c.t += DT; c.safe = 1.2; c.inside.t -= DT; return u; };
   /** A car of another phone: it goes on as it was last seen (sync.js puts it right whenever news arrive), and nothing is decided about it here. */
   const puppet = (c, i) => {
     for (const t of TIMERS) if (c[t] > 0) c[t] = Math.max(0, c[t] - DT); if (c.cast) c.cast.t = Math.max(0, c.cast.t - DT); if (c.roll > 0) c.roll -= DT; if (c.inside) { if (c.inside.t > DT) carry(c); return; }
@@ -161,7 +161,7 @@ export function stepRace(R, input, F = FEEL) {
   }
 
   // ordinary traffic near the field
-  if (R.traffic.length) { let lo = 1e9, hi = -1e9; for (const c of cars) if (!c.done) { lo = Math.min(lo, c.s); hi = Math.max(hi, c.s); } R.road = []; for (const v of R.traffic) if (Math.max(v.a, v.b) > lo - 30 && Math.min(v.a, v.b) < hi + 140) R.road.push([v, vehicleAt(v, R.t)]); }
+  if (R.traffic.length) { let lo = 1e9, hi = -1e9; for (const c of cars) if (!c.done) { const s = T.flat(c.s); lo = Math.min(lo, s); hi = Math.max(hi, s); } R.road = []; for (const v of R.traffic) if (Math.max(v.a, v.b) > lo - 30 && Math.min(v.a, v.b) < hi + 140) R.road.push([v, vehicleAt(v, R.t)]); }
 
   // 1. every car drives
   cars.forEach((c, i) => {
@@ -308,10 +308,11 @@ function draw(r, odds) { const e = Object.entries(odds); let x = r() * e.reduce(
 
 /** A computer driver: aims at a point ahead, drifts through long bends, picks what it needs, avoids what it can. skill 0…1. */
 export function botInput(R, i, skill = R.cars[i].skill) {
-  const { T, cars, r } = R, c = cars[i], m = c.mem, half = T.def.half, look = 6 + c.v * 0.35, p = T.at(c.s + look), far = T.at(c.s + look + 14);
+  const { T, cars, r } = R, c = cars[i], m = c.mem, look = 6 + c.v * 0.35; if (m.cut === undefined) m.cut = T.cuts.length && r() < 0.2 + skill * 0.4 ? Math.floor(r() * T.cuts.length) : -1; // some know the short cuts
+  const on = (a) => T.at(T.via(c.s, a, m.cut)), p = on(look), far = on(look + 14), half = p.half, off = T.cuts.length && !!p.cut !== c.i >= T.N; // off = about to change roads: nothing else matters then
   let want = clamp(far.k * 34, -1, 1) * -0.2 * half * skill, goal = 1e9; // lean to the inside of the bend
   m.think = (m.think || 0) - DT;
-  if (m.think <= 0 && !c.done) { // a few times a second: what is worth a detour, what must be avoided?
+  if (off) { m.want = null; m.shy = []; want = 0; } else if (m.think <= 0 && !c.done) { // a few times a second: what is worth a detour, what must be avoided?
     m.think = 0.16 + r() * 0.1; m.want = null; m.shy = [];
     const pick = (o, worth) => { const q = ahead(T, c.s, o.s); if (o.back > 0.3 || q < 5 || q > 46) return; const cost = q + Math.abs(o.d - c.d) * 2.6 - worth; if (Math.abs(o.d - c.d) < q * 0.42 && cost < goal) { goal = cost; m.want = { s: o.s, d: o.d }; } };
     if (!c.item) for (const b of R.boxes) pick(b, 10 + ((b.s * 7 + b.d * 13 + i * 31) % 9) + (R.gold[b.row] === b.col ? 8 * skill : 0));
@@ -323,7 +324,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   }
   if (m.want) { const q = ahead(T, c.s, m.want.s); if (q < 1) m.want = null; else want = m.want.d; }
   for (const [s, d, w] of m.shy || []) if (ahead(T, c.s, s) > 0 && Math.abs(want - d) < w) want = d + (c.d >= d ? w : -w) * (Math.abs(d + (c.d >= d ? w : -w)) > half - 0.8 ? -1 : 1);
-  for (const o of cars) { if (o === c) continue; const q = ahead(T, c.s, o.s); if (q > 1 && q < 11 && o.v < c.v + 1 && Math.abs(want - o.d) < 2.5) { want = o.d + (c.d >= o.d ? 2.7 : -2.7); break; } } // overtake
+  if (!off) for (const o of cars) { if (o === c) continue; const q = ahead(T, c.s, o.s); if (q > 1 && q < 11 && o.v < c.v + 1 && Math.abs(want - o.d) < 2.5) { want = o.d + (c.d >= o.d ? 2.7 : -2.7); break; } } // overtake
   let quick = 4;
   if (R.road.length && !c.done) { // oncoming and slow traffic: the free lane with most room, judged by how soon they meet
     const bad = []; for (const [v, o] of R.road) { const q = o.s - c.s, rel = c.v - o.v * v.dir; if (q < -v.len / 2 - 1 || rel < 2 || q / rel > 1.1 + skill * 0.8 || Math.abs(o.d) > half + 1.5) continue; if (m.road !== v.id && !(m.seenRoad ||= {})[v.id]) { m.seenRoad[v.id] = 1; if (r() > 0.93 + skill * 0.06) m.road = v.id; } if (m.road !== v.id) bad.push([o.d, v.wide / 2 + c.spec.size[1] / 2 + 0.45 + (1 - skill) * 0.4, q / rel]); }
@@ -332,7 +333,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   if (R.works && !c.done) { const w = R.works, q = w.a - c.s; if (q < 55 + skill * 40 && c.s < w.b + 2 && (want - w.edge) * w.side > -1.6) { want = -w.side * clamp(Math.abs(want), 1.8, half - 1.4); quick = 6; } }
   want = clamp(want, -half + 1.2, half - 1.2); m.d = (m.d ?? c.d) + (want - (m.d ?? c.d)) * Math.min(1, DT * quick);
   const tx = p.x + p.rx * m.d, tz = p.z + p.rz * m.d, err = angDiff(Math.atan2(tx - c.x, tz - c.z), c.mv);
-  let bend = 0; for (let a = 4; a < 34; a += 5) bend += T.at(c.s + a).k * 5; // turn over the next stretch
+  let bend = 0; for (let a = 4; a < 34; a += 5) bend += on(a).k * 5; // turn over the next stretch
   m.wait = Math.max(0, (m.wait || 0) - DT); const was = m.hold;
   if (!c.drift) m.hold = !c.rug && !m.wait && skill > 0.3 && Math.abs(bend) > 0.9 && Math.abs(err) > 0.1 && Math.sign(bend) === Math.sign(err);
   else if (Math.abs(bend) < 0.16 || Math.sign(bend) !== -c.drift || c.d * -c.drift > p.half - 0.5) m.hold = false;

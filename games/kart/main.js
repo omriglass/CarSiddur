@@ -338,7 +338,7 @@ let MB_, ms; const map = $("map"), mc = map.getContext("2d"); function mapFrame(
 // x grows to the left when looking along +z, so the map mirrors x to match what the driver sees
 const mp = (x, z) => [112 - (x - (MB_.x0 + MB_.x1) / 2) * ms, 88 - (z - (MB_.z0 + MB_.z1) / 2) * ms];
 function drawMap() {
-  mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); if (!T.open) mc.closePath(); mc.lineJoin = "round";
+  mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); if (!T.open) mc.closePath(); for (const C of T.cuts) C.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); mc.lineJoin = "round";
   mc.lineWidth = 15; mc.strokeStyle = "rgba(60,200,230,.22)"; mc.stroke(); mc.lineWidth = 8; mc.strokeStyle = "#0b1a20"; mc.stroke(); mc.lineWidth = 5; mc.strokeStyle = "#a9ecf7"; mc.stroke();
   const dot = (o, col, r, edge = "#15181b") => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 2.5; mc.strokeStyle = edge; mc.stroke(); };
   if (G.solo) dot(ghostAt(G.me.t), "#b9b1a4", 8);

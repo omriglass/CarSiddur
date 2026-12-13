@@ -42,7 +42,7 @@ export function newCar(track, spec, slot = 0) {
   return {
     spec, x: p.x + p.rx * side, z: p.z + p.rz * side, th: p.th, mv: p.th, v: 0, st: 0,
     drift: 0, charge: 0, boost: 0, bk: 1, level: 0, hop: 0, held: false, hit: 0, safe: 0, slow: 0, kx: 0, kz: 0, knock: 0, band: 1, bump: 0, rug: false, wrong: 0,
-    i: p === undefined ? 0 : Math.floor(s / track.ds), s, d: side, lap: 0, prog: s - (track.open ? track.start : track.len), t: 0, laps: [], lapStart: 0, done: false,
+    i: track.idx(s), s, d: side, lap: 0, prog: s - (track.open ? track.start : track.len), t: 0, laps: [], lapStart: 0, done: false,
   };
 }
 
@@ -90,7 +90,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) { // a shorter dt = 
 
   // where are we on the track
   const q = track.locate(c.x, c.z, c.i); c.i = q.i; c.d = q.d;
-  const ds = q.s - c.s, move = track.open ? ds : ds > track.len / 2 ? ds - track.len : ds < -track.len / 2 ? ds + track.len : ds;
+  const ds = track.open ? track.flat(q.s) - track.flat(c.s) : q.s - c.s, move = track.open ? ds : ds > track.len / 2 ? ds - track.len : ds < -track.len / 2 ? ds + track.len : ds;
   c.s = q.s; c.prog += move;
   const hand = q.d > 0 ? 1 : 0; c.rug = Math.abs(q.d) > q.p.half + 0.6 + q.p.ex[hand];
   // the border of the mat: slide along it, never stop dead
@@ -104,7 +104,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) { // a shorter dt = 
     c.mv = fwd + side * 0.06 * (fwd === q.p.th ? 1 : -1); // a nudge back inwards
     c.th += angDiff(c.mv, c.th) * 0.16;
   }
-  if (track.open && c.s > track.len - 8) { c.v *= 0.8; c.s = Math.min(c.s, track.len - 4); } // the end of the road
+  if (track.open && c.i < track.N && c.s > track.len - 8) { c.v *= 0.8; c.s = Math.min(c.s, track.len - 4); } // the end of the road
   c.wrong = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 ? c.wrong + dt : 0;
 
   // laps: progress only counts forward, so driving back and forth over the line gives nothing

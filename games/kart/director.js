@@ -28,7 +28,7 @@ export function makeDirector({ G, T, R, hopY, highY, angDiff, fmt, title, people
     if (cut.kind === "side") return { pos: at(2.5 - k * 1.1 - tow * 0.6, e * (6.2 + tow * 0.6), 1.5), target: at(0.6 - tow * 0.6, 0, 0.9), fov: 0.82 };
     if (cut.kind === "front") return { pos: at(10.5 - k * 0.5, e * 2.4, 1.9), target: at(-2, 0, 1), fov: 0.72 };
     if (cut.kind === "heli") return { pos: at(-15 - tow, e * 7, 15), target: at(7, 0, 0), fov: 0.78 };
-    if (!cut.at || Math.hypot(cut.at[0] - c.x, cut.at[2] - c.z) > 75) { const q = T.on(c.s + 42, e * (T.def.half + 2.6)); cut.at = [q.x, 2.6, q.z]; } const far = Math.hypot(cut.at[0] - c.x, cut.at[2] - c.z); return { pos: cut.at, target: [c.x, 0.9 + up, c.z], fov: clamp(9 / Math.max(8, far), 0.16, 0.95) }; // a camera beside the road that follows with its lens
+    if (!cut.at || Math.hypot(cut.at[0] - c.x, cut.at[2] - c.z) > 75) { const w = T.at(c.s + 42), q = T.on(c.s + 42, e * (w.cut ? w.half : T.def.half + 2.6)); cut.at = [q.x, 2.6, q.z]; } const far = Math.hypot(cut.at[0] - c.x, cut.at[2] - c.z); return { pos: cut.at, target: [c.x, 0.9 + up, c.z], fov: clamp(9 / Math.max(8, far), 0.16, 0.95) }; // a camera beside the road that follows with its lens
   };
   V.start = (i) => { cut.i = i; cut.kind = "front"; cut.t = 0; cut.at = null; cut.a = G.race.cars[i].th; V.cold = 0; };
   /** The table beside the picture: [colour, name, a person drives it, filmed now, time at the finish], in order, and how far it still is. */

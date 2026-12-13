@@ -3,7 +3,7 @@
 // know (single trees, colours of crops, how a house looks) is invented by rule and always comes out the same.
 // The road is cut into chunks of CH metres and every mesh belongs to the nearest one, so that only what is near is drawn.
 import { MB, MAT, SUN, rgb } from "./gl.js";
-import { TREES, TOWN, townSheet } from "./pictures.js"; import { cityStreet, cityHouse, schoolYard, portals } from "./city.js";
+import { TREES, TOWN, townSheet } from "./pictures.js"; import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const W = [1, 1, 1], UP = [0, 1, 0], CH = 220, SEE = 760, KIND = { euca: 14, acacia: 12, cypress: 13, oak: 11, bush: 3.4, shady: 14 }, hyp = Math.hypot;
 const rnd = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 let TALL = 1024; // height of the picture of walls and signs: a place with a city in it has one twice as high
@@ -109,6 +109,7 @@ export function buildLand(R, T, photos, shared) {
   for (let x = base.x0; x < base.x1; x += 128) for (let z = base.z0; z < base.z1; z += 128) cellOf(x, z, 128);
 
   // ---------- houses ----------
+  const signs = [], sign = (text, kind) => { const k = signs.findIndex((q) => q[0] === text); if (k >= 0) return "sign" + k; if (signs.length >= 16) return null; signs.push([text, kind]); return "sign" + (signs.length - 1); };
   const ctx = { R, T, M, P, N, h, v, at, town, gap, taken, onPad, nearRing, lit, piece, home, plant, tree, shade, rnd, yard, E, pave, inside, polys, KIND, nearest, sideOf, joins };
   const TINT = [W, [1, 0.97, 0.9], [0.97, 0.98, 1], [1, 0.94, 0.86], [0.95, 0.9, 0.84]], groundLow = (L) => Math.min(...L.map(([x, z]) => R.groundAt(x, z)));
   M.houses.forEach((a, n) => {
@@ -119,6 +120,7 @@ export function buildLand(R, T, photos, shared) {
     if (kind === "tower") { // a concrete water tower: a slim shaft and a wide tank on top (the place is real, the shape is the usual one)
       const r = Math.max(3.4, Math.sqrt(area / Math.PI)), c = rgb(0xcfc8b8), d = rgb(0xb8b1a1), k = rgb(0x4c4a45); level(m.solid, cx, cz, (mb) => { mb.cyl(cx, 8, cz, r * 0.46, 16, c, "y", r * 0.42, 16).cyl(cx, 17.3, cz, r * 0.42, 2.6, d, "y", r * 1.02, 20).cyl(cx, 21.2, cz, r * 1.02, 5.2, c, "y", r * 1.02, 20).cyl(cx, 24, cz, r * 1.09, 0.4, d, "y", r * 1.09, 20).cyl(cx, 24.7, cz, r * 1.02, 1, c, "y", r * 0.2, 20).cyl(cx, 27.4, cz, 0.06, 5, k, "y", 0.03, 5); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.2832; mb.cyl(cx + Math.cos(a) * r * 1.02, 21.2, cz + Math.sin(a) * r * 1.02, 0.16, 5.2, d, "y", 0.16, 4); } for (const y of [4.5, 8, 11.5]) for (const e of [0, 3.1416]) mb.box(cx + Math.cos(e) * r * 0.43, y, cz, 0.35, 0.9, 0.5, k); }); shade(m.dark, cx, cz, r * 1.6, r * 1.6, r); return;
     }
+    if (kind === "mall") return mallHouse(Object.assign(ctx, { sign }), { L, E, tris, cx, cz, q, m, seed, area });
     if (urban && (kind === "flats" || kind === "school")) return cityHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
     if (area < 9) return; const sink = Math.max(0, R.groundAt(cx, cz) - groundLow(L)) + 0.3;
     level(m.built, cx, cz, (mb) => {
@@ -190,10 +192,12 @@ export function buildLand(R, T, photos, shared) {
   for (const w of M.poles) { let was = null; for (let i = 0; i + 1 < w.length; i += 2) { const x = w[i], z = w[i + 1], nx = w[i + 2] ?? x, nz = w[i + 3] ?? z, px = w[i - 2] ?? x, pz = w[i - 1] ?? z, th = Math.atan2(nx - px, nz - pz), c = Math.cos(th), s = Math.sin(th), m = home(x, z), g0 = R.groundAt(x, z); level(m.solid, x, z, (mb) => { mb.cyl(x, 5.2, z, 0.17, 10.4, rgb(0x6f5a44), "y", 0.12, 6); const ax = [c, 0, -s], bar = (y, l) => mb.quad([x - ax[0] * l, y, z - ax[2] * l], [x + ax[0] * l, y, z + ax[2] * l], [x + ax[0] * l, y + 0.16, z + ax[2] * l], [x - ax[0] * l, y + 0.16, z - ax[2] * l], rgb(0x4d4034), null, [s, 0, c]).quad([x - ax[0] * l, y, z - ax[2] * l], [x + ax[0] * l, y, z + ax[2] * l], [x + ax[0] * l, y + 0.16, z + ax[2] * l], [x - ax[0] * l, y + 0.16, z - ax[2] * l], rgb(0x4d4034), null, [-s, 0, -c]); bar(9.7, 1.1); });
       const tip = [-1, 0, 1].map((e) => [x + c * e, g0 + (e ? 9.95 : 10.5), z - s * e]); if (was) tip.forEach((t, k) => level(m.solid, x, z, (mb) => { const o = was[k], l = hyp(t[0] - o[0], t[2] - o[2]), sag = Math.min(3, l * 0.022); for (let j = 0; j < 5; j++) { const pt = (u) => [o[0] + (t[0] - o[0]) * u, o[1] + (t[1] - o[1]) * u - sag * 4 * u * (1 - u) - g0, o[2] + (t[2] - o[2]) * u], a = pt(j / 5), b = pt((j + 1) / 5), up = (q) => [q[0], q[1] + 0.05, q[2]]; for (const e of [1, -1]) mb.quad(a, b, up(b), up(a), [0.09, 0.09, 0.09], null, [c * e, 0, -s * e]); } })); was = tip; } }
   // signs
-  const signs = [], sign = (text, kind) => { const k = signs.findIndex((q) => q[0] === text); if (k >= 0) return "sign" + k; if (signs.length >= 16) return null; signs.push([text, kind]); return "sign" + (signs.length - 1); }, name = sign("המרוץ להגשמה", "g"), over = sign("סיום", "g"); if (M.yard === "nursery") sign("משתלה", "g"); if (M.yard === "school") sign("בית ספר|אתגרי העתיד", "w");
+  const name = sign("המרוץ להגשמה", "g"), over = sign("סיום", "g"); if (M.yard === "nursery") sign("משתלה", "g"); if (M.yard === "school") sign("בית ספר|אתגרי העתיד", "w");
   const board = (s, side, off, text, kind, w = 2.4, up = 2, hgt = w * 0.375) => { const k = sign(text, kind); if (!k) return; const p = T.at(s), [x, , z] = at(p, side * off), c = Math.cos(p.th), n = Math.sin(p.th), Q = (u, y, t) => [x + u * c + t * n, y, z - u * n + t * c]; level(piece(p).built, x, z, (mb) => { for (const u of [-0.62, 0.62]) block(mb, ...Q(u * w, 0, 0.08), 0.06, up + hgt * 2 - 0.1, 0.06, p.th, "tin"); for (const e of [1, -1]) face(mb, Q(w * e, up, -0.02 * e), Q(-w * e, up, -0.02 * e), Q(-w * e, up + hgt * 2, -0.02 * e), Q(w * e, up + hgt * 2, -0.02 * e), [-n * e, 0, -c * e], e > 0 ? k : "tin"); }); };
   const where = (x, z) => { const q = T.locate(x, z); return { s: q.s, d: q.d, far: hyp(q.p.x - x, q.p.z - z) }; }, spots = []; for (const [x, z, name] of M.stops) { const q = where(x, z); if (q.far < 70 && name) spots.push({ ...q, name }); }
   for (const name of new Set(spots.filter((q) => /^צומת/.test(q.name)).map((q) => q.name))) { const L = spots.filter((q) => q.name === name), s = L.reduce((a, q) => a + q.s, 0) / L.length; if (s - 110 > T.start + 60) board(s - 110, 1, v + 1.8, name, "g", 2.7); }
+  for (const C of T.cuts) { const p = C.pts[Math.round((C.gate1 - C.s0) / C.ds)], [x, , z] = at(p, -C.hand * (C.half + 1)), c = Math.cos(p.th), n = Math.sin(p.th), Q = (u, y, t) => [x + u * c + t * n, y, z - u * n + t * c]; board(C.from - 60, C.hand, h + (town[T.idx(C.from)] ? 3.6 : T.verge + 1.8), "קניון מור|קיצור דרך", "y", 2.4); // before it, and an arrow board where the roads part
+    level(piece(T.at(C.from)).built, x, z, (mb) => { for (const e of [1, -1]) { for (const u of [0.5, -0.5]) face(mb, Q(u + 0.5, 0.5, -0.04 * e), Q(u - 0.5, 0.5, -0.04 * e), Q(u - 0.5, 1.5, -0.04 * e), Q(u + 0.5, 1.5, -0.04 * e), [-n * e, 0, -c * e], e > 0 ? "chevron" : "tin"); } for (const u of [-0.8, 0.8]) block(mb, ...Q(u, 0, 0.1), 0.05, 1.5, 0.05, p.th, "tin"); }); }
   board(T.start + 24, 1, v + 2, `${D.name.split("–").pop().trim()}|${(T.run / 1000).toFixed(1)} ק״מ`, "g", 2.7); for (const w of water) if (w.name) board(w.s - 26, 1, v + 1.4, w.name, "b", 1.7, 1.6);
   for (const [x, z, name, kind] of M.labels) { const q = where(x, z); if (/[א-ת]/.test(name) && /village|town|hospital|townhall|cemetery/.test(kind) && q.far < 330 && !signs.some((k) => k[0] === name)) board(Math.max(T.start + 40, q.s - 30), Math.sign(q.d) || 1, v + 2.2, name, "w", 2, 1.7); }
   // bus stops: a shelter with a bench, on the side where the map has it

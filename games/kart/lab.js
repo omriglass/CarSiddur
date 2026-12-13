@@ -12,7 +12,7 @@ export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, bu
     let best = 0; for (let i = 0, from = 0; i < T.N * 2; i++) { if (Math.abs(T.pts[i % T.N].k) > 0.0065) from = i + 1; else if (i - from > best) { best = i - from; L.home = (from % T.N) * T.ds; } } L.home += 18;
   }
   const rivals = () => G.race.cars.map((_, i) => i).filter((i) => i !== G.race.me);
-  function put(c, s, d) { const q = T.on(s, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: Math.floor(q.s / T.ds) % T.N, prog: s - T.len, lap: 1, v: 29, roll: 0, item: null, fuel: 0, mem: { d, act: 1e9 } }); }
+  function put(c, s, d) { const q = T.on(s, d); Object.assign(c, { x: q.x, z: q.z, th: q.th, mv: q.th, s: q.s, d, i: T.idx(q.s), prog: s - T.len, lap: 1, v: 29, roll: 0, item: null, fuel: 0, mem: { d, act: 1e9 } }); }
   function run(power = L.power) {
     if (power !== L.power) L.view = ["train", "hole"].includes(power) && !L.them ? "front" : "chase";
     L.power = power; L.t = 0; L.fired = false; L.shot = false; const R = (G.race = newRace(T, { me: G.car, seed: 5, level: "mid" })); R.calm = R.auto = true; R.boxes = []; R.cans = []; R.urea.back = 1e9;
