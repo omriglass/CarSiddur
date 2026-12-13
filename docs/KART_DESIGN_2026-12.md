@@ -416,7 +416,7 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   from open height data (AWS Terrain Tiles); the hills on the horizon are drawn 2.6 times too high, the Hadera chimneys 2.2 times.
 - **What is invented by rule** (always the same): single trees, crops, straw rolls, how a house looks (tiled home, flat roof with solar
   heater, shed, coop, by the kind of area), the shape of the water tower, the open yellow gate.
-- **What is bent for racing**: the road is 16 m wide, bends are never tighter than 22 m, one-way streets may be driven the wrong way, a
+- **What is bent for racing**: the road is 12 m wide (owner: 16 m looked too wide), crates stand three in a row, bends are never tighter than 22 m, one-way streets may be driven the wrong way, a
   roundabout is passed on one side, houses too near the road move back.
 - **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
   dashcam film taken by us would be the way to make single buildings recognisable.
@@ -424,4 +424,7 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   `node games/tools/map/build.mjs <id>`: writes `kart/maps/<id>.js` (about 270 KB, loaded only when picked) and the list for the menu.
   Then `node games/kart/sim.test.mjs 60 <id>`. Source data is cached in `.debug/geo/`.
 - The map data is under the ODbL: the credit in the track sheet must stay.
-- Balance: on the long straights the fast cars win more (Bruno 25%, Tosia 5% of 400 races); the powers are tuned on the circuit.
+- **Help for who is behind** (owner: through the items, `RULES.help`): from 30 m behind the leader, growing up to 200 m: any crate may hold the
+  car's own power (up to half of them), more jerrycans come out of crates, and a fuel boost lasts up to 60% longer. Same for people and
+  computer drivers. The person's car itself never gets faster. Before it 22% of road races were won by a car that started in the back half of the grid, with it about 32%.
+- Each car has a small trim of its top speed, one for the circuit (`even`) and one for roads (`road`), so each wins about one race in eight.

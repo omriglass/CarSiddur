@@ -20,6 +20,6 @@ for (const [id, def] of Object.entries(ALL)) {
   for (let i = 0; i < RACES; i++) { const q = run(T, { seed: 100 + i }); assert.equal(q.R.done.length, 8, "everyone finishes"); rug += q.rug / 8; q.R.done.forEach((k, p) => (sum[q.R.cars[k].spec.id] = (sum[q.R.cars[k].spec.id] || 0) + p + 1)); const w = q.R.cars[q.R.done[0]]; wins[w.spec.id] = (wins[w.spec.id] || 0) + 1; if (q.R.done[0] > 3) fromBack++; first += w.doneAt; spread += q.R.cars[q.R.done[7]].doneAt - w.doneAt; for (const k in q.n) N[k] = (N[k] || 0) + q.n[k]; }
   for (const s of CARS) console.log(" ", s.id.padEnd(8), "wins", ((100 * (wins[s.id] || 0)) / RACES).toFixed(1) + "%", "average place", (sum[s.id] / RACES).toFixed(2));
   console.log("  winner", (first / RACES).toFixed(1) + "s", "last", "+" + (spread / RACES).toFixed(1) + "s", "won from the back half", ((100 * fromBack) / RACES).toFixed(0) + "%", "off road per car", (rug / RACES).toFixed(1) + "s"); console.log("  per race", Object.entries(N).map(([k, v]) => k + " " + (v / RACES).toFixed(1)).join(", "));
-  if (RACES >= 400) for (const s of CARS) { const w = (wins[s.id] || 0) / RACES; const [lo, hi] = T.open ? [0.04, 0.27] : [0.07, 0.18]; /* a real road has long straights, so fast cars fit it better; the powers are tuned on the circuit */ assert(w > lo && w < hi, `${s.name} wins ${(w * 100).toFixed(1)}% of the races`); }
+  if (RACES >= 400) for (const s of CARS) { const w = (wins[s.id] || 0) / RACES; assert(w > 0.07 && w < 0.19, `${s.name} wins ${(w * 100).toFixed(1)}% of the races`); }
 }
 console.log("ok");
