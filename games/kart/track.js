@@ -51,6 +51,7 @@ export function buildTrack(def, step = 2) {
   // where the paving is wider than the road, and what stops a car: ex = metres more [left, right], wall = how far one may go [left, right] (def.edge: [control point, ex left, ex right, wall left, wall right])
   const V = def.half + (def.verge || 0) - 1, E = new Map((def.edge || []).map(([k, ...e]) => [k, e])), none = [0, 0, V, V]; for (const p of pts) { p.ex = [0, 0]; p.wall = [V, V]; }
   if (E.size) for (let i = 0, k = 0; i < N; i++) { const p = pts[i]; while (k < n - 2 && cum[(k + 1) * 24] < p.s) k++; const a = E.get(k) || none, b = E.get(k + 1) || none, u = Math.min(1, (p.s - cum[k * 24]) / (cum[(k + 1) * 24] - cum[k * 24])), m = (c) => a[c] + (b[c] - a[c]) * u; p.ex = [m(0), m(1)]; p.wall = [m(2), a[3] === undefined && b[3] === undefined ? V : (a[3] ?? V) + ((b[3] ?? V) - (a[3] ?? V)) * u]; }
+  if (def.land?.dirt) { const L = def.land.dirt; for (const p of pts) p.dirt = L[Math.round((p.s / len) * (L.length - 1))] === "1"; } // a field track: gravel and dust
   const start = def.start || 0, run = open ? def.goal - start : len, T = { def, name: def.name, laps: def.laps, verge: def.verge, pts, N, ds, len, open, start, run, goal: start + run, part: open ? run / 3 : len };
   // Short cuts: def.cuts = [{ half, verge, from, to, line }]. A car in one has a progress s beyond the end of the road (from s0 on) and a point index from i0 on, so
   // whatever is thrown, laid or aimed in there stays in there; T.flat turns such an s into the same amount of progress on the road itself.

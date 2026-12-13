@@ -187,9 +187,9 @@ function after() {
   const R0 = G.race, me = R0.me; if (!TV) { const th = G.me.done ? null : threat(R0, me); if (th && (!G.warn || G.warn.kind !== th.kind)) { if (th.kind === "traffic") A.sfx.horn(); else A.sfx.warn(); } G.warn = th; }
   R0.cars.forEach((c, i) => {
     const n = G.n + i, slide = c.drift || (c.hit > 0 && c.v > 6); if (c.drift && n % 2 === 0) puff(c, 0.75, [0.72, 0.7, 0.67], 0.7); if (c.level && n % 2 === 0) puff(c, 0.13, c.level === 2 ? [1, 0.3, 0.5] : [1, 0.66, 0.2], 0.3, false, true);
-    else if (c.rug && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
+    else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
     if (c.smoke && n % (c.smoke === 2 ? 4 : 12) === 0) puff(c, c.smoke === 2 ? 2.4 : 1.1, [0.13, 0.13, 0.14], c.smoke === 2 ? 1.7 : 0.9, true);
-    marks(c, i, slide && !c.rug && highY(c, F) <= 0);
+    marks(c, i, slide && !c.rug && !T.at(c.s).dirt && highY(c, F) <= 0);
   });
   for (const h of R0.shots) if (G.n % 3 === 0 && h.life < RULES.mudLife - 0.25) G.parts.push({ x: h.x, y: h.y, z: h.z, vx: Math.sin(h.th) * h.v * 0.7, vy: 0.5, vz: Math.cos(h.th) * h.v * 0.7, t: 0.35, life: 0.35, s: 0.2, tint: [0.3, 0.2, 0.12], fall: 16 }); // drops fly on with the ball, so that your own car never drives through them
 }
