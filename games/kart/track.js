@@ -42,6 +42,9 @@ export function buildTrack(def, step = 2) {
     p.rx = -p.tz; p.rz = p.tx; // right-hand side
   }
   for (let i = 0; i < N; i++) { const a = pts[nth(i - 3, N)], b = pts[nth(i + 3, N)]; pts[i].k = angDiff(b.th, a.th) / (6 * ds); } // + = bends left
+  // where the paving is wider than the road, and what stops a car: ex = metres more [left, right], wall = how far one may go [left, right]
+  const V = def.half + (def.verge || 0) - 1, E = new Map((def.edge || []).map(([k, ...e]) => [k, e])), none = [0, 0, V]; for (const p of pts) { p.ex = [0, 0]; p.wall = [V, V]; }
+  if (E.size) for (let i = 0, k = 0; i < N; i++) { const p = pts[i]; while (k < n - 2 && cum[(k + 1) * 24] < p.s) k++; const a = E.get(k) || none, b = E.get(k + 1) || none, u = Math.min(1, (p.s - cum[k * 24]) / (cum[(k + 1) * 24] - cum[k * 24])), m = (c) => a[c] + (b[c] - a[c]) * u; p.ex = [m(0), m(1)]; p.wall[0] = m(2); }
   const start = def.start || 0, run = open ? def.goal - start : len, T = { def, name: def.name, laps: def.laps, verge: def.verge, pts, N, ds, len, open, start, run, goal: start + run, part: open ? run / 3 : len };
   T.wrap = (s) => (open ? Math.max(0, Math.min(len - 0.01, s)) : wrap(s, len));
   T.nth = (i) => pts[nth(i, N)];

@@ -416,8 +416,16 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   from open height data (AWS Terrain Tiles); the hills on the horizon are drawn 2.6 times too high, the Hadera chimneys 2.2 times.
 - **What is invented by rule** (always the same): single trees, crops, straw rolls, how a house looks (tiled home, flat roof with solar
   heater, shed, coop, by the kind of area), the shape of the water tower, the open yellow gate.
-- **What is bent for racing**: the road is 12 m wide (owner: 16 m looked too wide), crates stand three in a row, bends are never tighter than 22 m, one-way streets may be driven the wrong way, a
-  roundabout is passed on one side, houses too near the road move back.
+- **What is bent for racing**: the road is 12 m wide (owner: 16 m looked too wide), crates stand three in a row, bends are never tighter than 13.5 m, one-way streets may be driven the wrong way, houses too
+  near the road move back.
+- **Junctions and roundabouts** (owner: they did not look like the real thing, and the gate road meets route 574 at a right angle): a sharp turn
+  stays sharp, with the asphalt of the crossing road beside it, so it reads as a junction and not as a bend. A roundabout is a full ring with
+  an island (kerb, low hill, olives, arrow boards); the race goes round its right side, the island is solid. Side roads open out where they
+  join, without paint, and are closed off with red and white plastic barriers. The build writes where the paving is wider than 12 m and
+  where the island stops a car (`edge`, read by `track.js` as `p.ex` / `p.wall`). Rings are a little larger than the real ones.
+- **Looking from the air** (`fly.js`): track sheet → "סיור מהאוויר", or `?fly=1&track=<id>`. Follows the road on its own, with a slider for the
+  place, three speeds and three heights; or freely by finger, mouse or keys. No race runs meanwhile.
+- **Open:** the long straights are dull (owner agrees, 2026-12-13); what to do about them is not decided.
 - **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
   dashcam film taken by us would be the way to make single buildings recognisable.
 - **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then

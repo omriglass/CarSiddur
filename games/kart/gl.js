@@ -174,11 +174,11 @@ void main(){
   vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.8 + SUNC * s * 0.95)), 1.0);
  #elif M == 11
   float rowed; base = landAt(big, mid, dry, lush, rowed); n = normalize(vN + vec3((mid.r - 0.5) * 0.4, 0.0, (mid.b - 0.5) * 0.4)); vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.85 + SUNC * s * 0.95)), 1.0);
- #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along
+ #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along; vCol = how much paint: all, edge lines, middle line
   float d = abs(vUV.x), s = vUV.y, soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
   float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.98, 0.98, 1.0) * (0.16 + lum * 0.72) * (0.82 + 0.3 * big.g);
   float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); // patches
-  float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = vCol.r * max(edge, dash) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
+  float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = vCol.r * max(edge * vCol.g, dash * vCol.b) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
   tar = mix(tar, vec3(0.84, 0.83, 0.78), line);
   float t = d - uHalf + (mid.b - 0.5) * 1.3, on = smoothstep(0.2, -0.12, t);
   vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.35, 0.6, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;

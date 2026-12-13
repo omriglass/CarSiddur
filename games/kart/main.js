@@ -5,7 +5,7 @@ import { RULES, LEVELS, newRace, stepRace, threat, highY, ahead } from "./race.j
 import { INFO, ITEMS, POWERS, SPECIALS } from "./powers.js";
 import { makeEffects } from "./effects.js";
 import { makeIcons } from "./icons.js";
-import { makeLab } from "./lab.js";
+import { makeLab } from "./lab.js"; import { makeFly } from "./fly.js";
 import { buildDash } from "./dash.js";
 import { makePodium } from "./podium.js";
 import { buildWorld, buildBits } from "./meshes.js";
@@ -70,7 +70,7 @@ addEventListener("keydown", (e) => {
   if (/^Arrow|^Space$/.test(e.code)) e.preventDefault(); if (e.repeat) return; A.unlock(); keys.add(e.code);
   if (e.code === "Escape" && $("help").classList.contains("open")) { help(false); return; }
   if (G.mode === "menu" && /^Arrow(Left|Right)$/.test(e.code)) pick(e.code === "ArrowLeft" ? 1 : -1);
-  if (LAB.on) return; if (e.code === "Enter") { if (G.mode === "menu" || G.mode === "podium") go(); else if (G.mode === "end") start(true); } if (e.code === "Escape" && G.mode !== "menu") menu(); if (e.code === "KeyX" || e.code === "Enter") press.item = true; if (e.code === "ArrowUp" || e.code === "KeyW") press.fuel = true;
+  if (LAB.on) return; if (e.code === "Enter") { if (G.mode === "menu" || G.mode === "podium") go(); else if (G.mode === "end") start(true); } if (e.code === "Escape" && G.mode !== "menu") menu(); if (e.code === "Space" && G.mode === "fly") $("flyGo").click(); if (e.code === "KeyX" || e.code === "Enter") press.item = true; if (e.code === "ArrowUp" || e.code === "KeyW") press.fuel = true;
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 function readInput() {
@@ -80,7 +80,7 @@ function readInput() {
   return inp;
 }
 
-let shown = {}; // what the display says now
+const FLY = makeFly({ T, R, $, keys, toStage, S }); let shown = {}; // what the display says now
 // ---------- race ----------
 // solo = against the clock, with the echo of your best run; otherwise eight cars with items and fuel
 const G = { mode: "menu", solo: false, level: store.get("level", "mid"), track: LISTED.some((t) => t.id === store.get("track", "karkur")) ? store.get("track", "karkur") : "mat1", nick: tidy(store.get("nick", "")), bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1), ready: false, was: new Map(), car: clamp(store.get("car", 3), 0, CARS.length - 1), race: null, me: null, prev: [], vis: [], ghost: null, rec: [], count: 0, acc: 0, dt: DT, parts: [], cam: { a: 0, fov: CAM.fov }, t: 0, auto: Q.has("auto") };
@@ -99,7 +99,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")
 /** The first echo, until there is a best run of your own: a decent computer driver does it in advance. */
 function botGhost() { const q = newRace(T, { grid: [3], solo: true, level: "mid" }), c = q.cars[0], pts = []; let n = 0; while (!c.done && c.t < 300) { if (n++ % REC === 0) pts.push(pt(c)); stepRace(q, {}); } pts.push(pt(c)); return { car: 3, time: c.t, pts, bot: true }; }
 const pt = (c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.th.toFixed(3), +c.prog.toFixed(1)];
-function setMode(m) { G.mode = m; stage.className = (m === "race" ? "race" : m === "end" ? "race end" : m === "podium" ? "race end podium" : "menu") + (G.solo ? " solo" : ""); if (m !== "race") { shown = {}; if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0; A.motor(0, false); $("pad").style.display = "none"; steerId = null; touchSteer = 0; driftIds.clear(); } }
+function setMode(m) { G.mode = m; if (m !== "fly") FLY.stop(); stage.className = (m === "fly" ? "fly" : m === "race" ? "race" : m === "end" ? "race end" : m === "podium" ? "race end podium" : "menu") + (G.solo ? " solo" : ""); if (m !== "race") { shown = {}; if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0; A.motor(0, false); $("pad").style.display = "none"; steerId = null; touchSteer = 0; driftIds.clear(); } }
 /** m = a race with friends: the same cars, places and chance on every phone */
 function start(solo = false, m = null, slot = 0) {
   const want = m ? m.track || "mat1" : G.track; if (want !== trackId && !LAB.on) { say("טוען את המסלול…", 1e5, true); return void useTrack(want).catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true)).then(() => { if (want === trackId && (!m || (ROOM.race && !ROOM.race.out))) { say("", 0); start(solo, m, slot); ROOM.begun(); } }); }
@@ -296,7 +296,8 @@ function drawPicker(dt) {
 }
 function draw(dt) {
   R.time = G.t; R.rush = 0; env.land = false; if (G.mode === "menu") { R.cold = 0; R.hole = null; } if (G.mode === "menu") { drawPicker(dt); R.end(); return; } if (G.mode === "podium") { drawPodium(dt); return; }
-  env.land = !!land; const scene = land || world, u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
+  env.land = !!land; if (G.mode === "fly") { const w = land || world; R.cold = 0; R.hole = null; R.begin(FLY.camera(dt), { ...env, far: 820 }); if (R.fx >= 3) { R.mirror(true); w.drawTall(); R.mirror(false); } w.draw(); R.end(); return; }
+  const scene = land || world, u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
   const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return (TV ? (o) => TV.soften(o, a, u) : (o) => o)(dash({ ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }, G.vis[i])); })), me = cars[TV ? TV.focus() : race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
   R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); if (TV) R.rush *= 0.4; R.begin(TV ? TV.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
   if (R.fx >= 3) { R.mirror(true); scene.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } scene.draw();
@@ -443,6 +444,6 @@ $("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => she
 $("castAddr").textContent = CAST.address; field("roomField", (v) => ROOM.join(v)); field("castCode", (v) => ROOM.move(v)); $("roomShare").style.display = navigator.share ? "" : "none"; $("roomShare").onclick = () => navigator.share({ title: "המרוץ להגשמה", text: `בואו למרוץ! חדר ${ROOM.code}`, url: new URL(`./?room=${ROOM.code}`, location.href).href }).catch(() => {});
 if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
 roomUi(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) { ROOM.join(Q.get("room")); if (!G.nick) sheet("room", true); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?")); }
-window.__kart = { useTrack, land: () => land, CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
-$("trackBtn").onclick = () => sheet("tracks", true); $("tracksX").onclick = () => sheet("tracks", false);
-if (!TV) { menu(); pickTrack(Q.get("track") || G.track); } if (Q.has("lab")) useTrack("mat1").then(() => LAB.start()); requestAnimationFrame(frame);
+window.__kart = { FLY, useTrack, land: () => land, CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
+const fly = async () => { sheet("tracks", false); await useTrack(G.track); keys.clear(); setMode("fly"); FLY.start(); }; $("flyBtn").onclick = fly; $("flyX").onclick = menu; $("trackBtn").onclick = () => sheet("tracks", true); $("tracksX").onclick = () => sheet("tracks", false);
+if (!TV) { menu(); pickTrack(Q.get("track") || G.track); } if (Q.has("fly")) fly(); if (Q.has("lab")) useTrack("mat1").then(() => LAB.start()); requestAnimationFrame(frame);

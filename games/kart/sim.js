@@ -92,9 +92,9 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) { // a shorter dt = 
   const q = track.locate(c.x, c.z, c.i); c.i = q.i; c.d = q.d;
   const ds = q.s - c.s, move = track.open ? ds : ds > track.len / 2 ? ds - track.len : ds < -track.len / 2 ? ds + track.len : ds;
   c.s = q.s; c.prog += move;
-  c.rug = Math.abs(q.d) > q.p.half + 0.6;
+  const hand = q.d > 0 ? 1 : 0; c.rug = Math.abs(q.d) > q.p.half + 0.6 + q.p.ex[hand];
   // the border of the mat: slide along it, never stop dead
-  const lim = q.p.half + track.verge - 1;
+  const lim = q.p.wall[hand];
   if (Math.abs(q.d) > lim) {
     const side = Math.sign(q.d), over = Math.abs(q.d) - lim;
     c.x -= q.p.rx * side * over; c.z -= q.p.rz * side * over; c.d = side * lim;
