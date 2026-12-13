@@ -377,16 +377,24 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 
 **Decided (owner):** in single-player the phone stays the game; the TV shows the race for everybody else in the room.
 
-- The TV opens `<address>/tv` and shows a QR code and a 4-digit code. Scanning it, or the button "טלוויזיה" in the menu, joins the room.
+- The TV opens `<address>/tv` and shows a QR code and a 4-digit code. Scanning it, or the button "שידור" in the menu, joins the room.
 - The phone sends the race 20 times a second (`cast.js`); the TV (`tv.js`) simulates nothing. It plays about 0.15 s later, draws the same
   world, and a director chooses whom to film and from where: mostly the player, cutting to golden powers, hits and the finish.
 - The map, the standings, the car picker and the podium show on the TV as well. Both sides reconnect by themselves.
 - Rooms (`room.js`) only pass messages on. Today `tools/serve.mjs` runs them on the home network; on the internet the same class needs
   the Worker in `games/cloudflare/` (see below), **not deployed yet**. On the app's own `/extras/` the two buttons are hidden.
 - **Published 2026-12-13** (owner's go-ahead): https://kart.carsiddur.workers.dev, Worker `kart` on the same Cloudflare account as the app, free plan. Update: `npx wrangler@4 deploy` in `games/cloudflare`.
-- Cast button (owner 2026-12-12: TV browsers are cumbersome): in the "טלוויזיה" sheet, on https in Chrome for Android or a computer.
-  It opens our `?tv` page on a Chromecast through DashCast, a free public receiver. Not tried on a real Chromecast yet. iPhones have no
+- Cast button (owner 2026-12-12: TV browsers are cumbersome): in the "שידור" sheet, on https in Chrome for Android or a computer.
+  It opens our `?tv` page on a Chromecast through DashCast, a free public receiver. iPhones have no
   such button in any browser.
+- **A TV that cannot draw it gets video** (owner 2026-12-13: "rasterize before sending"). The owner's bedroom Chromecast (Chrome 90, WebGL 1)
+  showed black; simplified 3D ran there at 1 picture a second. Now a TV without WebGL 2, or one that stays under 26 pictures a second on the
+  lowest settings, loads only `screen.js`: a video and the words over it. The phone that leads draws the director's picture (`director.js`,
+  shared with `tv.js`) a second time at 960 × 540, 30 a second, and sends it straight over the home network (`film.js`, WebRTC, VP8, 4 Mbit/s;
+  the room only introduces the two). Measured there: 30 a second at this size, 18 at 1280 × 720. If the host leaves, the next phone films.
+  Phone and TV must be on the same Wi-Fi. A phone that cannot keep up films 20 a second. `?tv=1234&film` forces it.
+- Menu (owner 2026-12-13): sound is an icon, "שידור" instead of "טלוויזיה", no "נגד השעון" button, flags to choose: the three painted ones, blue,
+  green, red, white, black (the computer's cars keep the other colours); the bar at the bottom is one row.
 
 ### Friends (2026-12-13)
 

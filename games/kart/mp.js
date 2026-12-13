@@ -7,7 +7,7 @@ import { DT } from "./sim.js";
 /** A nickname as it may be shown: short, one line. */
 export const tidy = (t) => String(t ?? "").replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 14);
 export const randomCode = () => String(1000 + Math.floor(Math.random() * 9000));
-/** hooks: changed(), begin(setup), end(list), tv(m) — what the page does about it */
+/** hooks: changed(), begin(setup), end(list), eyes(m): a TV that wants video — what the page does about it */
 export function makeRoom({ G, CARS, F, hooks }) {
   const M = { code: null, me: 0, phones: [], tv: 0, players: new Map(), status: null, race: null, off: 0 }, mail = []; let net = null, best = 1e9, n = 0, opening = false, beat = 0;
   const now = () => performance.now() + M.off, all = (m, skip) => net?.send(m, "P", skip);
@@ -33,6 +33,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       if (m.phones[0] !== M.phones[0]) best = 1e9; const came = m.phones.filter((p) => !M.phones.includes(p)), first = !M.me, tvs = M.tv; M.me = m.you; M.phones = m.phones; M.tv = m.tv; M.status = "on"; for (const p of [...M.players.keys()]) if (!m.phones.includes(p)) M.players.delete(p);
       if (first || came.length) { const p = mine(); M.players.set(M.me, p); all({ k: "me", id: M.me, ...p }); if (M.race && M.boss()) all(busy()); else if (!M.race && M.phones[0] === m.you) all({ k: "idle" }); } if (first) { best = 1e9; sound(); } owners(); hooks.changed(tvs < m.tv); return;
     }
+    if (m.k === "eyes" || m.k === "answer") return hooks.eyes(m);
     if (m.k === "move") { if (!M.race) M.join(m.code); return; }
     if (m.k === "me") { M.players.set(m.id, { car: m.car, flag: m.flag, nick: tidy(m.nick), ready: !!m.ready, bots: +m.bots || 0, track: String(m.track || "mat1"), out: !!m.out }); if (m.car === G.car && m.id < M.me && !M.race && G.mode !== "race") hooks.move(M.free(G.car, 1)); owners(); return hooks.changed(); }
     if (m.k === "ping") { if (m.to === M.me) all({ k: "pong", to: m.by, c: m.c, h: now() }); return; }

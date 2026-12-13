@@ -18,11 +18,14 @@ const shomer = (g, w, h) => {
   for (const [t, x, r] of [["חזק", 42, 0.12], ["ואמץ", -42, -0.12]]) { g.save(); g.translate(x, 104); g.rotate(r); g.fillText(t, 0, 0); g.restore(); }
   g.restore();
 };
-const plain = (id, name, color) => ({ id, name, color });
+/** own: only the computer drivers use it, so that every car keeps its own colour on the map. */
+const plain = (id, name, color, own = false) => ({ id, name, color, own });
 export const FLAGS = [
   { id: "israel", name: "דגל ישראל", color: 0x3f7fd0, paint: israel }, { id: "shomer", name: "השומר הצעיר", color: 0xc8161d, paint: shomer, fringe: 0xf0c040 }, { id: "pride", name: "דגל הגאווה", color: 0xff8c00, paint: pride },
-  plain("blue", "כחול", 0x2f6fc4), plain("green", "ירוק", 0x57a639), plain("yellow", "צהוב", 0xf0b429), plain("red", "אדום", 0xd8433b), plain("purple", "סגול", 0x8a4fc0), plain("pink", "ורוד", 0xf06a9a), plain("orange", "כתום", 0xf07f2e), plain("teal", "טורקיז", 0x1fa39a), plain("white", "לבן", 0xffffff), plain("black", "שחור", 0x23262b),
+  plain("blue", "כחול", 0x2f6fc4), plain("green", "ירוק", 0x57a639), plain("yellow", "צהוב", 0xf0b429, true), plain("red", "אדום", 0xd8433b), plain("purple", "סגול", 0x8a4fc0, true), plain("pink", "ורוד", 0xf06a9a, true), plain("orange", "כתום", 0xf07f2e, true), plain("teal", "טורקיז", 0x1fa39a, true), plain("white", "לבן", 0xffffff), plain("black", "שחור", 0x23262b),
 ];
+/** What a person can choose from. */
+export const CHOICE = FLAGS.filter((f) => !f.own);
 export function flagCanvas(f, w = 384, h = 256) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
   if (f.paint) f.paint(g, w, h); else { g.fillStyle = "#" + f.color.toString(16).padStart(6, "0"); g.fillRect(0, 0, w, h); }

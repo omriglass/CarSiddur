@@ -2,6 +2,13 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<script>
+/* old browsers (an older Chromecast has one of 2021): a missing function, and lengths measured by the stage. There the stage always fills the window */
+for (const K of [Array, String, Float32Array]) if (!K.prototype.at) Object.defineProperty(K.prototype, "at", { value(n) { return this[n < 0 ? this.length + n : n]; }, configurable: true, writable: true });
+const G2 = CanvasRenderingContext2D.prototype; G2.createConicGradient ||= function (a, x, y) { return this.createLinearGradient(x, y - 90, x, y + 90); };
+G2.roundRect ||= function (x, y, w, h, r) { r = Math.min(Array.isArray(r) ? r[0] : r || 0, w / 2, h / 2); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
+if (!CSS.supports("width", "1cqw")) document.addEventListener("DOMContentLoaded", () => { for (const s of document.querySelectorAll("style")) s.textContent = s.textContent.replace(/([0-9.])cqw/g, "$1vw").replace(/([0-9.])cqh/g, "$1vh"); });
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>המרוץ להגשמה</title>
 <style>
@@ -50,11 +57,12 @@
   #menu h1{margin:0;white-space:nowrap;text-shadow:0 1px 10px #000c;font-size:28px;font-weight:900;font-style:italic;line-height:1.1}
   #menu .mid{flex:1;display:flex;align-items:center;justify-content:space-between;min-height:0}
   .arrow{font-size:40px;line-height:1;width:60px;height:84px;border:1px solid var(--edge);border-radius:16px;background:var(--pane);box-shadow:var(--bevel);text-shadow:0 2px 3px #000;direction:ltr} button:active{filter:brightness(1.3);transform:translateY(1px)}
-  #card{background:var(--pane);border:1px solid var(--edge);box-shadow:var(--bevel),0 14px 34px #000b;border-radius:16px;padding:9px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:7px 16px;align-items:center}
-  #name{font-size:26px;font-weight:900;line-height:1.1;min-width:150px} #name small{display:block;font-size:12.5px;font-weight:500;opacity:.8}
-  #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;font-size:13px;font-weight:500} #stats u{display:block;height:9px;margin-top:3px;border-radius:5px;background:#020304;box-shadow:var(--well);overflow:hidden} #stats u::before{content:"";display:block;height:100%;width:var(--w);background:repeating-linear-gradient(90deg,#0000 0 9px,#000b 9px 11px),linear-gradient(#ffe3a3,#ffa81f 50%,#c96a05);box-shadow:0 0 8px #ff9d1c}
-  #flags{grid-column:1/3;display:flex;gap:6px;min-width:0} #flags button{flex:1 1 0;max-width:46px;min-width:0;aspect-ratio:3/2;border:0;border-radius:3px;padding:0;overflow:hidden;box-shadow:0 0 0 1px #000,0 2px 5px #000a;position:relative} #flags button::after{content:"";position:absolute;inset:0;background:linear-gradient(170deg,#fff6,#0000 45%,#0004)} #flags canvas{display:block;width:100%;height:100%} #flags button.sel{box-shadow:0 0 0 2px #14181c,0 0 0 4px var(--amber)}
-  .starts{grid-column:3;grid-row:1/3;display:grid;gap:7px} .starts .alt{padding:6px 12px;font-size:15px}
+  #card{background:var(--pane);border:1px solid var(--edge);box-shadow:var(--bevel),0 14px 34px #000b;border-radius:14px;padding:6px 12px;display:flex;gap:16px;align-items:center}
+  #name{font-size:22px;font-weight:900;line-height:1.1;white-space:nowrap} #name small{display:block;font-size:11.5px;line-height:1.2;font-weight:500;opacity:.8;white-space:normal;max-width:190px}
+  #stats{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:12px;line-height:1.15;font-weight:500;min-width:0} #stats u{display:block;height:6px;margin-top:1px;border-radius:5px;background:#020304;box-shadow:var(--well);overflow:hidden} #stats u::before{content:"";display:block;height:100%;width:var(--w);background:repeating-linear-gradient(90deg,#0000 0 9px,#000b 9px 11px),linear-gradient(#ffe3a3,#ffa81f 50%,#c96a05);box-shadow:0 0 8px #ff9d1c}
+  #flags{display:grid;grid-template-columns:repeat(4,33px);gap:5px 6px} #flags button{aspect-ratio:3/2;border:0;border-radius:3px;padding:0;overflow:hidden;box-shadow:0 0 0 1px #000,0 2px 5px #000a;position:relative} #flags button::after{content:"";position:absolute;inset:0;background:linear-gradient(170deg,#fff6,#0000 45%,#0004)} #flags canvas{display:block;width:100%;height:100%} #flags button.sel{box-shadow:0 0 0 2px #14181c,0 0 0 4px var(--amber)}
+  .starts{display:flex;gap:7px;align-items:center} .starts .alt{padding:9px 12px;font-size:15px;white-space:nowrap} .starts .go{white-space:nowrap}
+  #mute svg{width:22px;height:22px;display:block} #mute path:not(:first-child){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round} #mute .no,#mute.off .on{display:none} #mute.off .no{display:inline} #mute.off{opacity:1}
   .row{display:flex;gap:10px;align-items:center;justify-content:space-between} .row button{white-space:nowrap;flex:none}
   .go{font-size:24px;font-weight:900;border:1px solid #5c3200;border-radius:12px;background:var(--lit);box-shadow:var(--litglow),0 4px 12px #0009;text-shadow:0 1px 0 #fff8;color:#1c1204;padding:10px 34px}
   .alt,.metal{font-size:16px;border:1px solid var(--edge);border-radius:10px;background:var(--pane);box-shadow:var(--bevel);text-shadow:0 1px 2px #000;padding:9px 14px}
@@ -66,8 +74,8 @@
   .tile .long{font-size:8.500px}
   .labCard{position:absolute;bottom:8px;left:max(10px,var(--sl));width:292px;background:var(--pane);box-shadow:var(--bevel);border-radius:14px;padding:8px 12px;font-size:17px} .labCard i{font-style:normal;color:var(--amber);font-size:14px} .labCard p{margin:2px 0 7px;font-size:13.500px;font-weight:500;line-height:1.25;min-height:34px} .labCard .row{gap:6px;justify-content:space-between;flex-wrap:wrap} .labCard .metal{font-size:14px;padding:5px 11px} .labCard .seg button{font-size:13px;padding:4px 8px}
   .labAct{position:absolute;right:222px;bottom:16px;width:160px;height:90px} .round{font-weight:700;color:var(--ink);width:62px;height:62px;right:94px;bottom:0;font-size:14px} .round.big{width:82px;height:82px;right:0;font-size:17px}
-  @container (max-width:740px){#menu h1{font-size:18px!important} #levels button{padding:6px 7px!important;font-size:13px!important} #menu .row .alt{font-size:13px;padding:8px 8px} #menu .row{gap:5px}}
-  @container (max-height:375px){#menu{padding-top:8px;padding-bottom:8px;gap:4px} #menu h1{font-size:20px} #card{padding:6px 10px;gap:5px 12px} #name{font-size:21px;min-width:140px} .arrow{height:70px;width:54px} .go{font-size:20px;padding:10px 22px} #levels button{padding:6px 9px;font-size:14px} .alt{font-size:14px;padding:8px 10px} .row{gap:7px}}
+  @container (max-width:740px){#menu h1{font-size:18px!important} #levels button{padding:6px 7px!important;font-size:13px!important} #menu .row .alt{font-size:13px;padding:8px 8px} #menu .row{gap:5px} #card{gap:10px} #name small{max-width:136px} #flags{grid-template-columns:repeat(4,27px)} .starts .alt{padding:8px 9px} .go{padding:10px 15px}}
+  @container (max-height:375px){#menu{padding-top:8px;padding-bottom:8px;gap:4px} #menu h1{font-size:20px} #card{padding:5px 10px;gap:13px} #name{font-size:20px} .arrow{height:70px;width:54px} .go{font-size:19px;padding:8px 16px} #levels button{padding:6px 9px;font-size:14px} .alt{font-size:14px;padding:8px 10px} .row{gap:7px}}
   #end{position:absolute;inset:0;display:none;place-items:center;background:#0a0c0e80} .end #end{display:grid}
   #end>div{background:var(--pane);box-shadow:var(--bevel),0 20px 50px #000c;border:1px solid var(--edge);border-radius:16px;padding:18px 26px;min-width:320px;text-align:center} #end h2{margin:0 0 4px;font-size:32px;font-weight:900;font-style:italic} #end p{margin:4px 0 14px;font-weight:500}
   .podium #end{display:block;background:none} .podium #end>div{position:absolute;top:50%;transform:translateY(-50%);right:max(14px,var(--sr));width:296px;min-width:0;padding:12px 16px} .podium #end h2{font-size:27px} .podium #end p{margin:4px 0 10px} .podium .table{grid-template-columns:1fr;grid-template-rows:repeat(8,auto);gap:2px;font-size:15px} .podium .row button{padding-inline:12px} .podium #tags{display:block!important}
@@ -84,6 +92,7 @@
   .many{gap:3px!important;font-size:11px!important} .many span,.many b{padding:2px 7px!important;gap:4px!important} .many u::after{font-size:10px!important} #party.many span:not(.ok) u::after{content:"…"}
   @container (max-height:375px){.sheet>div{padding:8px 16px;gap:5px;font-size:15px} .sheet h2{font-size:18px} #roomCode{font-size:40px;margin:0 0 4px} #roomQr{width:112px;height:112px} #nick{font-size:17px;padding:5px 10px}}
   #trackList{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:56cqh;overflow:auto} #trackList button{background:#10161a;border:2px solid #2c343a;border-radius:12px;padding:6px;color:inherit;font:inherit;text-align:center} #trackList button.sel{border-color:#ffb347;box-shadow:0 0 12px #ff9d1c60} #trackList canvas{width:100%;height:auto;display:block} #trackList p{margin:2px 0 4px;font-size:13px;line-height:1.35} #trackBtn::before{content:"מסלול: ";opacity:.65} #trackBtn.off{pointer-events:none;opacity:.7}
+  #film{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
   .tv #party,.tv .sheet{display:none!important}
   #tvWait,#board,#tvLap,#tvName{display:none} .tv .hud,.tv #quit,.tv #menu,.tv #end,.tv #help,.tv #pad,.tv #tuneBtn{display:none!important} .tv{cursor:none}
   .tv.wait #tvWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:5cqw;background:linear-gradient(90deg,#0b0e11f2,#0b0e11a6)} #tvWait h1{font-size:5.4cqw;margin:0 0 2cqw;line-height:1} #tvWait p{font-size:2.1cqw;margin:.7cqw 0;font-weight:600} #tvCode{font:900 7.5cqw/1 monospace;letter-spacing:.7cqw;color:#ffcf7a;text-shadow:0 0 2cqw #ff9d1c80;direction:ltr;display:block;text-align:right} #qr{width:22cqw;height:22cqw;border-radius:1.2cqw;box-shadow:0 0 0 .3cqw #000,0 1cqw 3cqw #000}
@@ -107,17 +116,17 @@
   <button id="quit">יציאה</button>
   <div id="msg"></div>
   <div id="menu">
-    <div class="row"><h1>המרוץ להגשמה</h1><div id="levels" role="group" aria-label="רמת קושי"></div><div class="row"><button class="alt" id="castBtn">טלוויזיה</button><button class="alt" id="howBtn">איך משחקים</button><button class="alt" id="mute"></button></div></div>
+    <div class="row"><h1>המרוץ להגשמה</h1><div id="levels" role="group" aria-label="רמת קושי"></div><div class="row"><button class="alt" id="castBtn">שידור</button><button class="alt" id="howBtn">איך משחקים</button><button class="alt" id="mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4.5V4.5L7 9z" fill="currentColor"/><path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.2a8 8 0 0 1 0 11.6"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div></div>
     <div class="row" id="lobby"><button class="alt" id="trackBtn" title="בחירת מסלול"></button><div class="seg" id="bots"><span>נהגי מחשב</span><button id="botsLess" aria-label="פחות נהגי מחשב">−</button><b id="botsN"></b><button id="botsMore" aria-label="עוד נהגי מחשב">+</button></div><div id="party"></div></div>
     <div class="mid"><button class="arrow" id="prev" aria-label="הרכב הקודם">›</button><button class="arrow" id="next" aria-label="הרכב הבא">‹</button></div>
-    <div id="card"><div id="name"></div><div id="stats"></div><div class="starts"><button class="go" id="go">למרוץ</button><button class="alt" id="friends">עם חברים</button><button class="alt" id="clock">נגד השעון</button></div><div id="flags"></div></div>
+    <div id="card"><div id="name"></div><div id="stats"></div><div class="starts"><button class="go" id="go">למרוץ</button><button class="alt" id="friends">עם חברים</button></div><div id="flags"></div></div>
   </div>
   <div id="lab"></div>
   <div id="end"><div><h2 id="eT"></h2><p id="eP"></p><div class="row"><button class="alt" id="back">החלפת רכב</button><button class="go" id="again">שוב</button></div></div></div>
   <p id="flyHint">גוררים כדי להסתכל · שתי אצבעות או חיצים כדי לזוז · צביטה, גלגלת או Q/E לגובה</p><div id="fly"><button class="alt" id="flyX">יציאה</button><button class="alt" id="flyGo"></button><button class="alt" id="flySpeed"></button><button class="alt" id="flyHigh"></button><input id="flyBar" type="range" min="0" max="1000" step="1" value="0" aria-label="מקום לאורך המסלול"><span id="flyAt" dir="rtl"></span></div>
   <div id="board"></div><div id="tvLap"></div><div id="tvName"></div>
-  <div id="tvWait"><div><h1>המרוץ להגשמה</h1><p>סורקים עם הטלפון ומשחקים,</p><p>או במשחק: כפתור ״טלוויזיה״ והקוד</p><span id="tvCode"></span><p id="tvHint"></p></div><canvas id="qr"></canvas></div>
-  <div id="room" class="sheet"><div><div class="row"><h2>מרוץ עם חברים</h2><button class="alt" id="roomX">סגירה</button></div><label class="row" id="nickRow">הכינוי שלך: <input id="nick" maxlength="14" autocomplete="off" placeholder="נדב המלך"></label>
+  <div id="tvWait"><div><h1>המרוץ להגשמה</h1><p>סורקים עם הטלפון ומשחקים,</p><p>או במשחק: כפתור ״שידור״ והקוד</p><span id="tvCode"></span><p id="tvHint"></p></div><canvas id="qr"></canvas></div>
+  <div id="room" class="sheet"><div><div class="row"><h2>מרוץ עם חברים</h2><button class="alt" id="roomX">סגירה</button></div><label class="row" id="nickRow">הכינוי שלך: <input id="nick" maxlength="14" autocomplete="off" placeholder="פפו המלך"></label>
     <div class="row" id="roomIn"><div><p>סורקים, או מקלידים את הקוד. עד שמונה טלפונים:</p><div id="roomCode"></div><div class="row"><button class="alt" id="roomShare">שליחת קישור</button><button class="alt" id="roomOut">יציאה מהחדר</button></div></div><canvas id="roomQr"></canvas></div>
     <div class="row" id="roomNewRow"><button class="go" id="roomNew">פתיחת חדר</button><label id="roomType">או קוד של חדר: <input id="roomField" class="code" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="קוד החדר"></label></div><div id="roomList"></div><p class="state" id="roomState"></p></div></div>
   <div id="tracks" class="sheet"><div><div class="row"><h2>בחירת מסלול</h2><div class="row"><button class="alt" id="flyBtn">סיור מהאוויר</button><button class="alt" id="tracksX">סגירה</button></div></div><div id="trackList"></div><p class="state">מפות: © OpenStreetMap contributors · גבהים: AWS Terrain Tiles</p></div></div>
@@ -125,6 +134,9 @@
   <div id="help"><div class="row"><h2>איך משחקים</h2><div class="row"><button class="alt" id="labBtn">מגרש ניסויים</button><button class="alt" id="helpX">סגירה</button></div></div><div id="helpBody"></div></div>
   <button id="tuneBtn">tune</button><div id="tune"></div>
 </div>
-<script type="module" src="./main.js"></script>
+<script type="module">
+const q = new URLSearchParams(location.search); // a TV without modern graphics only plays video (screen.js)
+import(q.has("tv") && (q.has("film") || !document.createElement("canvas").getContext("webgl2")) ? "./screen.js" : "./main.js");
+</script>
 </body>
 </html>

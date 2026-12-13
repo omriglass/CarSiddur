@@ -307,6 +307,11 @@ export function createRenderer(canvas, photos, post = true) {
     R.width = Math.max(2, Math.round(w * R.dpr)); R.height = Math.max(2, Math.round(h * R.dpr));
     canvas.width = R.width; canvas.height = R.height; gl.viewport(0, 0, R.width, R.height); if (post) targets();
   };
+  /** A second picture, w × h, for the TV: what is drawn from here to aside() lands in the lower left corner of the canvas, to be copied before the game's own picture covers it. */
+  let main = null, side = null; R.aside = (w, h) => {
+    if (!w) { if (post) side = { T, w: R.width, h: R.height }; T = main.T; R.width = main.w; R.height = main.h; return; }
+    main = { T, w: R.width, h: R.height }; R.width = w; R.height = h; if (post) { T = side?.T || null; if (side?.w !== w || side.h !== h) targets(); }
+  };
   const pack = (v) => { const D = new Float32Array(v.length * 14); for (let i = 0, k = 0; i < v.length; i++, k += 14) { const { p, n, o, c, u } = v[i]; D[k] = p[0]; D[k + 1] = p[1]; D[k + 2] = p[2]; D[k + 3] = n[0]; D[k + 4] = n[1]; D[k + 5] = n[2]; if (o) { D[k + 6] = o[0]; D[k + 7] = o[1]; D[k + 8] = o[2]; } D[k + 9] = c[0]; D[k + 10] = c[1]; D[k + 11] = c[2]; if (u) { D[k + 12] = u[0]; D[k + 13] = u[1]; } } return D; };
   R.upload = (mb) => { const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, pack(mb.v), gl.STATIC_DRAW); R.lastMesh = null; return { buf, count: mb.v.length }; };
   R.free = (m) => { if (m?.buf) gl.deleteBuffer(m.buf); R.lastMesh = null; };
