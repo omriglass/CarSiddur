@@ -405,3 +405,23 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
   that path is written ("שידור למסך", shown only where the browser offers it, https only) but untested on a real Chromecast.
 - Mud: wipers clean the windscreen in four strokes.
 
+### Real places (2026-12-13)
+
+Owner: tracks on real roads round Givat Haviva, same realistic look, recognisable, and later any place at all. First one: **גבעת חביבה – צומת כרכור**, 4.1 km.
+
+- **An open road**, not a lap: one race from start to finish; instead of the lap the screen says "עוד X ק״מ". The old circuit stays. The
+  host picks the track in the room; the TV and the other phones load the same one.
+- **What is real** (OpenStreetMap): the line of the road, every side road, junction, roundabout and traffic light, outlines of some 650 houses,
+  fields, woods, orchards, streams, power lines, bus stops, names on the signs, the water tower. Heights of the ground and the skyline come
+  from open height data (AWS Terrain Tiles); the hills on the horizon are drawn 2.6 times too high, the Hadera chimneys 2.2 times.
+- **What is invented by rule** (always the same): single trees, crops, straw rolls, how a house looks (tiled home, flat roof with solar
+  heater, shed, coop, by the kind of area), the shape of the water tower, the open yellow gate.
+- **What is bent for racing**: the road is 16 m wide, bends are never tighter than 22 m, one-way streets may be driven the wrong way, a
+  roundabout is passed on one side, houses too near the road move back.
+- **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
+  dashcam film taken by us would be the way to make single buildings recognisable.
+- **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then
+  `node games/tools/map/build.mjs <id>`: writes `kart/maps/<id>.js` (about 270 KB, loaded only when picked) and the list for the menu.
+  Then `node games/kart/sim.test.mjs 60 <id>`. Source data is cached in `.debug/geo/`.
+- The map data is under the ODbL: the credit in the track sheet must stay.
+- Balance: on the long straights the fast cars win more (Bruno 25%, Tosia 5% of 400 races); the powers are tuned on the circuit.

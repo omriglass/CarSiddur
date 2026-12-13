@@ -1,5 +1,5 @@
 import { createRenderer, loadPhotos, rgb, MAT } from "./gl.js";
-import { TRACKS, buildTrack, angDiff } from "./track.js";
+import { TRACKS, buildTrack, roadOf, angDiff } from "./track.js"; import { ROADS } from "./maps/index.js"; import { buildLand } from "./land.js";
 import { CARS, FEEL, DT, hopY } from "./sim.js";
 import { RULES, LEVELS, newRace, stepRace, threat, highY, ahead } from "./race.js";
 import { INFO, ITEMS, POWERS, SPECIALS } from "./powers.js";
@@ -23,7 +23,8 @@ const CAM = { dist: 8.2, height: 3.7, ahead: 7, lag: 6.5, fov: 0.98 };
 const F = { ...FEEL, ...(Q.has("tune") ? store.get("feel", {}) : {}) };
 const env = { fog: rgb(0xb9b6b0), fogSun: rgb(0xf6d9a2), far: 520, half: 8 };
 
-const trackId = "mat1", T = buildTrack(TRACKS[trackId]);
+// T is one object for the whole page: choosing another track fills it with that one (useTrack). "mat1" = laps on the first track; the others are roads that exist.
+const T = buildTrack(TRACKS.mat1), LISTED = [{ id: "mat1", name: TRACKS.mat1.name, laps: TRACKS.mat1.laps, length: Math.round(T.len), line: TRACKS.mat1.pts.flat() }, ...ROADS]; let trackId = "mat1", land = null;
 $("msg").className = "small"; $("msg").textContent = "טוען…"; const photos = await loadPhotos().catch(() => null);
 let R; try { R = createRenderer($("gl"), photos); $("msg").textContent = ""; } catch (e) { $("msg").textContent = photos ? "המכשיר לא תומך בתלת־ממד" : "הטעינה נכשלה. כדאי לרענן"; throw e; }
 if (Q.has("fx")) R.fx = +Q.get("fx");
@@ -82,11 +83,16 @@ function readInput() {
 let shown = {}; // what the display says now
 // ---------- race ----------
 // solo = against the clock, with the echo of your best run; otherwise eight cars with items and fuel
-const G = { mode: "menu", solo: false, level: store.get("level", "mid"), nick: tidy(store.get("nick", "")), bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1), ready: false, was: new Map(), car: clamp(store.get("car", 3), 0, CARS.length - 1), race: null, me: null, prev: [], vis: [], ghost: null, rec: [], count: 0, acc: 0, dt: DT, parts: [], cam: { a: 0, fov: CAM.fov }, t: 0, auto: Q.has("auto") };
+const G = { mode: "menu", solo: false, level: store.get("level", "mid"), track: LISTED.some((t) => t.id === store.get("track", "karkur")) ? store.get("track", "karkur") : "mat1", nick: tidy(store.get("nick", "")), bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1), ready: false, was: new Map(), car: clamp(store.get("car", 3), 0, CARS.length - 1), race: null, me: null, prev: [], vis: [], ghost: null, rec: [], count: 0, acc: 0, dt: DT, parts: [], cam: { a: 0, fov: CAM.fov }, t: 0, auto: Q.has("auto") };
 let TV = null; // the TV that this page is
 const ROOM = makeRoom({ G, CARS, F, hooks: { // friends with phones, and the screens that watch
   changed: (tv) => { roomUi(); if (tv) CAST.hello(); else if (G.mode === "menu") CAST.menu(); }, move: (i) => { pick(i - G.car); say("הרכב הזה כבר נלקח", 1500, true); }, boss: () => CAST.hello(),
   begin: (m, slot) => start(false, m, slot), end: (list) => podium(list) } }), CAST = makeCast({ G, ROOM });
+/** Make a track the one that is driven. A real road is loaded and its world built, which takes a moment; one at a time is kept. */
+let loading = null; async function useTrack(id) {
+  if (!LISTED.some((t) => t.id === id)) id = "mat1"; while (loading) await loading; if (id === trackId) return; let done; loading = new Promise((r) => (done = r));
+  try { const def = id === "mat1" ? TRACKS.mat1 : roadOf((await import(`./maps/${id}.js`)).default); await new Promise((r) => setTimeout(r, 30)); land?.free(); land = null; const laps = { home: undefined }; Object.assign(T, laps, buildTrack(def)); if (id !== "mat1") land = buildLand(R, T, photos, world.tex); trackId = id; env.half = def.half; mapFrame(); } finally { loading = null; done(); }
+}
 const REC = 6; // a sample of the run every 6 steps = 10 a second
 const bestKey = () => `best.${trackId}`;
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
@@ -96,10 +102,11 @@ const pt = (c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.th.toFixed(3), +c.prog.t
 function setMode(m) { G.mode = m; stage.className = (m === "race" ? "race" : m === "end" ? "race end" : m === "podium" ? "race end podium" : "menu") + (G.solo ? " solo" : ""); if (m !== "race") { shown = {}; if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0; A.motor(0, false); $("pad").style.display = "none"; steerId = null; touchSteer = 0; driftIds.clear(); } }
 /** m = a race with friends: the same cars, places and chance on every phone */
 function start(solo = false, m = null, slot = 0) {
-  for (const id of ["room", "cast", "help"]) $(id).classList.remove("open");
+  const want = m ? m.track || "mat1" : G.track; if (want !== trackId && !LAB.on) { say("טוען את המסלול…", 1e5, true); return void useTrack(want).catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true)).then(() => { if (want === trackId && (!m || (ROOM.race && !ROOM.race.out))) { say("", 0); start(solo, m, slot); ROOM.begun(); } }); }
+  for (const id of ["room", "cast", "tracks", "help"]) $(id).classList.remove("open");
   G.solo = solo; G.net = !!m; G.race = m ? Object.assign(newRace(T, { me: m.grid[slot], grid: m.grid, people: m.grid.filter((k, i) => m.owner[i]), seed: m.seed, level: m.level }), { seed: m.seed }) : newRace(T, solo ? { me: G.car, grid: [G.car], solo: true } : { me: G.car, seed: Date.now() % 1e9, level: G.level, bots: Math.max(1, G.bots) }); G.race.auto = G.auto; G.me = G.race.cars[G.race.me]; G.race.cars.forEach((c, i) => (c.flag = m ? flagBy(m.flags[i]) : c === G.me ? G.flag : flagBy(c.spec.flag))); G.race.cars.forEach((c, i) => (c.nick = m ? tidy(m.names[i]) : c === G.me ? G.nick : ""));
   G.ghost = solo ? store.get(bestKey(), null) || botGhost() : null; G.vis = G.race.cars.map(() => ({ spin: 0 })); G.prev = G.race.cars.map((c) => ({ ...c })); G.rec = []; G.n = 0; G.count = 3.2; G.lastCount = 4; G.acc = 0; G.parts = []; G.gapT = 0; G.smoke = 0; G.flash = 0; G.shake = 0; G.ended = false; press.item = press.fuel = false;
-  G.cam.a = G.me.th; G.was.clear(); skid.count = 0; skidAt = 0; G.warn = null; $("feed").textContent = ""; buildGauge(G.me.spec.fuel); setMode("race"); if (!solo) readySplats(); CAST.race(); $("gap").textContent = !solo ? "" : G.ghost.bot ? "הבבואה: סיבוב היכרות" : "הבבואה: השיא שלך"; $("gap").className = "tag hud"; say("", 0); shown = {}; hud();
+  G.cam.a = G.me.th; G.was.clear(); skid.count = 0; skidAt = 0; G.warn = null; $("feed").textContent = ""; buildGauge(G.me.spec.fuel); setMode("race"); if (!solo) readySplats(); CAST.race(); $("gap").textContent = !solo ? "" : G.ghost.bot ? (T.open ? "הבבואה: נסיעת היכרות" : "הבבואה: סיבוב היכרות") : "הבבואה: השיא שלך"; $("gap").className = "tag hud"; say("", 0); shown = {}; hud();
 }
 function finish() {
   const c = G.me; G.ended = true;
@@ -107,7 +114,7 @@ function finish() {
     const old = store.get(bestKey(), null), best = !old || c.t < old.time, d = G.ghost.time - c.t; G.rec.push(pt(c));
     if (best && !G.auto) store.set(bestKey(), { car: G.car, time: c.t, pts: G.rec });
     $("eT").textContent = best ? "שיא חדש!" : d > 0 ? "ניצחון על הבבואה" : "הבבואה ניצחה";
-    $("eP").innerHTML = `זמן: <bdi dir="ltr">${fmt(c.t)}</bdi> · ההקפה הכי טובה: <bdi dir="ltr">${fmt(Math.min(...c.laps))}</bdi><br>${d > 0 ? "לפני" : "אחרי"} הבבואה ב־<bdi dir="ltr">${Math.abs(d).toFixed(2)}</bdi> שניות`;
+    $("eP").innerHTML = `זמן: <bdi dir="ltr">${fmt(c.t)}</bdi> ${T.open ? "" : ` · ההקפה הכי טובה: <bdi dir="ltr">${fmt(Math.min(...c.laps))}</bdi>`}<br>${d > 0 ? "לפני" : "אחרי"} הבבואה ב־<bdi dir="ltr">${Math.abs(d).toFixed(2)}</bdi> שניות`;
   } else {
     const k = G.race.done.indexOf(G.race.me) + 1; $("eT").textContent = k === 1 ? "מקום ראשון!" : `מקום ${k}`;
   }
@@ -288,11 +295,11 @@ function drawPicker(dt) {
   for (const c of cars) blob(c.m, { x: c.x, y: c.y + 0.02, z: c.z, yaw: c.yaw, alpha: 0.7 }); R.shadows(true); for (const c of cars) R.draw(c.m.far, { ...c, mat: MAT.cast, ground: c.y, alpha: 0.6, both: true }); R.shadows(false); for (const c of cars) drawCarModel(R, c.m, c);
 }
 function draw(dt) {
-  R.time = G.t; R.rush = 0; if (G.mode === "menu") { R.cold = 0; R.hole = null; } if (G.mode === "menu") { drawPicker(dt); R.end(); return; } if (G.mode === "podium") { drawPodium(dt); return; }
-  const u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
+  R.time = G.t; R.rush = 0; env.land = false; if (G.mode === "menu") { R.cold = 0; R.hole = null; } if (G.mode === "menu") { drawPicker(dt); R.end(); return; } if (G.mode === "podium") { drawPodium(dt); return; }
+  env.land = !!land; const scene = land || world, u = G.acc / G.dt, race = G.race, mid = (a, o) => (a ? { ...o, x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u), z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u), y: a.y === undefined ? o.y : lerp(a.y, o.y, u), th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u } : o); // moving things are drawn between two steps
   const cars = (G.now = race.cars.map((c, i) => { const a = G.prev[i]; return (TV ? (o) => TV.soften(o, a, u) : (o) => o)(dash({ ...mid(a, c), mv: a.mv + angDiff(c.mv, a.mv) * u, i0: i, alt: lerp(a.alt, c.alt, u), cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)) }, G.vis[i])); })), me = cars[TV ? TV.focus() : race.me], shots = race.shots.map((h) => mid(G.was.get(h.id), h)), hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)), minis = race.minis.map((h) => mid(G.was.get(h.id), h));
   R.rush = clamp((me.v - 30) / 26, 0, 0.5) + (me.boost > 0 ? 0.45 : 0) + (G.vis[race.me].glide ? 0.5 : 0); if (TV) R.rush *= 0.4; R.begin(TV ? TV.camera(dt, cars) : camera(dt, me), env); const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean), t = G.t, on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
-  if (R.fx >= 3) { R.mirror(true); world.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } world.draw();
+  if (R.fx >= 3) { R.mirror(true); scene.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } scene.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
   for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
   for (const h of hazards) if (h.kind === "tractor" && on(h, 260)) R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true }); FXS.shadows(cars, hazards); R.shadows(false);
@@ -320,11 +327,11 @@ function tags(P, dt) {
   });
 }
 const shadow1 = (b, s) => R.draw(M.shadow, { x: b.x, y: 0.045, z: b.z, s, mat: MAT.shade, tex: world.tex.round, alpha: 0.6, both: true });
-const map = $("map"), mc = map.getContext("2d"), MB_ = world.box, ms = Math.min(204 / (MB_.x1 - MB_.x0), 156 / (MB_.z1 - MB_.z0));
+let MB_, ms; const map = $("map"), mc = map.getContext("2d"); function mapFrame() { MB_ = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }; for (const p of T.pts) { MB_.x0 = Math.min(MB_.x0, p.x); MB_.x1 = Math.max(MB_.x1, p.x); MB_.z0 = Math.min(MB_.z0, p.z); MB_.z1 = Math.max(MB_.z1, p.z); } ms = Math.min(204 / (MB_.x1 - MB_.x0), 156 / (MB_.z1 - MB_.z0)); } mapFrame();
 // x grows to the left when looking along +z, so the map mirrors x to match what the driver sees
 const mp = (x, z) => [112 - (x - (MB_.x0 + MB_.x1) / 2) * ms, 88 - (z - (MB_.z0 + MB_.z1) / 2) * ms];
 function drawMap() {
-  mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); mc.closePath(); mc.lineJoin = "round";
+  mc.clearRect(0, 0, 224, 176); mc.beginPath(); T.pts.forEach((p, i) => { const [x, y] = mp(p.x, p.z); if (i) mc.lineTo(x, y); else mc.moveTo(x, y); }); if (!T.open) mc.closePath(); mc.lineJoin = "round";
   mc.lineWidth = 15; mc.strokeStyle = "rgba(60,200,230,.22)"; mc.stroke(); mc.lineWidth = 8; mc.strokeStyle = "#0b1a20"; mc.stroke(); mc.lineWidth = 5; mc.strokeStyle = "#a9ecf7"; mc.stroke();
   const dot = (o, col, r, edge = "#15181b") => { const [x, y] = mp(o.x, o.z); mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fillStyle = col; mc.fill(); mc.lineWidth = 2.5; mc.strokeStyle = edge; mc.stroke(); };
   if (G.solo) dot(ghostAt(G.me.t), "#b9b1a4", 8);
@@ -333,7 +340,7 @@ function drawMap() {
 }
 const set = (id, v, f = (el, x) => (el.textContent = x)) => { if (shown[id] !== v) { shown[id] = v; f($(id), v); } };
 function hud() {
-  const c = G.me, race = G.race; set("lap", `הקפה ${Math.min(Math.max(1, c.lap), T.laps)} מתוך ${T.laps}`); set("time", fmt(c.t)); DASH.speed(c.v * 3.6, c.boost > 0);
+  const c = G.me, race = G.race; set("lap", T.open ? (c.done ? "הגעת!" : `עוד ${(Math.max(0, T.run - Math.max(0, c.prog)) / 1000).toFixed(1)} ק״מ`) : `הקפה ${Math.min(Math.max(1, c.lap), T.laps)} מתוך ${T.laps}`); set("time", fmt(c.t)); DASH.speed(c.v * 3.6, c.boost > 0);
   set("drift", (inp.drift ? "on" : "") + (c.level ? " l" + c.level : ""), (el, v) => (el.className = "hud " + v));
   if (G.solo) { if (!c.done && c.t > 3 && G.t - G.gapT > 0.3) { G.gapT = G.t; const d = c.t - ghostTimeAt(c.prog), el = $("gap"); el.textContent = `${d <= 0 ? "לפני" : "אחרי"} הבבואה ב־${Math.abs(d).toFixed(1)} שנ׳`; el.className = "tag hud " + (d <= 0 ? "good" : "bad"); } }
   else {
@@ -368,7 +375,7 @@ function frame(now) {
   if (!document.hidden && dt < 0.1) { if (dt > 1 / 48) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 40) { slow = 0; lower(); } }
   draw(dt);
 }
-if (Q.has("tv")) TV = makeTv({ G, T, $, Q, stage, R, before, react, after, setMode, flagBy, SHOW, POD, say, hopY: (c) => hopY(c, F), highY: (c) => highY(c, F), angDiff, drawMap, fmt });
+if (Q.has("tv")) TV = makeTv({ useTrack, G, T, $, Q, stage, R, before, react, after, setMode, flagBy, SHOW, POD, say, hopY: (c) => hopY(c, F), highY: (c) => highY(c, F), angDiff, drawMap, fmt });
 document.addEventListener("visibilitychange", () => { if (document.hidden) A.motor(0, false); });
 
 // ---------- menu ----------
@@ -396,7 +403,16 @@ let swipe = null; $("menu").addEventListener("pointerdown", (e) => { swipe = e.t
 addEventListener("pointerup", (e) => { if (swipe === null) return; const d = toStage(e).x - swipe; swipe = null; if (G.mode === "menu" && !$("help").classList.contains("open") && Math.abs(d) > 40) pick(d > 0 ? 1 : -1); });
 $("go").onclick = go; $("clock").onclick = () => start(true); $("again").onclick = () => (G.solo ? start(true) : go()); $("back").onclick = menu; $("quit").onclick = menu; $("mute").onclick = () => { A.unlock(); A.setMuted(!A.isMuted()); menu(); };
 
-const LAB = makeLab({ G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: pick }); $("labBtn").onclick = () => { help(false); LAB.start(); };
+const LAB = makeLab({ G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: pick }); $("labBtn").onclick = async () => { help(false); await useTrack("mat1"); LAB.start(); };
+
+// ---------- which track ----------
+const trackOf = (id) => LISTED.find((t) => t.id === id) || LISTED[0];
+function pickTrack(id) { G.track = trackOf(id).id; store.set("track", G.track); ROOM.pick(); roomUi(); if (G.mode === "menu") useTrack(G.track).catch(() => {}); } // loaded while you choose a car
+for (const t of LISTED) {
+  const b = document.createElement("button"), c = document.createElement("canvas"), g = c.getContext("2d"), L = t.line; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < L.length; i += 2) { a0 = Math.min(a0, L[i]); a1 = Math.max(a1, L[i]); b0 = Math.min(b0, L[i + 1]); b1 = Math.max(b1, L[i + 1]); }
+  c.width = 260; c.height = 150; const k = Math.min(220 / (a1 - a0), 110 / (b1 - b0)), q = (i) => [130 - (L[i] - (a0 + a1) / 2) * k, 75 - (L[i + 1] - (b0 + b1) / 2) * k]; g.beginPath(); for (let i = 0; i < L.length; i += 2) g.lineTo(...q(i)); if (t.laps > 1) g.closePath(); g.lineJoin = g.lineCap = "round"; for (const [w, s] of [[13, "#0b1a20"], [7, "#ffcf7a"]]) { g.lineWidth = w; g.strokeStyle = s; g.stroke(); } for (const [i, s] of t.laps > 1 ? [] : [[0, "#7ee08a"], [L.length - 2, "#ff6a4d"]]) { g.beginPath(); g.arc(...q(i), 10, 0, 7); g.fillStyle = s; g.fill(); }
+  const p = document.createElement("p"); p.innerHTML = `<b></b><br>${t.laps > 1 ? `${t.laps} הקפות של ${(t.length / 1000).toFixed(1)} ק״מ` : `${(t.length / 1000).toFixed(1)} ק״מ, מהתחלה לסוף`}`; p.firstChild.textContent = t.name; b.append(c, p); b.dataset.id = t.id; b.onclick = () => { pickTrack(t.id); sheet("tracks", false); }; $("trackList").append(b);
+}
 
 // ---------- tuning panel (?tune=1) ----------
 if (Q.has("tune")) {
@@ -413,7 +429,7 @@ if (Q.has("tune")) {
 function go() { if (!ROOM.friends()) return start(false); if (ROOM.lead()) { if (!ROOM.race) ROOM.start(); } else if (!G.ready) { G.ready = true; ROOM.pick(); roomUi(); } }
 function roomUi() {
   const { code, status: s } = ROOM, n = ROOM.others(), lead = ROOM.lead() || !n, run = !!ROOM.race, text = run ? "מרוץ באמצע…" : lead ? (n ? `למרוץ! (${n + 1})` : "למרוץ") : G.ready ? "מחכים למארח/ת" : "זה הרכב שלי"; for (const id of ["go", "again"]) { $(id).textContent = id === "again" && !n ? "שוב" : text; $(id).disabled = !!n && ((!lead && G.ready) || run) && !(id === "again" && G.solo); }
-  $("clock").style.display = n ? "none" : ""; $("levels").classList.toggle("off", !lead); $("castBtn").classList.toggle("on", ROOM.tv > 0); $("friends").classList.toggle("on", n > 0);
+  $("clock").style.display = n ? "none" : ""; $("levels").classList.toggle("off", !lead); { const id = lead ? G.track : ROOM.leader()?.track || "mat1"; $("trackBtn").textContent = trackOf(id).name; $("trackBtn").classList.toggle("off", !lead); for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id); if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id).catch(() => {}); } $("castBtn").classList.toggle("on", ROOM.tv > 0); $("friends").classList.toggle("on", n > 0);
   const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q), wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length, row = ([p, q]) => `<span class="${p === ROOM.me ? "me" : ""}${q.out ? " out" : ""}${q.ready || p === ROOM.phones[0] ? " ok" : ""}"><i style="background:${hex((flagBy(q.flag) || FLAGS[0]).color)}"></i>${callIt(CARS[q.car] || CARS[0], q.nick)}<u></u></span>`;
   $("party").innerHTML = code && (n || ROOM.tv) ? `<b>חדר <bdi dir="ltr">${code}</bdi></b>` + (n ? who.map(row).join("") : "") : ""; $("roomList").innerHTML = who.map(row).join(""); for (const id of ["party", "roomList"]) $(id).classList.toggle("many", who.length > 4);
   const bots = code && n ? ROOM.bots() : Math.max(1, G.bots), most = CARS.length - Math.max(1, ROOM.phones.length); $("botsN").textContent = bots; $("bots").classList.toggle("off", !lead); $("botsLess").disabled = bots <= (n ? 0 : 1); $("botsMore").disabled = bots >= most;
@@ -427,5 +443,6 @@ $("friends").onclick = () => sheet("room", true); $("roomX").onclick = () => she
 $("castAddr").textContent = CAST.address; field("roomField", (v) => ROOM.join(v)); field("castCode", (v) => ROOM.move(v)); $("roomShare").style.display = navigator.share ? "" : "none"; $("roomShare").onclick = () => navigator.share({ title: "המרוץ להגשמה", text: `בואו למרוץ! חדר ${ROOM.code}`, url: new URL(`./?room=${ROOM.code}`, location.href).href }).catch(() => {});
 if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
 roomUi(); if (!TV && /^\d{4}$/.test(Q.get("room") || "")) { ROOM.join(Q.get("room")); if (!G.nick) sheet("room", true); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?")); }
-window.__kart = { CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
-if (!TV) menu(); if (Q.has("lab")) LAB.start(); requestAnimationFrame(frame);
+window.__kart = { useTrack, land: () => land, CAST, ROOM, TV: () => TV, podium, LAB, G, T, S, F, CAM, start, step, R };
+$("trackBtn").onclick = () => sheet("tracks", true); $("tracksX").onclick = () => sheet("tracks", false);
+if (!TV) { menu(); pickTrack(Q.get("track") || G.track); } if (Q.has("lab")) useTrack("mat1").then(() => LAB.start()); requestAnimationFrame(frame);

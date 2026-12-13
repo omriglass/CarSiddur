@@ -16,7 +16,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.taken = (i) => M.phones.some((p) => p !== M.me && M.players.get(p)?.car === i);
   M.free = (from, d) => { let i = from; for (let k = 0; k < CARS.length && M.taken(i); k++) i = (i + d + CARS.length) % CARS.length; return i; };
   /** What the others see of me. bots: how many computer drivers the leader wants. */
-  const mine = () => ({ car: G.car, flag: G.flag.id, nick: G.nick, ready: !!G.ready, bots: G.bots, out: !!M.race?.out });
+  const mine = () => ({ car: G.car, flag: G.flag.id, nick: G.nick, ready: !!G.ready, bots: G.bots, track: G.track, out: !!M.race?.out });
   M.bots = () => Math.min(M.leader()?.bots ?? G.bots, CARS.length - Math.max(1, M.phones.length));
   M.pick = () => { if (!net || !M.me) return; const p = mine(); if (JSON.stringify(M.players.get(M.me)) === JSON.stringify(p)) return; M.players.set(M.me, p); all({ k: "me", id: M.me, ...p }); hooks.changed(); };
   M.join = (code, fresh = false) => { M.leave(true); opening = fresh; M.code = code; M.status = "wait"; net = connect(code, "phone", take); hooks.changed(); };
@@ -34,7 +34,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       if (first || came.length) { const p = mine(); M.players.set(M.me, p); all({ k: "me", id: M.me, ...p }); if (M.race && M.boss()) all(busy()); else if (!M.race && M.phones[0] === m.you) all({ k: "idle" }); } if (first) { best = 1e9; sound(); } owners(); hooks.changed(tvs < m.tv); return;
     }
     if (m.k === "move") { if (!M.race) M.join(m.code); return; }
-    if (m.k === "me") { M.players.set(m.id, { car: m.car, flag: m.flag, nick: tidy(m.nick), ready: !!m.ready, bots: +m.bots || 0, out: !!m.out }); if (m.car === G.car && m.id < M.me && !M.race && G.mode !== "race") hooks.move(M.free(G.car, 1)); owners(); return hooks.changed(); }
+    if (m.k === "me") { M.players.set(m.id, { car: m.car, flag: m.flag, nick: tidy(m.nick), ready: !!m.ready, bots: +m.bots || 0, track: String(m.track || "mat1"), out: !!m.out }); if (m.car === G.car && m.id < M.me && !M.race && G.mode !== "race") hooks.move(M.free(G.car, 1)); owners(); return hooks.changed(); }
     if (m.k === "ping") { if (m.to === M.me) all({ k: "pong", to: m.by, c: m.c, h: now() }); return; }
     if (m.k === "pong") { if (m.to !== M.me || M.lead()) return; const rtt = performance.now() - m.c; if (rtt < best + 4) { best = Math.min(best, rtt); if (!M.race || M.race.left > 1) M.off = m.h + rtt / 2 - performance.now(); } return; }
     if (m.k === "go") { if (M.race?.setup.seed === m.seed) return; return begin(m); }
@@ -50,9 +50,11 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.start = () => {
     if (!M.lead() || M.race) return; const list = M.phones.filter((p) => M.players.has(p)), cars = CARS.map((_, i) => i).sort(() => Math.random() - 0.5), ours = cars.filter((k) => list.some((p) => M.players.get(p).car === k)), rest = cars.filter((k) => !ours.includes(k)).slice(0, M.bots()), grid = []; // people start in the middle, as alone
     const before = Math.floor(rest.length * 0.7); grid.push(...rest.slice(0, before), ...ours, ...rest.slice(before)); const owner = grid.map((k) => list.find((p) => M.players.get(p).car === k) || 0), flags = grid.map((k, i) => (owner[i] ? M.players.get(owner[i]).flag : CARS[k].flag)), names = grid.map((k, i) => (owner[i] ? M.players.get(owner[i]).nick : ""));
-    const m = { k: "go", seed: Date.now() % 1e9, level: G.level, grid, owner, flags, names, at: now() + 4300 }; all(m); begin(m);
+    const m = { k: "go", seed: Date.now() % 1e9, level: G.level, track: G.track, grid, owner, flags, names, at: now() + (G.track === "mat1" ? 4300 : 6000) }; all(m); begin(m);
   };
   function begin(m) { const slot = m.owner.indexOf(M.me), { late, k, ...setup } = m; mail.length = 0; n = 0; M.race = { setup, slot: slot >= 0 && !late, me: slot, out: slot < 0 || !!late, over: 0, left: 9, heard: {}, away: new Set() }; if (!M.race.out) { hooks.begin(setup, slot); owners(); } M.pick(); hooks.changed(); }
+  /** The track was still loading when the race began: now the cars are there. */
+  M.begun = () => { if (M.race) { M.race.host = undefined; owners(); } };
   const here = (p) => M.phones.includes(p) && !M.players.get(p)?.out && !M.race?.away.has(p);
   /** The phone that also drives the computer's cars now: the first that is still in the race. */
   M.boss = () => M.race && M.phones.find((p) => M.race.setup.owner.includes(p) && here(p)) === M.me;
@@ -64,7 +66,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.left = () => (M.race ? (M.race.left = (M.race.setup.at - now()) / 1000) : 0);
   /** How much time to play in this picture, so that all phones are at the same moment of the race. */
   M.pace = (dt, at) => { const R = G.race, due = -M.left() - at, e = due - dt; if (due > 1.2) { R.t += due; return 0; } return e > 0.12 ? due : dt * (1 + Math.max(-0.6, Math.min(0.1, e * 2))); };
-  M.before = () => { const L = mail.splice(0), last = new Map(L.filter((m) => m.k === "s").map((m) => [m.id, m])); for (const m of L) { if (m.k === "away") { if (m.on) M.race.away.add(m.id); else M.race.away.delete(m.id); owners(); } else if (m.k === "s") { if (last.get(m.id) !== m) continue; M.race.heard[m.id] = performance.now(); if (M.race.away.delete(m.id)) owners(); see(G.race, m, F); } else if (m.k === "v") hear(G.race, m); } };
+  M.before = () => { if (G.race?.seed !== M.race?.setup.seed) return; const L = mail.splice(0), last = new Map(L.filter((m) => m.k === "s").map((m) => [m.id, m])); for (const m of L) { if (m.k === "away") { if (m.on) M.race.away.add(m.id); else M.race.away.delete(m.id); owners(); } else if (m.k === "s") { if (last.get(m.id) !== m) continue; M.race.heard[m.id] = performance.now(); if (M.race.away.delete(m.id)) owners(); see(G.race, m, F); } else if (m.k === "v") hear(G.race, m); } };
   M.after = (ev) => {
     const R = G.race, q = M.race; fade(R); if (!q) return; const v = news(R, ev); if (v && M.friends()) all(v); if (++n % 4 === 0 && M.friends()) all({ ...state(R), id: M.me }, true);
     for (const p of new Set(q.setup.owner)) if (p && p !== M.me && here(p) && R.t > 4 && performance.now() - (q.heard[p] ??= performance.now()) > 3500) { q.away.add(p); owners(); } // silent: the computer drives until it is back

@@ -11,7 +11,7 @@ const TICK = 1 / 20, SOFT = ["hop", "hit", "leap", "toss", "mud", "shield", "saf
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pickOne = (L) => L[Math.floor(Math.random() * L.length)];
 /** Seconds each kind of shot lasts. */
 const SHOTS = { chase: 7, side: 4.5, front: 4.5, crane: 6, heli: 5 };
-export function makeTv({ G, T, $, Q, stage, R, before, react, after, setMode, flagBy, SHOW, POD, say, hopY, highY, angDiff, drawMap, fmt }) {
+export function makeTv({ useTrack, G, T, $, Q, stage, R, before, react, after, setMode, flagBy, SHOW, POD, say, hopY, highY, angDiff, drawMap, fmt }) {
   const V = { tick: TICK }, queue = [], code = /^\d{4}$/.test(Q.get("tv") || "") ? Q.get("tv") : sessionStorage.getItem("kart.tv") || String(1000 + Math.floor(Math.random() * 9000)); sessionStorage.setItem("kart.tv", code); let base = null, started = false, alone = 0;
   const cut = { kind: "chase", i: 0, t: 0, a: 0, side: 1 };
   // ---------- waiting ----------
@@ -20,13 +20,13 @@ export function makeTv({ G, T, $, Q, stage, R, before, react, after, setMode, fl
   const net = connect(code, "tv", (m) => {
     if (m.k === "peers") { V.phone = m.phones.length > 0; if (V.phone) alone = 0; } else if (m.k === "full") $("tvHint").textContent = "יש כבר הרבה מסכים בחדר הזה";
     else if (m.k === "menu") { queue.length = 0; SHOW.to += ((((m.car - G.car + CARS.length / 2) % CARS.length) + CARS.length) % CARS.length) - CARS.length / 2; G.car = m.car; G.flag = flagBy(m.flag); if (V.mode !== "menu") { SHOW.at = SHOW.to = m.car; mode("menu"); } const all = m.all || []; $("tvName").style.fontSize = all.length > 1 ? "3cqw" : ""; $("tvName").textContent = all.length > 1 ? all.map(([c, , nick]) => callIt(CARS[c], nick)).join(" · ") : callIt(CARS[m.car], all[0]?.[2]); }
-    else if (m.k === "lost") V.phone = false; else if (m.k === "race") begin(m); else if (m.k === "count") { if (V.mode === "race") say(m.n > 0 ? String(m.n) : "סעו!", 900); }
-    else if (m.k === "s") { if (base) queue.push(m); if (queue.length > 40) queue.splice(0, queue.length - 4); } // after a pause: straight to the present
+    else if (m.k === "lost") V.phone = false; else if (m.k === "race") { queue.length = 0; base = null; const n = (V.turn = (V.turn || 0) + 1); useTrack(m.track || "mat1").then(() => { if (n === V.turn) begin(m); }); } else if (m.k === "count") { if (V.mode === "race") say(m.n > 0 ? String(m.n) : "סעו!", 900); }
+    else if (m.k === "s") { if (base || V.turn) queue.push(m); if (queue.length > 40) queue.splice(0, queue.length - 4); } // after a pause: straight to the present
     else if (m.k === "podium") { queue.length = 0; POD.start(m.list.map((q) => ({ spec: CARS.find((c) => c.id === q.id), flag: flagBy(q.flag), nick: q.nick }))); say("", 0); mode("podium"); }
   });
   function mode(m) { V.mode = m; setMode(m === "podium" ? "podium" : m === "race" ? "race" : "menu"); stage.classList.add("tv"); wait(false); stage.classList.toggle("lobby", m === "menu"); }
   function begin(m) {
-    G.car = m.car; base = newRace(T, { me: m.car, grid: m.grid, solo: m.solo }); base.cars.forEach((c, i) => { c.flag = flagBy(m.flags[i]); c.nick = m.names[i]; c.bot = !m.people.includes(i); }); V.people = m.people; G.solo = false; V.one = m.solo; queue.length = 0; started = false; V.mode = null; G.race = base; G.me = base.cars[base.me]; G.vis = base.cars.map(() => ({ spin: 0 })); G.prev = base.cars.map((c) => ({ ...c })); G.was.clear(); G.parts = []; G.n = 0; G.acc = 0; G.count = 0; G.flash = G.shake = 0; G.warn = null; $("feed").textContent = "";
+    G.car = m.car; base = newRace(T, { me: m.car, grid: m.grid, solo: m.solo }); base.cars.forEach((c, i) => { c.flag = flagBy(m.flags[i]); c.nick = m.names[i]; c.bot = !m.people.includes(i); }); V.people = m.people; G.solo = false; V.one = m.solo; started = false; V.mode = null; G.race = base; G.me = base.cars[base.me]; G.vis = base.cars.map(() => ({ spin: 0 })); G.prev = base.cars.map((c) => ({ ...c })); G.was.clear(); G.parts = []; G.n = 0; G.acc = 0; G.count = 0; G.flash = G.shake = 0; G.warn = null; $("feed").textContent = "";
     G.dt = TICK; cut.i = base.me; cut.kind = "front"; cut.t = 0; cut.a = G.me.th; mode("race"); shown = ""; board(); drawMap();
   }
   /** One message of the phone becomes the race as it is now. */
@@ -50,7 +50,7 @@ export function makeTv({ G, T, $, Q, stage, R, before, react, after, setMode, fl
   function direct(e) {
     const me = V.people.includes(e.c) ? e.c : -1; if (e.e === "use" && e.item in POWERS && ((e.c === me && cut.t > 1) || cut.t > 2.5)) { go(e.c, ON_USE[e.item]); title(`${nameOf(G.race.cars[e.c])}: ${INFO[e.item].he}`); }
     else if (e.c === me && cut.t > 2.5 && (e.e === "hit" || e.e === "swap" || e.e === "eaten")) go(me, e.e === "hit" ? "front" : "chase"); else if (e.e === "finish") { title(`${nameOf(G.race.cars[e.c])} בסיום, מקום ${G.race.cars[e.c].place}`); if (e.c === me || cut.t > 2) go(e.c, "front"); }
-    else if (e.e === "lap" && e.c === me && L0(me)) title(G.race.cars[me].lap === T.laps ? "הקפה אחרונה!" : `הקפה ${G.race.cars[me].lap}`);
+    else if (e.e === "lap" && e.c === me && L0(me)) title(T.open ? "סעו!" : G.race.cars[me].lap === T.laps ? "הקפה אחרונה!" : `הקפה ${G.race.cars[me].lap}`);
   }
   const L0 = (i) => V.people.every((k) => G.race.cars[k].prog <= G.race.cars[i].prog); // the first of the people
   const title = (t) => say(t, 1900, true);
@@ -71,8 +71,8 @@ export function makeTv({ G, T, $, Q, stage, R, before, react, after, setMode, fl
   // ---------- the table ----------
   const dots = new Map(); let shown = "";
   function board() {
-    const L = G.race.cars, order = L.map((c, i) => i).sort((a, b) => L[a].place - L[b].place), me = G.race.me, text = order.map((i) => `${i}${L[i].done ? "f" : ""}${i === cut.i ? "c" : ""}${L[i].item in POWERS ? "g" : ""}`).join() + Math.max(1, L[me].lap); if (text === shown) return; shown = text;
-    $("board").innerHTML = V.one ? "" : order.map((i, n) => `<div class="${V.people.includes(i) ? "me " : ""}${i === cut.i ? "cam" : ""}"><b>${n + 1}</b><i style="background:#${L[i].flag.color.toString(16).padStart(6, "0")}"></i><span>${nameOf(L[i])}</span>${L[i].done ? `<bdi dir="ltr">${fmt(L[i].doneAt)}</bdi>` : ""}</div>`).join(""); $("tvLap").textContent = `הקפה ${clamp(L[me].lap, 1, T.laps)} מתוך ${T.laps}`;
+    const L = G.race.cars, order = L.map((c, i) => i).sort((a, b) => L[a].place - L[b].place), me = G.race.me, lead = L[order.find((i) => !L[i].done) ?? order[0]], way = T.open ? `עוד ${(clamp(T.run - lead.prog, 0, T.run) / 1000).toFixed(1)} ק״מ` : `הקפה ${clamp(L[me].lap, 1, T.laps)} מתוך ${T.laps}`, text = order.map((i) => `${i}${L[i].done ? "f" : ""}${i === cut.i ? "c" : ""}${L[i].item in POWERS ? "g" : ""}`).join() + way; if (text === shown) return; shown = text;
+    $("board").innerHTML = V.one ? "" : order.map((i, n) => `<div class="${V.people.includes(i) ? "me " : ""}${i === cut.i ? "cam" : ""}"><b>${n + 1}</b><i style="background:#${L[i].flag.color.toString(16).padStart(6, "0")}"></i><span>${nameOf(L[i])}</span>${L[i].done ? `<bdi dir="ltr">${fmt(L[i].doneAt)}</bdi>` : ""}</div>`).join(""); $("tvLap").textContent = way;
   }
   G.dt = TICK; stage.className = "menu tv wait"; try { navigator.wakeLock?.request("screen").catch(() => {}); } catch { /* old browser */ } V.queue = queue; V.code = code; V.net = net; V.cut = cut; V.go = go; return V;
 }
