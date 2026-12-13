@@ -1,7 +1,7 @@
 // What ordinary traffic and roadworks look like. The rules, and who is where, are in traffic.js; bodies of cars are those of the fleet in other colours, without names.
 import { MB, MAT, rgb } from "./gl.js";
 import { LOOKS, VANS, placeVehicle } from "./traffic.js";
-import { drawCarModel } from "./carkit.js";
+import { drawCarModel } from "./carkit.js"; import { drawTractor } from "./tractor.js";
 const UP = [0, 1, 0], WHITE = rgb(0xe9e8e3), RED = rgb(0xc0271c), DARK = rgb(0x1b1d20), ORANGE = rgb(0xe8641a), YELLOW = rgb(0xe9b01e);
 
 function busMesh() {
@@ -39,12 +39,12 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
     for (const c of cones) { if (!c.v) for (const q of race.cars) if (Math.abs(q.x - c.x) < 1.2 && Math.abs(q.z - c.z) < 1.2 && Math.hypot(q.x - c.x, q.z - c.z) < 1.15 && !q.inside && !(q.alt > 0.6)) { c.v = [Math.sin(q.mv) * q.v * 0.7 + (Math.random() - 0.5) * 5, 3 + Math.random() * 3, Math.cos(q.mv) * q.v * 0.7 + (Math.random() - 0.5) * 5]; c.spin = 0; V.knocked?.(c); break; } if (c.v && !c.still) { c.v[1] -= 16 * dt; c.x += c.v[0] * dt; c.z += c.v[2] * dt; c.y += c.v[1] * dt; c.spin += dt * 9; if (c.y < 0.12) { c.y = 0.12; c.v = [c.v[0] * 0.55, -c.v[1] * 0.35, c.v[2] * 0.55]; if (Math.hypot(c.v[0], c.v[2]) < 1) { c.still = true; c.spin = Math.PI / 2; } } } }
   };
   const part = (o, l) => ({ x: o.x + Math.sin(o.th) * l, z: o.z + Math.cos(o.th) * l, yaw: o.th });
-  V.shadows = () => { const o = { mat: MAT.cast, alpha: 0.62, both: true }; for (const q of V.now) if (q.far < 150) { if (q.v.kind === "bus") R.draw(bus, { ...part(q, 0), ...o }); else if (q.v.kind === "tractor") { R.draw(M.tractor, { ...part(q, 1.9), ...o }); R.draw(M.trailer, { ...part(q, -2.6), ...o }); } else R.draw(model[look(q.v)[0]].far, { ...part(q, 0), s: size, ...o }); } if (works) { R.draw(works, o); const w = G.race.works, d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, ...o }); } };
+  V.shadows = () => { const o = { mat: MAT.cast, alpha: 0.62, both: true }; for (const q of V.now) if (q.far < 150) { if (q.v.kind === "bus") R.draw(bus, { ...part(q, 0), ...o }); else if (q.v.kind === "tractor") { drawTractor(R, M.tractor, { ...part(q, 1.95), ...o }); R.draw(M.tractor.wagon, { ...part(q, -2.65), ...o }); } else R.draw(model[look(q.v)[0]].far, { ...part(q, 0), s: size, ...o }); } if (works) { R.draw(works, o); const w = G.race.works, d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, ...o }); } };
   V.blobs = () => { for (const q of V.now) if (q.far < 220 && (q.v.kind === "car" || q.v.kind === "van")) blob(model[look(q.v)[0]], { x: q.x, z: q.z, yaw: q.th }); };
   V.solids = () => {
     for (const q of V.now) {
       const t = q.s * 3; if (q.v.kind === "bus") R.draw(bus, { ...part(q, 0), gloss: 0.5 });
-      else if (q.v.kind === "tractor") { R.draw(M.tractor, { ...part(q, 1.9), gloss: 0.4, tint: q.v.look % 2 ? [0.35, 1.6, 0.9] : undefined }); R.draw(M.trailer, { ...part(q, -2.6), tex: flat.surf, mat: MAT.built, gloss: 0.2 }); }
+      else if (q.v.kind === "tractor") { drawTractor(R, M.tractor, part(q, 1.95), q.v.look, q.s * q.v.dir); R.draw(M.tractor.wagon, { ...part(q, -2.65), tex: flat.surf, mat: MAT.built, gloss: 0.2 }); }
       else { const [id, color] = look(q.v); drawCarModel(R, model[id], { ...part(q, 0), s: size, color, far: q.far > 30, spin: t, plain: true }); }
     }
     if (works) { const w = G.race.works, mid = T.on(w.a + 10); if (Math.hypot(mid.x - R.camPos[0], mid.z - R.camPos[2]) < 420) { R.draw(works, { gloss: 0.1 }); const d = T.on(w.a + 20, w.side * (T.def.half - 1.6)); R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, gloss: 0.4 }); for (const c of cones) if (R.sees(c.x, c.z)) R.draw(cone, { x: c.x, y: c.y, z: c.z, pitch: c.spin || 0, gloss: 0.2, s: 1.15 }); } }
@@ -54,7 +54,7 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
       if (q.far > 320) continue; const L = q.v.len / 2, w = q.v.wide / 2, S = Math.sin(q.th), C = Math.cos(q.th), at = (x, y, z) => [q.x + x * C + z * S, y, q.z - x * S + z * C], toMe = (R.camPos[0] - q.x) * S + (R.camPos[2] - q.z) * C > 0, y = q.v.kind === "bus" ? 0.75 : 0.7, big = 0.5 + Math.min(0.9, q.far / 160);
       if (toMe) { if (q.v.kind !== "tractor") for (const e of [-1, 1]) glow(...at(e * w * 0.74, y, L), big, [1, 0.94, 0.82], 0.75); } else for (const e of [-1, 1]) glow(...at(e * w * 0.8, y + 0.1, -L - 0.03), 0.3, [1, 0.1, 0.05], 0.7);
       if (q.lamp && Math.sin(G.t * 11) > 0) for (const z of [L, -L]) glow(...at(q.lamp * -w * 0.95, y + 0.1, z), 0.45, [1, 0.55, 0.08], 0.95);
-      if (q.v.kind === "tractor" && Math.sin(G.t * 8) > 0) glow(...at(0, 3.05, 1.1), 0.5, [1, 0.6, 0.1], 0.9);
+      if (q.v.kind === "tractor" && Math.sin(G.t * 8) > 0) glow(...at(0, 2.8, 1.2), 0.5, [1, 0.6, 0.1], 0.9);
     }
     if (works) { const w = G.race.works, b = T.on(w.a + 1.02, w.side * (T.def.half / 2 + 0.6)), c = Math.cos(b.th), s = Math.sin(b.th); if (Math.hypot(b.x - R.camPos[0], b.z - R.camPos[2]) < 300) { const run = Math.floor(G.t * 5) % 4; for (let k = 0; k < 4; k++) if (k <= run) for (const [u, y] of [[0, 0], [-0.22, 0.28], [-0.22, -0.28]]) { const x = ((k - 1.5) * 0.48 + u) * w.side; glow(b.x + x * c, 1.8 + y, b.z - x * s, 0.17, [1, 0.62, 0.1], 1); } for (let k = 0; k < cones.length; k += 2) if (!cones[k].v && Math.sin(G.t * 7 - k * 0.8) > 0.2) glow(cones[k].x, 1, cones[k].z, 0.3, [1, 0.6, 0.1], 0.9); } }
   };

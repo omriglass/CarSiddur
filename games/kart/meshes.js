@@ -1,6 +1,6 @@
 // The landscape round the track (a valley in the Sharon: fields, trees, kibbutz houses, hills far away) and the things on the road.
 import { MB, MAT, SUN, rgb } from "./gl.js";
-import { SURF, TREES, surfaceSheet, softShadow } from "./pictures.js";
+import { tractorKit } from "./tractor.js"; import { SURF, TREES, surfaceSheet, softShadow } from "./pictures.js";
 const W = [1, 1, 1], UP = [0, 1, 0];
 const rnd = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 const cor = (k) => { const [x, y, w, h] = SURF[k]; return [(x + 2) / 1024, (y + 2) / 1024, (x + w - 2) / 1024, (y + h - 2) / 1024]; };
@@ -130,11 +130,10 @@ export function buildBits(R) {
         for (const [x, z, c] of [[-0.6, 0.55, steel], [-0.3, 0.7, rgb(0x2b7d3a)], [0.05, 0.6, steel]]) { m.cyl(x, 1.12, z, 0.025, 1.2, wood, "y", 0.025, 8); m.box(x, 1.55, z, 0.13, 0.3, 0.02, c, 0.09, 0.02); } m.cyl(-0.1, 0.76, -0.35, 0.2, 0.42, rgb(0x2a2d30), "y", 0.24, 14); m.cyl(0.4, 0.72, 0.55, 0.16, 0.34, rgb(0xe06a1c), "y", 0.19, 12); block(m, -0.35, 0.52, 0.12, 0.3, 0.2, 0.22, 0.3, "crate", "crate", W); }
       const [u, v] = cor("plain"); m.v.forEach((q) => { if (!q.u) q.u = [u + 0.05, v + 0.05]; });
     })),
-    trailer: mk((m) => { block(m, 0, 0.55, 0, 0.82, 0.1, 1.35, 0, "rust", "rust"); for (const s of [-1, 1]) { block(m, s * 0.82, 0.62, 0, 0.03, 0.42, 1.35, 0, "rust", "rust"); m.cyl(s * 0.93, 0.33, -0.15, 0.33, 0.18, rgb(0x1b1c1e), "x", 0.33, 16); m.cyl(s * 0.97, 0.33, -0.15, 0.17, 0.14, rgb(0xb4babd), "x", 0.17, 10); m.box(s * 0.6, 0.5, -1.38, 0.1, 0.12, 0.03, rgb(0xc01c14)); } m.box(0, 0.45, 1.75, 0.05, 0.08, 0.5, rgb(0x6d7478)); block(m, -0.36, 0.65, -0.3, 0.34, 0.6, 0.8, 0, "straw", "straw"); block(m, 0.38, 0.65, 0.2, 0.34, 0.6, 0.8, 0, "straw", "straw"); const [u, v] = cor("plain"); m.v.forEach((q) => { if (!q.u) q.u = [u + 0.05, v + 0.05]; }); }),
     hole: mk((m) => { const ring = (r, i) => r * (0.86 + 0.28 * rnd(i % 14, 77)); for (let i = 0; i < 14; i++) { const p = (j, r, y) => { const a = (j / 14) * 6.2832; return [Math.cos(a) * ring(r, j), y, Math.sin(a) * ring(r, j)]; }; m.quad(p(i, 1.75, 0.04), p(i + 1, 1.75, 0.04), p(i + 1, 1.3, 0.05), p(i, 1.3, 0.05), [0.36, 0.35, 0.34], null, UP); m.quad(p(i, 1.3, 0.05), p(i + 1, 1.3, 0.05), p(i + 1, 0.9, 0.052), p(i, 0.9, 0.052), [0.14, 0.12, 0.1], null, UP); m.tri([0, 0.053, 0], p(i, 0.9, 0.053), p(i + 1, 0.9, 0.053), [0.05, 0.045, 0.04], null, UP); } }),
     cam: mk((m) => { m.cyl(0, 1.7, 0, 0.12, 3.4, rgb(0xb8bec2), "y", 0.1, 8); m.box(0, 3.2, 0, 0.42, 0.95, 0.4, rgb(0xd9dcdc)); m.box(0, 3.35, -0.4, 0.3, 0.6, 0.06, rgb(0x15181c)); m.box(0, 4.15, 0, 0.45, 0.08, 0.45, rgb(0xe0a11b)); }),
     line: mk((m) => { for (let i = 0; i < 12; i++) m.flat(-7.2 + i * 1.31, 0.04, 0, 0.36, 0.5, [0.95, 0.75, 0.15]); }),
-    tractor: mk((m) => { const red = rgb(0xb5301f), k = rgb(0x1c1d1f), y = rgb(0xd8b24a); m.box(0, 0.9, 1.1, 0.55, 0.85, 1.3, red, 0.5, 1.25); m.box(0, 0.75, -0.9, 0.75, 0.9, 0.9, red); m.box(0, 1.65, -0.8, 0.75, 1.1, 0.75, rgb(0x27323a), 0.68, 0.66); m.box(0, 2.75, -0.8, 0.85, 0.12, 0.9, red); m.cyl(0.35, 2.1, 1.4, 0.07, 1, k, "y", 0.07, 8); for (const s of [-1, 1]) { m.cyl(s * 1.05, 0.95, -1, 0.95, 0.5, k, "x", 0.95, 18); m.cyl(s * 1.08, 0.95, -1, 0.5, 0.52, y, "x", 0.5, 12); m.cyl(s * 0.85, 0.55, 1.7, 0.55, 0.32, k, "x", 0.55, 14); m.cyl(s * 0.87, 0.55, 1.7, 0.28, 0.34, y, "x", 0.28, 10); } m.box(0, 1.1, 2.42, 0.4, 0.5, 0.04, k); }),
+    tractor: tractorKit((m) => R.upload(m)),
     puff: mk((m) => { const q = (x, y, u, v) => ({ p: [x, y, 0], n: UP, c: W, u: [u, v] }); m.v.push(q(-1, -1, 0, 0), q(1, -1, 1, 0), q(1, 1, 1, 1), q(-1, -1, 0, 0), q(1, 1, 1, 1), q(-1, 1, 0, 1)); }),
     shadow: mk((m) => { const q = (x, z) => ({ p: [x, 0, z], n: UP, c: W, u: [(x + 1) / 2, (z + 1) / 2] }); m.v.push(q(-1, -1), q(1, 1), q(1, -1), q(-1, -1), q(-1, 1), q(1, 1)); }),
   };

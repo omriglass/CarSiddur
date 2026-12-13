@@ -21,17 +21,19 @@ export function straights(T, least = 230) {
 }
 /** The traffic of one race. rows = where the crates stand, so that roadworks do not bury them. */
 export function planTraffic(T, seed, rows = []) {
-  const plan = { list: [], works: null }; if (!T.open) return plan; const r = rng(seed ^ 0x51ed), S = straights(T), K = TRAFFIC, half = T.def.half, lane = half / 2, off = half + 2.7;
-  const draw = (col) => { const e = Object.entries(KINDS); let x = r() * e.reduce((a, [, k]) => a + k[col], 0); for (const [n, k] of e) if ((x -= k[col]) < 0) return n; return "car"; };
-  const add = (dir, kind, a, b, t0, v) => plan.list.push({ id: plan.list.length, dir, kind, a, b, t0, v, len: KINDS[kind][0], wide: KINDS[kind][1], lane: dir * lane, off: dir * off, look: Math.floor(r() * 1e6) });
+  const plan = { list: [], works: null }; if (!T.open) return plan; const r = rng(seed ^ 0x51ed), S = straights(T), K = TRAFFIC, half = T.def.half, lane = half / 2;
+  const some = T.def.traffic || 1, land = T.def.land, look = (L, s) => +(L?.[Math.round((s / T.len) * (L.length - 1))] || 0); // some = how much traffic this track has (1 = the usual)
+  const draw = (col, city) => { const e = Object.entries(KINDS).filter(([n]) => !(city && n === "tractor")); // no farm work in town
+    let x = r() * e.reduce((a, [, k]) => a + k[col], 0); for (const [n, k] of e) if ((x -= k[col]) < 0) return n; return "car"; };
+  const add = (dir, kind, a, b, t0, v, off) => plan.list.push({ id: plan.list.length, dir, kind, a, b, t0, v, len: KINDS[kind][0], wide: KINDS[kind][1], lane: dir * lane, off: dir * off, look: Math.floor(r() * 1e6) });
   if (r() < K.works) { // not near the start, and not where crates are
     const L = S.filter(([a, b]) => b - a > 300 && a > T.start + 400), q = L[Math.floor(r() * L.length)], side = r() < 0.5 ? -1 : 1;
     if (q) for (let n = 0; n < 12 && !plan.works; n++) { const a = q[0] + 70 + r() * (q[1] - q[0] - 150 - K.long); if (rows.every((s) => s < a - K.taper - 8 || s > a + K.long + 8)) plan.works = { a, b: a + K.long, taper: a - K.taper, side, edge: 0.35 * side }; }
   }
   for (const [a, b] of S) {
-    const L = b - a, w = plan.works, busy = w && w.a > a && w.b < b, t = (s) => (s - T.start) / K.pace; if (busy) continue; // one lane is enough to think about
-    for (let at = t(a) - K.before - (L * 0.5) / 15; at < t(b) + K.after; at += K.gap[0] + r() * (K.gap[1] - K.gap[0])) { const kind = draw(4), from = b - r() * L * 0.3, to = a + r() * L * 0.3; if (at > 0.5) add(-1, kind, from, to, at, KINDS[kind][2]); }
-    for (let s = a + 30 + r() * 60; s < b - 110; s += K.slow * (0.75 + r() * 0.5)) { const kind = draw(5), v = KINDS[kind][3]; add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v); }
+    const L = b - a, w = plan.works, busy = w && w.a > a && w.b < b, t = (s) => (s - T.start) / K.pace, mid = (a + b) / 2, city = look(land?.town, mid), split = look(land?.gap, mid) > 0, side = city ? half + 1.25 : half + 2.7; if (busy) continue; // one lane is enough to think about. split = the other direction has a roadway of its own
+    if (!split) for (let at = t(a) - K.before - (L * 0.5) / 15; at < t(b) + K.after; at += (K.gap[0] + r() * (K.gap[1] - K.gap[0])) / some) { const kind = draw(4, city), from = b - r() * L * 0.3, to = a + r() * L * 0.3; if (at > 0.5) add(-1, kind, from, to, at, KINDS[kind][2], side); }
+    for (let s = a + 30 + r() * 60; s < b - 110; s += (K.slow * (0.75 + r() * 0.5)) / some) { const kind = draw(5, city), v = KINDS[kind][3]; add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v, side); }
   }
   return plan;
 }

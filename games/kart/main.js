@@ -1,5 +1,5 @@
 import { createRenderer, loadPhotos, rgb, MAT } from "./gl.js";
-import { TRACKS, buildTrack, roadOf, angDiff } from "./track.js"; import { ROADS } from "./maps/index.js"; import { buildLand } from "./land.js";
+import { TRACKS, buildTrack, roadOf, angDiff } from "./track.js"; import { ROADS } from "./maps/index.js"; import { buildLand } from "./land.js"; import { drawTractor } from "./tractor.js";
 import { CARS, FEEL, DT, hopY } from "./sim.js";
 import { RULES, LEVELS, newRace, stepRace, threat, highY, ahead } from "./race.js";
 import { INFO, ITEMS, POWERS, SPECIALS } from "./powers.js";
@@ -308,13 +308,13 @@ function draw(dt, cam = TV) {
   if (R.fx >= 3) { R.mirror(true); scene.drawTall(); for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true }); R.mirror(false); } scene.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
   ROADSIDE.look(race, race.t - G.dt + G.acc, dt); ROADSIDE.blobs(); for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) }); R.shadows(true); for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
-  for (const h of hazards) if (h.kind === "tractor" && on(h, 260)) R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true }); FXS.shadows(cars, hazards); ROADSIDE.shadows(); R.shadows(false);
+  for (const h of hazards) if (h.kind === "tractor" && on(h, 260)) drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true }); FXS.shadows(cars, hazards); ROADSIDE.shadows(); R.shadows(false);
   for (const b of race.boxes) if (b.back <= 0 && on(b)) { const gold = race.gold[b.row] === b.col, y = 0.45 + SIN(t * 2 + b.d) * 0.1; shadow1(b, 0.9); R.draw(gold ? M.gold : M.crate, { x: b.x, y, z: b.z, yaw: b.th + t * (gold ? 1.6 : 0.9) + b.d, mat: MAT.built, tex: world.tex.surf, gloss: gold ? 1 : 0 }); if (gold) { glow(b.x, y + 0.8, b.z, 2.6, [1, 0.72, 0.2], 0.34 + 0.08 * SIN(t * 5)); for (let k = 0; k < 9; k++) { const a = k * 2.4 + t * 1.3, q = (t * 0.6 + k * 0.37) % 1; glow(b.x + Math.cos(a) * 1.25, 0.3 + q * 2.4, b.z + Math.sin(a) * 1.25, 0.17 * Math.abs(SIN(t * 7 + k * 1.9)) + 0.03, [1, 0.95, 0.7], 1 - q); } } }
   for (const b of [...race.cans, ...(race.urea ? [race.urea] : [])]) if (b.back <= 0 && on(b)) { shadow1(b, 0.8); R.draw(M[b.kind], { x: b.x, y: 0.2 + SIN(t * 2.4 + b.s) * 0.06, z: b.z, yaw: b.th + Math.PI + SIN(t * 1.3 + b.s) * 0.5, s: 1.15, mat: MAT.built, tex: world.tex.surf, gloss: 0.5 }); }
   for (const h of hazards) if (on(h, 260)) {
     if (h.kind === "hole") R.draw(M.hole, { x: h.x, z: h.z, gloss: 0 });
     if (h.kind === "cam") { const p = T.at(h.s), d = p.half + 1.2; R.draw(M.line, { x: h.x, z: h.z, yaw: p.th, gloss: 0 }); R.draw(M.cam, { x: h.x + p.rx * d, z: h.z + p.rz * d, yaw: p.th }); if (SIN(t * 6) > 0.3) glow(h.x + p.rx * d, 4.35, h.z + p.rz * d, 0.5, [1, 0.6, 0.1], 0.9); }
-    if (h.kind === "tractor") { R.draw(M.tractor, { x: h.x, z: h.z, yaw: h.th, gloss: 0.4 }); if (SIN(t * 8) > 0) glow(h.x - Math.sin(h.th) * 0.8, 3.05, h.z - Math.cos(h.th) * 0.8, 0.55, [1, 0.6, 0.1], 0.9); }
+    if (h.kind === "tractor") { drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th }, 0, h.s); if (SIN(t * 8) > 0) glow(h.x - Math.sin(h.th) * 0.75, 2.8, h.z - Math.cos(h.th) * 0.75, 0.55, [1, 0.6, 0.1], 0.9); }
   }
   for (const p of P) drawCarModel(R, p.m, p); FXS.solids(cars, hazards, minis); ROADSIDE.solids();
   for (const h of shots) if (on(h, 300)) { shadow1(h, 0.6); R.draw(M.lump, { x: h.x, y: h.y, z: h.z, yaw: t * 9, pitch: t * 13, s: 1.15, gloss: 0.6 }); }

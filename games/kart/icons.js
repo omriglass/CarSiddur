@@ -1,7 +1,7 @@
 // Pictures of the items for the buttons, the help page and the test ground: the game's own models, photographed once at the start.
 import { MAT, rgb } from "./gl.js";
 import { CARS } from "./sim.js";
-import { drawCarModel } from "./carkit.js";
+import { drawCarModel } from "./carkit.js"; import { drawTractor } from "./tractor.js";
 export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 176) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }), thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }), car = (id, o) => { const c = CARS.find((q) => q.id === id); drawCarModel(R, models[id], { color: c.color, flag: null, s: 0.92, ...o }); };
   const shade = (x, z, s) => R.draw(M.shadow, { x, y: 0.01, z, s, mat: MAT.shade, tex: tex.round, alpha: 0.9, both: true });
@@ -11,7 +11,7 @@ export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 
     hole: [cam(4.4, 4.4, 0, 0.62, 0), road, () => R.draw(M.hole, { gloss: 0, s: 1.15 })],
     cam: [cam(6.5, 2.6, 3, 0.48, 0.5), bg, () => { R.draw(M.cam, { yaw: Math.PI + 0.35 }); R.draw(M.limit, { x: 0.1, y: 2.2, z: 0.35, yaw: 0.35, paint: limitTex, gloss: 0.1 }); glow(0.25, 3.75, 0.7, 0.55, [1, 1, 1], 0.9); }],
     mud: [cam(3, 0.9, 0, 0.5), bg, () => { R.draw(M.lump, { s: 1.5, gloss: 0.9, yaw: 0.5, tint: [0.62, 0.6, 0.62] }); for (let i = 0; i < 9; i++) R.draw(M.lump, { x: Math.cos(i * 2.4) * 1.05, y: Math.sin(i * 1.9) * 0.85, z: -0.4, s: 0.16 + (i % 3) * 0.09, gloss: 0.9, yaw: i, tint: [0.62, 0.6, 0.62] }); }],
-    tractor: [cam(8, 2.7, 1.45, 0.52, 0.8), bg, () => { shade(0, 0, 2.6); R.draw(M.tractor, { gloss: 0.5, tint: [0.72, 0.72, 0.8] }); }],
+    tractor: [cam(8, 2.7, 1.45, 0.52, 0.8), bg, () => { shade(0, 0, 2.6); drawTractor(R, M.tractor, { x: 0, z: 0, yaw: 0 }); }],
     swap: [cam(9, 6, 0.4, 0.56, 0), bg, () => { car("hushi", { x: -1.6, yaw: 0.35 }); car("marisa", { x: 1.6, yaw: 0.35 + Math.PI }); for (let k = 0; k < 14; k++) for (const e of [0, Math.PI]) { const a = e + 0.4 + (k / 14) * 2.3; glow(Math.cos(a) * 3.2, 0.9, Math.sin(a) * 3.2, 0.2 + k * 0.035, [0.4, 0.8, 1], 0.9); } }],
     tank: [cam(5, 1.6, 0.85, 0.56, 0.35), bg, () => { shade(0, 0, 2); thing(M.petrol, { yaw: 0.35, x: -0.75, s: 1.1 }); thing(M.petrol, { yaw: 0.2, x: 0.75, s: 1.1, z: -0.2 }); }],
     swarm: [cam(6, 2.4, 0.6, 0.5, 0.45), bg, () => { [[0, 0.5, 1, 0.2], [-1.15, 0.1, -0.3, 0.5], [1.1, 0.35, -0.4, -0.1], [0.2, 0.1, -1.7, 0.3]].forEach(([x, y, z, yaw]) => { shade(x, z, 0.7); car("bruno", { x, y, z, yaw, s: 0.42, roll: yaw * 0.3 }); }); }],

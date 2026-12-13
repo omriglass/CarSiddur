@@ -443,18 +443,27 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   behind its shoulder; everything that stands or drives there is lifted with it (a fine height picture beside the coarse ground heights, `R.setLand`).
   Kerbs with a paved strip: plain inside the campus, red and white at roundabouts and at junctions with lights.
 - **Junctions with lights** are one paved area (`pads`, the outline of all roads that meet there) with crossings and stop lines.
-- **Givat Haviva as the owner describes it** (2026-12-13; `begin` and `halls` in `places/karkur.json`): up to the gate the road is one lane without
+- **One map, several tracks** (2026-12-13): `places/haviva.json` is a region: one download, one origin, and everything that is said about places
+  (the gate, halls, cities) once. Its `tracks` add only a name, a way (`via`), a finish and how much traffic. A fix to a shared place reaches all.
+- **Harish** (`harish`, 7 km, about 3½ minutes): north from Givat Haviva on 574, east on 6353 past Barkai and over highway 6 (a real bridge on the
+  map: the road below goes into a tunnel mouth, `under`), then down דרך ארץ, האחווה, and into the yard of אתגרי העתיד. In a city (`cities`: an
+  outline and the name of the main street) `build.mjs` marks every 4 m as street / avenue / main street (`land.town`, `land.gap` = how far the other
+  roadway is) and brings the walls in behind the kerb; `city.js` builds pavements, the planted strip with its path, lamps, zebra crossings, arcades
+  with invented shops, and blocks of flats whose upper floors step back. Streets and footprints are from the map; looks follow public photographs of
+  the street by rule. Traffic there is 0.6 of the usual, without tractors, and one-way on the avenue.
+- **Tractor** (`tractor.js`): a model in real proportions with ribbed wheels that turn, and a hay wagon; also the one of the power פקק.
+- **Givat Haviva as the owner describes it** (2026-12-13; `begin` and `halls` in `places/haviva.json`): up to the gate the road is one lane without
   any paint (drawn 6.8 m wide; the gravel beside it drives like the road, so racing stays as before). Behind the start line is the parking lot of
   kurkar, whitish gravel. The small houses next to the start are single-storey mobile homes with yellowish rough plaster, behind a waist-high
   fence of oak planks. The gate is a tangerine sliding gate. The dining hall near the gate is one high room under a shingle roof over its main
   part, with flat gables to the main road and to the campus (east and west).
 - **Bus stops** stand at a bay: the road widens by 3.2 m, with a red and yellow kerb and paving for 20 m each way; the shelter stops a car (`bays`).
 - **The finish** (owner) is near the plant nursery before Karkur junction: the road turns right and down into its parking lot, a greenhouse behind it
-  (`finish` in `places/karkur.json`). It stands where the map still has the restaurant אורייתא (owner, 2026-12-13).
+  (`finish` in `places/haviva.json`). It stands where the map still has the restaurant אורייתא (owner, 2026-12-13).
 - **No street-level photos**: Google Street View may not be copied or traced, and the open collections have none on this road. Photos or a
   dashcam film taken by us would be the way to make single buildings recognisable.
 - **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then
-  `node games/tools/map/build.mjs <id>`: writes `kart/maps/<id>.js` (about 270 KB, loaded only when picked) and the list for the menu.
+  `node games/tools/map/build.mjs <region> [track]`: writes `kart/maps/<id>.js` (about 270 KB, loaded only when picked) and the list for the menu.
   Then `node games/kart/sim.test.mjs 60 <id>`. Source data is cached in `.debug/geo/`.
 - The map data is under the ODbL: the credit in the track sheet must stay.
 - **Help for who is behind** (owner: through the items, `RULES.help`): from 30 m behind the leader, growing up to 200 m: any crate may hold the
