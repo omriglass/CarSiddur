@@ -2501,7 +2501,7 @@ The owner wants to copy an existing request or ride, e.g. the same ride on two d
 
 Worked as specified:
 - The weekly travel refresh (REQ item 290) linked 10 typed stops and 5 round-trip destinations. It moved no ride, request hour or proposal. It sent no notice and wrote no siddur version. It stored all 20 place pairs, and a second tick did nothing. The only side effect: 5 requests got a new version number, so a member with that form open would get "stale version" on save. The Google call itself was not exercised.
-- The responsible-car preference (REQ item 291) is deterministic. It doubled the rides on a responsible car (7 → 14), and unmet stayed at 30. See question Q1.
+- The responsible-car preference (REQ item 291) is deterministic. It doubled the rides on a responsible car (7 → 14), and unmet stayed at 30. But 3 served members became unmet and 3 others were served instead (6d78599d, 26b2c451, fa06fc1c ↔ 53b40db8, 1781e935, 4fbd925e). **Owner 2026-12-20: tie-breaker only.** The preference may choose only between otherwise equal placements and must never change who is served (to build, RC1).
 - Removing a stop for one rider on the way there only, a return-only rider, a guest leaving, and the driver cancelling all left the right people on the right legs.
 - A driver of others editing their own hours is refused `riders`, as designed (REQ §13.205).
 
