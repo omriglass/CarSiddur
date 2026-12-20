@@ -1050,6 +1050,7 @@
         "supabase/tests/ride_passengers.sql",
         "supabase/tests/ride_stop_add.sql",
         "supabase/tests/ride_stop_remove.sql",
+        "supabase/tests/qa27_stop_edit_notices.sql",
         "supabase/tests/leave_merged_ride.sql",
         "src/features/rides/handOver.ts",
         "src/features/rides/handOver.test.ts",
@@ -1108,6 +1109,7 @@
         "ride_passengers.sql",
         "ride_stop_add.sql",
         "ride_stop_remove.sql",
+        "qa27_stop_edit_notices.sql",
         "ride_people_parts.sql",
         "riders_off_route.sql",
         "split_ride_companion.sql"

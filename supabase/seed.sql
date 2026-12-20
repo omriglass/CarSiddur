@@ -697,10 +697,11 @@ from (values
 ) t(variant,title,body) cross join unnest(array['inbox','push']::public.notification_channel[]) ch
 on conflict(event,channel,coalesce(variant,'')) do nothing;
 
--- Owner 2026-10-16 (REQ §13.135): a Sadran edited your request. Mirrors 20261026100200_notify_requester_when_sadran_edits.sql.
+-- Owner 2026-10-16 (REQ §13.135): a Sadran edited your request. Mirrors 20261026100200_notify_requester_when_sadran_edits.sql
+-- ({{carLine}}: the new car when the edit changed it, 20261220120000).
 insert into public.notification_templates(event,channel,variant,title,body,default_title,default_body)
 select 'request_changed'::public.notification_event, ch, 'by_sadran', t.title, t.body, t.title, t.body
-from (values ('הסדרן/ית עדכן/ה את הבקשה שלך', '{{byName}} עדכן/ה את הבקשה שלך ליום {{day}}: {{route}} {{timeRange}}.')) t(title,body)
+from (values ('הסדרן/ית עדכן/ה את הבקשה שלך', '{{byName}} עדכן/ה את הבקשה שלך ליום {{day}}: {{route}} {{timeRange}}.{{carLine}}')) t(title,body)
 cross join unnest(array['inbox','push']::public.notification_channel[]) ch
 on conflict(event,channel,coalesce(variant,'')) do nothing;
 

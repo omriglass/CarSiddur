@@ -7508,10 +7508,12 @@ export type Database = {
             }
             Returns: undefined
           }
-      _notify_request_edited_by_manager: {
-        Args: { p_actor: string; p_request: string }
-        Returns: undefined
-      }
+      _notify_request_edited_by_manager:
+        | { Args: { p_actor: string; p_request: string }; Returns: undefined }
+        | {
+            Args: { p_actor: string; p_car_line: string; p_request: string }
+            Returns: boolean
+          }
       _notify_request_withdrawn: {
         Args: { p_actor: string; p_request: string }
         Returns: undefined
@@ -7524,10 +7526,12 @@ export type Database = {
         Args: { p_actor: string; p_old_car: string; p_ride: string }
         Returns: undefined
       }
-      _notify_ride_edited: {
-        Args: { p_before: Json; p_request: string }
-        Returns: undefined
-      }
+      _notify_ride_edited:
+        | { Args: { p_before: Json; p_request: string }; Returns: undefined }
+        | {
+            Args: { p_before: Json; p_request: string; p_skip: string[] }
+            Returns: undefined
+          }
       _notify_rider_left: {
         Args: {
           p_day: string
@@ -7840,6 +7844,7 @@ export type Database = {
           request_id: string
         }[]
       }
+      _ride_route_rush: { Args: { p_ride_id: string }; Returns: Json }
       _ride_route_shown: { Args: { p_ride_id: string }; Returns: Json }
       _ride_route_visible: { Args: { p_ride_id: string }; Returns: boolean }
       _ride_route_with:
@@ -8140,10 +8145,26 @@ export type Database = {
         }
         Returns: Record<string, unknown>
       }
-      _route_eta_retimed: {
-        Args: { p_margin: number; p_route: Json; p_stop: number; p_win: Json }
-        Returns: Json
-      }
+      _route_eta_retimed:
+        | {
+            Args: {
+              p_margin: number
+              p_route: Json
+              p_stop: number
+              p_win: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_direct: boolean
+              p_margin: number
+              p_route: Json
+              p_stop: number
+              p_win: Json
+            }
+            Returns: Json
+          }
       _route_eta_shown: {
         Args: {
           p_department_id: string

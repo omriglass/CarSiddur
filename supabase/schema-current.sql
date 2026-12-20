@@ -5321,8 +5321,12 @@ declare
   v_request_id uuid := nullif(_data ->> 'request_id', '')::uuid;
   v_at timestamptz;
 begin
-  if _event <> 'outcome_changed' or _department_id is null or _week_start is null then return false; end if;
-  if v_variant is null then
+  if _event not in ('outcome_changed', 'ride_edited') or _department_id is null or _week_start is null then return false; end if;
+  -- QA run 27 B2: a ride's own change notice (a stop added or removed) about a day members cannot see yet is held back
+  -- like any outcome; `ride_edited` about a request (the request form's notice) is about the request and still goes out.
+  if _event = 'ride_edited' then
+    if v_ride_id is null then return false; end if;
+  elsif v_variant is null then
     -- the publish-time diff carries its own `days`; any other null-variant outcome is a ride-level notice
     if _caller_days is not null or v_ride_id is null then return false; end if;
   elsif v_variant not in (
@@ -5631,32 +5635,47 @@ CREATE OR REPLACE FUNCTION "public"."_notify_request_edited_by_manager"("p_reque
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
+begin
+  perform public._notify_request_edited_by_manager(p_request, p_actor, '');
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid", "p_car_line" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
 declare
   q public.requests%rowtype;
   v_name text;
   v_to uuid;
+  v_sent boolean := false;
 begin
   select * into q from public.requests where id = p_request;
   if not found or p_actor is null
      or p_actor is not distinct from q.requester_id
      or p_actor is not distinct from q.filed_by
      or not public.can_manage_week(q.department_id, q.week_start) then
-    return;
+    return false;
   end if;
   select full_name into v_name from public.profiles where id = p_actor;
   for v_to in
     select distinct x from unnest(array[q.requester_id, q.filed_by]) x where x is not null and x <> p_actor
   loop
     perform public.enqueue_notification(v_to, 'request_changed', q.department_id, q.week_start,
-      jsonb_build_object('byName', coalesce(v_name, '')),
+      jsonb_build_object('byName', coalesce(v_name, ''), 'carLine', coalesce(p_car_line, '')),
       jsonb_build_object('request_id', q.id, 'variant', 'by_sadran'),
       format('request_changed_by_sadran:%s:%s:%s', q.id, v_to, now()));
+    v_sent := true;
   end loop;
+  return v_sent;
 end;
 $$;
 
 
-ALTER FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid") OWNER TO "postgres";
+ALTER FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid", "p_car_line" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") RETURNS "void"
@@ -5756,6 +5775,18 @@ CREATE OR REPLACE FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
+begin
+  perform public._notify_ride_edited(p_request, p_before, '{}'::uuid[]);
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb", "p_skip" "uuid"[]) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
 declare
   v_actor uuid := (select auth.uid());
   q public.requests%rowtype;
@@ -5777,7 +5808,7 @@ begin
   select full_name into v_actor_name from public.profiles where id = v_actor;
   for v_to in
     select distinct x::uuid from jsonb_array_elements_text(coalesce(p_before -> 'recipients', '[]') || coalesce(v_after -> 'recipients', '[]')) x
-    where x::uuid <> v_actor
+    where x::uuid <> v_actor and not (x::uuid = any (coalesce(p_skip, '{}')))   -- QA run 27 B1: told otherwise
   loop
     -- the form saves companions and children in parallel: one merge at a time per rider and request
     perform pg_advisory_xact_lock(hashtextextended(format('ride_edited:%s:%s', p_request, v_to), 0));
@@ -5822,7 +5853,7 @@ begin
 end $$;
 
 
-ALTER FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb") OWNER TO "postgres";
+ALTER FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb", "p_skip" "uuid"[]) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_notify_rider_left"("p_recipient" "uuid", "p_ride_id" "uuid", "p_leaver_name" "text", "p_route" "text", "p_day" "text", "p_dedupe" "text") RETURNS "void"
@@ -8133,11 +8164,19 @@ begin
   foreach v_leg in array array['out', 'return'] loop
     v_b := p_before -> v_leg; v_a := p_after -> v_leg;
     continue when v_b is null or v_a is null;
-    if date_trunc('minute', (v_b ->> 'bt')::timestamptz) is distinct from date_trunc('minute', (v_a ->> 'bt')::timestamptz) then
+    -- QA run 27 B5: a get-on place that changed is told as the new place and the old one, never one place's time
+    -- against another's
+    if (v_b ->> 'bn') is distinct from (v_a ->> 'bn') then
+      v_lines := v_lines || public._frag('ride_edit.board_moved', jsonb_build_object('place', coalesce(v_a ->> 'bn', ''),
+        'time', public._hhmm((v_a ->> 'bt')::timestamptz), 'oldPlace', coalesce(v_b ->> 'bn', ''), 'old', public._hhmm((v_b ->> 'bt')::timestamptz)));
+    elsif date_trunc('minute', (v_b ->> 'bt')::timestamptz) is distinct from date_trunc('minute', (v_a ->> 'bt')::timestamptz) then
       v_lines := v_lines || public._frag('ride_edit.pickup_time', jsonb_build_object('place', coalesce(v_a ->> 'bn', ''),
         'new', public._hhmm((v_a ->> 'bt')::timestamptz), 'old', public._hhmm((v_b ->> 'bt')::timestamptz)));
     end if;
-    if date_trunc('minute', (v_b ->> 'at')::timestamptz) is distinct from date_trunc('minute', (v_a ->> 'at')::timestamptz) then
+    if (v_b ->> 'an') is distinct from (v_a ->> 'an') then
+      v_lines := v_lines || public._frag('ride_edit.alight_moved', jsonb_build_object('place', coalesce(v_a ->> 'an', ''),
+        'time', public._hhmm((v_a ->> 'at')::timestamptz), 'oldPlace', coalesce(v_b ->> 'an', ''), 'old', public._hhmm((v_b ->> 'at')::timestamptz)));
+    elsif date_trunc('minute', (v_b ->> 'at')::timestamptz) is distinct from date_trunc('minute', (v_a ->> 'at')::timestamptz) then
       v_lines := v_lines || public._frag('ride_edit.arrive_time', jsonb_build_object('place', coalesce(v_a ->> 'an', ''),
         'new', public._hhmm((v_a ->> 'at')::timestamptz), 'old', public._hhmm((v_b ->> 'at')::timestamptz)));
     end if;
@@ -8159,7 +8198,7 @@ declare
 begin
   select * into v_ride from public.rides where id = p_ride_id;
   if v_ride.id is null or v_ride.status = 'cancelled' then return '{}'::jsonb; end if;
-  v_shown := public._ride_route_shown(p_ride_id);
+  v_shown := public._ride_route_rush(p_ride_id);   -- QA run 27 B3: before and after on the same clock
   foreach v_leg in array array['out', 'return']::public.ride_leg[] loop
     select coalesce(jsonb_agg(e order by (e ->> 'position')::int), '[]'::jsonb) into v_pts
       from jsonb_array_elements(v_shown) e where e ->> 'leg' = v_leg::text;
@@ -8225,6 +8264,24 @@ $$;
 
 
 ALTER FUNCTION "public"."_ride_route"("p_ride_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_ride_route_rush"("p_ride_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select public._route_eta_retimed(
+      coalesce((select jsonb_agg(jsonb_build_object('leg', r.leg, 'position', r."position", 'place_id', r.place_id,
+          'place_text', r.place_text, 'name', coalesce(d.name, r.place_text), 'request_id', r.request_id, 'kind', r.kind, 'eta', r.eta)
+          order by r.leg::text, r."position")
+        from public._ride_route(p_ride_id) r left join public.destinations d on d.id = r.place_id), '[]'::jsonb),
+      public._drive_windows(x.department_id, (x.starts_at at time zone 'Asia/Jerusalem')::date, (x.ends_at at time zone 'Asia/Jerusalem')::date),
+      coalesce(ds.travel_margin_percent, 0), coalesce(ds.stop_minutes, 5), true)
+  from public.rides x left join public.department_settings ds on ds.department_id = x.department_id where x.id = p_ride_id;
+$$;
+
+
+ALTER FUNCTION "public"."_ride_route_rush"("p_ride_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_ride_route_shown"("p_ride_id" "uuid") RETURNS "jsonb"
@@ -9086,7 +9143,7 @@ CREATE OR REPLACE FUNCTION "public"."_ride_stop_notify"("p_ride_id" "uuid", "p_p
 declare
   v_ride public.rides%rowtype; v_old record; v_old_ids uuid[]; v_times jsonb := p_before;
   v_places text[] := '{}'; v_removed text[] := '{}'; v_joined text[] := '{}'; v_lout text[] := '{}'; v_lret text[] := '{}';
-  v_editors text[] := '{}'; v_lines text[]; v_x text; v_i int;
+  v_editors text[] := '{}'; v_lines text[]; v_x text; v_i int; v_on_route text[];
 begin
   select * into v_ride from public.rides where id = p_ride_id;
   perform pg_advisory_xact_lock(hashtextextended(format('ride_stop:%s:%s', p_ride_id, p_pid), 0));
@@ -9107,13 +9164,22 @@ begin
   end loop;
   if v_old_ids is not null then delete from public.notifications where id = any (v_old_ids); end if;
 
-  if p_added is not null then v_places := v_places || p_added; end if;
   if p_removed is not null then
     -- a stop added and removed again since the last read: nothing to tell about it
     v_i := array_position(v_places, p_removed);
     if v_i is not null then v_places := v_places[:v_i - 1] || v_places[v_i + 1:];
-    else v_removed := v_removed || p_removed; end if;
+    else v_x := p_removed; end if;
   end if;
+  -- QA run 27 B5: what the unread notice said is kept only while still true (a stop it added is still on the route, one
+  -- it removed is not back); this call's own stop is added as it is
+  if v_old_ids is not null then
+    v_on_route := array(select e ->> 'name' from jsonb_array_elements(public._ride_route_shown(p_ride_id)) e
+                         where e ->> 'kind' = 'stop' and e ->> 'name' is not null);
+    v_places := array(select x from unnest(v_places) with ordinality u(x, o) where x = any (v_on_route) order by o);
+    v_removed := array(select x from unnest(v_removed) with ordinality u(x, o) where not (x = any (v_on_route)) order by o);
+  end if;
+  if p_added is not null then v_places := v_places || p_added; end if;
+  if v_x is not null then v_removed := v_removed || v_x; end if;
   v_joined := v_joined || coalesce(p_joined, '{}');
   v_lout := v_lout || coalesce(p_left_out, '{}');
   v_lret := v_lret || coalesce(p_left_return, '{}');
@@ -9657,6 +9723,17 @@ ALTER FUNCTION "public"."_route_add_place"("p_route" "jsonb", "p_place_id" "uuid
 
 
 CREATE OR REPLACE FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer) RETURNS "jsonb"
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+  select public._route_eta_retimed(p_route, p_win, p_margin, p_stop, false);
+$$;
+
+
+ALTER FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer, "p_direct" boolean) RETURNS "jsonb"
     LANGUAGE "plpgsql" IMMUTABLE
     SET "search_path" TO 'public', 'pg_temp'
     AS $_$
@@ -9670,7 +9747,9 @@ begin
   if coalesce(p_margin, 0) = 0 and (p_win is null or jsonb_array_length(p_win) = 0) then return p_route; end if;
   -- only a route with places in the middle (the stops view, routeHasIntermediates): a plain A -> B ride shows no
   -- hour between its car times, and a time hold / car move (no request behind it) is not a drive
-  if not jsonb_path_exists(p_route, '$[*] ? (@.kind == "stop" || @.kind == "board" || @.kind == "alight")') then return p_route; end if;
+  -- QA run 27 B3: `p_direct` retimes a plain A -> B ride too (only to compare a person's times before and after a stop)
+  if not coalesce(p_direct, false)
+     and not jsonb_path_exists(p_route, '$[*] ? (@.kind == "stop" || @.kind == "board" || @.kind == "alight")') then return p_route; end if;
   select a.ws, a.we, a.wp into ws, we, wp from public._drive_win_arrays(p_win) a;
   v_f := (100 + coalesce(p_margin, 0)) / 100.0;
   for e in select value from jsonb_array_elements(p_route) order by value ->> 'leg', (value ->> 'position')::int loop
@@ -9716,7 +9795,7 @@ end;
 $_$;
 
 
-ALTER FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer) OWNER TO "postgres";
+ALTER FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer, "p_direct" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_route_eta_shown"("p_route" "jsonb", "p_department_id" "uuid", "p_starts" timestamp with time zone, "p_ends" timestamp with time zone) RETURNS "jsonb"
@@ -11763,7 +11842,8 @@ begin
     select v_ride.driver_id as x where v_ride.driver_id is not null
     union
     select k::uuid from jsonb_object_keys(v_before) k
-     where cardinality(v_joined) > 0
+     -- QA run 27 B7: people joining are news to the riders of that leg only
+     where (cardinality(v_joined) > 0 and v_before -> k ? p_leg::text)
         or v_after -> k is null
         or cardinality(public._ride_person_time_lines(v_before -> k, v_after -> k)) > 0) y
    where x is distinct from v_actor and not (x = any (v_added));
@@ -32678,6 +32758,7 @@ declare
   v_keep_car boolean := coalesce((payload ->> 'keep_car_at_destination')::boolean, false);
   v_keep_car_id uuid;
   v_published_edit boolean := false; v_old_edit_car uuid; v_edit_ride uuid; v_edit_prev_sys text;
+  v_rider_snap jsonb; v_by_sadran_deferred boolean := false; v_by_sadran_sent boolean := false; v_keep uuid[];
   v_needs_driver boolean;
   v_confirm boolean := coalesce((payload ->> 'confirm_release')::boolean, false);
   v_booking jsonb;
@@ -33026,6 +33107,11 @@ begin
             delete from public.notifications n
             where n.event = 'outcome_changed' and n.data ->> 'variant' = 'ride_cancelled' and n.data ->> 'ride_id' = v_carry_from::text
               and n.recipient_id in (select rp.person_id from public.ride_passengers rp where rp.ride_id = v_carry_to);
+            -- QA run 27 B1: and when the save came from the board, the same notice waiting to be sent
+            delete from public.held_notices h
+            where h.event = 'outcome_changed' and h.data ->> 'variant' = 'ride_cancelled' and h.data ->> 'ride_id' = v_carry_from::text
+              and h.updated_at = now()
+              and h.recipient_id in (select rp.person_id from public.ride_passengers rp where rp.ride_id = v_carry_to);
             perform set_config('app.edit_probe_inner', 'off', true);
             return v_probe;
           end if;
@@ -33237,6 +33323,8 @@ begin
     perform set_config('app.edit_released_rides', coalesce((select string_agg(rr.ride_id::text, ',')
       from public.ride_requests rr join public.rides r on r.id = rr.ride_id
       where rr.request_id = v_request_id and r.status <> 'cancelled'), ''), true);
+    -- QA run 27 B1: what the riders saw, for a save that is not the request form's own (that one captured it above)
+    if not v_form_notice then v_rider_snap := public._ride_edit_snapshot(v_request_id); end if;
     perform public.release_request_booking(v_request_id);
     perform set_config('app.edit_defer_offers', 'off', true);
     perform set_config('app.system_status_transition', 'on', true);
@@ -33334,7 +33422,11 @@ begin
         format('request_changed:%s:%s', v_request_id, now()))
       from public.sadranim_of(v_department_id, v_week_start) as s(profile_id);
     end if;
-    if not v_form_notice then perform public._notify_request_edited_by_manager(v_request_id, v_actor); end if;
+    if not v_form_notice then
+      -- QA run 27 B1: a published edit is told once, at the end, with the car it ended on
+      if v_published_edit then v_by_sadran_deferred := true;
+      else perform public._notify_request_edited_by_manager(v_request_id, v_actor); end if;
+    end if;
   end if;
 
   perform set_config('app.reset_request_baseline','off',true);
@@ -33903,11 +33995,48 @@ begin
   perform set_config('app.edit_prefer_car', '', true);
   perform set_config('app.car_stays_away', '', true);
   perform set_config('app.edit_kept_rides', '', true);
+  -- QA run 27 B1: the release told everyone on the old ride it was cancelled with their request; whoever is on the
+  -- request's new ride did not lose it, so that notice is taken back before it is delivered (inbox and board-held) and
+  -- the riders hear what changed instead (the request form's own save tells them already)
+  if v_published_edit and coalesce(v_auto_result->>'status', '') in ('assigned', 'merged')
+     and nullif(current_setting('app.edit_released_rides', true), '') is not null then
+    select coalesce(array_agg(distinct s.x), '{}') into v_keep from (
+      select v_requester_id as x
+      union select rc.profile_id from public.request_companions rc where rc.request_id = v_request_id
+      union select r.driver_id from public.ride_requests rr join public.rides r on r.id = rr.ride_id
+        where rr.request_id = v_request_id and r.status <> 'cancelled'
+      union select rp.person_id from public.ride_requests rr join public.rides r on r.id = rr.ride_id
+        join public.ride_passengers rp on rp.ride_id = r.id
+        where rr.request_id = v_request_id and r.status <> 'cancelled') s
+     where s.x is not null;
+    delete from public.notifications n
+     where n.created_at = now() and n.event = 'outcome_changed' and n.data ->> 'variant' = 'ride_cancelled'
+       and n.data ->> 'ride_id' = any (string_to_array(current_setting('app.edit_released_rides', true), ','))
+       and n.recipient_id = any (v_keep);
+    delete from public.held_notices h
+     where h.updated_at = now() and h.event = 'outcome_changed' and h.data ->> 'variant' = 'ride_cancelled'
+       and h.data ->> 'ride_id' = any (string_to_array(current_setting('app.edit_released_rides', true), ','))
+       and h.recipient_id = any (v_keep);
+    if v_rider_snap is not null then
+      perform public._notify_ride_edited(v_request_id, v_rider_snap, array(
+        select v_requester_id union select v_existing.filed_by
+        union select rc.profile_id from public.request_companions rc where rc.request_id = v_request_id));
+    end if;
+  end if;
+  if v_by_sadran_deferred then
+    v_by_sadran_sent := public._notify_request_edited_by_manager(v_request_id, v_actor,
+      case when coalesce(v_auto_result->>'status', '') = 'assigned' and v_old_edit_car is not null
+             and (v_auto_result->>'car_id') is not null and (v_auto_result->>'car_id')::uuid <> v_old_edit_car
+        then ' ' || public._frag('change.car', jsonb_build_object(
+          'newCar', coalesce((select name from public.cars where id = (v_auto_result->>'car_id')::uuid), ''),
+          'oldCar', coalesce((select name from public.cars where id = v_old_edit_car), ''))) || '.'
+        else '' end);
+  end if;
   if v_published_edit and coalesce(v_auto_result->>'status', '') = 'assigned' then
     -- R3B14: when the car changed, the confirmation says old -> new including the car.
     -- REQ §13.169 (c): only to a requester who made the form's edit themselves; the other riders get `ride_edited`.
-    if v_form_notice and v_requester_id is distinct from v_actor then
-      null;
+    if (v_form_notice and v_requester_id is distinct from v_actor) or v_by_sadran_sent then
+      null;   -- QA run 27 B1: the Sadran's "updated your request" already says it
     elsif v_old_edit_car is not null and (v_auto_result->>'car_id') is not null and (v_auto_result->>'car_id')::uuid <> v_old_edit_car then
       perform public.enqueue_notification(v_requester_id, 'outcome_changed', v_department_id, v_week_start,
         jsonb_build_object('changeLine', public._frag('change.car', jsonb_build_object(
@@ -45142,6 +45271,11 @@ GRANT ALL ON FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "
 
 
 
+REVOKE ALL ON FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid", "p_car_line" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_request_edited_by_manager"("p_request" "uuid", "p_actor" "uuid", "p_car_line" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notify_request_withdrawn"("p_request" "uuid", "p_actor" "uuid") TO "service_role";
 
@@ -45159,6 +45293,11 @@ GRANT ALL ON FUNCTION "public"."_notify_ride_car_changed"("p_ride" "uuid", "p_ol
 
 REVOKE ALL ON FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb", "p_skip" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_ride_edited"("p_request" "uuid", "p_before" "jsonb", "p_skip" "uuid"[]) TO "service_role";
 
 
 
@@ -45743,6 +45882,11 @@ GRANT ALL ON FUNCTION "public"."_ride_route"("p_ride_id" "uuid") TO "service_rol
 
 
 
+REVOKE ALL ON FUNCTION "public"."_ride_route_rush"("p_ride_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_ride_route_rush"("p_ride_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."_ride_route_shown"("p_ride_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_ride_route_shown"("p_ride_id" "uuid") TO "service_role";
 
@@ -45920,6 +46064,11 @@ GRANT ALL ON FUNCTION "public"."_route_add_place"("p_route" "jsonb", "p_place_id
 
 REVOKE ALL ON FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer, "p_direct" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_route_eta_retimed"("p_route" "jsonb", "p_win" "jsonb", "p_margin" integer, "p_stop" integer, "p_direct" boolean) TO "service_role";
 
 
 

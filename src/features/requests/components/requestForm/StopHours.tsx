@@ -12,7 +12,7 @@ import { type DriveRule, insertOptions, type InsertOption, type SchedulePoint, t
 import { cn } from "@/lib/utils";
 
 import { useRouteHopsQuery } from "../../routeHopsQuery";
-import { clock, durationLabel } from "./stopHoursLabels";
+import { clock, durationLabel, gridClock, onGrid } from "./stopHoursLabels";
 import {
   STOP_FLEX_MINUTES, STOP_STAY_MINUTES, hopPairs, pairTravel, schedulePlace,
   type HopMinutes, type StopHoursValue, type StopRouteValues,
@@ -62,7 +62,7 @@ interface StopHoursEditorProps {
 }
 
 export function StopHoursEditor({ hours, shownMinutes, onApply, onCancel }: StopHoursEditorProps) {
-  const [draft, setDraft] = useState<StopHoursValue>(() => ({ ...hours, time: hours.time ?? clock(shownMinutes) }));
+  const [draft, setDraft] = useState<StopHoursValue>(() => ({ ...hours, time: hours.time ?? gridClock(shownMinutes) }));
   const choose = (anchor: StopAnchor | null) => setDraft((d) => ({ ...d, anchor }));
   const option = (selected: boolean) => cn("min-h-11 w-full justify-start whitespace-normal text-start", selected && "border-2 border-primary text-primary");
   return (
@@ -116,7 +116,7 @@ export function StopHoursEditor({ hours, shownMinutes, onApply, onCancel }: Stop
         <Button
           type="button" data-testid="stop-hours-apply"
           disabled={draft.anchor !== null && !draft.time}
-          onClick={() => onApply(draft.anchor ? draft : { ...draft, time: null, flex: 0 })}
+          onClick={() => onApply(draft.anchor ? { ...draft, time: draft.time ? onGrid(draft.time) : null } : { ...draft, time: null, flex: 0 })}
         >
           {draft.anchor ? he.request.stopHoursApplyFixed : he.request.stopHoursApply}
         </Button>
