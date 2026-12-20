@@ -2496,3 +2496,47 @@ Not a bug — a confusing screen (owner). Reproduced on the test stack; what the
 
 ## Duplicate a request / ride (owner 2026-12-09, DUP1) — open, UI not decided
 The owner wants to copy an existing request or ride, e.g. the same ride on two days in a row. Needed on /my (mostly the list/table view) and on the siddur, for a member's own rows; the Sadran's board does not need it (owner 2026-12-09). Open question: where it goes without crowding the UI (owner unsure). Things to decide: the entry point (a row action on /my, the ride sheet's menu, the form's day picker offering "גם ביום…"), whether it copies passengers/stops/notes, whether it opens the form prefilled (one more "שלח") or files directly, and how it differs from a multi-day series and the weekly repeat template.
+
+## QA run 27 findings — focused: stops, time sheet, travel refresh, responsible car (2026-12-20; seed 271220, department `qa-s271220`, QA week 27.12–2.1; main @ 33d8e50; two Sonnet agents on the disposable stack — Monday 28.12 on the board before publishing, Tuesday 29.12 on the siddur after — plus rolled-back SQL scenarios by the lead on Wednesday 30.12) — **awaiting owner triage**
+
+Worked as specified:
+- The weekly travel refresh (REQ item 290) linked 10 typed stops and 5 round-trip destinations. It moved no ride, request hour or proposal. It sent no notice and wrote no siddur version. It stored all 20 place pairs, and a second tick did nothing. The only side effect: 5 requests got a new version number, so a member with that form open would get "stale version" on save. The Google call itself was not exercised.
+- The responsible-car preference (REQ item 291) is deterministic. It doubled the rides on a responsible car (7 → 14), and unmet stayed at 30. See question Q1.
+- Removing a stop for one rider on the way there only, a return-only rider, a guest leaving, and the driver cancelling all left the right people on the right legs.
+- A driver of others editing their own hours is refused `riders`, as designed (REQ §13.205).
+
+**Silent changes**
+- **S1** (Wed 30.12, 05c464eb) The driver changes their own destination on a ride with stops, so the ride is placed again. It now starts at the request's own hour: 09:15 → 10:00, and drop-off at חדרה 09:34 → 10:16. The "earlier" start that the stop had bought is lost. The riders are told only "מסלול: … במקום …", with no time change.
+- **S2** (Mon 28.12, the Sadran's destination edit) A guest companion (מור שגיא) was moved to another ride and destination and was not told anything.
+- **S3** (after publishing) `unmerge_request` tells only the guest. The driver, whose start moved 08:45 → 09:00 (541d8c46) and 09:00 → 09:15 (b3e2d25d, and f31fa5c1), is not told.
+- **S4** (Tue 29.12, `set_ride_driver` swap 672da79c, suspected) The co-rider יובל וינר heard nothing until "שלח הכול".
+
+**Bugs**
+- **B1 (most serious)** A Sadran or another member edits a published, booked request, and `submit_request` releases it and places it again. Everyone on the ride is then told "הבקשה שלך בוטלה יחד איתה — אפשר להגיש בקשה חדשה", although the request is still booked. The driver gets three notices in all (`ride_cancelled`, `request_changed`, `edit_applied`).
+  - Seen with the board stop-hour save on Mon 28.12: aa60fd03, and 228ef7e6, where the start also moved 09:30 → 09:45.
+  - Seen with Sadran edits on Wed 30.12: a stop added through the edit (5ab4b762), and a destination change (04dc0f9d, 05c464eb). On the board these are held: the riders' and the driver's held notices are `ride_cancelled`, and they go out with "שלח הכול".
+  - Cause: `release_request_booking` → `cancel_ride_before_series`. The suppression that REQ §13.205 added runs only for the requester's own edit.
+- **B2** (Mon 28.12, about 5 rides) Adding a stop on an unpublished day sends `ride_edited` to the driver and riders at once. `add_ride_stop` checks neither whether the day is published nor the board hold (`ride_edited` is not held on the board).
+- **B3** (Wed 30.12, ea15754d) On a rush-hour ride, the stop notice compares a free-flow "before" with a rush-adjusted "after": "~08:34 במקום 07:48" (+46) against about +27 for real. `added_minutes` (+25) is free-flow too.
+  - In a rolled-back pass over 19 rides, early-morning rides were off by up to 21 minutes; midday rides matched.
+  - Cause: rush hour is applied only when the route has a middle point (`_route_eta_shown_if_middle`).
+- **B4** (Tue 29.12, siddur stop sheet) The sheet pre-fills the stop's estimate off the 5-minute grid (12:26, 06:38, 09:58). Saving fails `request_stops_fixed_grid_ck` with the generic toast "הנתונים לא עומדים בכללי המערכת".
+- **B5** (Tue 29.12 dde6b8e5; Wed 30.12 05c464eb) The stop-removal notice compares the wrong times: "הגעה לחיפה ~10:15 במקום 09:34" sets arrival at the end against the old drop-off at the removed stop. A merged unread notice also kept a stale stop: "עצירה חדשה: חריש · העצירה בפרדס חנה הוסרה" on a route with neither.
+- **B6** (Wed 30.12) When a ride is cancelled, people added with "+ נוסעים" are told "הבקשה שלך בוטלה יחד איתה — אפשר להגיש בקשה חדשה", but they have no request.
+- **B7** (Wed 30.12) A rider on the way there only is told about a stop added on the return ("עצירה חדשה: בנימינה · נוספו: …").
+- **B8** (Mon 28.12, minor) Two notices are worded badly:
+  - "עצירה חדשה: חדרה ו-חדרה" when the same place is added on both legs.
+  - A removal notice names riders who were added and then removed.
+- **B9** (Mon 28.12, c40ffa51, suspected) A red chain break, "הרכב לא נמצא כאן — חדרה", appeared after adding a stop.
+- **B10** (Tue 29.12, suspected, not reproduced) Three displays do not agree:
+  - The /my row ends at 09:51, but the sheet says 09:53.
+  - The one-way time sheet shows "גם החזרה זזה ל־13:00".
+  - Removing the out stop on c5b616b0 told עמית נחום nothing.
+
+**Missing obvious features**
+- The board has no way to remove a stop (only the siddur's "פרטים" has one).
+
+**Not tested this run**
+- Board undo after car changes, moves, merges and unmerges on rides with stops. The planning shadows got in the way.
+- Cancelling one leg of a merged ride with stops.
+- The classic form and the multi-day time sheet.
