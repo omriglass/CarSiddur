@@ -2515,7 +2515,7 @@ Worked as specified:
 - **B1 (most serious)** A Sadran or another member edits a published, booked request, and `submit_request` releases it and places it again. Everyone on the ride is then told "הבקשה שלך בוטלה יחד איתה — אפשר להגיש בקשה חדשה", although the request is still booked. The driver gets three notices in all (`ride_cancelled`, `request_changed`, `edit_applied`).
   - Seen with the board stop-hour save on Mon 28.12: aa60fd03, and 228ef7e6, where the start also moved 09:30 → 09:45.
   - Seen with Sadran edits on Wed 30.12: a stop added through the edit (5ab4b762), and a destination change (04dc0f9d, 05c464eb). On the board these are held: the riders' and the driver's held notices are `ride_cancelled`, and they go out with "שלח הכול".
-  - Cause: `release_request_booking` → `cancel_ride_before_series`. The suppression that REQ §13.205 added runs only for the requester's own edit.
+  - Cause: `release_request_booking` → `cancel_ride_before_series`. The cleanup that REQ §13.205 added deletes only the riders' rows in `notifications`. It never reaches the driver, and on the board it misses `held_notices`.
 - **B2** (Mon 28.12, about 5 rides) Adding a stop on an unpublished day sends `ride_edited` to the driver and riders at once. `add_ride_stop` checks neither whether the day is published nor the board hold (`ride_edited` is not held on the board).
 - **B3** (Wed 30.12, ea15754d) On a rush-hour ride, the stop notice compares a free-flow "before" with a rush-adjusted "after": "~08:34 במקום 07:48" (+46) against about +27 for real. `added_minutes` (+25) is free-flow too.
   - In a rolled-back pass over 19 rides, early-morning rides were off by up to 21 minutes; midday rides matched.
