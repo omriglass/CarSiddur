@@ -152,6 +152,18 @@ begin
     '{"front_left":"ok","front_right":"ok","rear_left":"low","rear_right":"ok","spare":"unchecked"}'::jsonb);
   assert (select status from public.car_tasks where id = t_tyre) = 'done' and (select done_care_event_id from public.car_tasks where id = t_tyre) is not null,
     'tyre fill completes the task';
+  -- REQ item 292: the asker (a car admin) hears of each task someone else did, once - unless the same log told them.
+  assert (select count(*) from public.notifications where recipient_id = car_admin and data ->> 'variant' = 'done'
+            and data ->> 'car_task_id' = t_km::text) = 1, 'the asker hears of the kilometrage';
+  assert (select title_he from public.notifications where data ->> 'variant' = 'done' and data ->> 'car_task_id' = t_km::text)
+      = (select full_name from public.profiles where id = sadran) || ' ביצע/ה משימה ברכב ' || (select name from public.cars where id = car)
+    and (select body_he from public.notifications where data ->> 'variant' = 'done' and data ->> 'car_task_id' = t_km::text)
+      = (select body from public.text_fragments where key = 'car_task.kilometrage')
+    and (select data ->> 'url' from public.notifications where data ->> 'variant' = 'done' and data ->> 'car_task_id' = t_km::text)
+      = '/cars/' || car, 'who, which car, what, and the car page';
+  assert (select count(*) from public.notifications where recipient_id = car_admin
+            and ((event = 'car_task' and data ->> 'car_task_id' = t_tyre::text) or (event = 'car_care' and data ->> 'variant' = 'tire_fill'))) = 1,
+    'a tyre fill: exactly one notice for the asker, whichever it is';
   assert (select count(*) from public._car_tasks_for_profile(plain, base + interval '1 hour')) = 1, 'only the other task remains';
 
   ---------------------------------------------------------------------------------------------- mid-ride creation, "other" done
@@ -180,10 +192,39 @@ begin
   assert v = 'task_not_manual', format('wash is completed by logging, got %s', v);
   perform public.complete_car_task(t_other);
   assert (select status from public.car_tasks where id = t_other) = 'done' and (select done_by from public.car_tasks where id = t_other) = plain, 'done by plain';
+  assert (select body_he from public.notifications where recipient_id = car_admin and event = 'car_task'
+            and data ->> 'car_task_id' = t_other::text) = 'לנעול את תא הכפפות', 'the asker hears that the "other" task was done';
   v := pg_temp.err_of(format('select public.complete_car_task(%L)', t_other));
   assert v in ('task_not_open', 'not_authorized'), format('done twice, got %s', v);
   assert (select count(*) from public.my_car_tasks()) = 1, 'only the wash remains';
   perform public.log_car_care(car2, 'wash');
   assert (select count(*) from public.my_car_tasks()) = 0, 'a wash logged by the driver completes the wash task';
+
+  ---------------------------------------------------------------------------------------------- done notice: who is (not) told
+  -- someone else is responsible: the wash notice goes to them, so the asker gets the task notice
+  update public.cars set responsible_id = sadran where id = car2;
+  perform pg_temp.as_user(car_admin);
+  perform public.request_car_tasks(car2, array['wash']::public.car_task_kind[]);
+  select id into t_wash from public.car_tasks where car_id = car2 and kind = 'wash' and status = 'open';
+  perform pg_temp.as_user(plain);
+  perform public.log_car_care(car2, 'wash');
+  assert (select count(*) from public.notifications where recipient_id = car_admin and data ->> 'car_task_id' = t_wash::text) = 1,
+    'a wash on a car someone else is responsible for: the asker is told';
+  -- the asker is the responsible person: only the usual wash notice
+  update public.cars set responsible_id = car_admin where id = car2;
+  perform pg_temp.as_user(car_admin);
+  perform public.request_car_tasks(car2, array['wash']::public.car_task_kind[]);
+  select id into t_wash from public.car_tasks where car_id = car2 and kind = 'wash' and status = 'open';
+  perform pg_temp.as_user(plain);
+  perform public.log_car_care(car2, 'wash');
+  assert (select status from public.car_tasks where id = t_wash) = 'done', 'done';
+  assert not exists (select 1 from public.notifications where data ->> 'car_task_id' = t_wash::text), 'no second notice beside car_care';
+  -- doing it yourself tells nobody
+  perform pg_temp.as_user(car_admin);
+  perform public.request_car_tasks(car2, array['kilometrage']::public.car_task_kind[]);
+  select id into t_km from public.car_tasks where car_id = car2 and kind = 'kilometrage' and status = 'open';
+  perform public.log_car_kilometrage(car2, 900000);
+  assert (select status from public.car_tasks where id = t_km) = 'done', 'done by the asker';
+  assert not exists (select 1 from public.notifications where data ->> 'car_task_id' = t_km::text), 'my own task: no notice';
 end $$;
 rollback;

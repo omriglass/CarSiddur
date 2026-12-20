@@ -2175,13 +2175,20 @@ CREATE OR REPLACE FUNCTION "public"."_complete_car_tasks"("p_car_id" "uuid", "p_
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
-declare n integer;
+declare
+  n integer := 0;
+  v_id uuid;
 begin
-  update public.car_tasks
-    set status = 'done', done_by = p_by, done_at = clock_timestamp(),
-        done_care_event_id = p_care_event_id, done_odometer_reading_id = p_odometer_id
-    where car_id = p_car_id and kind = p_kind and status = 'open';
-  get diagnostics n = row_count;
+  for v_id in
+    update public.car_tasks
+      set status = 'done', done_by = p_by, done_at = clock_timestamp(),
+          done_care_event_id = p_care_event_id, done_odometer_reading_id = p_odometer_id
+      where car_id = p_car_id and kind = p_kind and status = 'open'
+      returning id
+  loop
+    n := n + 1;
+    perform public._notify_car_task_done(v_id);
+  end loop;
   return n;
 end $$;
 
@@ -5368,6 +5375,36 @@ $$;
 
 
 ALTER FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_notify_car_task_done"("p_task_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  t public.car_tasks%rowtype;
+begin
+  select * into t from public.car_tasks where id = p_task_id and status = 'done';
+  if not found or t.done_by = t.requested_by then return; end if;
+  if not exists (select 1 from public.profiles p where p.id = t.requested_by and p.approval_status = 'approved') then
+    return;
+  end if;
+  -- a logged tyre fill / wash already goes to the car's recipients
+  if t.done_care_event_id is not null
+     and exists (select 1 from public.car_care_recipients(t.car_id) r where r = t.requested_by) then
+    return;
+  end if;
+  perform public.enqueue_notification(t.requested_by, 'car_task', t.department_id, null,
+    jsonb_build_object(
+      'byName', coalesce((select full_name from public.profiles where id = t.done_by), ''),
+      'carName', coalesce((select name from public.cars where id = t.car_id), ''),
+      'tasks', public._car_task_label(t.kind, t.note)),
+    jsonb_build_object('variant', 'done', 'car_id', t.car_id, 'car_task_id', t.id),
+    format('car_task_done:%s', t.id));
+end $$;
+
+
+ALTER FUNCTION "public"."_notify_car_task_done"("p_task_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_id" "uuid", "p_request_ids" "uuid"[], "p_by" "uuid") RETURNS "void"
@@ -15547,6 +15584,7 @@ begin
   if t.status <> 'open' then raise exception 'task_not_open' using errcode = 'P0001'; end if;
   update public.car_tasks set status = 'done', done_by = (select auth.uid()), done_at = clock_timestamp()
     where id = p_task_id;
+  perform public._notify_car_task_done(p_task_id);
 end $$;
 
 
@@ -45056,6 +45094,11 @@ GRANT ALL ON FUNCTION "public"."_notice_is_unpublished_outcome"("_event" "public
 
 REVOKE ALL ON FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_notified_now"("p_recipient" "uuid", "p_ride" "uuid", "p_variant" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_notify_car_task_done"("p_task_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_notify_car_task_done"("p_task_id" "uuid") TO "service_role";
 
 
 

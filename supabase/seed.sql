@@ -744,8 +744,10 @@ insert into public.text_fragments (key, body) values
   ('car_task.kilometrage', 'לרשום את הקילומטראז׳')
 on conflict (key) do nothing;
 insert into public.notification_templates (event, channel, variant, title, body, default_title, default_body)
-select 'car_task'::public.notification_event, ch, null, t.title, t.body, t.title, t.body
-from (values ('לפני הנסיעה ברכב {{car}} ב-{{depart}}', '{{tasks}}')) as t(title, body)
+select 'car_task'::public.notification_event, ch, t.variant, t.title, t.body, t.title, t.body
+from (values (null, 'לפני הנסיעה ברכב {{car}} ב-{{depart}}', '{{tasks}}'),
+  -- REQ item 292: told to whoever asked (mirrors 20261220090000_car_task_done_notice.sql)
+  ('done', '{{byName}} ביצע/ה משימה ברכב {{carName}}', '{{tasks}}')) as t(variant, title, body)
 cross join unnest(array['inbox', 'push']::public.notification_channel[]) as ch
 on conflict (event, channel, coalesce(variant, '')) do nothing;
 

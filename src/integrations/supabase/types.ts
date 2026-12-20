@@ -7462,6 +7462,7 @@ export type Database = {
         Args: { p_recipient: string; p_ride?: string; p_variant?: string }
         Returns: boolean
       }
+      _notify_car_task_done: { Args: { p_task_id: string }; Returns: undefined }
       _notify_companions_ride_cancelled: {
         Args: { p_by: string; p_request_ids: string[]; p_ride_id: string }
         Returns: undefined
