@@ -104,8 +104,8 @@ test.describe("repeating requests", { tag: ["@request-form"] }, () => {
         // and submitting removes it.
         await service.from("request_templates").update({ snoozed_until_week: null }).eq("id", template!.id);
         // From inside the open "+" form (production 2026-12-08): the suggestions list above it fills the form, not an
-        // empty 08:00–12:00 one.
-        await page.goto("/requests/new");
+        // empty 08:00–12:00 one. Opened on the second open week: the first (the form's default) already has the request.
+        await page.goto(`/requests/new?week=${secondOpenWeekStart}`);
         await page.keyboard.press("Escape"); // the first-time "באיזה יום?" question of an empty form
         await expect(page.getByTestId("template-suggestions").last()).toBeVisible();
         await page.getByTestId("template-suggestions").last().getByRole("link", { name: he.request.useSuggestion, exact: true }).first().click();
