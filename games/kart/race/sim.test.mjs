@@ -1,4 +1,4 @@
-// node games/kart/sim.test.mjs [races] — the track is drivable, races finish, laps can't be cheated, steps are repeatable, the cars are even.
+// node games/kart/race/sim.test.mjs [races] — the track is drivable, races finish, laps can't be cheated, steps are repeatable, the cars are even.
 import assert from "node:assert/strict";
 import { buildTrack, roadOf, TRACKS } from "./track.js";
 import fs from "node:fs";

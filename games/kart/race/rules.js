@@ -28,7 +28,7 @@ export const RULES = {
 
   // the eight golden powers
   swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.72, drag: 2.6, steal: 1.5 }, // steal = seconds for one portion of fuel
-  quake: { air: 1.2, top: 1.4, high: 9, v: 46, reach: 45, lift: 1.1 },
+  quake: { air: 1.2, top: 1.4, high: 9, v: 62, reach: 48, lift: 1.1 },
   slowmo: { v: 130, reach: 150, time: 2.6, tempo: 0.45 },
   vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9, carry: 0.85 },
   skyway: { time: 5, high: 4, top: 1.3, every: 34, gate: 1.9, paid: 0.75, paidTop: 1.55 }, // toll gates on it: through the middle = a push
@@ -92,7 +92,7 @@ export function cowsOf(T, h) {
   const { n, v } = RULES.herd;
   const half = T.def.half;
   return Array.from({ length: n }, (_, i) => {
-    const d = h.side * (-half - 1.5 - (i % 3) * 3.4 - (i > 2 ? 9 : 0) + v * h.age * (0.92 + 0.05 * (i % 4)));
+    const d = h.side * (-half - 1.5 - (i % 3) * 2.5 - (i > 2 ? 11 : 0) + v * h.age * (0.92 + 0.05 * (i % 4)));
     const q = T.on(h.s + (i % 2 ? 3 : -2) + i * 0.8, clamp(d, -half - 9, half + 9));
     return { x: q.x, z: q.z, d: q.d, s: q.s, th: q.th - (h.side * Math.PI) / 2, i };
   });

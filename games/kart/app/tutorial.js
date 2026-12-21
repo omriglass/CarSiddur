@@ -74,7 +74,7 @@ const STEPS = [
 ];
 
 const hole = () => {
-  const at = before(38, G.me.d);
+  const at = before(38, Math.max(-5, Math.min(5, G.me.d))); // on the road, in the player's lane
   G.race.hazards.push({ ...at, kind: "hole", id: ++G.race.id, life: 20, age: 2, by: -1, seen: [] });
 };
 /** The rival drives a little ahead, at the player's pace. */

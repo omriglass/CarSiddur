@@ -289,13 +289,14 @@ export function createRenderer(canvas, photos, post = true) {
       if (side?.w !== w || side.h !== h) targets();
     }
   };
-  /** 40 bytes a corner: place 3 × float, normal 4 × byte, offset 4 × half float, colour 4 × short (−4 … 4), picture 2 × float. */
+  /** 40 bytes a corner: place 3 × float, normal 4 × byte, offset 4 × half float, colour 4 × short (−4 … 4), picture 2 × float.
+   * Always four small numbers, never three: drivers have to convert those for every draw, which made a picture five times slower. */
   const BYTES = 40;
   const ATTRIBUTES = [
     [3, gl.FLOAT, false, 0],
-    [3, gl.BYTE, true, 12],
-    [3, gl.HALF_FLOAT, false, 16],
-    [3, gl.SHORT, true, 24],
+    [4, gl.BYTE, true, 12],
+    [4, gl.HALF_FLOAT, false, 16],
+    [4, gl.SHORT, true, 24],
     [2, gl.FLOAT, false, 32],
   ];
   const pack = (v) => {

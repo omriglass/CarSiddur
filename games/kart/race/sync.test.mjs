@@ -1,4 +1,4 @@
-// node games/kart/sync.test.mjs [races] — a race on 1–8 phones over a bad network: they must tell one story. A fake network delays everything, and loses some of the news about places.
+// node games/kart/race/sync.test.mjs [races] — a race on 1–8 phones over a bad network: they must tell one story. A fake network delays everything, and loses some of the news about places.
 import assert from "node:assert/strict";
 import { buildTrack, roadOf, TRACKS } from "./track.js";
 import { CARS, DT, FEEL } from "./sim.js";
