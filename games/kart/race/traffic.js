@@ -60,7 +60,7 @@ export function straights(T, least = 230) {
 }
 /** The traffic of one race. rows = where the crates stand, so that roadworks do not bury them. */
 export function planTraffic(T, seed, rows = []) {
-  const plan = { list: [], works: null };
+  const plan = { list: [], works: null, rounds: [] };
   if (!T.open) return plan;
   const r = rng(seed ^ 0x51ed),
     S = straights(T),
@@ -131,6 +131,21 @@ export function planTraffic(T, seed, rows = []) {
     }
   }
   return plan;
+}
+/** On some roundabouts somebody just keeps going round, the way the law wants it: harmless for those who do the same. */
+export function planRounds(T, seed) {
+  const r = rng(seed ^ 0x2f1b);
+  return T.rings
+    .map((g, id) => ({ id, g, r: g.r0 + 2.7, v: 7.5, phase: r() * 6.283, look: Math.floor(r() * 1e6), on: r() < 0.6 }))
+    .filter((v) => v.on);
+}
+/** Where it is at time t; way = the race road goes round the same way. */
+export function roundAt(v, t) {
+  const { g } = v;
+  const a = v.phase + (g.turn * v.v * t) / v.r;
+  const x = g.x + Math.cos(a) * v.r;
+  const z = g.z + Math.sin(a) * v.r;
+  return { x, z, th: Math.atan2(-Math.sin(a) * g.turn, Math.cos(a) * g.turn), v: v.v };
 }
 /** Where a vehicle is at time t: it waits beside the road, pulls out, drives, and pulls over again to let the race pass. */
 export function vehicleAt(v, t) {

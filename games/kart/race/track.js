@@ -2,6 +2,18 @@
 // The car moves freely in 2D; the curve gives progress, edges and "which way is on".
 // T.run = metres of one lap, or from start to goal; T.part = a third of a short race: what fuel, urea and crates are measured by.
 // World: x/z on the ground, y up. Heading th: forward = (sin th, cos th). Steering right makes th smaller.
+import {
+  openCountry,
+  findRings,
+  onRing,
+  ringSpot,
+  speedProfile,
+  findBends,
+  closures,
+  makeSolids,
+  fillSolids,
+} from "./ground.js";
+
 export const TRACKS = {
   mat1: {
     name: "מסלול נסיון",
@@ -344,7 +356,30 @@ export function buildTrack(def, step = 2) {
           u = o.s - C.s0;
         if (u > 1 && u < C.len - 1 && deep(o) < deep(q) - 0.3) return o;
       }
+    if (hint >= 0) return round(x, z, q);
     return q;
   };
+  /** On a roundabout both sides of the island are road: the far side counts as progress too. */
+  const round = (x, z, q) => {
+    for (const g of T.rings) {
+      if (q.s < g.a - 30 || q.s > g.b + 30) continue;
+      const spot = onRing(g, x, z);
+      if (spot.dist > g.r1 + (g.town ? 10 : 1)) continue;
+      const onRoad = Math.abs(q.d) < q.p.half + 1.5 && (spot.dist > g.r1 - 1.5 || !spot.left);
+      const o = spot.left && !onRoad ? ringSpot(T, g, spot) : q;
+      o.ring = g;
+      o.dist = spot.dist;
+      return o;
+    }
+    return q;
+  };
+  T.rings = [];
+  openCountry(T);
+  T.rings = findRings(T);
+  speedProfile(T);
+  T.bends = findBends(T);
+  T.closed = closures(T);
+  T.solids = makeSolids();
+  fillSolids(T);
   return T;
 }

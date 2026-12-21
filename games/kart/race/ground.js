@@ -1,0 +1,303 @@
+// Where a car can go: open country beside the road, walls only where there is something to see, roundabouts either way round,
+// things to run into, and how fast each bend can be taken. Pure code, like everything in race/.
+import { angDiff } from "./track.js";
+
+/** How far from the road one may stray into open country (metres from its middle) before being put back on it. */
+export const REACH = 46;
+const TAU = Math.PI * 2;
+const hyp = Math.hypot;
+
+/** Is this point of the road inside a town (pavements, railings, houses close by)? */
+const townOf = (T) => {
+  const list = T.def.land?.town;
+  return (s) => !!list && +list[Math.min(list.length - 1, Math.round((s / T.len) * (list.length - 1)))] > 0;
+};
+
+/** Open the country: no wall where nothing stands. p.lim (how far a car may go, [left, right]) stays close only in towns, on bridges and in the yard at the end. */
+export function openCountry(T) {
+  const inTown = townOf(T);
+  const bridges = bridgesOf(T);
+  for (const C of T.cuts) for (const p of C.pts) p.lim = p.wall;
+  for (const p of T.pts) {
+    p.lim = p.wall;
+    p.town = inTown(p.s);
+    p.bridge = bridges.some((s) => Math.abs(s - p.s) < 16);
+    if (p.town || p.bridge) continue;
+    if (T.open && (p.s < T.start - 2 || p.s > T.goal + 4)) continue;
+    const room = clearance(T, p);
+    p.lim = [room, room];
+  }
+}
+
+/** Where a stream passes under the road: there the road has parapets. */
+export function bridgesOf(T) {
+  const out = [];
+  for (const w of T.def.land?.streams || [])
+    for (let i = 1; i + 3 < w.length; i += 2) {
+      const [x, z, u, v] = [w[i], w[i + 1], w[i + 2], w[i + 3]];
+      const n = Math.max(1, Math.ceil(hyp(u - x, v - z) / 2));
+      for (let k = 0; k < n; k++) {
+        const X = x + ((u - x) * k) / n;
+        const Z = z + ((v - z) * k) / n;
+        const q = T.locate(X, Z);
+        if (Math.abs(q.d) < 2 && hyp(q.p.x - X, q.p.z - Z) < 4 && !out.some((s) => Math.abs(s - q.s) < 40))
+          out.push(q.s);
+      }
+    }
+  return out;
+}
+
+/** Half the way to another stretch of the same road, at most REACH: so nobody drives over to a later part of the race. */
+function clearance(T, p) {
+  let room = REACH;
+  for (let i = 0; i < T.N; i += 3) {
+    const q = T.pts[i];
+    const along = Math.abs(q.s - p.s);
+    if ((T.open ? along : Math.min(along, T.len - along)) < 130) continue;
+    room = Math.min(room, hyp(q.x - p.x, q.z - p.z) / 2 - 1);
+  }
+  return Math.max(room, T.def.half + 3);
+}
+
+/** The roundabouts the race passes: centre, island r0, outer edge r1, and where the race road comes in (a) and leaves (b). */
+export function findRings(T) {
+  const rings = [];
+  for (const [x, z, r0, r1] of T.def.land?.rounds || []) {
+    const inside = T.pts.filter((p) => hyp(p.x - x, p.z - z) < r1);
+    const runs = [];
+    for (const p of inside) {
+      if (runs.length && p.s - runs.at(-1).at(-1).s < 5) runs.at(-1).push(p);
+      else runs.push([p]);
+    }
+    for (const run of runs) {
+      if (run.length < 6) continue;
+      const angle = (p) => Math.atan2(p.z - z, p.x - x);
+      let sweep = 0;
+      for (let i = 1; i < run.length; i++) sweep += angDiff(angle(run[i]), angle(run[i - 1]));
+      const from = angle(run[0]);
+      rings.push({
+        x,
+        z,
+        r0,
+        r1,
+        a: run[0].s,
+        b: run.at(-1).s,
+        from,
+        turn: Math.sign(sweep),
+        sweep: Math.abs(sweep),
+        town: run[0].town,
+      });
+    }
+  }
+  // the map sometimes has one roundabout twice: the longer way through it is the real one
+  const kept = rings.filter(
+    (g) => !rings.some((o) => o !== g && hyp(o.x - g.x, o.z - g.z) < 12 && o.b - o.a > g.b - g.a),
+  );
+  for (const g of kept) for (const p of T.pts) if (p.s > g.a - 14 && p.s < g.b + 14) p.lim = [99, p.lim[1]];
+  return kept;
+}
+
+/** Where on a roundabout is this place? f = 0 at the entry … 1 at the exit; left = on the side the race road does not take. */
+export function onRing(g, x, z) {
+  const dist = hyp(x - g.x, z - g.z);
+  const turned = ((((Math.atan2(z - g.z, x - g.x) - g.from) * g.turn) % TAU) + TAU) % TAU;
+  const left = turned > g.sweep;
+  return { dist, left, f: left ? (TAU - turned) / (TAU - g.sweep) : turned / g.sweep };
+}
+
+/** A place on the other side of the island, f of the way round, r metres from its centre. */
+export function otherWay(g, f, r = (g.r0 + g.r1) / 2) {
+  const angle = g.from - g.turn * (TAU - g.sweep) * f;
+  const x = g.x + Math.cos(angle) * r;
+  const z = g.z + Math.sin(angle) * r;
+  const way = -g.turn; // the angle grows or shrinks
+  return { x, z, th: Math.atan2(-Math.sin(angle) * way, Math.cos(angle) * way), angle };
+}
+
+/** What T.locate answers for a car on the other side of the island: the same shape as on the road. */
+export function ringSpot(T, g, spot) {
+  const o = otherWay(g, spot.f, spot.dist);
+  const mid = (g.r0 + g.r1) / 2;
+  const s = g.a + (g.b - g.a) * spot.f;
+  const tx = Math.sin(o.th);
+  const tz = Math.cos(o.th);
+  const p = {
+    x: g.x + Math.cos(o.angle) * mid,
+    z: g.z + Math.sin(o.angle) * mid,
+    s,
+    th: o.th,
+    tx,
+    tz,
+    rx: -tz,
+    rz: tx,
+  };
+  Object.assign(p, { half: (g.r1 - g.r0) / 2, ex: [0, 0], lim: [99, 99], k: 0, town: g.town });
+  return { i: T.idx(s), s, d: -(mid + spot.dist), p, off: spot.dist - mid };
+}
+
+/** Things that stop a car: circles (trunks, poles) and lines (walls, barriers), found quickly through squares of 8 m. */
+export function makeSolids() {
+  const CELL = 8;
+  const cells = new Map();
+  const put = (x, z, o) => {
+    const key = Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
+    const list = cells.get(key);
+    if (!list) cells.set(key, [o]);
+    else if (!list.includes(o)) list.push(o);
+  };
+  return {
+    size: 0,
+    /** soft = a bush: it slows and gives way. */
+    circle(x, z, r, soft = false) {
+      this.size++;
+      const o = { x, z, r, soft };
+      for (const dx of [-r - 2, 0, r + 2]) for (const dz of [-r - 2, 0, r + 2]) put(x + dx, z + dz, o);
+    },
+    line(ax, az, bx, bz) {
+      const l = hyp(bx - ax, bz - az);
+      if (l < 0.05) return;
+      this.size++;
+      const o = { ax, az, dx: (bx - ax) / l, dz: (bz - az) / l, l };
+      for (let s = 0; s <= l + 3; s += 3) {
+        const X = ax + o.dx * Math.min(s, l);
+        const Z = az + o.dz * Math.min(s, l);
+        for (const dx of [-2.5, 0, 2.5]) for (const dz of [-2.5, 0, 2.5]) put(X + dx, Z + dz, o);
+      }
+    },
+    /** What touches a ball of radius r at x, z? hit(nx, nz, depth, soft): n points out of the thing. */
+    touch(x, z, r, hit) {
+      const list = cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
+      if (!list) return;
+      for (const o of list) {
+        let px = o.x;
+        let pz = o.z;
+        if (o.l) {
+          const u = Math.max(0, Math.min(o.l, (x - o.ax) * o.dx + (z - o.az) * o.dz));
+          px = o.ax + o.dx * u;
+          pz = o.az + o.dz * u;
+        }
+        const nx = x - px;
+        const nz = z - pz;
+        const q = hyp(nx, nz);
+        const depth = r + (o.r || 0) - q;
+        if (depth > 0 && q > 1e-4) hit(nx / q, nz / q, depth, !!o.soft);
+      }
+    },
+  };
+}
+
+/** The barriers that close a side road stand right at its mouth, square to the race road, and as wide as the mouth. */
+export function closures(T) {
+  const out = [];
+  for (const [bx, bz, th, r] of T.def.land?.blocks || []) {
+    let x = bx / 10;
+    let z = bz / 10;
+    let yaw = th / 100;
+    const g = T.rings.find((o) => hyp(o.x - x, o.z - z) < o.r1 + 14);
+    const q = T.locate(x, z);
+    let s = q.s;
+    if (g) {
+      const a = Math.atan2(z - g.z, x - g.x);
+      const R = g.r1 + 2.4;
+      x = g.x + Math.cos(a) * R;
+      z = g.z + Math.sin(a) * R;
+      yaw = Math.atan2(Math.cos(a), Math.sin(a));
+      s = g.a + (g.b - g.a) * onRing(g, x, z).f;
+    } else {
+      const side = Math.sign(q.d);
+      const keep = T.def.half + 4.6 + q.p.ex[side > 0 ? 1 : 0];
+      const back = Math.max(0, Math.abs(q.d) - keep);
+      // move along the side road itself, so that the barrier stays in the middle of its mouth
+      const dir = [Math.sin(yaw), Math.cos(yaw)];
+      const toRoad = -(dir[0] * q.p.rx + dir[1] * q.p.rz) * side;
+      const m = Math.abs(toRoad) > 0.35 ? back / toRoad : 0;
+      x += dir[0] * m;
+      z += dir[1] * m;
+    }
+    // from the middle outwards, as wide as the mouth but never into the way of the race
+    const end = (way) => {
+      let u = 0;
+      while (u < r + 1.8 && beside(T, x + Math.cos(yaw) * way * (u + 0.3), z - Math.sin(yaw) * way * (u + 0.3)) > 0.9)
+        u += 0.3;
+      return u;
+    };
+    const [a, b] = [end(-1), end(1)];
+    if (a + b < 1.5) continue;
+    const c = Math.cos(yaw);
+    const n = Math.sin(yaw);
+    const ends = [x - c * a, z + n * a, x + c * b, z - n * b];
+    out.push({
+      x: (ends[0] + ends[2]) / 2,
+      z: (ends[1] + ends[3]) / 2,
+      th: yaw,
+      half: (a + b) / 2,
+      ends,
+      s,
+      ring: !!g,
+    });
+  }
+  return out;
+}
+
+/** How far a place is from the edge of anything that is driven on: the race road and its short cuts. Below 0 = on it. */
+function beside(T, x, z) {
+  const q = T.locate(x, z);
+  let far = hyp(q.p.x - x, q.p.z - z) - q.p.half - Math.min(8, q.p.ex[q.d > 0 ? 1 : 0]);
+  for (const C of T.cuts) for (const p of C.pts) far = Math.min(far, hyp(p.x - x, p.z - z) - C.half);
+  return far;
+}
+
+/** Everything solid that the map itself knows: closed side roads and the walls of houses near the road. Trees come from the picture (land.js). */
+export function fillSolids(T) {
+  const L = T.def.land;
+  if (!L) return;
+  for (const b of T.closed) T.solids.line(...b.ends);
+  for (const h of L.houses) {
+    const x = h[2] / 10;
+    const z = h[3] / 10;
+    const q = T.locate(x, z);
+    if (hyp(q.p.x - x, q.p.z - z) > REACH + 40) continue;
+    for (let i = 2; i + 1 < h.length; i += 2) {
+      const j = i + 3 < h.length ? i + 2 : 2;
+      const [ax, az, bx, bz] = [h[i] / 10, h[i + 1] / 10, h[j] / 10, h[j + 1] / 10];
+      const n = Math.ceil(hyp(bx - ax, bz - az) / 3);
+      // a wall across the way is an arcade that one drives through
+      const free = Array.from({ length: n + 1 }, (_, k) => k / n).every(
+        (u) => beside(T, ax + (bx - ax) * u, az + (bz - az) * u) > 1,
+      );
+      if (free) T.solids.line(ax, az, bx, bz);
+    }
+  }
+}
+
+/** For every point: p.fast = the speed at which the bend there can be driven, already counting the way needed to brake for the bends after it. */
+export function speedProfile(T, grip = 33, brake = 21) {
+  const n = T.N;
+  const at = (i) => T.nth(i);
+  for (let i = 0; i < n; i++) {
+    let sharp = 0;
+    for (const w of [5, 9]) sharp = Math.max(sharp, Math.abs(angDiff(at(i + w).th, at(i - w).th)) / (2 * w * T.ds));
+    at(i).fast = Math.min(99, Math.sqrt(grip / Math.max(sharp, 1e-3)));
+  }
+  for (let pass = 0; pass < (T.open ? 1 : 2); pass++)
+    for (let i = n - 2; i >= 0; i--) {
+      const next = at(i + 1).fast;
+      at(i).fast = Math.min(at(i).fast, Math.sqrt(next * next + 2 * brake * T.ds));
+    }
+  for (const C of T.cuts) for (const p of C.pts) p.fast = Math.sqrt(grip / Math.max(Math.abs(p.k), 1e-3));
+}
+
+/** The bends worth a warning: where they begin and end, how far they turn (+ = right), and how fast they can be driven. */
+export function findBends(T) {
+  const out = [];
+  for (const p of T.pts) {
+    if (Math.abs(p.k) < 1 / 55) continue;
+    const last = out.at(-1);
+    if (last && p.s - last.to < 14 && Math.sign(p.k) === -Math.sign(last.turn)) {
+      last.to = p.s;
+      last.turn -= p.k * T.ds;
+      last.fast = Math.min(last.fast, p.fast);
+    } else out.push({ from: p.s, to: p.s, turn: -p.k * T.ds || -1e-6, fast: p.fast });
+  }
+  return out.filter((b) => Math.abs(b.turn) > 0.5);
+}

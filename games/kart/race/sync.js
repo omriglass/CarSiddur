@@ -1,7 +1,7 @@
 // A race on several phones (docs/KART_DESIGN_2026-12.md §3). Every phone runs the whole race; each decides only about its own cars:
 // the person's, and on the host's phone also the computer drivers'. It tells the others, 15 times a second, where its cars are and what
 // they press, and at once what happened to them and what they threw on the road. Nothing here knows about browsers, so Node can test it.
-import { highY } from "./race.js";
+import { highY } from "./actions.js";
 import { stepCar, DT } from "./sim.js";
 /** Everything about a car that another phone needs; zero, false and null are left out. */
 const KEYS = [
@@ -11,6 +11,10 @@ const KEYS = [
   "mv",
   "v",
   "st",
+  "yr",
+  "press",
+  "soft",
+  "wet",
   "s",
   "d",
   "i",
@@ -54,7 +58,7 @@ const KEYS = [
   "done",
 ];
 const NULLS = new Set(["cast", "cars", "cling", "inside", "item"]),
-  OBJECTS = ["hazards", "shots", "waves", "marks", "minis", "portals"],
+  OBJECTS = ["hazards", "shots", "waves", "marks", "minis", "portals", "patrols"],
   QUIET = new Set([
     "box",
     "boom",
