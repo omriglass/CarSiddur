@@ -6,146 +6,570 @@ import { MB, rgb } from "./gl.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
 export function curve(P) {
-  const n = P.length, d = [], m = [];
+  const n = P.length,
+    d = [],
+    m = [];
   for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
-  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]));
+  for (let i = 0; i < n; i++)
+    m.push(
+      i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]),
+    );
   return (x) => {
-    if (x <= P[0][0]) return P[0][1]; if (x >= P[n - 1][0]) return P[n - 1][1];
-    let i = 0; while (x > P[i + 1][0]) i++;
-    const h = P[i + 1][0] - P[i][0], t = (x - P[i][0]) / h, t2 = t * t, t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * P[i + 1][1] + (t3 - t2) * h * m[i + 1];
+    if (x <= P[0][0]) return P[0][1];
+    if (x >= P[n - 1][0]) return P[n - 1][1];
+    let i = 0;
+    while (x > P[i + 1][0]) i++;
+    const h = P[i + 1][0] - P[i][0],
+      t = (x - P[i][0]) / h,
+      t2 = t * t,
+      t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * P[i][1] +
+      (t3 - 2 * t2 + t) * h * m[i] +
+      (-2 * t3 + 3 * t2) * P[i + 1][1] +
+      (t3 - t2) * h * m[i + 1]
+    );
   };
 }
-const clamp01 = (v) => Math.max(0, Math.min(1, v)), ease = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
-const lerp = (a, b, t) => a + (b - a) * t, SZ = 1024;
+const clamp01 = (v) => Math.max(0, Math.min(1, v)),
+  ease = (v) => {
+    const t = clamp01(v);
+    return t * t * (3 - 2 * t);
+  };
+const lerp = (a, b, t) => a + (b - a) * t,
+  SZ = 1024;
 // where each painted view sits in the 1024² picture; top, front and rear are painted as one half and mirrored
-const BOX = { side: [2, 2, 1020, 384], top: [2, 402, 1020, 198], front: [14, 606, 270, 414], rear: [312, 606, 270, 414], wheel: [600, 606, 260, 260] };
+const BOX = {
+  side: [2, 2, 1020, 384],
+  top: [2, 402, 1020, 198],
+  front: [14, 606, 270, 414],
+  rear: [312, 606, 270, 414],
+  wheel: [600, 606, 260, 260],
+};
 
 /** The painted picture. Every painter draws in the pixel coordinates of its own reference view. */
 export function paintCar(spec, doc = document) {
-  const c = doc.createElement("canvas"); c.width = c.height = SZ; const g = c.getContext("2d"), V = spec.views;
+  const c = doc.createElement("canvas");
+  c.width = c.height = SZ;
+  const g = c.getContext("2d"),
+    V = spec.views;
   // the half views are painted once more mirrored, a few pixels over the middle, so that no seam shows there
   const view = (name, x0, y0, w, h, draw, up) => {
-    const [bx, by, bw, bh] = BOX[name], mx = name === "front" || name === "rear" ? 12 : 0, my = name === "top" ? 12 : 0;
-    g.save(); g.beginPath(); g.rect(bx - mx, by - my, bw + mx, bh + my); g.clip(); g.translate(bx, by); g.scale(bw / w, bh / h); g.lineJoin = g.lineCap = "round";
-    for (const flip of mx || my ? [1, 0] : [0]) { g.save(); if (flip) g.scale(mx ? -1 : 1, my ? -1 : 1); g.beginPath(); if (mx) g.rect(-1, 0, w, h); else if (my) g.rect(0, -1, w, h); else g.rect(0, 0, w, h); g.clip(); if (up) { g.translate(-x0, h); g.scale(1, -1); } else g.translate(-x0, -y0); draw(g); g.restore(); }
+    const [bx, by, bw, bh] = BOX[name],
+      mx = name === "front" || name === "rear" ? 12 : 0,
+      my = name === "top" ? 12 : 0;
+    g.save();
+    g.beginPath();
+    g.rect(bx - mx, by - my, bw + mx, bh + my);
+    g.clip();
+    g.translate(bx, by);
+    g.scale(bw / w, bh / h);
+    g.lineJoin = g.lineCap = "round";
+    for (const flip of mx || my ? [1, 0] : [0]) {
+      g.save();
+      if (flip) g.scale(mx ? -1 : 1, my ? -1 : 1);
+      g.beginPath();
+      if (mx) g.rect(-1, 0, w, h);
+      else if (my) g.rect(0, -1, w, h);
+      else g.rect(0, 0, w, h);
+      g.clip();
+      if (up) {
+        g.translate(-x0, h);
+        g.scale(1, -1);
+      } else g.translate(-x0, -y0);
+      draw(g);
+      g.restore();
+    }
     g.restore();
   };
-  const s = V.side, f = V.front, r = V.rear;
-  view("side", s.x0, s.ground - s.h, s.w, s.h, spec.paint.side, s.up); view("top", s.x0, 0, s.w, spec.halfW * s.k, spec.paint.top);
-  view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front, f.up); view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear, r.up);
+  const s = V.side,
+    f = V.front,
+    r = V.rear;
+  view("side", s.x0, s.ground - s.h, s.w, s.h, spec.paint.side, s.up);
+  view("top", s.x0, 0, s.w, spec.halfW * s.k, spec.paint.top);
+  view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front, f.up);
+  view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear, r.up);
   view("wheel", -1, -1, 2, 2, spec.paint.wheel);
   return c;
 }
 
 /** Cut a mesh with planes [nx, ny, nz, d]: what lies inside all of them (n·p > d), and the rest. */
 function cut(v, planes) {
-  const part = (P, h, keep) => { const o = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], p = h(a) * keep, q = h(b) * keep; if (p >= 0) o.push(a); if (p * q < 0) { const t = p / (p - q), m = (k) => a[k].map((x, n) => lerp(x, b[k][n], t)); o.push({ p: m("p"), n: m("n"), c: a.c, u: m("u") }); } }); return o; };
-  const ins = [], rest = [], fan = (to, P) => { for (let i = 1; i < P.length - 1; i++) to.push(P[0], P[i], P[i + 1]); };
-  for (let i = 0; i < v.length; i += 3) { let P = v.slice(i, i + 3); for (const [x, y, z, d] of planes) { if (P.length < 3) break; const h = (q) => q.p[0] * x + q.p[1] * y + q.p[2] * z - d; fan(rest, part(P, h, -1)); P = part(P, h, 1); } fan(ins, P); }
+  const part = (P, h, keep) => {
+    const o = [];
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length],
+        p = h(a) * keep,
+        q = h(b) * keep;
+      if (p >= 0) o.push(a);
+      if (p * q < 0) {
+        const t = p / (p - q),
+          m = (k) => a[k].map((x, n) => lerp(x, b[k][n], t));
+        o.push({ p: m("p"), n: m("n"), c: a.c, u: m("u") });
+      }
+    });
+    return o;
+  };
+  const ins = [],
+    rest = [],
+    fan = (to, P) => {
+      for (let i = 1; i < P.length - 1; i++) to.push(P[0], P[i], P[i + 1]);
+    };
+  for (let i = 0; i < v.length; i += 3) {
+    let P = v.slice(i, i + 3);
+    for (const [x, y, z, d] of planes) {
+      if (P.length < 3) break;
+      const h = (q) => q.p[0] * x + q.p[1] * y + q.p[2] * z - d;
+      fan(rest, part(P, h, -1));
+      P = part(P, h, 1);
+    }
+    fan(ins, P);
+  }
   return [ins, rest];
 }
 /** A door that opens: a piece cut out of the body, the body without it, and the dark inside that shows through the hole. at = the hinge. */
 function buildDoor(R, spec, mb, zOf) {
-  const D = spec.door; if (!D) return null; const at = [0, D.at[1], zOf(D.at[0])], z = D.z.map(zOf), planes = [[1, 0, 0, -D.half], [-1, 0, 0, -D.half], [0, 0, -1, -z[0]], [0, 0, 1, z[1]], [0, 1, 0, D.low]], [lid, rest] = cut(mb.v, planes);
-  const back = (v, c, k = 0) => { const o = []; for (let i = 0; i < v.length; i += 3) for (const j of [0, 2, 1]) { const q = v[i + j]; o.push({ p: q.p.map((x, n) => x - q.n[n] * k), n: q.n.map((x) => -x), c }); } return o; }, put = (v) => { const m = new MB(); m.v = v; return R.upload(m); }, local = (v) => v.map((q) => ({ ...q, p: q.p.map((x, n) => x - at[n]) }));
-  const room = new MB(), k = rgb(0x1a1c20), [r0, r1, floor] = D.room, a = zOf(r0), b = zOf(r1); room.box(0, floor - 0.05, (a + b) / 2, spec.halfW * 0.84, 0.05, (a - b) / 2, rgb(0x24272c)); if (D.kind === "boot") room.box(0, floor, a, spec.halfW * 0.82, 0.55, 0.06, rgb(0x2b2e34));
-  return { kind: D.kind, slide: D.slide || 0, at, body: put(rest), lid: put(local(lid)), lining: put(local(back(lid, rgb(0x2a2d31), 0.02))), inner: put(back(rest, k).filter((q, i, v) => { const n = i - (i % 3); return v[n].p[2] > b - 0.6 && v[n].p[2] < a + 0.2 && v[n].p[1] > floor - 0.15; })), room: R.upload(room) };
+  const D = spec.door;
+  if (!D) return null;
+  const at = [0, D.at[1], zOf(D.at[0])],
+    z = D.z.map(zOf),
+    planes = [
+      [1, 0, 0, -D.half],
+      [-1, 0, 0, -D.half],
+      [0, 0, -1, -z[0]],
+      [0, 0, 1, z[1]],
+      [0, 1, 0, D.low],
+    ],
+    [lid, rest] = cut(mb.v, planes);
+  const back = (v, c, k = 0) => {
+      const o = [];
+      for (let i = 0; i < v.length; i += 3)
+        for (const j of [0, 2, 1]) {
+          const q = v[i + j];
+          o.push({ p: q.p.map((x, n) => x - q.n[n] * k), n: q.n.map((x) => -x), c });
+        }
+      return o;
+    },
+    put = (v) => {
+      const m = new MB();
+      m.v = v;
+      return R.upload(m);
+    },
+    local = (v) => v.map((q) => ({ ...q, p: q.p.map((x, n) => x - at[n]) }));
+  const room = new MB(),
+    k = rgb(0x1a1c20),
+    [r0, r1, floor] = D.room,
+    a = zOf(r0),
+    b = zOf(r1);
+  room.box(0, floor - 0.05, (a + b) / 2, spec.halfW * 0.84, 0.05, (a - b) / 2, rgb(0x24272c));
+  if (D.kind === "boot") room.box(0, floor, a, spec.halfW * 0.82, 0.55, 0.06, rgb(0x2b2e34));
+  return {
+    kind: D.kind,
+    slide: D.slide || 0,
+    at,
+    body: put(rest),
+    lid: put(local(lid)),
+    lining: put(local(back(lid, rgb(0x2a2d31), 0.02))),
+    inner: put(
+      back(rest, k).filter((q, i, v) => {
+        const n = i - (i % 3);
+        return v[n].p[2] > b - 0.6 && v[n].p[2] < a + 0.2 && v[n].p[1] > floor - 0.15;
+      }),
+    ),
+    room: R.upload(room),
+  };
 }
 
 /** far = a light copy (about a tenth of the triangles) for cars in the distance. */
 export function buildBody(spec, far = false) {
-  const S = spec.views.side, K = S.k, L = S.w / K, F = {}; for (const [k, p] of Object.entries(spec.curves)) F[k] = curve(p);
-  const zOf = (X) => L / 2 - (X - S.x0) / K, arch = spec.arch, A = spec.axles;
+  const S = spec.views.side,
+    K = S.k,
+    L = S.w / K,
+    F = {};
+  for (const [k, p] of Object.entries(spec.curves)) F[k] = curve(p);
+  const zOf = (X) => L / 2 - (X - S.x0) / K,
+    arch = spec.arch,
+    A = spec.axles;
   // stations along the car: even steps, plus a dense run over each wheel arch so that the cut is round
-  const X = new Set(); for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += (far ? 0.26 : 0.078) * K) X.add(x);
+  const X = new Set();
+  for (let x = S.x0 + 1; x < S.x0 + S.w - 1; x += (far ? 0.26 : 0.078) * K) X.add(x);
   if (!far) for (const x of spec.stations || []) X.add(x);
   for (const a of A) for (let t = 0, n = far ? 6 : 18; t <= n; t++) X.add(a + Math.cos((t / n) * Math.PI) * arch.r * K);
   const xs = [...X].sort((a, b) => a - b).filter((v, i, q) => !i || v - q[i - 1] > 0.0036 * K);
-  const SUB = far ? 1 : 3, ringAt = (x) => {
-    const top = F.top(x), W = F.half(x); let b = F.bottom(x);
-    for (const a of A) { const d = (x - a) / K; if (Math.abs(d) < arch.r) b = Math.max(b, arch.y + Math.sqrt(arch.r * arch.r - d * d)); }
-    const sy = Math.max(b + 0.02, Math.min(F.shoulderY(x), top - 0.015)), ry = Math.max(sy + 0.004, top - F.crown(x)), sw = Math.min(W, F.shoulder(x)), rw = Math.min(sw, F.rail(x));
-    const P = [[W * 0.95, b], [W * 0.99, lerp(b, sy, 0.22)], [W, lerp(b, sy, 0.55)], [lerp(W, sw, 0.35), lerp(b, sy, 0.84)], [sw, sy], [lerp(sw, rw, 0.52) + 0.012, lerp(sy, ry, 0.52)], [rw, ry], [rw * 0.62, lerp(ry, top, 0.68)], [0, top]];
-    const R = [], n = P.length;
-    for (let i = 0; i < n - 1; i++) { const a = P[Math.max(0, i - 1)], p = P[i], q = P[i + 1], d = P[Math.min(n - 1, i + 2)]; for (let k = 0; k < SUB; k++) { const t = k / SUB, t2 = t * t, t3 = t2 * t, T = spec.tension ?? 0.35, f = (u) => (2 * t3 - 3 * t2 + 1) * p[u] + (t3 - 2 * t2 + t) * T * (q[u] - a[u]) + (-2 * t3 + 3 * t2) * q[u] + (t3 - t2) * T * (d[u] - p[u]); R.push([f(0), f(1)]); } }
-    R.push(P[n - 1]);
-    // the ends are rounded seen from above
-    const e = spec.ends, fr = Math.max(0, 1 - (x - S.x0) / e.frontLen), re = Math.max(0, 1 - (S.x0 + S.w - x) / e.rearLen), z = zOf(x);
-    return R.map(([px, py]) => { const q = Math.pow(Math.min(1, px / W), 2.6); return [px, py, z - e.front * q * Math.pow(fr, 1.4) + e.rear * q * Math.pow(re, 1.4)]; });
-  };
-  const G = xs.map(ringAt), m = G[0].length, mb = new MB();
+  const SUB = far ? 1 : 3,
+    ringAt = (x) => {
+      const top = F.top(x),
+        W = F.half(x);
+      let b = F.bottom(x);
+      for (const a of A) {
+        const d = (x - a) / K;
+        if (Math.abs(d) < arch.r) b = Math.max(b, arch.y + Math.sqrt(arch.r * arch.r - d * d));
+      }
+      const sy = Math.max(b + 0.02, Math.min(F.shoulderY(x), top - 0.015)),
+        ry = Math.max(sy + 0.004, top - F.crown(x)),
+        sw = Math.min(W, F.shoulder(x)),
+        rw = Math.min(sw, F.rail(x));
+      const P = [
+        [W * 0.95, b],
+        [W * 0.99, lerp(b, sy, 0.22)],
+        [W, lerp(b, sy, 0.55)],
+        [lerp(W, sw, 0.35), lerp(b, sy, 0.84)],
+        [sw, sy],
+        [lerp(sw, rw, 0.52) + 0.012, lerp(sy, ry, 0.52)],
+        [rw, ry],
+        [rw * 0.62, lerp(ry, top, 0.68)],
+        [0, top],
+      ];
+      const R = [],
+        n = P.length;
+      for (let i = 0; i < n - 1; i++) {
+        const a = P[Math.max(0, i - 1)],
+          p = P[i],
+          q = P[i + 1],
+          d = P[Math.min(n - 1, i + 2)];
+        for (let k = 0; k < SUB; k++) {
+          const t = k / SUB,
+            t2 = t * t,
+            t3 = t2 * t,
+            T = spec.tension ?? 0.35,
+            f = (u) =>
+              (2 * t3 - 3 * t2 + 1) * p[u] +
+              (t3 - 2 * t2 + t) * T * (q[u] - a[u]) +
+              (-2 * t3 + 3 * t2) * q[u] +
+              (t3 - t2) * T * (d[u] - p[u]);
+          R.push([f(0), f(1)]);
+        }
+      }
+      R.push(P[n - 1]);
+      // the ends are rounded seen from above
+      const e = spec.ends,
+        fr = Math.max(0, 1 - (x - S.x0) / e.frontLen),
+        re = Math.max(0, 1 - (S.x0 + S.w - x) / e.rearLen),
+        z = zOf(x);
+      return R.map(([px, py]) => {
+        const q = Math.pow(Math.min(1, px / W), 2.6);
+        return [px, py, z - e.front * q * Math.pow(fr, 1.4) + e.rear * q * Math.pow(re, 1.4)];
+      });
+    };
+  const G = xs.map(ringAt),
+    m = G[0].length,
+    mb = new MB();
   // smooth normals over the grid (right half; the left is mirrored)
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const N = G.map((R, i) => R.map((p, j) => { const a = G[Math.max(0, i - 1)][j], b = G[Math.min(G.length - 1, i + 1)][j], c = R[Math.max(0, j - 1)], d = R[Math.min(m - 1, j + 1)]; let n = nrm(cr(sub(d, c), sub(a, b))); if (j === m - 1) n = nrm([0, n[1], n[2]]); return n; }));
-  const f = spec.views.front, r = spec.views.rear, put = (box, u, v) => { const [bx, by, bw, bh] = BOX[box]; return [(bx + Math.max(0, Math.min(0.998, u)) * bw) / SZ, (by + Math.max(0, Math.min(0.998, v)) * bh) / SZ]; };
-  const uv = (p, face) => { const x = Math.abs(p[0]); return face === "side" ? put("side", (L / 2 - p[2]) / L, 1 - (p[1] * K) / S.h) : face === "top" ? put("top", (L / 2 - p[2]) / L, x / spec.halfW) : face === "front" ? put("front", x / spec.halfW, 1 - (p[1] * f.k) / f.h) : put("rear", x / spec.halfW, 1 - (p[1] * r.k) / r.h); };
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    nrm = (a) => {
+      const l = Math.hypot(...a) || 1;
+      return a.map((v) => v / l);
+    },
+    cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const N = G.map((R, i) =>
+    R.map((p, j) => {
+      const a = G[Math.max(0, i - 1)][j],
+        b = G[Math.min(G.length - 1, i + 1)][j],
+        c = R[Math.max(0, j - 1)],
+        d = R[Math.min(m - 1, j + 1)];
+      let n = nrm(cr(sub(d, c), sub(a, b)));
+      if (j === m - 1) n = nrm([0, n[1], n[2]]);
+      return n;
+    }),
+  );
+  const f = spec.views.front,
+    r = spec.views.rear,
+    put = (box, u, v) => {
+      const [bx, by, bw, bh] = BOX[box];
+      return [(bx + Math.max(0, Math.min(0.998, u)) * bw) / SZ, (by + Math.max(0, Math.min(0.998, v)) * bh) / SZ];
+    };
+  const uv = (p, face) => {
+    const x = Math.abs(p[0]);
+    return face === "side"
+      ? put("side", (L / 2 - p[2]) / L, 1 - (p[1] * K) / S.h)
+      : face === "top"
+        ? put("top", (L / 2 - p[2]) / L, x / spec.halfW)
+        : face === "front"
+          ? put("front", x / spec.halfW, 1 - (p[1] * f.k) / f.h)
+          : put("rear", x / spec.halfW, 1 - (p[1] * r.k) / r.h);
+  };
   const tri = (a, b, c, na, nb, nc, j = 0) => {
-    const n = nrm(cr(sub(b, a), sub(c, a))), s = (n[0] * na[0] + n[1] * na[1] + n[2] * na[2]) < 0; if (!isFinite(n[0])) return;
+    const n = nrm(cr(sub(b, a), sub(c, a))),
+      s = n[0] * na[0] + n[1] * na[1] + n[2] * na[2] < 0;
+    if (!isFinite(n[0])) return;
     // Which painted view covers this triangle? Decided from the smooth normals, so that the borders between views are clean.
     // Near the ends the front and rear views reach far round the corners (lamps); away from them they are not used at all.
     // Elsewhere the side view covers everything up to the roof edge, except where the body lies flat (bonnet, boot lid).
-    const k = nrm([na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]), mz = (a[2] + b[2] + c[2]) / 3, near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone);
-    const fx = Math.abs(k[0]), fy = Math.abs(k[1]), fz = Math.abs(k[2]), end = near && fz * 1.8 > fx && fz * 2.3 > fy && k[2] * mz > 0, face = end ? (mz > 0 ? "front" : "rear") : j < 4 * SUB || (j < 6 * SUB && fx > fy * 0.55) ? "side" : "top";
-    const vs = [[a, na], [b, nb], [c, nc]].map(([p, q]) => ({ p, n: q, c: [1, 1, 1], u: uv(p, face) }));
+    const k = nrm([na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]),
+      mz = (a[2] + b[2] + c[2]) / 3,
+      near = L / 2 - Math.abs(mz) < (mz > 0 ? spec.ends.frontZone : spec.ends.rearZone);
+    const fx = Math.abs(k[0]),
+      fy = Math.abs(k[1]),
+      fz = Math.abs(k[2]),
+      end = near && fz * 1.8 > fx && fz * 2.3 > fy && k[2] * mz > 0,
+      face = end ? (mz > 0 ? "front" : "rear") : j < 4 * SUB || (j < 6 * SUB && fx > fy * 0.55) ? "side" : "top";
+    const vs = [
+      [a, na],
+      [b, nb],
+      [c, nc],
+    ].map(([p, q]) => ({ p, n: q, c: [1, 1, 1], u: uv(p, face) }));
     const flip = (v) => ({ p: [-v.p[0], v.p[1], v.p[2]], n: [-v.n[0], v.n[1], v.n[2]], c: v.c, u: v.u });
-    const o = s ? [vs[0], vs[2], vs[1]] : vs; mb.v.push(...o, flip(o[0]), flip(o[2]), flip(o[1]));
+    const o = s ? [vs[0], vs[2], vs[1]] : vs;
+    mb.v.push(...o, flip(o[0]), flip(o[2]), flip(o[1]));
   };
-  for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < m - 1; j++) { const a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1], n = N; tri(a, b, c, n[i][j], n[i + 1][j], n[i + 1][j + 1], j); tri(a, c, d, n[i][j], n[i + 1][j + 1], n[i][j + 1], j); }
+  for (let i = 0; i < G.length - 1; i++)
+    for (let j = 0; j < m - 1; j++) {
+      const a = G[i][j],
+        b = G[i + 1][j],
+        c = G[i + 1][j + 1],
+        d = G[i][j + 1],
+        n = N;
+      tri(a, b, c, n[i][j], n[i + 1][j], n[i + 1][j + 1], j);
+      tri(a, c, d, n[i][j], n[i + 1][j + 1], n[i][j + 1], j);
+    }
   // the two ends are closed with a rounded cap
-  for (const [i, z, e] of [[0, 1, spec.ends.front], [G.length - 1, -1, spec.ends.rear]]) {
-    const R = G[i], W = F.half(xs[i]), zm = R[m - 1][2], at = (j, t) => { const x = R[j][0] * t, q = Math.min(1, x / W); return [[x, R[j][1], zm + (R[j][2] - zm) * Math.pow(t, 2.6)], nrm([((e * 2.6) / W) * Math.pow(q, 1.6), 0, z])]; };
-    for (let j = 0; j < m - 1; j++) for (let k = 0; k < 6; k++) { const a = at(j, k / 6), b = at(j, (k + 1) / 6), c = at(j + 1, (k + 1) / 6), d = at(j + 1, k / 6); tri(a[0], b[0], c[0], a[1], b[1], c[1]); tri(a[0], c[0], d[0], a[1], c[1], d[1]); }
+  for (const [i, z, e] of [
+    [0, 1, spec.ends.front],
+    [G.length - 1, -1, spec.ends.rear],
+  ]) {
+    const R = G[i],
+      W = F.half(xs[i]),
+      zm = R[m - 1][2],
+      at = (j, t) => {
+        const x = R[j][0] * t,
+          q = Math.min(1, x / W);
+        return [[x, R[j][1], zm + (R[j][2] - zm) * Math.pow(t, 2.6)], nrm([((e * 2.6) / W) * Math.pow(q, 1.6), 0, z])];
+      };
+    for (let j = 0; j < m - 1; j++)
+      for (let k = 0; k < 6; k++) {
+        const a = at(j, k / 6),
+          b = at(j, (k + 1) / 6),
+          c = at(j + 1, (k + 1) / 6),
+          d = at(j + 1, k / 6);
+        tri(a[0], b[0], c[0], a[1], b[1], c[1]);
+        tri(a[0], c[0], d[0], a[1], c[1], d[1]);
+      }
   }
   return { mb, L, zOf, F };
 }
 
 export function buildCarModel(R, spec, name) {
-  const { mb, zOf, F } = buildBody(spec), K = spec.views.side.k, w = spec.wheel, dark = rgb(0x17181b), W = [1, 1, 1];
-  const under = new MB(), tint = new MB(), wheel = new MB(), zs = spec.axles.map(zOf);
-  const len = zs[0] - zs[1], mid = (zs[0] + zs[1]) / 2, iw = spec.track / 2 - w.w / 2 - 0.03;
-  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark); under.box(0, 0.17, mid, spec.halfW * 0.9, F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1, len / 2, dark); under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + 0.55, dark);
-  if (spec.rails) { // roof bars, following the roof
-    const { from, to, half, color, lift = 0.035 } = spec.rails, n = 10, c = rgb(color), at = (i) => { const x = from + ((to - from) * i) / n, e = Math.min(1, Math.min(i, n - i) / 1.5); return [half, F.top(x) - F.crown(x) * 0.75 + lift * e, zOf(x)]; };
-    for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1), w2 = 0.018, h = 0.018; for (const s of [-1, 1]) { const p = (q, dx, dy) => [s * (q[0] + dx), q[1] + dy, q[2]], up = [0, 1, 0], out = [s, 0, 0], inn = [-s, 0, 0], Q = (A, B, C, D, N) => (s > 0 ? under.quad(A, B, C, D, c, null, N) : under.quad(D, C, B, A, c, null, N)); Q(p(a, -w2, h), p(a, w2, h), p(b, w2, h), p(b, -w2, h), up); Q(p(a, w2, h), p(a, w2, -0.03), p(b, w2, -0.03), p(b, w2, h), out); Q(p(b, -w2, h), p(b, -w2, -0.03), p(a, -w2, -0.03), p(a, -w2, h), inn); } }
-  }
-  if (spec.hitch) { const z = zOf(spec.views.side.x0 + spec.views.side.w); under.box(0, 0.33, z - 0.05, 0.05, 0.05, 0.2, dark); under.box(0, 0.37, z - 0.13, 0.035, 0.08, 0.035, dark); under.sphere(0, 0.43, z - 0.13, 0.04, 0.04, 0.04, rgb(0xb9bfc4), 8, 6); }
-  for (const s of [-1, 1]) { const [mx, my, mz] = spec.mirror(zOf); (spec.mirrorColor ? under : tint).sphere(s * mx, my, mz, 0.125, 0.085, 0.07, spec.mirrorColor ? rgb(spec.mirrorColor) : W, 8, 5); under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark); under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae)); }
-  // wheel: tyre and a painted face on both sides; axis along x
-  const seg = 20, put = (a, r) => [(BOX.wheel[0] + (Math.cos(a) * r * 0.5 + 0.5) * BOX.wheel[2]) / SZ, (BOX.wheel[1] + (Math.sin(a) * r * 0.5 + 0.5) * BOX.wheel[3]) / SZ];
-  for (let i = 0; i < seg; i++) {
-    const a = (i / seg) * 6.28319, b = ((i + 1) / seg) * 6.28319, ring = (x, t, r) => [x, Math.sin(t) * w.r * r, Math.cos(t) * w.r * r], v = (p, n, u) => ({ p, n, c: W, u }), dk = put(0, 0.97);
-    for (const s of [-1, 1]) {
-      const x = (s * w.w) / 2, o = [v([x * 0.94, 0, 0], [s, 0, 0], put(0, 0)), v(ring(x, a, 0.93), [s, 0, 0], put(a, 0.93)), v(ring(x, b, 0.93), [s, 0, 0], put(b, 0.93))];
-      wheel.v.push(...(s < 0 ? o : [o[0], o[2], o[1]]));
-      const e = [v(ring(x, a, 0.93), [s, 0, 0], dk), v(ring(x * 0.86, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x * 0.86, b, 1), [0, Math.sin(b), Math.cos(b)], dk), v(ring(x, b, 0.93), [s, 0, 0], dk)];
-      const t = [e[0], e[1], e[2], e[0], e[2], e[3]]; wheel.v.push(...(s < 0 ? t : [t[0], t[2], t[1], t[3], t[5], t[4]]));
+  const { mb, zOf, F } = buildBody(spec),
+    K = spec.views.side.k,
+    w = spec.wheel,
+    dark = rgb(0x17181b),
+    W = [1, 1, 1];
+  const under = new MB(),
+    tint = new MB(),
+    wheel = new MB(),
+    zs = spec.axles.map(zOf);
+  const len = zs[0] - zs[1],
+    mid = (zs[0] + zs[1]) / 2,
+    iw = spec.track / 2 - w.w / 2 - 0.03;
+  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark);
+  under.box(0, 0.17, mid, spec.halfW * 0.9, F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1, len / 2, dark);
+  under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + 0.55, dark);
+  if (spec.rails) {
+    // roof bars, following the roof
+    const { from, to, half, color, lift = 0.035 } = spec.rails,
+      n = 10,
+      c = rgb(color),
+      at = (i) => {
+        const x = from + ((to - from) * i) / n,
+          e = Math.min(1, Math.min(i, n - i) / 1.5);
+        return [half, F.top(x) - F.crown(x) * 0.75 + lift * e, zOf(x)];
+      };
+    for (let i = 0; i < n; i++) {
+      const a = at(i),
+        b = at(i + 1),
+        w2 = 0.018,
+        h = 0.018;
+      for (const s of [-1, 1]) {
+        const p = (q, dx, dy) => [s * (q[0] + dx), q[1] + dy, q[2]],
+          up = [0, 1, 0],
+          out = [s, 0, 0],
+          inn = [-s, 0, 0],
+          Q = (A, B, C, D, N) => (s > 0 ? under.quad(A, B, C, D, c, null, N) : under.quad(D, C, B, A, c, null, N));
+        Q(p(a, -w2, h), p(a, w2, h), p(b, w2, h), p(b, -w2, h), up);
+        Q(p(a, w2, h), p(a, w2, -0.03), p(b, w2, -0.03), p(b, w2, h), out);
+        Q(p(b, -w2, h), p(b, -w2, -0.03), p(a, -w2, -0.03), p(a, -w2, h), inn);
+      }
     }
-    const x = (w.w / 2) * 0.86, q = [v(ring(-x, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x, a, 1), [0, Math.sin(a), Math.cos(a)], dk), v(ring(x, b, 1), [0, Math.sin(b), Math.cos(b)], dk), v(ring(-x, b, 1), [0, Math.sin(b), Math.cos(b)], dk)];
+  }
+  if (spec.hitch) {
+    const z = zOf(spec.views.side.x0 + spec.views.side.w);
+    under.box(0, 0.33, z - 0.05, 0.05, 0.05, 0.2, dark);
+    under.box(0, 0.37, z - 0.13, 0.035, 0.08, 0.035, dark);
+    under.sphere(0, 0.43, z - 0.13, 0.04, 0.04, 0.04, rgb(0xb9bfc4), 8, 6);
+  }
+  for (const s of [-1, 1]) {
+    const [mx, my, mz] = spec.mirror(zOf);
+    (spec.mirrorColor ? under : tint).sphere(
+      s * mx,
+      my,
+      mz,
+      0.125,
+      0.085,
+      0.07,
+      spec.mirrorColor ? rgb(spec.mirrorColor) : W,
+      8,
+      5,
+    );
+    under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark);
+    under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae));
+  }
+  // wheel: tyre and a painted face on both sides; axis along x
+  const seg = 20,
+    put = (a, r) => [
+      (BOX.wheel[0] + (Math.cos(a) * r * 0.5 + 0.5) * BOX.wheel[2]) / SZ,
+      (BOX.wheel[1] + (Math.sin(a) * r * 0.5 + 0.5) * BOX.wheel[3]) / SZ,
+    ];
+  for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * 6.28319,
+      b = ((i + 1) / seg) * 6.28319,
+      ring = (x, t, r) => [x, Math.sin(t) * w.r * r, Math.cos(t) * w.r * r],
+      v = (p, n, u) => ({ p, n, c: W, u }),
+      dk = put(0, 0.97);
+    for (const s of [-1, 1]) {
+      const x = (s * w.w) / 2,
+        o = [
+          v([x * 0.94, 0, 0], [s, 0, 0], put(0, 0)),
+          v(ring(x, a, 0.93), [s, 0, 0], put(a, 0.93)),
+          v(ring(x, b, 0.93), [s, 0, 0], put(b, 0.93)),
+        ];
+      wheel.v.push(...(s < 0 ? o : [o[0], o[2], o[1]]));
+      const e = [
+        v(ring(x, a, 0.93), [s, 0, 0], dk),
+        v(ring(x * 0.86, a, 1), [0, Math.sin(a), Math.cos(a)], dk),
+        v(ring(x * 0.86, b, 1), [0, Math.sin(b), Math.cos(b)], dk),
+        v(ring(x, b, 0.93), [s, 0, 0], dk),
+      ];
+      const t = [e[0], e[1], e[2], e[0], e[2], e[3]];
+      wheel.v.push(...(s < 0 ? t : [t[0], t[2], t[1], t[3], t[5], t[4]]));
+    }
+    const x = (w.w / 2) * 0.86,
+      q = [
+        v(ring(-x, a, 1), [0, Math.sin(a), Math.cos(a)], dk),
+        v(ring(x, a, 1), [0, Math.sin(a), Math.cos(a)], dk),
+        v(ring(x, b, 1), [0, Math.sin(b), Math.cos(b)], dk),
+        v(ring(-x, b, 1), [0, Math.sin(b), Math.cos(b)], dk),
+      ];
     wheel.v.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   }
   // the number plate carries the car's name
-  const pc = document.createElement("canvas"); pc.width = 256; pc.height = 64; const g = pc.getContext("2d"); g.fillStyle = "#f5c518"; g.fillRect(0, 0, 256, 64); g.strokeStyle = "#1a1a1a"; g.lineWidth = 5; g.strokeRect(3, 3, 250, 58); g.fillStyle = "#1a1a1a"; g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.direction = "rtl"; g.fillText(name, 128, 35);
+  const pc = document.createElement("canvas");
+  pc.width = 256;
+  pc.height = 64;
+  const g = pc.getContext("2d");
+  g.fillStyle = "#f5c518";
+  g.fillRect(0, 0, 256, 64);
+  g.strokeStyle = "#1a1a1a";
+  g.lineWidth = 5;
+  g.strokeRect(3, 3, 250, 58);
+  g.fillStyle = "#1a1a1a";
+  g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.direction = "rtl";
+  g.fillText(name, 128, 35);
   // flag on the left rear window: a pole, cloth that the shader waves, and gold tassels for flags that have them
-  const pole = new MB(); pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6); const cloth = new MB(), fringe = new MB();
-  for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const v = (k, y) => ({ p: [0, 0.24 + y * 0.29, -k * 0.055], n: [s * 0.4, 0.9, 0], c: W, u: [k / 8, 1 - y] }), q = [v(i, 0), v(i + 1, 0), v(i + 1, 1), v(i, 1)]; cloth.v.push(...(s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => q[k])); }
-  for (const s of [1, -1]) { for (let i = 0; i < 18; i++) { const z = -i * 0.0244; fringe.tri([0, 0.241, z], [0, 0.241, z - 0.0244], [0, 0.205, z - 0.0122], W, null, [s, 0, 0]); } for (let i = 0; i < 12; i++) { const y = 0.24 + i * 0.0242; fringe.tri([0, y, -0.439], [0, y + 0.0242, -0.439], [0, y + 0.0121, -0.475], W, null, [s, 0, 0]); } }
-  return { spec, door: buildDoor(R, spec, mb, zOf), body: R.upload(mb), far: R.upload(buildBody(spec, true).mb), under: R.upload(under), tint: R.upload(tint), wheel: R.upload(wheel), pole: R.upload(pole), cloth: R.upload(cloth), fringe: R.upload(fringe), plate: R.quadMesh(0.26, 0.057), paint: R.texture(paintCar(spec), true), name: R.texture(pc, true), zs, tris: mb.v.length / 3, len: spec.views.side.w / K, high: Math.max(...spec.curves.top.map((p) => p[1])), plates: spec.plates(zOf), flagAt: spec.flag(zOf, F), K };
+  const pole = new MB();
+  pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6);
+  const cloth = new MB(),
+    fringe = new MB();
+  for (let i = 0; i < 8; i++)
+    for (const s of [1, -1]) {
+      const v = (k, y) => ({ p: [0, 0.24 + y * 0.29, -k * 0.055], n: [s * 0.4, 0.9, 0], c: W, u: [k / 8, 1 - y] }),
+        q = [v(i, 0), v(i + 1, 0), v(i + 1, 1), v(i, 1)];
+      cloth.v.push(...(s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => q[k]));
+    }
+  for (const s of [1, -1]) {
+    for (let i = 0; i < 18; i++) {
+      const z = -i * 0.0244;
+      fringe.tri([0, 0.241, z], [0, 0.241, z - 0.0244], [0, 0.205, z - 0.0122], W, null, [s, 0, 0]);
+    }
+    for (let i = 0; i < 12; i++) {
+      const y = 0.24 + i * 0.0242;
+      fringe.tri([0, y, -0.439], [0, y + 0.0242, -0.439], [0, y + 0.0121, -0.475], W, null, [s, 0, 0]);
+    }
+  }
+  return {
+    spec,
+    door: buildDoor(R, spec, mb, zOf),
+    body: R.upload(mb),
+    far: R.upload(buildBody(spec, true).mb),
+    under: R.upload(under),
+    tint: R.upload(tint),
+    wheel: R.upload(wheel),
+    pole: R.upload(pole),
+    cloth: R.upload(cloth),
+    fringe: R.upload(fringe),
+    plate: R.quadMesh(0.26, 0.057),
+    paint: R.texture(paintCar(spec), true),
+    name: R.texture(pc, true),
+    zs,
+    tris: mb.v.length / 3,
+    len: spec.views.side.w / K,
+    high: Math.max(...spec.curves.top.map((p) => p[1])),
+    plates: spec.plates(zOf),
+    flagAt: spec.flag(zOf, F),
+    K,
+  };
 }
 
 /** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy), dirt (0…1 mud on it), door (0…1 how far its door or roof is open) */
 export function drawCarModel(R, M, o) {
-  const s = o.s ?? 1, yaw = o.yaw || 0, roll = o.roll || 0, c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
-  const at = (x, y, z) => { const u = x * cr - y * sr, v = x * sr + y * cr; return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s }; };
-  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s }, tint = rgb(o.color);
-  if (o.door > 0 && M.door) { // the tailgate swings up; the glass roof lifts a little and slides back
-    const D = M.door, q = o.door, up = D.kind === "boot" ? 0 : clamp01(q * 3.5), go = D.kind === "boot" ? 0 : ease((q - 0.2) / 0.8), [x, y, z] = D.at, l = { ...base, ...at(x, y + up * 0.075, z - go * D.slide), pitch: D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035 };
-    R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(D.inner, { ...base, gloss: 0 }); R.draw(D.room, { ...base, gloss: 0 }); R.draw(D.lid, { ...l, paint: M.paint, tint, gloss: 1 }); R.draw(D.lining, { ...l, gloss: 0 });
-  } else R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt }); R.draw(M.under, { ...base, gloss: 0 }); R.draw(M.tint, { ...base, tint, gloss: 0.6 });
-  const w = M.spec.wheel; M.zs.forEach((z, i) => { for (const e of [-1, 1]) R.draw(M.wheel, { ...at(e * (M.spec.track / 2), w.r, z), s, yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45), pitch: o.spin || 0, paint: M.paint, gloss: 0.4 }); });
-  if (!o.plain) for (const [y, z, turn] of M.plates) R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
-  if (o.flag) { // on the left rear window, blown a little outwards so that it shows from behind
-    const p = at(...M.flagAt), f = { ...p, s: s * 1.45, roll: roll - 0.12 }, c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
-    R.draw(M.pole, { ...f, yaw }); R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) }); if (o.flag.fringe) R.draw(M.fringe, { ...c, tint: rgb(o.flag.fringe) });
+  const s = o.s ?? 1,
+    yaw = o.yaw || 0,
+    roll = o.roll || 0,
+    c = Math.cos(yaw),
+    n = Math.sin(yaw),
+    cr = Math.cos(roll),
+    sr = Math.sin(roll);
+  const at = (x, y, z) => {
+    const u = x * cr - y * sr,
+      v = x * sr + y * cr;
+    return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s };
+  };
+  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s },
+    tint = rgb(o.color);
+  if (o.door > 0 && M.door) {
+    // the tailgate swings up; the glass roof lifts a little and slides back
+    const D = M.door,
+      q = o.door,
+      up = D.kind === "boot" ? 0 : clamp01(q * 3.5),
+      go = D.kind === "boot" ? 0 : ease((q - 0.2) / 0.8),
+      [x, y, z] = D.at,
+      l = {
+        ...base,
+        ...at(x, y + up * 0.075, z - go * D.slide),
+        pitch: D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035,
+      };
+    R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt });
+    R.draw(D.inner, { ...base, gloss: 0 });
+    R.draw(D.room, { ...base, gloss: 0 });
+    R.draw(D.lid, { ...l, paint: M.paint, tint, gloss: 1 });
+    R.draw(D.lining, { ...l, gloss: 0 });
+  } else R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt });
+  R.draw(M.under, { ...base, gloss: 0 });
+  R.draw(M.tint, { ...base, tint, gloss: 0.6 });
+  const w = M.spec.wheel;
+  M.zs.forEach((z, i) => {
+    for (const e of [-1, 1])
+      R.draw(M.wheel, {
+        ...at(e * (M.spec.track / 2), w.r, z),
+        s,
+        yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45),
+        pitch: o.spin || 0,
+        paint: M.paint,
+        gloss: 0.4,
+      });
+  });
+  if (!o.plain)
+    for (const [y, z, turn] of M.plates)
+      R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
+  if (o.flag) {
+    // on the left rear window, blown a little outwards so that it shows from behind
+    const p = at(...M.flagAt),
+      f = { ...p, s: s * 1.45, roll: roll - 0.12 },
+      c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
+    R.draw(M.pole, { ...f, yaw });
+    R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) });
+    if (o.flag.fringe) R.draw(M.fringe, { ...c, tint: rgb(o.flag.fringe) });
   }
 }

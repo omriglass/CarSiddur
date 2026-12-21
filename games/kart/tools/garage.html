@@ -1,31 +1,120 @@
-<!doctype html><meta charset="utf-8"><title>garage</title>
+<!doctype html><meta charset="utf-8" /><title>garage</title>
 <!-- Workbench for the car generator (not published: the build skips tools/). Lays a model over its reference drawing.
      Looks for ref/<car>.jpg; otherwise pick the picture from this computer (it stays in the browser). -->
-<style>body{margin:0;background:#ddd;font:14px system-ui}header{padding:6px 10px;display:flex;gap:16px;align-items:center}#v{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 6px}canvas{background:#fff;width:100%}</style>
-<header><b id="n"></b><label>model <input type="range" id="op" min="0" max="1" step=".05" value="1"></label><label>colour <input type="color" id="col" value="#c3c7cb"></label><label>flag <input type="color" id="fl" value="#f06a9a"></label><label>reference <input type="file" id="file" accept="image/*"></label></header>
-<div id="v"></div><canvas id="gl" style="display:none"></canvas>
-<script type="module">
-import { createRenderer, loadPhotos, rgb } from "../gl.js"; import { buildCarModel, drawCarModel } from "../carkit.js";
-import { FLAGS, loadFlags } from "../flags.js";
-const q = new URLSearchParams(location.search), id = q.get("car") || "megane", spec = (await import(`../cars/${id}.js`)).default, $ = (i) => document.getElementById(i);
-if (q.has("op")) $("op").value = q.get("op"); if (q.has("col")) $("col").value = "#" + q.get("col");
-const R = createRenderer($("gl"), await loadPhotos(), false), M = buildCarModel(R, spec, q.get("name") || "מריסה"); loadFlags(R); const FL = FLAGS.find((f) => f.id === q.get("flag")); $("n").textContent = `${id}: ${M.tris} triangles`;
-const env = { fog: [1, 1, 1], far: 1e5, flat: true }, S = spec.views.side, D = 150, L = S.w / S.k;
-const views = [["side", [1, 0, 0], S.x0 + S.w / 2, S.ground, S.k], ["front", [0, 0, 1], spec.views.front.cx, spec.views.front.ground, spec.views.front.k], ["rear", [0, 0, -1], spec.views.rear.cx, spec.views.rear.ground, spec.views.rear.k]];
-const cv = {}; const add = (n, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; $("v").append(c); cv[n] = c.getContext("2d"); };
-add("side", 960, 420); add("q1", 960, 420); add("front", 960, 420); add("q2", 960, 420); add("rear", 960, 420); add("race", 960, 420);
-let ref = null; const im = new Image(); im.onload = () => (ref = im); im.src = `ref/${id}.jpg`; $("file").onchange = (e) => { im.src = URL.createObjectURL(e.target.files[0]); };
-const car = (t, o = {}) => drawCarModel(R, M, { color: parseInt($("col").value.slice(1), 16), t, ...o });
-function frame(ms) {
-  const t = q.has("still") ? 1 : ms / 1000; R.resize(960, 420, 1);
-  for (const [n, dir, cx, gy, k] of views) { // far camera = no perspective, same scale as the drawing
-    const g = cv[n], H = n === "side" ? 2.2 : 1.9, px = 420 / H, y = 0.85; R.begin({ pos: [dir[0] * D, y, dir[2] * D + 1e-4], target: [0, y, 0], fov: 2 * Math.atan(H / 2 / D) }, env); car(t);
-    g.globalAlpha = 1; g.fillStyle = "#fff"; g.fillRect(0, 0, 960, 420); if (ref) { const s = px / k, ground = 210 + y * px; g.drawImage(ref, 480 - cx * s, ground - gy * s, ref.width * s, ref.height * s); }
-    g.globalAlpha = +$("op").value; g.drawImage($("gl"), 0, 0, 960, 420);
+<style>
+  body {
+    margin: 0;
+    background: #ddd;
+    font: 14px system-ui;
   }
-  const orbit = (n, a, d, h, fov, o) => { R.begin({ pos: [Math.sin(a) * d, h, Math.cos(a) * d], target: [0, 0.6, 0], fov }, { ...env, fog: rgb(0xd5dcd8), flat: false }); car(t, { flag: FL || { color: parseInt($("fl").value.slice(1), 16) }, wind: 0.4, steer: 0.5, ...o }); const g = cv[n]; g.globalAlpha = 1; g.drawImage($("gl"), 0, 0, 960, 420); };
-  const a = q.has("still") ? 0.6 : t * 0.5; orbit("q1", a, 8, 1.7, 0.42); orbit("q2", a + Math.PI, 8, 2.2, 0.42); orbit("race", Math.PI + 0.12, 6.4, 2.8, 0.98);
+  header {
+    padding: 6px 10px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  #v {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 0 6px;
+  }
+  canvas {
+    background: #fff;
+    width: 100%;
+  }
+</style>
+<header>
+  <b id="n"></b><label>model <input type="range" id="op" min="0" max="1" step=".05" value="1" /></label
+  ><label>colour <input type="color" id="col" value="#c3c7cb" /></label
+  ><label>flag <input type="color" id="fl" value="#f06a9a" /></label
+  ><label>reference <input type="file" id="file" accept="image/*" /></label>
+</header>
+<div id="v"></div>
+<canvas id="gl" style="display: none"></canvas>
+<script type="module">
+  import { createRenderer, loadPhotos, rgb } from "../gl.js";
+  import { buildCarModel, drawCarModel } from "../carkit.js";
+  import { FLAGS, loadFlags } from "../flags.js";
+  const q = new URLSearchParams(location.search),
+    id = q.get("car") || "megane",
+    spec = (await import(`../cars/${id}.js`)).default,
+    $ = (i) => document.getElementById(i);
+  if (q.has("op")) $("op").value = q.get("op");
+  if (q.has("col")) $("col").value = "#" + q.get("col");
+  const R = createRenderer($("gl"), await loadPhotos(), false),
+    M = buildCarModel(R, spec, q.get("name") || "מריסה");
+  loadFlags(R);
+  const FL = FLAGS.find((f) => f.id === q.get("flag"));
+  $("n").textContent = `${id}: ${M.tris} triangles`;
+  const env = { fog: [1, 1, 1], far: 1e5, flat: true },
+    S = spec.views.side,
+    D = 150,
+    L = S.w / S.k;
+  const views = [
+    ["side", [1, 0, 0], S.x0 + S.w / 2, S.ground, S.k],
+    ["front", [0, 0, 1], spec.views.front.cx, spec.views.front.ground, spec.views.front.k],
+    ["rear", [0, 0, -1], spec.views.rear.cx, spec.views.rear.ground, spec.views.rear.k],
+  ];
+  const cv = {};
+  const add = (n, w, h) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    $("v").append(c);
+    cv[n] = c.getContext("2d");
+  };
+  add("side", 960, 420);
+  add("q1", 960, 420);
+  add("front", 960, 420);
+  add("q2", 960, 420);
+  add("rear", 960, 420);
+  add("race", 960, 420);
+  let ref = null;
+  const im = new Image();
+  im.onload = () => (ref = im);
+  im.src = `ref/${id}.jpg`;
+  $("file").onchange = (e) => {
+    im.src = URL.createObjectURL(e.target.files[0]);
+  };
+  const car = (t, o = {}) => drawCarModel(R, M, { color: parseInt($("col").value.slice(1), 16), t, ...o });
+  function frame(ms) {
+    const t = q.has("still") ? 1 : ms / 1000;
+    R.resize(960, 420, 1);
+    for (const [n, dir, cx, gy, k] of views) {
+      // far camera = no perspective, same scale as the drawing
+      const g = cv[n],
+        H = n === "side" ? 2.2 : 1.9,
+        px = 420 / H,
+        y = 0.85;
+      R.begin({ pos: [dir[0] * D, y, dir[2] * D + 1e-4], target: [0, y, 0], fov: 2 * Math.atan(H / 2 / D) }, env);
+      car(t);
+      g.globalAlpha = 1;
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, 960, 420);
+      if (ref) {
+        const s = px / k,
+          ground = 210 + y * px;
+        g.drawImage(ref, 480 - cx * s, ground - gy * s, ref.width * s, ref.height * s);
+      }
+      g.globalAlpha = +$("op").value;
+      g.drawImage($("gl"), 0, 0, 960, 420);
+    }
+    const orbit = (n, a, d, h, fov, o) => {
+      R.begin(
+        { pos: [Math.sin(a) * d, h, Math.cos(a) * d], target: [0, 0.6, 0], fov },
+        { ...env, fog: rgb(0xd5dcd8), flat: false },
+      );
+      car(t, { flag: FL || { color: parseInt($("fl").value.slice(1), 16) }, wind: 0.4, steer: 0.5, ...o });
+      const g = cv[n];
+      g.globalAlpha = 1;
+      g.drawImage($("gl"), 0, 0, 960, 420);
+    };
+    const a = q.has("still") ? 0.6 : t * 0.5;
+    orbit("q1", a, 8, 1.7, 0.42);
+    orbit("q2", a + Math.PI, 8, 2.2, 0.42);
+    orbit("race", Math.PI + 0.12, 6.4, 2.8, 0.98);
+    requestAnimationFrame(frame);
+  }
   requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
 </script>

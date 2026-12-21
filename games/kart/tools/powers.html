@@ -1,24 +1,254 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Powers: overview</title>
-<!-- Overview of every item and power for the owner, next to Mario Kart's (not published: the build skips tools/). Reads powers.js, so it is always current. -->
-<style>
- :root{color-scheme:dark}body{margin:0;background:#14181b;color:#eceae4;font:15px/1.45 system-ui,sans-serif}main{max-width:1280px;margin:auto;padding:22px 16px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:34px 0 8px;color:#ffb534}p{max-width:75ch;margin:6px 0}a{color:#ffb534}
- .wrap{overflow-x:auto;border:1px solid #333b41;border-radius:10px}table{border-collapse:collapse;width:100%;min-width:980px}th,td{text-align:start;vertical-align:top;padding:9px 11px;border-bottom:1px solid #2a3136}th{font-size:12.5px;color:#aab3b8;background:#1b2125}tr:last-child td{border:0}td:first-child{white-space:nowrap}b{font-size:15.5px}small{display:block;color:#aab3b8}.mk table{min-width:760px}.yes{color:#8fd694}.no{color:#f0a35c}
-</style>
-<main><h1>המרוץ להגשמה: items and powers</h1><p>Times, distances and strengths are the current ones from the rules. See each one move on the <a href="../?lab=1">test track</a>.</p>
-<h2>Golden crate: each car's own power</h2><div class="wrap" id="sp"></div><h2>Ordinary crates</h2><div class="wrap" id="it"></div><p id="odds"></p>
-<h2>Mario Kart World, to compare</h2><p>From the <a href="https://www.mariowiki.com/List_of_items_in_the_Mario_Kart_series">Super Mario Wiki item list</a>. “–” means that the wiki does not say.</p><div class="wrap mk" id="mk"></div>
-<h2>Mario Kart: Double Dash, where each character had a special item</h2><p>From the <a href="https://www.mariowiki.com/Special_Item_(Mario_Kart_series)">Super Mario Wiki special item page</a>. This is the closest thing to our golden crate.</p><div class="wrap mk" id="dd"></div></main>
-<script type="module">
-import { INFO, SPECIALS, ITEMS, POWERS } from "../powers.js"; import { CARS } from "../sim.js";
-const $ = (i) => document.getElementById(i), table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}`).join("")}</tr>`).join("")}</table>`;
-const H = ["Name", "What it does", "Whom it affects", "Targeting", "How to avoid it", "Easy or hard", "What you see", "Closest in Mario Kart"], row = (k, car) => { const i = INFO[k], e = i.en; return [`<b dir="rtl">${i.he}</b><small>${e.name}${car ? ` · <span dir="rtl">${car}</span>` : ""}</small>`, e.what, e.who, e.aim, e.evade, e.skill, e.look, i.mk]; };
-$("sp").innerHTML = table(H, CARS.map((c) => row(SPECIALS[c.id], c.name))); $("it").innerHTML = table(H, Object.keys(ITEMS).map((k) => row(k)));
-$("odds").textContent = "Who gets what from an ordinary crate: first place gets potholes, cameras and shields. Places 2–4 also get mud. Places 5–8 get full tank, mud, traffic jam, car swap and, rarely, a shield.";
-const Y = (t) => `<span class="yes">${t}</span>`, N = '<span class="no">No</span>';
-$("mk").innerHTML = table(["Item", "What it does", "Whom it affects", "Targeting", "Do we have something like it?"], [
-["Banana / Triple Bananas", "Spin-out", "Whoever touches it", "Dropped behind or thrown ahead", Y("Pothole")], ["Green Shell / Triple", "Knocks over the first driver it hits", "One driver", "Thrown; not homing", Y("Mud ball")], ["Red Shell / Triple", "Homes in on the driver ahead", "The driver ahead", "Homing", Y("Seven from the roof, but it can be dodged")], ["Spiny Shell", "Homes in on first place and explodes", "The leader, and anyone on the way", "Homing; a Super Horn stops it", Y("Traffic jam")],
-["Dash Mushroom / Triple", "Short burst of speed", "You", "None", Y("Fuel, full tank")], ["Golden Dash Mushroom", "Unlimited bursts for a short time", "You", "None", N], ["Star", "Cannot be hurt, faster, knocks over whoever you touch", "You, and contacts", "None", "Partly: Highway 6"], ["Mega Mushroom", "You grow and flatten others", "You, and contacts", "None", "Partly: Giant landing"], ["Bullet Bill", "Turns you into a rocket that drives itself", "You, and contacts", "Follows the track", Y("Highway 6")],
-["Lightning", "Shrinks and slows; items are lost", "Everyone ahead of you", "Automatic", Y("Sixth sense")], ["Blooper", "Ink on the screen", "Everyone ahead of you", "Automatic", "Partly: mud, but aimed"], ["Boo", "Steals an item; you pass through things", "One other driver", "–", N + ". Stealing an item is an open idea"], ["Super Horn", "Shock wave round you, also stops a Spiny Shell", "Everyone near", "Round you", Y("Giant landing, shield")], ["Bob-omb", "Explodes after a moment", "Everyone near the blast", "Thrown ahead or behind", N],
-["Feather", "A high jump over obstacles and items", "You", "None", "Everyone can jump, always"], ["Fire Flower / Ice Flower", "A series of balls; contact is a spin-out", "Whoever they touch", "Ahead or behind", N], ["Boomerang Flower", "Up to four throws", "Whoever it touches", "Thrown", N], ["Hammer", "Thrown hammers that stay on the road", "Whoever they hit", "Ahead or behind", "Partly: the trailers that Tosia lets go"], ["Coin, Coin Shell, ? Block", "Coins raise your top speed; the shell knocks over", "You; contacts", "–", "Fuel cans are our coins"], ["Dash Food", "Burst of speed, sometimes a new outfit", "You", "None", N], ["Kamek", "– (listed without a description)", "–", "–", N]]);
-$("dd").innerHTML = table(["Special item", "Whose", "What it does"], [["Fireballs", "Mario, Luigi", "Split after the throw and can take out several drivers"], ["Heart", "Peach, Daisy", "Circles the kart; an item that hits it becomes yours"], ["Egg", "Yoshi, Birdo", "Rolls, homes in, and drops three more items when it breaks"], ["Chain Chomp", "Baby Mario, Baby Luigi", "Runs ahead and drags the babies along"], ["Golden Mushroom", "Toad, Toadette", "Burst after burst for a while"], ["Triple shells", "Koopa, Paratroopa", "Three green or three red shells"], ["Giant Banana", "Donkey Kong, Diddy Kong", "Hard to get round"], ["Bowser's Shell", "Bowser, Bowser Jr.", "Careens down the road and rams karts"], ["Bob-omb", "Wario, Waluigi", "An explosion, which can also hit you"]]);
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Powers: overview
+  </title>
+  <!-- Overview of every item and power for the owner, next to Mario Kart's (not published: the build skips tools/). Reads powers.js, so it is always current. -->
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      background: #14181b;
+      color: #eceae4;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1280px;
+      margin: auto;
+      padding: 22px 16px 60px;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 0 0 4px;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 34px 0 8px;
+      color: #ffb534;
+    }
+    p {
+      max-width: 75ch;
+      margin: 6px 0;
+    }
+    a {
+      color: #ffb534;
+    }
+    .wrap {
+      overflow-x: auto;
+      border: 1px solid #333b41;
+      border-radius: 10px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 980px;
+    }
+    th,
+    td {
+      text-align: start;
+      vertical-align: top;
+      padding: 9px 11px;
+      border-bottom: 1px solid #2a3136;
+    }
+    th {
+      font-size: 12.5px;
+      color: #aab3b8;
+      background: #1b2125;
+    }
+    tr:last-child td {
+      border: 0;
+    }
+    td:first-child {
+      white-space: nowrap;
+    }
+    b {
+      font-size: 15.5px;
+    }
+    small {
+      display: block;
+      color: #aab3b8;
+    }
+    .mk table {
+      min-width: 760px;
+    }
+    .yes {
+      color: #8fd694;
+    }
+    .no {
+      color: #f0a35c;
+    }
+  </style>
+  <main>
+    <h1>המרוץ להגשמה: items and powers</h1>
+    <p>
+      Times, distances and strengths are the current ones from the rules. See each one move on the
+      <a href="../?lab=1">test track</a>.
+    </p>
+    <h2>Golden crate: each car's own power</h2>
+    <div class="wrap" id="sp"></div>
+    <h2>Ordinary crates</h2>
+    <div class="wrap" id="it"></div>
+    <p id="odds"></p>
+    <h2>Mario Kart World, to compare</h2>
+    <p>
+      From the
+      <a href="https://www.mariowiki.com/List_of_items_in_the_Mario_Kart_series">Super Mario Wiki item list</a>. “–”
+      means that the wiki does not say.
+    </p>
+    <div class="wrap mk" id="mk"></div>
+    <h2>Mario Kart: Double Dash, where each character had a special item</h2>
+    <p>
+      From the
+      <a href="https://www.mariowiki.com/Special_Item_(Mario_Kart_series)">Super Mario Wiki special item page</a>. This
+      is the closest thing to our golden crate.
+    </p>
+    <div class="wrap mk" id="dd"></div>
+  </main>
+  <script type="module">
+    import { INFO, SPECIALS, ITEMS, POWERS } from "../powers.js";
+    import { CARS } from "../sim.js";
+    const $ = (i) => document.getElementById(i),
+      table = (head, rows) =>
+        `<table><tr>${head.map((h) => `<th>${h}`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}`).join("")}</tr>`).join("")}</table>`;
+    const H = [
+        "Name",
+        "What it does",
+        "Whom it affects",
+        "Targeting",
+        "How to avoid it",
+        "Easy or hard",
+        "What you see",
+        "Closest in Mario Kart",
+      ],
+      row = (k, car) => {
+        const i = INFO[k],
+          e = i.en;
+        return [
+          `<b dir="rtl">${i.he}</b><small>${e.name}${car ? ` · <span dir="rtl">${car}</span>` : ""}</small>`,
+          e.what,
+          e.who,
+          e.aim,
+          e.evade,
+          e.skill,
+          e.look,
+          i.mk,
+        ];
+      };
+    $("sp").innerHTML = table(
+      H,
+      CARS.map((c) => row(SPECIALS[c.id], c.name)),
+    );
+    $("it").innerHTML = table(
+      H,
+      Object.keys(ITEMS).map((k) => row(k)),
+    );
+    $("odds").textContent =
+      "Who gets what from an ordinary crate: first place gets potholes, cameras and shields. Places 2–4 also get mud. Places 5–8 get full tank, mud, traffic jam, car swap and, rarely, a shield.";
+    const Y = (t) => `<span class="yes">${t}</span>`,
+      N = '<span class="no">No</span>';
+    $("mk").innerHTML = table(
+      ["Item", "What it does", "Whom it affects", "Targeting", "Do we have something like it?"],
+      [
+        ["Banana / Triple Bananas", "Spin-out", "Whoever touches it", "Dropped behind or thrown ahead", Y("Pothole")],
+        [
+          "Green Shell / Triple",
+          "Knocks over the first driver it hits",
+          "One driver",
+          "Thrown; not homing",
+          Y("Mud ball"),
+        ],
+        [
+          "Red Shell / Triple",
+          "Homes in on the driver ahead",
+          "The driver ahead",
+          "Homing",
+          Y("Seven from the roof, but it can be dodged"),
+        ],
+        [
+          "Spiny Shell",
+          "Homes in on first place and explodes",
+          "The leader, and anyone on the way",
+          "Homing; a Super Horn stops it",
+          Y("Traffic jam"),
+        ],
+        ["Dash Mushroom / Triple", "Short burst of speed", "You", "None", Y("Fuel, full tank")],
+        ["Golden Dash Mushroom", "Unlimited bursts for a short time", "You", "None", N],
+        [
+          "Star",
+          "Cannot be hurt, faster, knocks over whoever you touch",
+          "You, and contacts",
+          "None",
+          "Partly: Highway 6",
+        ],
+        ["Mega Mushroom", "You grow and flatten others", "You, and contacts", "None", "Partly: Giant landing"],
+        [
+          "Bullet Bill",
+          "Turns you into a rocket that drives itself",
+          "You, and contacts",
+          "Follows the track",
+          Y("Highway 6"),
+        ],
+        ["Lightning", "Shrinks and slows; items are lost", "Everyone ahead of you", "Automatic", Y("Sixth sense")],
+        ["Blooper", "Ink on the screen", "Everyone ahead of you", "Automatic", "Partly: mud, but aimed"],
+        [
+          "Boo",
+          "Steals an item; you pass through things",
+          "One other driver",
+          "–",
+          N + ". Stealing an item is an open idea",
+        ],
+        [
+          "Super Horn",
+          "Shock wave round you, also stops a Spiny Shell",
+          "Everyone near",
+          "Round you",
+          Y("Giant landing, shield"),
+        ],
+        ["Bob-omb", "Explodes after a moment", "Everyone near the blast", "Thrown ahead or behind", N],
+        ["Feather", "A high jump over obstacles and items", "You", "None", "Everyone can jump, always"],
+        [
+          "Fire Flower / Ice Flower",
+          "A series of balls; contact is a spin-out",
+          "Whoever they touch",
+          "Ahead or behind",
+          N,
+        ],
+        ["Boomerang Flower", "Up to four throws", "Whoever it touches", "Thrown", N],
+        [
+          "Hammer",
+          "Thrown hammers that stay on the road",
+          "Whoever they hit",
+          "Ahead or behind",
+          "Partly: the trailers that Tosia lets go",
+        ],
+        [
+          "Coin, Coin Shell, ? Block",
+          "Coins raise your top speed; the shell knocks over",
+          "You; contacts",
+          "–",
+          "Fuel cans are our coins",
+        ],
+        ["Dash Food", "Burst of speed, sometimes a new outfit", "You", "None", N],
+        ["Kamek", "– (listed without a description)", "–", "–", N],
+      ],
+    );
+    $("dd").innerHTML = table(
+      ["Special item", "Whose", "What it does"],
+      [
+        ["Fireballs", "Mario, Luigi", "Split after the throw and can take out several drivers"],
+        ["Heart", "Peach, Daisy", "Circles the kart; an item that hits it becomes yours"],
+        ["Egg", "Yoshi, Birdo", "Rolls, homes in, and drops three more items when it breaks"],
+        ["Chain Chomp", "Baby Mario, Baby Luigi", "Runs ahead and drags the babies along"],
+        ["Golden Mushroom", "Toad, Toadette", "Burst after burst for a while"],
+        ["Triple shells", "Koopa, Paratroopa", "Three green or three red shells"],
+        ["Giant Banana", "Donkey Kong, Diddy Kong", "Hard to get round"],
+        ["Bowser's Shell", "Bowser, Bowser Jr.", "Careens down the road and rams karts"],
+        ["Bob-omb", "Wario, Waluigi", "An explosion, which can also hit you"],
+      ],
+    );
+  </script>
+</html>

@@ -1,29 +1,216 @@
 // Pictures of the items for the buttons, the help page and the test ground: the game's own models, photographed once at the start.
 import { MAT, rgb } from "./gl.js";
 import { CARS } from "./sim.js";
-import { drawCarModel } from "./carkit.js"; import { drawTractor } from "./tractor.js";
+import { drawCarModel } from "./carkit.js";
+import { drawTractor } from "./tractor.js";
 export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 176) {
-  const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }), thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }), car = (id, o) => { const c = CARS.find((q) => q.id === id); drawCarModel(R, models[id], { color: c.color, flag: null, s: 0.92, ...o }); };
-  const shade = (x, z, s) => R.draw(M.shadow, { x, y: 0.01, z, s, mat: MAT.shade, tex: tex.round, alpha: 0.9, both: true });
-  const cam = (d, h, y, fov, x = 0.62) => ({ pos: [d * x, h, d], target: [0, y, 0], fov }), bg = [0.13, 0.15, 0.18], road = [0.27, 0.27, 0.28];
+  const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }),
+    thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }),
+    car = (id, o) => {
+      const c = CARS.find((q) => q.id === id);
+      drawCarModel(R, models[id], { color: c.color, flag: null, s: 0.92, ...o });
+    };
+  const shade = (x, z, s) =>
+    R.draw(M.shadow, { x, y: 0.01, z, s, mat: MAT.shade, tex: tex.round, alpha: 0.9, both: true });
+  const cam = (d, h, y, fov, x = 0.62) => ({ pos: [d * x, h, d], target: [0, y, 0], fov }),
+    bg = [0.13, 0.15, 0.18],
+    road = [0.27, 0.27, 0.28];
   const S = {
-    shield: [cam(8, 2.6, 0.8, 0.46), bg, () => { car("rita", { yaw: 0.2 }); R.draw(M.ball, { y: 0.8, yaw: 0.2, sx: 1.6, sy: 1.6, sz: 2.8, tint: [0.35, 0.75, 1], mat: MAT.bubble, alpha: 1 }); }],
+    shield: [
+      cam(8, 2.6, 0.8, 0.46),
+      bg,
+      () => {
+        car("rita", { yaw: 0.2 });
+        R.draw(M.ball, {
+          y: 0.8,
+          yaw: 0.2,
+          sx: 1.6,
+          sy: 1.6,
+          sz: 2.8,
+          tint: [0.35, 0.75, 1],
+          mat: MAT.bubble,
+          alpha: 1,
+        });
+      },
+    ],
     hole: [cam(4.4, 4.4, 0, 0.62, 0), road, () => R.draw(M.hole, { gloss: 0, s: 1.15 })],
-    cam: [cam(6.5, 2.6, 3, 0.48, 0.5), bg, () => { R.draw(M.cam, { yaw: Math.PI + 0.35 }); R.draw(M.limit, { x: 0.1, y: 2.2, z: 0.35, yaw: 0.35, paint: limitTex, gloss: 0.1 }); glow(0.25, 3.75, 0.7, 0.55, [1, 1, 1], 0.9); }],
-    mud: [cam(3, 0.9, 0, 0.5), bg, () => { R.draw(M.lump, { s: 1.5, gloss: 0.9, yaw: 0.5, tint: [0.62, 0.6, 0.62] }); for (let i = 0; i < 9; i++) R.draw(M.lump, { x: Math.cos(i * 2.4) * 1.05, y: Math.sin(i * 1.9) * 0.85, z: -0.4, s: 0.16 + (i % 3) * 0.09, gloss: 0.9, yaw: i, tint: [0.62, 0.6, 0.62] }); }],
-    tractor: [cam(8, 2.7, 1.45, 0.52, 0.8), bg, () => { shade(0, 0, 2.6); drawTractor(R, M.tractor, { x: 0, z: 0, yaw: 0 }); }],
-    swap: [cam(9, 6, 0.4, 0.56, 0), bg, () => { car("hushi", { x: -1.6, yaw: 0.35 }); car("marisa", { x: 1.6, yaw: 0.35 + Math.PI }); for (let k = 0; k < 14; k++) for (const e of [0, Math.PI]) { const a = e + 0.4 + (k / 14) * 2.3; glow(Math.cos(a) * 3.2, 0.9, Math.sin(a) * 3.2, 0.2 + k * 0.035, [0.4, 0.8, 1], 0.9); } }],
-    tank: [cam(5, 1.6, 0.85, 0.56, 0.35), bg, () => { shade(0, 0, 2); thing(M.petrol, { yaw: 0.35, x: -0.75, s: 1.1 }); thing(M.petrol, { yaw: 0.2, x: 0.75, s: 1.1, z: -0.2 }); }],
-    swarm: [cam(6, 2.4, 0.6, 0.5, 0.45), bg, () => { [[0, 0.5, 1, 0.2], [-1.15, 0.1, -0.3, 0.5], [1.1, 0.35, -0.4, -0.1], [0.2, 0.1, -1.7, 0.3]].forEach(([x, y, z, yaw]) => { shade(x, z, 0.7); car("bruno", { x, y, z, yaw, s: 0.42, roll: yaw * 0.3 }); }); }],
-    quake: [cam(9, 3.4, 1.4, 0.56, 0.3), bg, () => { for (const s of [1.8, 2.7, 3.6]) light(M.ring, { y: 0.02, s, tint: [0.45, 1, 0.3], alpha: 1.2 - s * 0.2 }); light(M.wallRing, { sx: 3.5, sz: 3.5, sy: 1.1, tint: [0.45, 1, 0.3], alpha: 0.8 }); car("shrek", { y: 1.5, yaw: 0.5, s: 1.15, roll: 0.1 }); }],
-    slowmo: [cam(9, 2.9, 0.6, 0.5, 1), bg, () => { for (let k = 4; k > 0; k--) R.draw(models.hushi.far, { z: -k * 1.1, x: 0, s: 0.92, paint: models.hushi.paint, tint: [1, 0.72, 0.16], alpha: 0.5 - k * 0.1 }); for (let k = 0; k < 5; k++) glow(0, 0.8, -k * 1.1 - 1, 1.5, [1, 0.75, 0.25], 0.3); car("hushi", { z: 1 }); }],
-    vortex: [cam(8, 2.4, 0, 0.6, 0), [0.03, 0.02, 0.05], () => { for (let k = 0; k < 40; k++) { const a = k * 2.4, r = 2.4 + (k % 7) * 0.25; glow(Math.cos(a) * r, Math.sin(a) * 0.5, Math.sin(a) * r, 0.22, k % 3 ? [1, 0.5, 0.12] : [0.62, 0.3, 1], 0.7); } R.draw(M.ball, { s: 1.35, tint: [0, 0, 0], gloss: 0 }); for (const [s, p, t] of [[3.2, 0.25, [1, 0.5, 0.12]], [2.7, 0.25, [1, 0.85, 0.6]], [1.75, 1.5, [1, 0.8, 0.5]]]) light(M.ring, { s, pitch: p, roll: 0.15, tint: t }); }],
-    skyway: [{ pos: [2.5, 4.6, -10], target: [0, 1, 4], fov: 0.6 }, [0.1, 0.07, 0.2], () => { for (let k = -2; k < 14; k++) light(M.deck, { z: k * 3, y: Math.max(0, k) ** 2 * 0.02, tint: [1, 0.9, 1.25] }); car("silvia", { y: 0.1, yaw: 0 }); for (const e of [-1, 1]) glow(e * 0.5, 0.5, -2.2, 0.6, [1, 0.45, 0.15], 0.9); }],
-    portal: [cam(9, 2.4, 0, 0.5, 0.35), bg, () => { R.draw(M.disc, { s: 2.9, mat: MAT.built, tex: skyTex, tint: [0.5, 0.42, 0.55], gloss: 0, both: true }); light(M.hoop, { s: 3, tint: [1, 0.5, 0.12] }); light(M.hoop, { s: 2.8, tint: [1, 0.9, 0.7] }); for (let k = 0; k < 26; k++) { const a = k * 0.2417; glow(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 0, 0.3 + (k % 3) * 0.14, [1, 0.5, 0.12], 0.8); } }],
-    train: [cam(6.4, 3.1, 0.85, 0.6, 1.1), bg, () => { for (let k = 0; k < 3; k++) { const o = { x: 0.5 - k * 0.5, z: 1.9 - k * 2.9, yaw: 0.1 + k * 0.14 }; shade(o.x, o.z, 1.7); thing(M.wagons[k], { ...o, gloss: 0.4 }); } }],
-    barrage: [cam(7, 1, 0, 0.5, 0.1), bg, () => { [[0, 0.5, 0], [-1.35, -0.4, -0.6], [1.35, -0.2, -0.6]].forEach(([x, y, z]) => { R.draw(M.rocket, { x, y, z, s: 1.5, pitch: -1.45, roll: 0.5, gloss: 0.9 }); for (let k = 0; k < 5; k++) glow(x, y - 1.5 - k * 0.28, z, 0.55 - k * 0.06, k < 2 ? [1, 0.9, 0.6] : [1, 0.45, 0.1], 0.9); }); }],
+    cam: [
+      cam(6.5, 2.6, 3, 0.48, 0.5),
+      bg,
+      () => {
+        R.draw(M.cam, { yaw: Math.PI + 0.35 });
+        R.draw(M.limit, { x: 0.1, y: 2.2, z: 0.35, yaw: 0.35, paint: limitTex, gloss: 0.1 });
+        glow(0.25, 3.75, 0.7, 0.55, [1, 1, 1], 0.9);
+      },
+    ],
+    mud: [
+      cam(3, 0.9, 0, 0.5),
+      bg,
+      () => {
+        R.draw(M.lump, { s: 1.5, gloss: 0.9, yaw: 0.5, tint: [0.62, 0.6, 0.62] });
+        for (let i = 0; i < 9; i++)
+          R.draw(M.lump, {
+            x: Math.cos(i * 2.4) * 1.05,
+            y: Math.sin(i * 1.9) * 0.85,
+            z: -0.4,
+            s: 0.16 + (i % 3) * 0.09,
+            gloss: 0.9,
+            yaw: i,
+            tint: [0.62, 0.6, 0.62],
+          });
+      },
+    ],
+    tractor: [
+      cam(8, 2.7, 1.45, 0.52, 0.8),
+      bg,
+      () => {
+        shade(0, 0, 2.6);
+        drawTractor(R, M.tractor, { x: 0, z: 0, yaw: 0 });
+      },
+    ],
+    swap: [
+      cam(9, 6, 0.4, 0.56, 0),
+      bg,
+      () => {
+        car("hushi", { x: -1.6, yaw: 0.35 });
+        car("marisa", { x: 1.6, yaw: 0.35 + Math.PI });
+        for (let k = 0; k < 14; k++)
+          for (const e of [0, Math.PI]) {
+            const a = e + 0.4 + (k / 14) * 2.3;
+            glow(Math.cos(a) * 3.2, 0.9, Math.sin(a) * 3.2, 0.2 + k * 0.035, [0.4, 0.8, 1], 0.9);
+          }
+      },
+    ],
+    tank: [
+      cam(5, 1.6, 0.85, 0.56, 0.35),
+      bg,
+      () => {
+        shade(0, 0, 2);
+        thing(M.petrol, { yaw: 0.35, x: -0.75, s: 1.1 });
+        thing(M.petrol, { yaw: 0.2, x: 0.75, s: 1.1, z: -0.2 });
+      },
+    ],
+    swarm: [
+      cam(6, 2.4, 0.6, 0.5, 0.45),
+      bg,
+      () => {
+        [
+          [0, 0.5, 1, 0.2],
+          [-1.15, 0.1, -0.3, 0.5],
+          [1.1, 0.35, -0.4, -0.1],
+          [0.2, 0.1, -1.7, 0.3],
+        ].forEach(([x, y, z, yaw]) => {
+          shade(x, z, 0.7);
+          car("bruno", { x, y, z, yaw, s: 0.42, roll: yaw * 0.3 });
+        });
+      },
+    ],
+    quake: [
+      cam(9, 3.4, 1.4, 0.56, 0.3),
+      bg,
+      () => {
+        for (const s of [1.8, 2.7, 3.6]) light(M.ring, { y: 0.02, s, tint: [0.45, 1, 0.3], alpha: 1.2 - s * 0.2 });
+        light(M.wallRing, { sx: 3.5, sz: 3.5, sy: 1.1, tint: [0.45, 1, 0.3], alpha: 0.8 });
+        car("shrek", { y: 1.5, yaw: 0.5, s: 1.15, roll: 0.1 });
+      },
+    ],
+    slowmo: [
+      cam(9, 2.9, 0.6, 0.5, 1),
+      bg,
+      () => {
+        for (let k = 4; k > 0; k--)
+          R.draw(models.hushi.far, {
+            z: -k * 1.1,
+            x: 0,
+            s: 0.92,
+            paint: models.hushi.paint,
+            tint: [1, 0.72, 0.16],
+            alpha: 0.5 - k * 0.1,
+          });
+        for (let k = 0; k < 5; k++) glow(0, 0.8, -k * 1.1 - 1, 1.5, [1, 0.75, 0.25], 0.3);
+        car("hushi", { z: 1 });
+      },
+    ],
+    vortex: [
+      cam(8, 2.4, 0, 0.6, 0),
+      [0.03, 0.02, 0.05],
+      () => {
+        for (let k = 0; k < 40; k++) {
+          const a = k * 2.4,
+            r = 2.4 + (k % 7) * 0.25;
+          glow(Math.cos(a) * r, Math.sin(a) * 0.5, Math.sin(a) * r, 0.22, k % 3 ? [1, 0.5, 0.12] : [0.62, 0.3, 1], 0.7);
+        }
+        R.draw(M.ball, { s: 1.35, tint: [0, 0, 0], gloss: 0 });
+        for (const [s, p, t] of [
+          [3.2, 0.25, [1, 0.5, 0.12]],
+          [2.7, 0.25, [1, 0.85, 0.6]],
+          [1.75, 1.5, [1, 0.8, 0.5]],
+        ])
+          light(M.ring, { s, pitch: p, roll: 0.15, tint: t });
+      },
+    ],
+    skyway: [
+      { pos: [2.5, 4.6, -10], target: [0, 1, 4], fov: 0.6 },
+      [0.1, 0.07, 0.2],
+      () => {
+        for (let k = -2; k < 14; k++) light(M.deck, { z: k * 3, y: Math.max(0, k) ** 2 * 0.02, tint: [1, 0.9, 1.25] });
+        car("silvia", { y: 0.1, yaw: 0 });
+        for (const e of [-1, 1]) glow(e * 0.5, 0.5, -2.2, 0.6, [1, 0.45, 0.15], 0.9);
+      },
+    ],
+    portal: [
+      cam(9, 2.4, 0, 0.5, 0.35),
+      bg,
+      () => {
+        R.draw(M.disc, { s: 2.9, mat: MAT.built, tex: skyTex, tint: [0.5, 0.42, 0.55], gloss: 0, both: true });
+        light(M.hoop, { s: 3, tint: [1, 0.5, 0.12] });
+        light(M.hoop, { s: 2.8, tint: [1, 0.9, 0.7] });
+        for (let k = 0; k < 26; k++) {
+          const a = k * 0.2417;
+          glow(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 0, 0.3 + (k % 3) * 0.14, [1, 0.5, 0.12], 0.8);
+        }
+      },
+    ],
+    train: [
+      cam(6.4, 3.1, 0.85, 0.6, 1.1),
+      bg,
+      () => {
+        for (let k = 0; k < 3; k++) {
+          const o = { x: 0.5 - k * 0.5, z: 1.9 - k * 2.9, yaw: 0.1 + k * 0.14 };
+          shade(o.x, o.z, 1.7);
+          thing(M.wagons[k], { ...o, gloss: 0.4 });
+        }
+      },
+    ],
+    barrage: [
+      cam(7, 1, 0, 0.5, 0.1),
+      bg,
+      () => {
+        [
+          [0, 0.5, 0],
+          [-1.35, -0.4, -0.6],
+          [1.35, -0.2, -0.6],
+        ].forEach(([x, y, z]) => {
+          R.draw(M.rocket, { x, y, z, s: 1.5, pitch: -1.45, roll: 0.5, gloss: 0.9 });
+          for (let k = 0; k < 5; k++)
+            glow(x, y - 1.5 - k * 0.28, z, 0.55 - k * 0.06, k < 2 ? [1, 0.9, 0.6] : [1, 0.45, 0.1], 0.9);
+        });
+      },
+    ],
   };
-  const out = {}, fx = R.fx; R.resize(size, size, 1 / Math.min(2, window.devicePixelRatio || 1)); R.cold = 0; R.hole = null; R.rush = 0; R.fx = Math.min(fx, 2);
-  for (const [k, [view, fog, draw]] of Object.entries(S)) { R.begin(view, { fog, far: 1e5, flat: true }); draw(); R.end(); out[k] = R.canvas.toDataURL("image/jpeg", 0.9); }
-  R.fx = fx; return out;
+  const out = {},
+    fx = R.fx;
+  R.resize(size, size, 1 / Math.min(2, window.devicePixelRatio || 1));
+  R.cold = 0;
+  R.hole = null;
+  R.rush = 0;
+  R.fx = Math.min(fx, 2);
+  for (const [k, [view, fog, draw]] of Object.entries(S)) {
+    R.begin(view, { fog, far: 1e5, flat: true });
+    draw();
+    R.end();
+    out[k] = R.canvas.toDataURL("image/jpeg", 0.9);
+  }
+  R.fx = fx;
+  return out;
 }
