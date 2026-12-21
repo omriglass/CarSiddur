@@ -2138,13 +2138,15 @@ language sql stable security definer set search_path = public, pg_temp as $$
     (select d.home_destination_id from public.cars c join public.departments d on d.id = c.department_id where c.id = _car));
 $$;
 
--- The car's location at an instant: destination of the last non-cancelled ride that started at
--- or before it, else car_base_location() (was always home before 20261004100500).
+-- The car's location at an instant: destination of the last non-cancelled ride that started
+-- strictly before it, else car_base_location() (was always home before 20261004100500; "at or before"
+-- until 20261221090000 — a ride starting at the instant, e.g. a multi-day ride carried into the next
+-- week at Sunday 00:00, has not moved the car yet; car_location_excluding the same).
 create or replace function public.car_location_at(_car uuid, _at timestamptz) returns uuid
 language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(
     (select r.destination_id from public.rides r
-      where r.car_id = _car and r.status <> 'cancelled' and r.starts_at <= _at
+      where r.car_id = _car and r.status <> 'cancelled' and r.starts_at < _at
       order by r.starts_at desc limit 1),
     public.car_base_location(_car));
 $$;

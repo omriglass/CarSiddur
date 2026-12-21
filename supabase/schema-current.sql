@@ -14924,7 +14924,7 @@ CREATE OR REPLACE FUNCTION "public"."car_location_at"("_car" "uuid", "_at" times
     then public.car_base_location(_car)
     else coalesce(
       (select r.destination_id from public.rides r
-        where r.car_id = _car and r.status <> 'cancelled' and r.starts_at <= _at
+        where r.car_id = _car and r.status <> 'cancelled' and r.starts_at < _at
           and not public.ride_is_reservation(r.id)
         order by r.starts_at desc limit 1),
       public.car_base_location(_car)) end;
@@ -14942,7 +14942,7 @@ CREATE OR REPLACE FUNCTION "public"."car_location_excluding"("_car" "uuid", "_at
     then public.car_base_location(_car)
     else coalesce(
       (select r.destination_id from public.rides r
-        where r.car_id = _car and r.status <> 'cancelled' and r.starts_at <= _at and r.id is distinct from _exclude
+        where r.car_id = _car and r.status <> 'cancelled' and r.starts_at < _at and r.id is distinct from _exclude
           and not public.ride_is_reservation(r.id)
         order by r.starts_at desc limit 1),
       public.car_base_location(_car)) end;

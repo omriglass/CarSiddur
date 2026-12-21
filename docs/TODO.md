@@ -2540,3 +2540,7 @@ Worked as specified:
 - Board undo after car changes, moves, merges and unmerges on rides with stops. The planning shadows got in the way.
 - Cancelling one leg of a merged ride with stops.
 - The classic form and the multi-day time sheet.
+
+## A carried-over ride at Sunday 00:00 drawn red (production 2026-12-21, owner) — ✅ FIXED 2026-12-21
+- Shaked's four-day ride to נהריה: its 4th day (Sunday 27.12, 00:00–07:30, נהריה → home) is the first ride of the next week. `car_start_locations()` asks `car_location_at(car, Sunday 00:00)`, which counted rides starting *at or before* the instant — so the carried ride itself, answering its destination (home). The board and the siddur saw the car start the week at home while the ride leaves from נהריה: a false "car is elsewhere" chain break, drawn red; autofill also got the wrong start place for that car. The booking itself was fine.
+- Fix (`20261221090000`): `car_location_at` / `car_location_excluding` count only rides started strictly before the instant (every caller asks "where is the car when something starts at T"). Suite `car_location_midnight.sql`.
