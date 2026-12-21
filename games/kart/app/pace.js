@@ -14,7 +14,8 @@ function arrow(turn) {
   const back = (w) => at(end[0] - Math.sin(a + w) * 9, end[1] + Math.cos(a + w) * 9);
   return `<path d="M${at(side, 17)}L${at(side, 1)}Q${at(side, 0)} ${at(end[0], end[1])}"/><path d="M${back(0.7)}L${at(...end)}L${back(-0.7)}"/>`;
 }
-const RING = '<circle cx="24" cy="24" r="8.5"/><path d="M34 13.500a15 15 0 1 1-19-1"/><path d="M28 9l7 4-3 7"/>';
+const RING =
+  '<circle cx="24" cy="24" r="5" fill="#17130a" stroke="none"/><path d="M20 39a15 15 0 1 0 2-30"/><path d="M28 3l-7 6 7 6"/>';
 
 export function paceSign() {
   const c = G.me;

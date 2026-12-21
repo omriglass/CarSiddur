@@ -148,14 +148,24 @@ export function townRailing({ T, P, h, at, piece, taken }, face) {
       if (T.rings.some((g) => Math.hypot(a[0] - g.x, a[2] - g.z) < g.r1 + 1)) continue;
       const n = [-p.rx * e, 0, -p.rz * e];
       const mb = piece(p).built;
-      const bar = (y0, y1) => face(mb, [a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], y1, b[2]], [a[0], y1, a[2]], n, "plain", RAIL);
+      const bar = (y0, y1) =>
+        face(mb, [a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], y1, b[2]], [a[0], y1, a[2]], n, "plain", RAIL);
       bar(1.02, 1.1);
       bar(0.56, 0.61);
       bar(0.14, 0.19);
       for (const u of [0, 0.5]) {
         const [x, z] = [a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u];
         const w = u ? 0.02 : 0.045;
-        face(mb, [x - p.tx * w, 0, z - p.tz * w], [x + p.tx * w, 0, z + p.tz * w], [x + p.tx * w, 1.06, z + p.tz * w], [x - p.tx * w, 1.06, z - p.tz * w], n, "plain", RAIL);
+        face(
+          mb,
+          [x - p.tx * w, 0, z - p.tz * w],
+          [x + p.tx * w, 0, z + p.tz * w],
+          [x + p.tx * w, 1.06, z + p.tz * w],
+          [x - p.tx * w, 1.06, z - p.tz * w],
+          n,
+          "plain",
+          RAIL,
+        );
       }
     }
 }

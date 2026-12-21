@@ -1,4 +1,6 @@
-# המרוץ להגשמה — kart racer, requirements and design (draft 7, 2026-12-12)
+# המרוץ להגשמה — kart racer, requirements and design (version 2, 2026-12-22)
+
+**Version 2 (§13) changed driving, edges, powers, light and the code layout. Where §4–§7 and §12 say something else, §13 holds.**
 
 Status: **M2 and the new look built** (§12), not linked from the extras page. Folder: `games/kart/`, served at `/extras/kart/`. Name (owner, 2026-12-12): **המרוץ להגשמה**. `D<n>` = a dilemma for the owner; **Rec** = recommendation, not a decision.
 
@@ -212,8 +214,8 @@ Bot races in Node check balance: every car should win 9–16% of the time (even 
 
 Random crate; the further back you are, the stronger the item. **Most of them need timing or aim (owner):** some are easy, some can be evaded.
 
-**The list of all items and powers** (what, whom, targeting, how to avoid, the closest thing in Mario Kart) is `games/kart/powers.js`; `tools/powers.html`
-shows it as a table, and the game's help page and test ground read the same file. The numbers are `RULES` in `race.js`.
+**The list of all items and powers** (what, whom, targeting, how to avoid, the closest thing in Mario Kart) is `games/kart/race/powers.js`; `tools/powers.html`
+shows it as a table, and the game's help page and test ground read the same file. The numbers are `RULES` in `race/rules.js`.
 
 **Golden powers must be unique and a show to look at (owner, 2026-12-12)**: an ordinary shield or boost is not one. The speed camera only catches cars above
 120 km/h, so that plain driving and a slipstream pass and a boost does not.
@@ -355,9 +357,9 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 ## 12. Log
 
 - 2026-12-12: M1 prototype in `games/kart/` (not linked from the extras page): one track, plain shapes, race against a
-  ghost. `?tune=1` opens sliders for every driving number; `node games/kart/sim.test.mjs` checks the track and the bots.
+  ghost. `?tune=1` opens sliders for every driving number; `node games/kart/race/sim.test.mjs` checks the track and the bots.
 - 2026-12-12: M2 without the special buttons: `race.js` (pure, seeded) runs eight cars with computer drivers, bumping, seven items, fuel
-  and urea; `node games/kart/sim.test.mjs 400` runs 400 races and fails when a car wins under 7% or over 18%. Each car has a hidden
+  and urea; `node games/kart/race/sim.test.mjs 400` runs 400 races and fails when a car wins under 7% or over 18%. Each car has a hidden
   top-speed touch of up to 1.4% (`even`) for this. Computer drivers get up to 7% faster or slower to stay near the person.
   Two modes: a race, and נגד השעון against הבבואה (the earlier ghost). New name and realistic look (D8).
 - 2026-12-12: the Mégane got the facelift bumpers and lamps; the other six bodies were built, so every car in the game is its real model.
@@ -403,7 +405,7 @@ Sources: [Durable Objects pricing](https://developers.cloudflare.com/durable-obj
 - The lobby lists everyone with their car, and ✓ once they pressed "זה הרכב שלי". The phone that came first is the host: it picks the
   level and the **number of computer drivers** (0 up to the free cars; alone at least 1) and starts. It may start before all are ready.
 - Every phone runs the whole race and decides only about its own car; the host's phone also drives the computer's cars (`sync.js`, tested
-  by `sync.test.mjs` with delay and loss). States go 15 times a second, events at once. One clock, measured against the host.
+  by `race/sync.test.mjs` with delay and loss). States go 15 times a second, events at once. One clock, measured against the host.
 - A phone that leaves, sleeps or is silent for 3.5 s: the computer drives its car until it is back. If the host leaves, the next phone
   takes over the computer's cars and the TV. The race ends when all people finished, or 75 s after the winner.
 - `mp.js` the room on the phone, `room.js` the relay (no names, nothing stored), `tools/serve.mjs` runs it at home,
@@ -474,7 +476,7 @@ Owner: tracks on real roads round Givat Haviva, same realistic look, recognisabl
   dashcam film taken by us would be the way to make single buildings recognisable.
 - **Adding a place**: `games/tools/map/places/<id>.json` (name, centre, box, the points the road passes), then
   `node games/tools/map/build.mjs <region> [track]`: writes `kart/maps/<id>.js` (about 270 KB, loaded only when picked) and the list for the menu.
-  Then `node games/kart/sim.test.mjs 60 <id>`. Source data is cached in `.debug/geo/`.
+  Then `node games/kart/race/sim.test.mjs 60 <id>`. Source data is cached in `.debug/geo/`.
 - The map data is under the ODbL: the credit in the track sheet must stay.
 - **Help for who is behind** (owner: through the items, `RULES.help`): from 30 m behind the leader, growing up to 200 m: any crate may hold the
   car's own power (up to half of them), more jerrycans come out of crates, and a fuel boost lasts up to 60% longer. Same for people and
@@ -494,3 +496,73 @@ Owner: the cast stays on its first screen, its film is choppy, the sound is poor
 - **Finish:** on open roads 6.5 s of the destination before the podium (7 s with friends). The podium stands at the destination: the school, the nursery, the campus.
 - **Full screen:** a phone that allows it goes to full screen and lies on its side during a race, so that a finger at the edge does not pull down its
   own menu. iPhones do not allow this for pages.
+
+## 13. Version 2 (2026-12-22)
+
+**Decided by the owner (2026-12-21/22):** keep the golden evening, but without the white sky, the yellow tint and the black shadows. Handling
+weightier, in the direction of Need for Speed, which fits the narrow roads; the gas stays automatic. No walls in open country; turns that
+cannot be taken must look like it. Roundabouts may be driven either way round. Powers may be reworked freely, except that the themes of
+מישל, טוסיה and סילביה (כביש 6) stay. Steering by tilting the phone (replaces "no tilt" in §4). A lesson that explains the mechanics and
+lets one choose how to steer. Versions have names, so that an earlier one can be put back.
+
+### Versions
+
+`kart-v1` (git tag) = the game before this rework, as published on 2026-12-13. `kart-v2` = this one. The menu shows the number
+(`app/version.js`). To put version 1 back: `git checkout kart-v1 -- games/kart games/tools games/cloudflare games/tv`, commit, deploy.
+
+### Driving (`race/sim.js`, numbers in `FEEL`)
+
+- The nose turns, and the tyres pull the movement after it as well as they can hold (`grip`). Asking for more makes the car slide wide
+  and lose speed, so sharp bends need the brake. Without steering the car follows the road a little (`assist`, people only).
+- **One button:** a tap is a jump (also in a bend); held in a bend it is the handbrake: the car slides at an angle that the steering
+  chooses and cannot spin; letting go after a long enough slide gives a push (two levels). Held while driving straight it brakes.
+- **Perfect start:** pressing within 0.4 s after "סעו!" gives a push.
+- **Good driving fills the tank:** a long slide, a near miss and a jump over trouble are each worth a part of a portion (`RULES.style`).
+- **Sign for the next bend** (`app/pace.js`): direction and sharpness, orange = too fast for the bend, red = brake now. Roundabouts have their own.
+
+### Where a car can go (`race/ground.js`)
+
+- **Open country:** no walls. The verge is firm for the first metre, then the field takes half the speed and a third of the grip. More than 46 m
+  from the road (less where another stretch is near), or stuck for 1.4 s: back on the road, with 1.6 s of protection.
+- **What stops a car is something one can see:** tree trunks, houses, poles, bus shelters, railings along town pavements, parapets on bridges, barriers.
+  Bushes only slow it. Close to a railing or parapet a line of light runs along it, yellow, then red.
+- **Closed side roads:** barriers right at the mouth, a board of arrows that point where the race goes, no-entry signs and flashing amber lamps.
+  Side roads that the map data left open are found and closed too (`forgotten`).
+- **Roundabouts:** the whole ring is road. On the far side of the island progress is counted by the angle, so both ways lead on and going round and round
+  gains nothing. On about 60% of them an ordinary car keeps going round, the lawful way. Some computer drivers take the forbidden side.
+
+### Items and powers (before → after)
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| מצלמת מהירות | catches cars above 120 | **gone** |
+| ניידת | – | **new:** hunts the next car ahead; outrun it with fuel or leave the road, where it does not follow |
+| ממטרה | – | **new:** 34 m of wet road behind you, less than half the grip |
+| עדר חוצה | – | **new:** five cows cross before the leader, always with a gap |
+| מגן, בור, כדור בוץ, פקק, החלפה, מיכל | | as before |
+| ברונו, להקת ברונו | cling and slow | they also drink their victim's fuel for ברונו |
+| שרק, נחיתת ענק | wave 46 m/s | wave 62 m/s: it now catches cars that drive away from it |
+| סילביה, כביש 6 | steers itself, 4.2 s | one steers oneself, 5 s, a toll gate every 34 m: through the middle = a push |
+| טוסיה, רכבת נגררים | 7 s | 8 s, and the trailers stop mud balls and patrol cars from behind |
+| מישל, מטח מהגג | a hit spins | also pushes aside whoever is close to it |
+| חושי, ריטה, מריסה | | as before |
+
+### Steering and lesson
+
+גרירה (left thumb), הטיה (the phone as a wheel, `app/tilt.js`; how it is held at "סעו!" is straight ahead; the left thumb brakes; needs https, and an iPhone asks
+once), כפתורים (two buttons). Chosen in the menu or in the lesson (`app/tutorial.js`, six steps on the practice track). The first race with
+version 2 offers the lesson.
+
+### Look and speed
+
+- Sky, light and grading reworked (`engine/shaders.js`); houses, signs and poles near the camera throw real shadows; grass along the road (`world/verge.js`);
+  bodies lean, dive and squat; the camera looks into the bend and falls back with speed.
+- Sparks, smoke and lamps are drawn in two goes instead of one call each; a corner of a mesh takes 40 bytes instead of 56; what lies to the side of the picture is not drawn.
+  **WebGL 2 is required** (a TV without it already gets video).
+- `?bench=1` drives half a minute on each of two roads at full quality and shows the frame rate: the way to compare phones and versions.
+
+### Code
+
+`app/` what the player sees and presses · `race/` the rules, pure code · `engine/` drawing · `world/` the places · `scene/` things that move · `net/` friends and TV ·
+`sound/` · `cars/`, `maps/`, `img/` data · `tools/`. Formatted with prettier (`games/kart/.prettierrc.json`). Tests: `node games/kart/race/rules.test.mjs` (what version 2 promises),
+`race/sim.test.mjs [races] [track]`, `race/sync.test.mjs`.

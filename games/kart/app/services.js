@@ -51,4 +51,16 @@ export const FILM = makeFilm({
   fmt,
   POD,
 });
-export const LAB = makeLab({ flagBy, G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: (d) => ui.pick(d) });
+export const LAB = makeLab({
+  flagBy,
+  G,
+  T,
+  $,
+  stage,
+  ICON,
+  newRace,
+  press,
+  say,
+  buildGauge,
+  pickCar: (d) => ui.pick(d),
+});

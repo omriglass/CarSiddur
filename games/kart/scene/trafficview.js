@@ -1,6 +1,6 @@
 // What ordinary traffic and roadworks look like. The rules, and who is where, are in traffic.js; bodies of cars are those of the fleet in other colours, without names.
 import { MB, MAT, rgb } from "../engine/gl.js";
-import { LOOKS, VANS, placeVehicle } from "../race/traffic.js";
+import { LOOKS, VANS, placeVehicle, roundAt } from "../race/traffic.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { drawTractor } from "../world/tractor.js";
 const UP = [0, 1, 0],
@@ -223,6 +223,13 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
       const far = Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]);
       if (far > 480 || far < 3) continue;
       V.now.push({ ...o, v, far });
+    }
+    for (const v of race.rounds || []) {
+      const o = roundAt(v, clock); // somebody who keeps going round a roundabout
+      const far = Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]);
+      if (far > 300 || !R.sees(o.x, o.z, 8)) continue;
+      const size = { kind: "car", look: v.look, len: 4.1, wide: 1.7, dir: 1 };
+      V.now.push({ ...o, s: clock * v.v, lamp: v.g.turn < 0 ? 1 : -1, v: size, far });
     }
     for (const c of cones) {
       if (!c.v)

@@ -341,7 +341,7 @@ export function draw(dt, cam = G.tv) {
     R.begin(FLY.camera(dt), { ...env, far: 820 });
     if (R.fx >= 3) {
       R.mirror(true);
-      w.drawTall();
+      w.drawTall(true);
       R.mirror(false);
     }
     w.draw();
@@ -399,7 +399,7 @@ export function draw(dt, cam = G.tv) {
   const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean);
   if (R.fx >= 3) {
     R.mirror(true);
-    scene.drawTall();
+    scene.drawTall(true);
     for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true });
     R.mirror(false);
   }

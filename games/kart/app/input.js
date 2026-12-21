@@ -9,8 +9,19 @@ import { startTilt, stopTilt, tilt, tiltSteer } from "./tilt.js";
 
 export const inp = { steer: 0, drift: false, brake: false };
 export const keys = new Set();
-/** The left thumb: its pointer, where it went down, how far it steers, whether it brakes; the last flick upwards; the fingers on the right side. */
-export const thumb = { id: null, from: 0, x: 0, steer: 0, brake: false, drift: new Set(), flickY: 0, flickT: 0 };
+/** The left thumb: its pointer, where it went down, how far it steers, whether it brakes; the last flick upwards; the fingers on the right side, and whether one
+ * came down since the last step: a quick tap between two pictures must not get lost. */
+export const thumb = {
+  id: null,
+  from: 0,
+  x: 0,
+  steer: 0,
+  brake: false,
+  drift: new Set(),
+  tap: false,
+  flickY: 0,
+  flickT: 0,
+};
 export const press = { item: false, fuel: false };
 const RANGE = 58; // how far the thumb goes for full steering
 
@@ -88,7 +99,11 @@ function steerWith(x, y, now) {
 
 stage.addEventListener("pointerdown", (e) => {
   A.unlock();
-  if (e.target.closest("#labJump")) return void thumb.drift.add(e.pointerId);
+  if (e.target.closest("#labJump")) {
+    thumb.drift.add(e.pointerId);
+    thumb.tap = true;
+    return;
+  }
   if (G.mode !== "race" || LAB.on || e.target.closest("button,#tune,#help")) return;
   e.preventDefault();
   const act = e.target.closest("[data-act]");
@@ -97,7 +112,11 @@ stage.addEventListener("pointerdown", (e) => {
     return;
   }
   const p = toStage(e);
-  if (p.x >= S.w / 2) return void thumb.drift.add(e.pointerId);
+  if (p.x >= S.w / 2) {
+    thumb.drift.add(e.pointerId);
+    thumb.tap = true;
+    return;
+  }
   if (thumb.id !== null) return;
   const now = performance.now();
   Object.assign(thumb, {
@@ -147,7 +166,8 @@ export function readInput() {
   const right = keys.has("ArrowRight") || keys.has("KeyD");
   if (left || right) inp.steer = (right ? 1 : 0) - (left ? 1 : 0);
   else inp.steer = clamp(steering.way === "tilt" ? tiltSteer() : thumb.steer, -1, 1);
-  inp.drift = thumb.drift.size > 0 || keys.has("Space") || keys.has("ShiftLeft") || keys.has("ShiftRight");
+  inp.drift = thumb.tap || thumb.drift.size > 0 || keys.has("Space") || keys.has("ShiftLeft") || keys.has("ShiftRight");
+  thumb.tap = false;
   inp.brake = thumb.brake || keys.has("ArrowDown") || keys.has("KeyS");
   inp.item = press.item;
   inp.fuel = press.fuel;

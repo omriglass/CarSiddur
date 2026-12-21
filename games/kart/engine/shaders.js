@@ -130,14 +130,14 @@ void main(){
   #endif
   float s = max(dot(n, uLight), 0.0), ao = 1.0; vec3 c = base * base;
   #if M == 2
-   ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.86, 0.80, 0.74), n.y * 0.5 + 0.5) + SUNC * vec3(0.50, 0.56, 0.70) * s) * ao * 0.95; c *= 1.0 - 0.55 * glass;
+   ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.50, 0.47, 0.46), n.y * 0.5 + 0.5) + SUNC * vec3(0.36, 0.42, 0.54) * s) * ao * 0.95; c *= 1.0 - 0.55 * glass;
   #else
    c *= mix(EARTH, SKYC, n.y * 0.5 + 0.5) + SUNC * s * 0.85;
   #endif
   if (gloss > 0.0) {
    vec3 h = normalize(uLight + v); float nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.0);
   #if M == 2 // clear coat: sharp sun, the evening sky in the bonnet and the windows
-   c += SUNC * gloss * (1.6 * pow(nh, 420.0) + 0.12 * pow(nh, 28.0)) * step(0.001, s); vec3 rf = reflect(-v, n), e = env(rf); e *= e * 1.1; float fr = (0.07 + 0.13 * glass + 0.8 * pow(1.0 - nv, 4.0)) * gloss * mix(0.55, 1.0, ao);
+   c += SUNC * gloss * (1.6 * pow(nh, 420.0) + 0.12 * pow(nh, 28.0)) * step(0.001, s); vec3 rf = reflect(-v, n), e = env(rf); e *= e * 1.1; float fr = (0.10 + 0.16 * glass + 0.85 * pow(1.0 - nv, 4.0)) * gloss * mix(0.55, 1.0, ao);
    c = mix(c, e, min(fr, 0.85));
   #else
    c += SUNC * 0.25 * gloss * pow(nh, 36.0);

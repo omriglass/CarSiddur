@@ -186,17 +186,53 @@ export function makeSolids() {
   };
 }
 
+/** Side roads that the map leaves open: where each one is clear of the race road, and which way it runs there. */
+function forgotten(T, closed) {
+  const out = [];
+  const { roads = [], bits = [] } = T.def.land || {};
+  roads.forEach((w, n) => {
+    if (w[0] <= 0 || bits[n] & 2) return; // field tracks, and the rings of roundabouts
+    const L = [];
+    for (let i = 1; i + 1 < w.length; i += 2) L.push([w[i] / 10, w[i + 1] / 10]);
+    for (const line of [bits[n] & 4 ? L : null, bits[n] & 8 ? [...L].reverse() : null]) {
+      if (!line || beside(T, ...line[0]) > 25) continue;
+      let gone = 0;
+      for (let i = 1; i < line.length && gone < 45; i++) {
+        const [ax, az] = line[i - 1];
+        const l = hyp(line[i][0] - ax, line[i][1] - az) || 1;
+        const [dx, dz] = [(line[i][0] - ax) / l, (line[i][1] - az) / l];
+        let at = -1;
+        for (let s = 0; s < l && at < 0; s += 1) if (beside(T, ax + dx * s, az + dz * s) > 2.6) at = s;
+        gone += l;
+        if (at < 0) continue;
+        const [x, z] = [ax + dx * at, az + dz * at];
+        const near = (o) => hyp(o.x - x, o.z - z) < 13;
+        if (beside(T, x, z) < 30 && !closed.some(near) && !out.some(near))
+          out.push({ x, z, th: Math.atan2(dx, dz), r: w[0] });
+        break;
+      }
+    }
+  });
+  return out;
+}
+
 /** The barriers that close a side road stand right at its mouth, square to the race road, and as wide as the mouth. */
 export function closures(T) {
+  const out = mapped(T);
+  const more = forgotten(T, out).map((o) => [o.x * 10, o.z * 10, o.th * 100, o.r]);
+  return [...out, ...mapped(T, more, true)];
+}
+function mapped(T, blocks = T.def.land?.blocks || [], exact = false) {
   const out = [];
-  for (const [bx, bz, th, r] of T.def.land?.blocks || []) {
+  for (const [bx, bz, th, r] of blocks) {
     let x = bx / 10;
     let z = bz / 10;
     let yaw = th / 100;
     const g = T.rings.find((o) => hyp(o.x - x, o.z - z) < o.r1 + 14);
     const q = T.locate(x, z);
     let s = q.s;
-    if (g) {
+    if (exact) s = g ? g.a + (g.b - g.a) * onRing(g, x, z).f : q.s;
+    else if (g) {
       const a = Math.atan2(z - g.z, x - g.x);
       const R = g.r1 + 2.4;
       x = g.x + Math.cos(a) * R;

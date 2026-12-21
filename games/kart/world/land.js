@@ -820,7 +820,17 @@ export function buildLand(R, T, photos, shared) {
           cellOf(x + (a * s) / 2, z + (b * s) / 2, s / 2);
         return;
       }
-      if (q.d > 1250 || (s <= 16 && q.d < 7 && q.p.s < T.len - 18 && q.p.s > 18)) return;
+      if (
+        q.d > 1250 ||
+        (s <= 16 &&
+          q.d <
+            (T.rings.some((g) => hyp(g.x - q.p.x, g.z - q.p.z) < 60) || M.cross.some((c) => Math.abs(c - q.p.s) < 45)
+              ? 0
+              : 7) &&
+          q.p.s < T.len - 18 &&
+          q.p.s > 18)
+      )
+        return;
       const mb = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m.land,
         y = s > 16 ? -0.34 : -0.2,
         V = [
@@ -2295,12 +2305,15 @@ export function buildLand(R, T, photos, shared) {
       signs: signs.map((s) => s[0]),
       chunks: chunks.length,
     },
-    drawTall() {
+    /** Everything that stands. mirrored = under the road, for its damp patches: only what is near is ever seen there. */
+    drawTall(mirrored = false) {
       const wall = { mat: MAT.built, tex: walls, gloss: 0, both: true };
-      each("built", wall);
-      for (const c of chunks)
-        if (seen(c, c.r)) R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < NEAR ? c.m.close : c.m.afar, wall);
-      /* fences and detailed fronts only where one can see them */ each("leaf", { mat: MAT.leaf, tex: shared.tree });
+      for (const c of chunks) {
+        if (!seen(c, c.r) || (mirrored && !close(c, 60))) continue;
+        R.draw(c.m.built, wall);
+        R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < NEAR ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
+        R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
+      }
     },
     draw() {
       R.draw(horizon, {

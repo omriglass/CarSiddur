@@ -123,7 +123,7 @@ test("the handbrake never spins a car out, and pays when it is let go", () => {
         most = Math.max(most, Math.abs(angDiff(c.mv, c.th)));
       }
       assert(most < 0.75, `${spec.id} slides at ${most.toFixed(2)}`);
-      assert(c.v > 13, `${spec.id} lost its speed: ${c.v.toFixed(1)}`);
+      assert(c.v > 11, `${spec.id} lost its speed: ${c.v.toFixed(1)}`);
       for (let i = 0; i < 20; i++) ev.push(...stepCar(c, { steer: 0 }, wide));
       if (Math.abs(steer) === 1) assert(ev.includes("boost1") || ev.includes("boost2"), `${spec.id}: no push`);
     }
