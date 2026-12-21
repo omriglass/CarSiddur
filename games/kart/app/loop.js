@@ -1,0 +1,80 @@
+import { DT } from "../race/sim.js";
+import * as A from "../sound/audio.js";
+import { Q, store, S } from "./page.js";
+import { R, layout, G } from "./game.js";
+import { ROOM, CAST, FILM, LAB } from "./services.js";
+import { say } from "./messages.js";
+import { step } from "./rounds.js";
+import { draw } from "./view.js";
+import { hud } from "./hud.js";
+
+// ---------- loop ----------
+let last = performance.now(),
+  slow = 0;
+const STEPS = [[0.82], [0, 2], [0.68], [0, 1], [0.55], [0.45]]; // [resolution, effects]: what is given up, one after the other
+let given = 0;
+const lower = (dt = 0) => {
+  const k = STEPS[given];
+  if (Q.has("fx")) return;
+  if (!k) {
+    if (G.tv && dt > 1 / 26) weak();
+    return;
+  }
+  given++;
+  store.set("given", given);
+  if (k[0]) S.q = k[0];
+  if (k[1]) R.fx = k[1];
+  layout();
+};
+for (let n = store.get("given", 0) - 1; n > 0; n--) lower(); // start where this phone ended last time, one step better
+export function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  G.t += dt;
+  if (G.tv) G.tv.frame(dt);
+  else if (G.mode === "race" || G.mode === "end") {
+    if (G.net) G.count = ROOM.left();
+    if (G.count > 0 || G.lastCount > 0) {
+      if (!G.net) G.count -= dt;
+      const n = Math.max(0, Math.ceil(G.count));
+      if (n !== G.lastCount && n < 4) {
+        G.lastCount = n;
+        CAST.count(n);
+        if (n > 0) {
+          say(String(n), 900);
+          A.sfx.count();
+        } else {
+          say("סעו!", 800);
+          A.sfx.go();
+        }
+      }
+    }
+    if (G.count <= 0) {
+      G.acc += G.net ? ROOM.pace(dt, G.race.t + G.acc) : dt * (LAB.on ? LAB.rate : 1);
+      while (G.acc >= DT) {
+        G.acc -= DT;
+        if (LAB.on) LAB.tick();
+        step();
+        if (G.mode === "podium") break;
+      }
+    }
+    const c = G.me;
+    A.motor(c.v, G.mode === "race" && (!c.done || c.v > 1), !!c.drift, c.rug, c.boost > 0, c.spec.fuel === "diesel");
+    hud();
+  } else if (G.noisy) A.motor(0, false);
+  G.noisy = G.mode === "race" || G.mode === "end";
+  // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
+  if (!document.hidden && dt < 0.1) {
+    if (dt > 1 / 48) slow++;
+    else slow = Math.max(0, slow - 0.5);
+    if (slow > 40) {
+      slow = 0;
+      lower(dt);
+    }
+  }
+  FILM.frame(dt, CAST.on);
+  draw(dt);
+}
+/** A TV that cannot keep up even so gets video from the phone instead. */
+const weak = () => location.replace(`./?tv=${G.tv.code}&film`);

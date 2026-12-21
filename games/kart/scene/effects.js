@@ -1,8 +1,8 @@
 // What the eight special powers look like. Everything is light and the meshes of buildBits; the rules are in race.js.
-import { MAT, rgb } from "./gl.js";
-import { RULES } from "./race.js";
-import { CARS } from "./sim.js";
-import { drawCarModel } from "./carkit.js";
+import { MAT, rgb } from "../engine/gl.js";
+import { RULES } from "../race/race.js";
+import { CARS } from "../race/sim.js";
+import { drawCarModel } from "../engine/carkit.js";
 const lerp = (a, b, t) => a + (b - a) * t,
   clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
   SIN = Math.sin,

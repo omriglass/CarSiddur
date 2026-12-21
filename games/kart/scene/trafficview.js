@@ -1,8 +1,8 @@
 // What ordinary traffic and roadworks look like. The rules, and who is where, are in traffic.js; bodies of cars are those of the fleet in other colours, without names.
-import { MB, MAT, rgb } from "./gl.js";
-import { LOOKS, VANS, placeVehicle } from "./traffic.js";
-import { drawCarModel } from "./carkit.js";
-import { drawTractor } from "./tractor.js";
+import { MB, MAT, rgb } from "../engine/gl.js";
+import { LOOKS, VANS, placeVehicle } from "../race/traffic.js";
+import { drawCarModel } from "../engine/carkit.js";
+import { drawTractor } from "../world/tractor.js";
 const UP = [0, 1, 0],
   WHITE = rgb(0xe9e8e3),
   RED = rgb(0xc0271c),

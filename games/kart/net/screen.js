@@ -2,7 +2,7 @@
 // Only this small page is loaded there: the waiting screen, the video, and the words over it.
 import { connect } from "./net.js";
 import { drawQr } from "./qr.js";
-import { CARS } from "./sim.js";
+import { CARS } from "../race/sim.js";
 import { showTable, callIt } from "./director.js";
 const $ = (id) => document.getElementById(id),
   stage = $("stage"),

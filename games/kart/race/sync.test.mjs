@@ -6,7 +6,7 @@ import { newRace, stepRace } from "./race.js";
 import { claim, state, news, hear, see, fade } from "./sync.js";
 const RACES = +(process.argv[2] || 12),
   T = buildTrack(
-    process.argv[3] ? roadOf((await import(`./maps/${process.argv[3]}.js`)).default) : Object.values(TRACKS)[0],
+    process.argv[3] ? roadOf((await import(`../maps/${process.argv[3]}.js`)).default) : Object.values(TRACKS)[0],
   );
 const rng = (a) => () => {
   a |= 0;

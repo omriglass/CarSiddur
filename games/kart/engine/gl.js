@@ -176,7 +176,7 @@ const SUN_U = 0.613,
   TURN = SUN_U - Math.atan2(SUN[2], SUN[0]) / 6.28318531; // where the sun stands in the sky photograph
 
 /** The photographs; call once, before createRenderer. */
-export async function loadPhotos(base = new URL("./img/", import.meta.url)) {
+export async function loadPhotos(base = new URL("../img/", import.meta.url)) {
   const names = ["sky", "trees", "asphalt", "grass", "green", "gravel", "soil", "roof", "plaster"];
   return Object.fromEntries(
     await Promise.all(

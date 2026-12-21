@@ -1,9 +1,9 @@
 // The TV's side: the same world and the same cars, but nothing is simulated here. It receives the race from the phone, 20 times a
 // second, plays it a moment later so that it is smooth, and films it: a director picks whom to follow and from where.
-import { newRace } from "./race.js";
+import { newRace } from "../race/race.js";
 import { connect } from "./net.js";
 import { drawQr } from "./qr.js";
-import { CARS } from "./sim.js";
+import { CARS } from "../race/sim.js";
 import { makeDirector, showTable, callIt } from "./director.js";
 const TICK = 1 / 20,
   SOFT = ["hop", "hit", "leap", "toss", "mud", "shield", "safe", "slowmo", "skyway", "st"];

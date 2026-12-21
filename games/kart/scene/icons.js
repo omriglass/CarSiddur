@@ -1,8 +1,8 @@
 // Pictures of the items for the buttons, the help page and the test ground: the game's own models, photographed once at the start.
-import { MAT, rgb } from "./gl.js";
-import { CARS } from "./sim.js";
-import { drawCarModel } from "./carkit.js";
-import { drawTractor } from "./tractor.js";
+import { MAT, rgb } from "../engine/gl.js";
+import { CARS } from "../race/sim.js";
+import { drawCarModel } from "../engine/carkit.js";
+import { drawTractor } from "../world/tractor.js";
 export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 176) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }),
     thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }),

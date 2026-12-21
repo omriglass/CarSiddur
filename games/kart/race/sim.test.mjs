@@ -21,8 +21,8 @@ const run = (T, o) => {
 };
 const ALL = { ...TRACKS },
   only = process.argv[3];
-for (const f of fs.readdirSync(new URL("./maps/", import.meta.url)).filter((f) => f !== "index.js"))
-  ALL[f.replace(".js", "")] = roadOf((await import(`./maps/${f}`)).default);
+for (const f of fs.readdirSync(new URL("../maps/", import.meta.url)).filter((f) => f !== "index.js"))
+  ALL[f.replace(".js", "")] = roadOf((await import(`../maps/${f}`)).default);
 for (const [id, def] of Object.entries(ALL)) {
   if (only && only !== id) continue;
   const T = buildTrack(def),

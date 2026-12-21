@@ -1,7 +1,7 @@
 // The landscape round the track (a valley in the Sharon: fields, trees, kibbutz houses, hills far away) and the things on the road.
-import { MB, MAT, SUN, rgb } from "./gl.js";
+import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { tractorKit } from "./tractor.js";
-import { SURF, TREES, surfaceSheet, softShadow } from "./pictures.js";
+import { SURF, TREES, surfaceSheet, softShadow } from "../engine/pictures.js";
 const W = [1, 1, 1],
   UP = [0, 1, 0];
 const rnd = (i, k = 0) => {

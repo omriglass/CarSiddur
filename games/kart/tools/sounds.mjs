@@ -1,4 +1,4 @@
-// node games/kart/tools/sounds.mjs : makes kart/sounds.wav and kart/sounds.js (what lies where) from public-domain recordings.
+// node games/kart/tools/sounds.mjs : makes kart/sound/sounds.wav and kart/sound/sounds.js (what lies where) from public-domain recordings.
 // Sources (all CC0, opengameart.org), unpacked in .debug/snd: w = car-sound-effects-pack-low-quality, a = 100-cc0-sfx, b = 100-cc0-metal-and-wood-sfx, c = swishes-sound-pack.
 import { chromium } from "playwright";
 import fs from "node:fs";
@@ -90,9 +90,9 @@ h.writeUInt16LE(2, 32);
 h.writeUInt16LE(16, 34);
 h.write("data", 36);
 h.writeUInt32LE(n * 2, 40);
-fs.writeFileSync(path.join(kart, "sounds.wav"), Buffer.concat([h, Buffer.from(Int16Array.from(out).buffer)]));
+fs.writeFileSync(path.join(kart, "sound", "sounds.wav"), Buffer.concat([h, Buffer.from(Int16Array.from(out).buffer)]));
 fs.writeFileSync(
-  path.join(kart, "sounds.js"),
+  path.join(kart, "sound", "sounds.js"),
   `// Made by tools/sounds.mjs: where each sound lies in sounds.wav, [from, how long] in seconds.\nexport const SOUNDS = ${JSON.stringify(at)};\n`,
 );
 console.log(at, ((n * 2) / 1024).toFixed(0) + " KB");

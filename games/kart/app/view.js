@@ -1,0 +1,578 @@
+import { rgb, MAT } from "../engine/gl.js";
+import { angDiff } from "../race/track.js";
+import { drawTractor } from "../world/tractor.js";
+import { CARS, hopY } from "../race/sim.js";
+import { RULES, highY } from "../race/race.js";
+import { makeTraffic } from "../scene/trafficview.js";
+import { makeEffects } from "../scene/effects.js";
+import { makeIcons } from "../scene/icons.js";
+import { makePodium } from "../scene/podium.js";
+import { drawCarModel } from "../engine/carkit.js";
+import { nameOf } from "../net/director.js";
+import * as A from "../sound/audio.js";
+import { $, clamp, lerp, S } from "./page.js";
+import { CAM, F, env, T, land, R, world, M, models, skyTex, limitTex, G, layout } from "./game.js";
+import { FLY, LAB } from "./services.js";
+import { skid, burst } from "./particles.js";
+import { dash, ghostAt } from "./rounds.js";
+
+function drawPodium(dt, aside) {
+  for (const n of POD.draw(dt)) {
+    A.sfx.land();
+    if (n === 0) A.sfx.fanfare();
+  }
+  R.end();
+  if (aside) return;
+  TAGS.forEach((el, n) => {
+    const at = POD.pos[n],
+      q = POD.list[n];
+    el.style.display = at ? "block" : "none";
+    if (!at) return;
+    el.className = q.spec === G.me.spec ? "mine" : "hurt";
+    el.textContent = nameOf(q);
+    el.style.opacity = 1;
+    el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%)`;
+  });
+}
+// ---------- drawing ----------
+function camera(dt, c) {
+  const K = G.cam,
+    aim = c.th + angDiff(c.mv, c.th) * 0.55;
+  K.a += angDiff(aim, K.a) * (1 - Math.exp(-CAM.lag * dt));
+  const fast = clamp((c.v - 20) / 22, 0, 1),
+    fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0.12 * clamp((c.v - F.top - 2) / 8, 0, 1));
+  K.fov += (fov - K.fov) * Math.min(1, dt * (fov < K.fov ? 2.2 : 5));
+  G.shake = Math.max(0, (G.shake || 0) - dt);
+  const sh = (G.shake || 0) * 1.1;
+  K.tow = (K.tow || 0) + ((c.cars ? 1 : 0) - (K.tow || 0)) * Math.min(1, dt * 4);
+  const back = CAM.dist + K.tow * 4.5,
+    x = c.x - Math.sin(K.a) * back,
+    z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
+  const up = highY(c, F) - hopY(c, F);
+  K.up = (K.up || 0) + (up - (K.up || 0)) * Math.min(1, dt * 9);
+  R.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : 0) - R.cold) * Math.min(1, dt * 7);
+  if (T.open && c.done) K.end = Math.min(1, (K.end || 0) + dt / 5);
+  else K.end = 0;
+  if (K.end) {
+    const e = K.end * K.end * (3 - 2 * K.end),
+      a = K.a + e * 0.5,
+      far = back + e * 9;
+    return {
+      pos: [c.x - Math.sin(a) * far, CAM.height + e * 5.5, c.z - Math.cos(a) * far],
+      target: [c.x + Math.sin(K.a) * CAM.ahead * (1 + e), 1.2 + e * 1.6, c.z + Math.cos(K.a) * CAM.ahead * (1 + e)],
+      fov: K.fov,
+    };
+  } // at the end of a road: up and back, to see where we have come to
+  if (LAB.on && LAB.view !== "chase") {
+    const t = LAB.view === "front" ? { d: -15, h: 5.2, a: 2 } : { d: 17, h: 19, a: 13 };
+    return {
+      pos: [c.x - Math.sin(K.a) * t.d, t.h + K.up * 0.8, c.z - Math.cos(K.a) * t.d],
+      target: [
+        c.x + Math.sin(K.a) * t.a * (LAB.view === "front" ? -2 : 1),
+        0.8 + K.up * 0.7,
+        c.z + Math.cos(K.a) * t.a * (LAB.view === "front" ? -2 : 1),
+      ],
+      fov: 0.95,
+    };
+  }
+  return {
+    pos: [x + (Math.random() - 0.5) * sh, CAM.height + K.tow * 3.4 + K.up * 0.85 + (Math.random() - 0.5) * sh, z],
+    target: [c.x + Math.sin(K.a) * CAM.ahead, 1.2 + K.up * 0.7, c.z + Math.cos(K.a) * CAM.ahead],
+    fov: K.fov,
+  };
+}
+const SIN = Math.sin,
+  SIZE = 0.92; // one scale for all cars, so they differ in size as the real ones do
+const blob = (m, o) =>
+  R.draw(M.shadow, {
+    y: 0.045,
+    mat: MAT.shade,
+    tex: world.tex.car,
+    alpha: 0.8,
+    both: true,
+    sx: (m.spec.halfW + 0.22) * SIZE,
+    sz: (m.len / 2 + 0.22) * SIZE,
+    ...o,
+  });
+const off = (o, k) => (o.err ? o.err[k] : 0); // a friend's car that was not quite where we thought moves there softly
+/** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
+function pose(c, i, dt) {
+  const spec = c.spec,
+    s = SIZE * (c.leap > 0 ? 1 + 0.75 * Math.sin((1 - c.leap / RULES.quake.air) * Math.PI) : 1),
+    far = Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]),
+    vis = G.vis[i];
+  vis.pose = null;
+  vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832;
+  if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
+  const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0;
+  return (
+    (vis.pose = {
+      i,
+      c,
+      m: models[spec.id],
+      dist: far,
+      x: c.x,
+      y: highY(c, F),
+      z: c.z,
+      yaw: c.th - (c.drift || 0) * 0.28 + turn,
+      roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0),
+      s,
+      color: spec.color,
+      flag: far > 130 ? null : c.flag,
+      steer: -(c.st || 0),
+      spin: vis.spin,
+      t: G.t + i,
+      wind: clamp(c.v / 30, 0, 1.3),
+      far: far > 34,
+      dirt: clamp(c.mud / 1.2, 0, 1),
+      door: vis.door,
+    }),
+    c.inside ? emerge(vis.pose) : vis.pose
+  );
+}
+/** Swallowed by a black hole: hidden while the tailgate swings up, then out of the boot, growing to full size on the way down. */
+function emerge(p) {
+  const { by, t } = p.c.inside,
+    u = clamp((1 - t / RULES.vortex.carry - 0.4) / 0.6, 0, 1),
+    o = G.now[by];
+  if (u <= 0) return (G.vis[p.i].pose = null);
+  const b = o.spec.size[0] / 2 - 0.5,
+    w = u ** 1.7;
+  p.x = lerp(o.x - Math.sin(o.th) * b, p.x, w);
+  p.z = lerp(o.z - Math.cos(o.th) * b, p.z, w);
+  p.y = 0.85 * (1 - u) + 3.2 * Math.sin(u ** 1.2 * Math.PI);
+  p.s *= lerp(0.3, 1, Math.min(1, u * 1.4));
+  p.yaw += (1 - u) ** 2 * 4;
+  p.flag = null;
+  p.dist = Math.hypot(p.x - R.camPos[0], p.z - R.camPos[2]);
+  p.far = p.dist > 34;
+  return R.sees(p.x, p.z) && p.dist < 200 && p.dist > 2.6 ? p : (G.vis[p.i].pose = null);
+}
+/** A point of the car: sideways, up and along, in its own metres. */
+const spot = (p, x, y, z) => [
+  p.x + (x * Math.cos(p.yaw) + z * Math.sin(p.yaw)) * p.s,
+  p.y + y * p.s,
+  p.z + (z * Math.cos(p.yaw) - x * Math.sin(p.yaw)) * p.s,
+];
+const BUBBLE = { shield: [0.35, 0.75, 1] };
+/** The wind shadow of the car ahead: streaks of air along both sides, longer and brighter as the push builds up. */
+function wind(p) {
+  const c = p.c,
+    u = clamp((c.sling || 0) / RULES.sling.charge, 0, 1);
+  if (!c.draft || u < 0.12 || p.dist > 90) return;
+  const L = p.m.len / 2,
+    w = p.m.spec.halfW,
+    full = u >= 1;
+  for (const e of [-1, 1])
+    for (let k = 0; k < 5; k++) {
+      const q = (G.t * 2.6 + k * 0.2 + (e > 0 ? 0.1 : 0)) % 1;
+      for (let n = 0; n < 3; n++) {
+        const z = spot(p, e * (w + 0.22 + 0.1 * Math.sin(k * 2.1)), 0.35 + k * 0.24, L * (1.1 - q * 2.6) - n * 0.26);
+        glow(
+          z[0],
+          z[1],
+          z[2],
+          0.1 + 0.08 * u,
+          full ? [1, 0.85, 0.45] : [0.7, 0.88, 1],
+          (0.25 + 0.5 * u) * Math.sin(q * 3.14),
+        );
+      }
+    }
+}
+/** Light that belongs to a car: lamps, flames, its bubble, and the thread of a swap that is being cast. */
+function aura(p) {
+  const c = p.c,
+    back = p.m.len / 2,
+    w = p.m.spec.halfW;
+  if (p.dist > 190) return;
+  if ((R.camPos[0] - p.x) * Math.sin(p.yaw) + (R.camPos[2] - p.z) * Math.cos(p.yaw) < 0)
+    for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.25, [1, 0.1, 0.05], 0.6);
+  else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6);
+  wind(p);
+  if (c.boost > 0)
+    for (const e of [-1, 1])
+      for (let k = 0; k < 4; k++)
+        glow(
+          ...spot(p, e * w * 0.55, 0.3, -back - 0.1 - k * 0.28 * (0.8 + Math.random() * 0.5)),
+          0.34 - k * 0.05,
+          c.nitro > 0 ? (k < 2 ? [0.5, 0.7, 1] : [0.35, 0.4, 1]) : k < 2 ? [1, 0.75, 0.35] : [1, 0.35, 0.1],
+          0.85 - k * 0.15,
+        );
+  for (const [k, tint] of Object.entries(BUBBLE))
+    if (c[k] > 0) {
+      const fresh = k === "shield" ? clamp((c.shield - RULES.shield + RULES.perfect) / RULES.perfect, 0, 1) : 0,
+        dying = c[k] < 0.7 ? 0.5 + 0.5 * SIN(G.t * 30) : 1;
+      R.draw(M.ball, {
+        x: p.x,
+        y: p.y + 0.75,
+        z: p.z,
+        yaw: p.yaw,
+        sx: w * 1.55,
+        sy: 1.5 + fresh * 0.25,
+        sz: back * 1.28,
+        tint,
+        mat: MAT.bubble,
+        alpha: (0.75 + fresh * 0.25) * dying,
+      });
+    }
+  if (c.safe > 0 && c.hit <= 0 && SIN(G.t * 22) > 0) glow(p.x, 0.9 + p.y, p.z, 2.4, [0.8, 0.9, 1], 0.16);
+  if (c.cast) {
+    const o = G.now[c.cast.k],
+      q = 1 - c.cast.t / RULES.cast;
+    for (let k = 0; k < 16; k++) {
+      const u = (k / 16 + G.t * 0.9) % 1;
+      glow(lerp(c.x, o.x, u), 1 + SIN(u * 3.14) * 2.2, lerp(c.z, o.z, u), 0.22 + q * 0.25, [0.4, 0.8, 1], 0.8);
+    }
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * 6.283 + G.t * 4,
+        r = 3.4 - q * 1.4;
+      glow(o.x + Math.cos(a) * r, 0.5 + q, o.z + Math.sin(a) * r, 0.3, [0.4, 0.8, 1], 0.9);
+    }
+  }
+}
+const sprite = (x, y, z, s, tint, alpha, _l, _r) =>
+  R.draw(M.puff, {
+    x,
+    y,
+    z,
+    s,
+    tint,
+    alpha,
+    mat: MAT.glow,
+    both: true,
+    yaw: Math.atan2(R.camPos[0] - x, R.camPos[2] - z),
+  });
+const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) =>
+  R.draw(M.puff, {
+    x,
+    y,
+    z,
+    sx: s,
+    sy: s * long,
+    roll,
+    tint,
+    alpha,
+    add: true,
+    mat: MAT.glow,
+    both: true,
+    yaw: Math.atan2(R.camPos[0] - x, R.camPos[2] - z),
+  });
+export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, limitTex, glow });
+layout(); // the pictures of the items were taken with this renderer, at their own size
+const FXS = makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat: world.tex, size: SIZE });
+export const ROADSIDE = makeTraffic({
+  R,
+  M,
+  T,
+  G,
+  models,
+  glow,
+  flat: world.tex,
+  blob: (m, o) => blob(m, o),
+  size: SIZE,
+});
+ROADSIDE.knocked = (c) => {
+  burst(c.x, 0.5, c.z, 5, [1, 0.6, 0.25], true);
+  if (Math.hypot(c.x - G.me.x, c.z - G.me.z) < 3) A.sfx.knock();
+};
+export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land });
+/** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
+export const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) },
+  n8 = CARS.length;
+function drawPicker(dt) {
+  SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
+  if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
+  const cars = [];
+  CARS.forEach((spec, i) => {
+    const off = ((((i - SHOW.at + n8 / 2) % n8) + n8) % n8) - n8 / 2;
+    if (Math.abs(off) > 1.6) return;
+    const on = i === G.car,
+      near = clamp(1 - Math.abs(off), 0, 1);
+    SHOW.yaw[i] = on
+      ? SHOW.yaw[i] - dt * 0.45
+      : SHOW.yaw[i] + angDiff(off > 0 ? 0.6 : -0.6, SHOW.yaw[i]) * (1 - Math.exp(-6 * dt));
+    cars.push({
+      m: models[spec.id],
+      x: -off * 5,
+      y: 0.21 * clamp(near * 2, 0, 1),
+      z: -1.6 * (1 - near),
+      yaw: SHOW.yaw[i],
+      s: SIZE,
+      color: spec.color,
+      flag: on ? G.flag : null,
+      t: G.t,
+      wind: 0.25,
+    });
+  });
+  R.begin({ pos: [0, 2.3, 11.5], target: [0, 0.75, 0], fov: 0.37 }, env);
+  if (R.fx >= 3) {
+    R.mirror(true);
+    world.yardTall();
+    for (const c of cars) if (c.y < 0.1) drawCarModel(R, c.m, { ...c, flag: null, far: true });
+    R.mirror(false);
+  }
+  world.drawYard(SHOW.yaw[G.car]);
+  for (const c of cars) blob(c.m, { x: c.x, y: c.y + 0.02, z: c.z, yaw: c.yaw, alpha: 0.7 });
+  R.shadows(true);
+  for (const c of cars) R.draw(c.m.far, { ...c, mat: MAT.cast, ground: c.y, alpha: 0.6, both: true });
+  R.shadows(false);
+  for (const c of cars) drawCarModel(R, c.m, c);
+}
+/** cam: who films instead of the driver: the TV that this page is, or the phone for a TV (then the names over the cars are returned) */
+export function draw(dt, cam = G.tv) {
+  R.time = G.t;
+  R.rush = 0;
+  env.land = false;
+  if (G.mode === "menu") {
+    R.cold = 0;
+    R.hole = null;
+  }
+  if (G.mode === "menu") {
+    drawPicker(dt);
+    R.end();
+    return;
+  }
+  if (G.mode === "podium") {
+    drawPodium(dt, cam !== G.tv);
+    return;
+  }
+  env.land = !!land;
+  if (G.mode === "fly") {
+    const w = land || world;
+    R.cold = 0;
+    R.hole = null;
+    R.begin(FLY.camera(dt), { ...env, far: 820 });
+    if (R.fx >= 3) {
+      R.mirror(true);
+      w.drawTall();
+      R.mirror(false);
+    }
+    w.draw();
+    ROADSIDE.look(FLY.road(), G.t, dt, true);
+    ROADSIDE.blobs();
+    R.shadows(true);
+    ROADSIDE.shadows();
+    R.shadows(false);
+    ROADSIDE.solids();
+    ROADSIDE.lights();
+    R.end();
+    return;
+  }
+  const scene = land || world,
+    u = G.acc / G.dt,
+    race = G.race,
+    mid = (a, o) =>
+      a
+        ? {
+            ...o,
+            x: lerp(a.x + off(a, "x"), o.x + off(o, "x"), u),
+            z: lerp(a.z + off(a, "z"), o.z + off(o, "z"), u),
+            y: a.y === undefined ? o.y : lerp(a.y, o.y, u),
+            th: a.th + off(a, "th") + angDiff(o.th + off(o, "th"), a.th + off(a, "th")) * u,
+          }
+        : o; // moving things are drawn between two steps
+  const cars = (G.now = race.cars.map((c, i) => {
+      const a = G.prev[i];
+      return (G.tv ? (o) => G.tv.soften(o, a, u) : (o) => o)(
+        dash(
+          {
+            ...mid(a, c),
+            mv: a.mv + angDiff(c.mv, a.mv) * u,
+            i0: i,
+            alt: lerp(a.alt, c.alt, u),
+            cars: c.cars && c.cars.map((w, n) => mid(a.cars?.[n], w)),
+          },
+          G.vis[i],
+        ),
+      );
+    })),
+    me = cars[cam ? cam.focus() : race.me],
+    shots = race.shots.map((h) => mid(G.was.get(h.id), h)),
+    hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)),
+    minis = race.minis.map((h) => mid(G.was.get(h.id), h));
+  const full = F.top + 2;
+  G.haste =
+    (G.haste || 0) +
+    ((me.boost > 0 ? 1 : clamp((me.v - full) / 8, 0, 1)) - (G.haste || 0)) * Math.min(1, (dt || 0.016) * 6);
+  R.rush = clamp((me.v - full) / 26, 0, 0.5) + 0.45 * G.haste + (G.vis[race.me].glide ? 0.5 : 0);
+  if (cam) R.rush *= 0.4;
+  R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env);
+  const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean),
+    t = G.t,
+    on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
+  if (R.fx >= 3) {
+    R.mirror(true);
+    scene.drawTall();
+    for (const p of P) if (p.dist < 60) drawCarModel(R, p.m, { ...p, flag: null, far: true });
+    R.mirror(false);
+  }
+  scene.draw();
+  R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
+  ROADSIDE.look(race, race.t - G.dt + G.acc, dt);
+  ROADSIDE.blobs();
+  for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) });
+  R.shadows(true);
+  for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
+  for (const h of hazards)
+    if (h.kind === "tractor" && on(h, 260))
+      drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true });
+  FXS.shadows(cars, hazards);
+  ROADSIDE.shadows();
+  R.shadows(false);
+  for (const b of race.boxes)
+    if (b.back <= 0 && on(b)) {
+      const gold = race.gold[b.row] === b.col,
+        y = 0.45 + SIN(t * 2 + b.d) * 0.1;
+      shadow1(b, 0.9);
+      R.draw(gold ? M.gold : M.crate, {
+        x: b.x,
+        y,
+        z: b.z,
+        yaw: b.th + t * (gold ? 1.6 : 0.9) + b.d,
+        mat: MAT.built,
+        tex: world.tex.surf,
+        gloss: gold ? 1 : 0,
+      });
+      if (gold) {
+        glow(b.x, y + 0.8, b.z, 2.6, [1, 0.72, 0.2], 0.34 + 0.08 * SIN(t * 5));
+        for (let k = 0; k < 9; k++) {
+          const a = k * 2.4 + t * 1.3,
+            q = (t * 0.6 + k * 0.37) % 1;
+          glow(
+            b.x + Math.cos(a) * 1.25,
+            0.3 + q * 2.4,
+            b.z + Math.sin(a) * 1.25,
+            0.17 * Math.abs(SIN(t * 7 + k * 1.9)) + 0.03,
+            [1, 0.95, 0.7],
+            1 - q,
+          );
+        }
+      }
+    }
+  for (const b of [...race.cans, ...(race.urea ? [race.urea] : [])])
+    if (b.back <= 0 && on(b)) {
+      shadow1(b, 0.8);
+      R.draw(M[b.kind], {
+        x: b.x,
+        y: 0.2 + SIN(t * 2.4 + b.s) * 0.06,
+        z: b.z,
+        yaw: b.th + Math.PI + SIN(t * 1.3 + b.s) * 0.5,
+        s: 1.15,
+        mat: MAT.built,
+        tex: world.tex.surf,
+        gloss: 0.5,
+      });
+    }
+  for (const h of hazards)
+    if (on(h, 260)) {
+      if (h.kind === "hole") R.draw(M.hole, { x: h.x, z: h.z, gloss: 0 });
+      if (h.kind === "cam") {
+        const p = T.at(h.s),
+          d = p.half + 1.2;
+        R.draw(M.line, { x: h.x, z: h.z, yaw: p.th, gloss: 0 });
+        R.draw(M.cam, { x: h.x + p.rx * d, z: h.z + p.rz * d, yaw: p.th });
+        if (SIN(t * 6) > 0.3) glow(h.x + p.rx * d, 4.35, h.z + p.rz * d, 0.5, [1, 0.6, 0.1], 0.9);
+      }
+      if (h.kind === "tractor") {
+        drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th }, 0, h.s);
+        if (SIN(t * 8) > 0)
+          glow(h.x - Math.sin(h.th) * 0.75, 2.8, h.z - Math.cos(h.th) * 0.75, 0.55, [1, 0.6, 0.1], 0.9);
+      }
+    }
+  for (const p of P) drawCarModel(R, p.m, p);
+  FXS.solids(cars, hazards, minis);
+  ROADSIDE.solids();
+  for (const h of shots)
+    if (on(h, 300)) {
+      shadow1(h, 0.6);
+      R.draw(M.lump, { x: h.x, y: h.y, z: h.z, yaw: t * 9, pitch: t * 13, s: 1.15, gloss: 0.6 });
+    }
+  if (G.solo) {
+    const g = ghostAt(me.t),
+      spec = CARS[G.ghost.car],
+      m = models[spec.id];
+    R.draw(m.body, {
+      x: g.x,
+      z: g.z,
+      yaw: g.th,
+      s: SIZE,
+      alpha: clamp(Math.hypot(g.x - me.x, g.z - me.z) / 14, 0.12, 0.45),
+      paint: m.paint,
+      tint: rgb(spec.color),
+    });
+  }
+  for (const p of G.parts) {
+    p.t -= dt;
+    p.x += p.vx * dt;
+    p.y = Math.max(0.05, p.y + p.vy * dt);
+    p.z += p.vz * dt;
+    if (p.fall) p.vy -= p.fall * dt;
+    const k = 1 - p.t / p.life;
+    if (p.t > 0 && R.sees(p.x, p.z))
+      (p.glow ? glow : sprite)(
+        p.x,
+        p.y,
+        p.z,
+        p.fall ? p.s : p.s * (0.45 + k * 1.4),
+        p.tint,
+        p.glow ? clamp((1 - k) * 2, 0, 1) : clamp((1 - k) * 1.2, 0, 0.55),
+        p.fall && p.glow ? 4.5 : 1,
+        p.roll,
+      );
+  }
+  G.parts = G.parts.filter((p) => p.t > 0);
+  for (const p of P) aura(p);
+  FXS.lights(cars, hazards, race.waves);
+  ROADSIDE.lights();
+  R.end();
+  if (cam !== G.tv) return labels(P);
+  tags(P, dt);
+}
+/** Names over the cars near you; a car that was just hurt says by what. */
+const TAGS = CARS.map(() => {
+  const d = document.createElement("div");
+  $("tags").append(d);
+  return d;
+});
+const labels = (P) =>
+  P.flatMap((p) => {
+    const v = G.vis[p.i],
+      at = p.dist < (v.tag ? 170 : 42) && p.dist > 5 && R.project(p.x, p.y + p.m.high * SIZE + 0.35, p.z);
+    return !at || at[0] < 0.03 || at[0] > 0.97 || at[1] < 0.06 || at[1] > 0.95
+      ? []
+      : [
+          [
+            v.tag ? `${v.tag.text} · ${nameOf(p.c)}` : nameOf(p.c),
+            at,
+            v.tag ? 18 : 16 * clamp(16 / p.dist, 0.7, 1),
+            v.tag ? 1 : clamp((42 - p.dist) / 14, 0, 0.85),
+            !!v.tag,
+          ],
+        ];
+  });
+function tags(P, dt) {
+  TAGS.forEach((el, i) => {
+    const v = G.vis[i],
+      p = P.find((q) => q.i === i),
+      hurt = v?.tag;
+    if (hurt && (hurt.t -= dt) <= 0) v.tag = null;
+    const at =
+      p &&
+      (G.tv || i !== G.race.me) &&
+      p.dist < (v.tag ? 170 : 42) &&
+      p.dist > 5 &&
+      R.project(p.x, p.y + p.m.high * SIZE + 0.35, p.z);
+    if (!at || at[0] < 0.03 || at[0] > 0.97 || at[1] < 0.03 || at[1] > 0.95) {
+      el.style.display = "none";
+      return;
+    }
+    const text = v.tag ? `${v.tag.text} · ${nameOf(p.c)}` : nameOf(p.c);
+    if (el.textContent !== text) el.textContent = text;
+    el.className = v.tag ? (v.tag.good ? "mine" : "hurt") : "";
+    el.style.display = "block";
+    el.style.opacity = v.tag ? 1 : clamp((42 - p.dist) / 14, 0, 0.85);
+    el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%) scale(${v.tag ? 1 : clamp(16 / p.dist, 0.65, 1).toFixed(2)})`;
+  });
+}
+const shadow1 = (b, s) =>
+  R.draw(M.shadow, { x: b.x, y: 0.045, z: b.z, s, mat: MAT.shade, tex: world.tex.round, alpha: 0.6, both: true });

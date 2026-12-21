@@ -1,7 +1,7 @@
 // The race on the internet: the files of the game, and one small object per room that passes messages on. It knows nothing of the
 // car-sharing app: its own name, its own free quota, no database and no names. See README.md for what it may use.
 import { DurableObject } from "cloudflare:workers";
-import { Room, ROOM_PATH } from "../kart/room.js";
+import { Room, ROOM_PATH } from "../kart/net/room.js";
 export class KartRoom extends DurableObject {
   /** The object may be put to sleep between two messages; who is here is then read back from the open lines. */
   constructor(ctx, env) { super(ctx, env); this.room = new Room(new Map(ctx.getWebSockets().map((s) => [s, s.deserializeAttachment()]).filter(([, w]) => w))); }

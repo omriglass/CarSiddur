@@ -33,9 +33,9 @@
 <div id="v"></div>
 <canvas id="gl" style="display: none"></canvas>
 <script type="module">
-  import { createRenderer, loadPhotos, rgb } from "../gl.js";
-  import { buildCarModel, drawCarModel } from "../carkit.js";
-  import { FLAGS, loadFlags } from "../flags.js";
+  import { createRenderer, loadPhotos, rgb } from "../engine/gl.js";
+  import { buildCarModel, drawCarModel } from "../engine/carkit.js";
+  import { FLAGS, loadFlags } from "../engine/flags.js";
   const q = new URLSearchParams(location.search),
     id = q.get("car") || "megane",
     spec = (await import(`../cars/${id}.js`)).default,

@@ -109,8 +109,8 @@
     <div class="wrap mk" id="dd"></div>
   </main>
   <script type="module">
-    import { INFO, SPECIALS, ITEMS, POWERS } from "../powers.js";
-    import { CARS } from "../sim.js";
+    import { INFO, SPECIALS, ITEMS, POWERS } from "../race/powers.js";
+    import { CARS } from "../race/sim.js";
     const $ = (i) => document.getElementById(i),
       table = (head, rows) =>
         `<table><tr>${head.map((h) => `<th>${h}`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}`).join("")}</tr>`).join("")}</table>`;

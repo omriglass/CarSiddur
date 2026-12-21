@@ -1,6 +1,6 @@
 // Flying over a track to look at it without driving: along the road on its own, or freely by hand. Nothing of the race runs meanwhile.
 // Keys: arrows or WASD move, Q / E lower and higher, Shift faster, space = go on along the road. Finger or mouse: drag to look, two fingers to move, pinch or wheel for height.
-import { planTraffic } from "./traffic.js";
+import { planTraffic } from "../race/traffic.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
   SPEEDS = [20, 45, 110];
 export function makeFly({ T, R, $, keys, toStage, S }) {

@@ -1,6 +1,6 @@
 // After a race: the first three cars drop onto the podium, where the race ended (the test track: in the kibbutz yard), third place first, then confetti.
-import { MAT, rgb } from "./gl.js";
-import { drawCarModel } from "./carkit.js";
+import { MAT, rgb } from "../engine/gl.js";
+import { drawCarModel } from "../engine/carkit.js";
 const STEPS = [
   [0, 1.55, 1.75],
   [-3.75, 1.05, 1.0],

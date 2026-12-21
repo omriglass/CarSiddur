@@ -1,6 +1,6 @@
 // The director films a race for people who watch it on a screen: whom to follow, from where, and what to write about it. It works on the
 // TV that draws the race itself (tv.js) and on the phone that films it for a TV that cannot (film.js).
-import { INFO, POWERS } from "./powers.js";
+import { INFO, POWERS } from "../race/powers.js";
 /** A car and who drives it: מריסה (פפו המלך) */
 export const callIt = (spec, nick) => (nick ? `${spec.name} (${nick})` : spec.name),
   nameOf = (c) => callIt(c.spec, c.nick);

@@ -1,7 +1,7 @@
 // A farm tractor and its hay wagon, made in code in the proportions of the real thing: used in ordinary traffic and for the power "פקק".
 // The painted panels are white in the mesh and take their colour when drawn; wheels are meshes of their own, so that they turn.
-import { MB, MAT, rgb } from "./gl.js";
-import { SURF } from "./pictures.js";
+import { MB, MAT, rgb } from "../engine/gl.js";
+import { SURF } from "../engine/pictures.js";
 const BLACK = rgb(0x17181a),
   RUBBER = rgb(0x1d1e1f),
   IRON = rgb(0x33373a),

@@ -2,8 +2,8 @@
 // Up to eight phones, one for each car; the phone with the lowest number leads: it starts the race and drives the computer's cars.
 // The rules of a shared race are in sync.js, the pictures in main.js.
 import { connect } from "./net.js";
-import { claim, state, news, hear, see, fade } from "./sync.js";
-import { DT } from "./sim.js";
+import { claim, state, news, hear, see, fade } from "../race/sync.js";
+import { DT } from "../race/sim.js";
 /** A nickname as it may be shown: short, one line. */
 export const tidy = (t) =>
   String(t ?? "")

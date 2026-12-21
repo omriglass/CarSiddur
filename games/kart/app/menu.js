@@ -1,0 +1,372 @@
+import { CARS } from "../race/sim.js";
+import { LEVELS } from "../race/race.js";
+import { INFO, ITEMS, POWERS, SPECIALS } from "../race/powers.js";
+import { FLAGS, CHOICE, flagCanvas } from "../engine/flags.js";
+import { randomCode, tidy } from "../net/mp.js";
+import { drawQr } from "../net/qr.js";
+import { callIt } from "../net/director.js";
+import * as A from "../sound/audio.js";
+import { $, clamp, store, touch, toStage, hex, ui } from "./page.js";
+import { LISTED, models, G, useTrack, flagBy } from "./game.js";
+import { FLY, ROOM, CAST, LAB } from "./services.js";
+import { keys } from "./input.js";
+import { setMode, start } from "./rounds.js";
+import { say } from "./messages.js";
+import { ICON, SHOW, n8 } from "./view.js";
+
+Object.assign(ui, { menu, help, pick, go, roomUi });
+
+// ---------- menu ----------
+export function menu() {
+  if (G.net) ROOM.quit();
+  G.net = false;
+  say("", 0);
+  G.shown = {};
+  setMode("menu");
+  roomUi();
+  CAST.menu();
+  $("mute").classList.toggle("off", A.isMuted());
+  $("mute").setAttribute("aria-label", A.isMuted() ? "הפעלת הסאונד" : "השתקה");
+}
+for (const [id, l] of Object.entries(LEVELS)) {
+  const b = document.createElement("button");
+  b.textContent = l.name;
+  b.onclick = () => level(id);
+  b.dataset.id = id;
+  $("levels").append(b);
+}
+function level(id) {
+  G.level = LEVELS[id] ? id : "mid";
+  store.set("level", G.level);
+  for (const b of $("levels").children) {
+    b.classList.toggle("sel", b.dataset.id === G.level);
+    b.setAttribute("aria-pressed", b.dataset.id === G.level);
+  }
+  if (G.roomReady) roomUi();
+}
+export function help(on) {
+  $("help").classList.toggle("open", on);
+  if (!on) return;
+  const own = Object.fromEntries(CARS.map((c) => [SPECIALS[c.id], c.name])),
+    row = (k) =>
+      `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
+  $("helpBody").innerHTML =
+    `<p>${touch ? "הגז אוטומטי. צד שמאל: גוררים כדי לפנות, והחלקה מהירה למעלה שורפת דלק. צד ימין: נגיעה לקפיצה, החזקה בפנייה להחלקה, ושחרור לדחיפה." : "חיצים לפנייה, רווח לקפיצה (בפנייה: החלקה), X לפריט, חץ למעלה לדלק. הגז אוטומטי."}</p><p>בנזין בג׳ריקן אדום, סולר בחבית שחורה. הסוג הלא נכון מוחק מנה.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+}
+$("howBtn").onclick = () => help(true);
+$("helpX").onclick = () => help(false);
+level(G.level);
+const flagOf = (i) =>
+  CHOICE.find((f) => f.id === store.get("flag", null)) ||
+  CHOICE.find((f) => f.id === CARS[i].flag) ||
+  CHOICE.find((f) => f.id === "red");
+for (const f of CHOICE) {
+  const b = document.createElement("button"),
+    c = flagCanvas(f, 96, 64);
+  b.setAttribute("aria-label", f.name);
+  b.append(c);
+  b.onclick = () => {
+    store.set("flag", f.id);
+    pick(0);
+  };
+  $("flags").append(b);
+}
+const bar = (n, v) => `<span>${n}<u style="--w:${v * 20}%"></u></span>`;
+/** d: 1 = the car waiting on the left, -1 = the one on the right */
+export function pick(d) {
+  if (d && ROOM.friends()) {
+    const a = (((G.car + d) % n8) + n8) % n8,
+      b = ROOM.free(a, Math.sign(d));
+    d += (((((b - a) * Math.sign(d)) % n8) + n8) % n8) * Math.sign(d);
+  } // a friend's car is taken
+  if (d) G.ready = false;
+  SHOW.to += d;
+  G.car = (((G.car + d) % n8) + n8) % n8;
+  const c = CARS[G.car],
+    m = models[c.id];
+  G.flag = flagOf(G.car);
+  store.set("car", G.car);
+  $("name").innerHTML =
+    `${c.name}<small>אורך ${m.len.toFixed(1)} מ׳ · גובה ${m.high.toFixed(1)} מ׳ · ${c.fuel === "diesel" ? "סולר" : "בנזין"} · הכוח: ${POWERS[SPECIALS[c.id]]}</small>`;
+  $("stats").innerHTML =
+    bar("מהירות", c.speed) + bar("תאוצה", c.accel) + bar("פניות", c.handling) + bar("משקל", c.weight);
+  ROOM.pick();
+  CAST.menu();
+  [...$("flags").children].forEach((b, i) => b.classList.toggle("sel", CHOICE[i] === G.flag));
+}
+SHOW.at = SHOW.to = G.car;
+pick(0);
+$("next").onclick = () => pick(1);
+$("prev").onclick = () => pick(-1);
+let swipe = null;
+$("menu").addEventListener("pointerdown", (e) => {
+  swipe = e.target.closest("button") ? null : toStage(e).x;
+});
+addEventListener("pointerup", (e) => {
+  if (swipe === null) return;
+  const d = toStage(e).x - swipe;
+  swipe = null;
+  if (G.mode === "menu" && !$("help").classList.contains("open") && Math.abs(d) > 40) pick(d > 0 ? 1 : -1);
+});
+$("go").onclick = go;
+$("again").onclick = () => {
+  wide();
+  if (G.solo) start(true);
+  else go();
+};
+$("back").onclick = menu;
+$("quit").onclick = menu;
+$("mute").onclick = () => {
+  A.unlock();
+  A.setMuted(!A.isMuted());
+  menu();
+};
+$("labBtn").onclick = async () => {
+  help(false);
+  await useTrack("mat1");
+  LAB.start();
+};
+// ---------- which track ----------
+const trackOf = (id) => LISTED.find((t) => t.id === id) || LISTED[0];
+export function pickTrack(id) {
+  G.track = trackOf(id).id;
+  store.set("track", G.track);
+  ROOM.pick();
+  roomUi();
+  if (G.mode === "menu") useTrack(G.track).catch(() => {});
+} // loaded while you choose a car
+/** The way of a track as a small drawing: green where it starts, red where it ends. */
+function outline(c, t) {
+  const g = c.getContext("2d"),
+    L = t.line;
+  let a0 = 1e9,
+    a1 = -1e9,
+    b0 = 1e9,
+    b1 = -1e9;
+  for (let i = 0; i < L.length; i += 2) {
+    a0 = Math.min(a0, L[i]);
+    a1 = Math.max(a1, L[i]);
+    b0 = Math.min(b0, L[i + 1]);
+    b1 = Math.max(b1, L[i + 1]);
+  }
+  c.width = 260;
+  c.height = 150;
+  const k = Math.min(220 / (a1 - a0), 110 / (b1 - b0)),
+    q = (i) => [130 - (L[i] - (a0 + a1) / 2) * k, 75 - (L[i + 1] - (b0 + b1) / 2) * k];
+  g.beginPath();
+  for (let i = 0; i < L.length; i += 2) g.lineTo(...q(i));
+  if (t.laps > 1) g.closePath();
+  g.lineJoin = g.lineCap = "round";
+  for (const [w, s] of [
+    [13, "#0b1a20"],
+    [7, "#ffcf7a"],
+  ]) {
+    g.lineWidth = w;
+    g.strokeStyle = s;
+    g.stroke();
+  }
+  for (const [i, s] of t.laps > 1
+    ? []
+    : [
+        [0, "#7ee08a"],
+        [L.length - 2, "#ff6a4d"],
+      ]) {
+    g.beginPath();
+    g.arc(...q(i), 10, 0, 7);
+    g.fillStyle = s;
+    g.fill();
+  }
+}
+for (const t of LISTED) {
+  const b = document.createElement("button"),
+    c = document.createElement("canvas");
+  outline(c, t);
+  const p = document.createElement("p");
+  p.innerHTML = `<b></b><br>${t.laps > 1 ? `${t.laps} הקפות של ${(t.length / 1000).toFixed(1)} ק״מ` : `${(t.length / 1000).toFixed(1)} ק״מ, מהתחלה לסוף`}`;
+  p.firstChild.textContent = t.name;
+  b.append(c, p);
+  b.dataset.id = t.id;
+  b.onclick = () => {
+    pickTrack(t.id);
+    sheet("tracks", false);
+  };
+  $("trackList").append(b);
+}
+// ---------- together, and on a TV ----------
+/** With friends the one who came first starts for everybody. */
+/** A phone held upright turns the picture by itself, but its own top edge is then at the side of the race, and a finger there pulls down the phone's menu.
+ * So the race fills the whole screen and asks for a lying one. An iPhone has no such thing for pages: there everything stays as it is. */
+function wide() {
+  if (!touch || G.tv || !document.documentElement.requestFullscreen) return;
+  const lie = () => screen.orientation?.lock?.("landscape").catch(() => {});
+  if (document.fullscreenElement) lie();
+  else
+    document.documentElement
+      .requestFullscreen({ navigationUI: "hide" })
+      .then(lie)
+      .catch(() => {});
+}
+if (touch)
+  addEventListener(
+    "pointerup",
+    (e) => {
+      if (G.mode === "race" && !document.fullscreenElement && !e.target.closest?.("button")) wide();
+    },
+    true,
+  ); // a friend started the race, or the phone left the full screen
+export function go() {
+  wide();
+  if (!ROOM.friends()) return start(false);
+  if (ROOM.lead()) {
+    if (!ROOM.race) ROOM.start();
+  } else if (!G.ready) {
+    G.ready = true;
+    ROOM.pick();
+    roomUi();
+  }
+}
+export function roomUi() {
+  const { code, status: s } = ROOM,
+    n = ROOM.others(),
+    lead = ROOM.lead() || !n,
+    run = !!ROOM.race,
+    text = run ? "מרוץ באמצע…" : lead ? (n ? `למרוץ! (${n + 1})` : "למרוץ") : G.ready ? "מחכים למארח/ת" : "זה הרכב שלי";
+  for (const id of ["go", "again"]) {
+    $(id).textContent = id === "again" && !n ? "שוב" : text;
+    $(id).disabled = !!n && ((!lead && G.ready) || run) && !(id === "again" && G.solo);
+  }
+  {
+    const id = lead ? G.track : ROOM.leader()?.track || "mat1";
+    $("trackBtn").lastElementChild.textContent = trackOf(id).name.split("–").pop().trim();
+    if ($("trackBtn").dataset.id !== id) {
+      $("trackBtn").dataset.id = id;
+      outline($("trackBtn").firstElementChild, trackOf(id));
+    }
+    $("trackBtn").classList.toggle("off", !lead);
+    for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id);
+    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id).catch(() => {});
+  }
+  $("castBtn").classList.toggle("on", ROOM.tv > 0);
+  $("friends").classList.toggle("on", n > 0);
+  const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q),
+    wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length,
+    row = ([p, q]) =>
+      `<span class="${p === ROOM.me ? "me" : ""}${q.out ? " out" : ""}${q.ready || p === ROOM.phones[0] ? " ok" : ""}"><i style="background:${hex((flagBy(q.flag) || FLAGS[0]).color)}"></i>${callIt(CARS[q.car] || CARS[0], q.nick)}<u></u></span>`;
+  $("party").innerHTML =
+    code && (n || ROOM.tv) ? `<b>חדר <bdi dir="ltr">${code}</bdi></b>` + (n ? who.map(row).join("") : "") : "";
+  $("roomList").innerHTML = who.map(row).join("");
+  for (const id of ["party", "roomList"]) $(id).classList.toggle("many", who.length > 4);
+  const bots = code && n ? ROOM.bots() : Math.max(1, G.bots),
+    most = CARS.length - Math.max(1, ROOM.phones.length);
+  $("botsN").textContent = bots;
+  $("rivalsBtn").textContent =
+    `${LEVELS[G.level].name}, ${bots === 0 ? "בלי בוטים" : bots === 1 ? "בוט אחד" : `${bots} בוטים`}`;
+  $("rivalsBtn").classList.toggle("off", !lead);
+  $("botsLess").disabled = bots <= (n ? 0 : 1);
+  $("botsMore").disabled = bots >= most;
+  const state =
+    s === "full"
+      ? "החדר מלא: כבר יש בו שמונה"
+      : s === "wait"
+        ? "מתחברים…"
+        : s === "on"
+          ? n
+            ? `${n + 1} בחדר, ${wait ? `${wait} עוד בוחרים רכב` : "כולם בחרו רכב"}`
+            : "מחכים לחברים…"
+          : "";
+  $("roomState").textContent = state;
+  $("castState").textContent =
+    s === "on" && ROOM.tv
+      ? `מחובר לטלוויזיה ${code}`
+      : s === "wait"
+        ? "מתחברים…"
+        : s === "on" && $("castCode").value === code
+          ? "אין טלוויזיה עם הקוד הזה"
+          : "";
+  $("roomIn").style.display = code ? "" : "none";
+  $("roomNew").style.display = $("roomType").style.display = code ? "none" : "";
+  $("castStop").style.display = code && ROOM.tv ? "" : "none";
+  if (code && $("roomCode").textContent !== code) {
+    $("roomCode").textContent = code;
+    drawQr($("roomQr"), new URL(`./?room=${code}`, location.href).href, 6);
+  }
+}
+const moreBots = (d) => {
+  G.bots = clamp((ROOM.friends() ? ROOM.bots() : Math.max(1, G.bots)) + d, 0, CARS.length - 1);
+  store.set("bots", G.bots);
+  ROOM.pick();
+  roomUi();
+};
+$("botsLess").onclick = () => moreBots(-1);
+$("botsMore").onclick = () => moreBots(1);
+$("nick").value = G.nick;
+$("nick").oninput = (e) => {
+  G.nick = tidy(e.target.value);
+  store.set("nick", G.nick);
+  ROOM.pick();
+  roomUi();
+};
+$("nick").onkeydown = (e) => {
+  e.stopPropagation();
+  if (e.key === "Enter") e.target.blur();
+};
+export const sheet = (id, on) => {
+    $(id).classList.toggle("open", on);
+    if (on) roomUi();
+  },
+  field = (id, then) => {
+    $(id).oninput = (e) => {
+      const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+      e.target.value = v;
+      if (v.length === 4) {
+        then(v);
+        e.target.blur();
+      }
+    };
+    $(id).onkeydown = (e) => e.stopPropagation();
+  };
+$("friends").onclick = () => sheet("room", true);
+$("roomX").onclick = () => sheet("room", false);
+$("castBtn").onclick = () => {
+  sheet("cast", true);
+  CAST.ready().then((ok) => ($("castGo").style.display = ok ? "" : "none"));
+};
+$("castGo").onclick = () => {
+  if (!ROOM.code) ROOM.join(randomCode(), true);
+  CAST.show().catch((e) => {
+    if ((e?.code ?? e) !== "cancel") $("castState").textContent = "השידור לא הצליח. לוחצים שוב";
+  });
+};
+$("castX").onclick = () => sheet("cast", false);
+$("roomNew").onclick = () => ROOM.join(randomCode(), true);
+$("roomOut").onclick = $("castStop").onclick = () => {
+  if (CAST.loading) CAST.hide();
+  $("castCode").value = $("roomField").value = "";
+  ROOM.leave();
+};
+$("castAddr").textContent = CAST.address;
+field("roomField", (v) => ROOM.join(v));
+field("castCode", (v) => ROOM.move(v));
+$("roomShare").style.display = navigator.share ? "" : "none";
+$("roomShare").onclick = () =>
+  navigator
+    .share({
+      title: "המרוץ להגשמה",
+      text: `בואו למרוץ! חדר ${ROOM.code}`,
+      url: new URL(`./?room=${ROOM.code}`, location.href).href,
+    })
+    .catch(() => {});
+if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
+export const fly = async () => {
+  sheet("tracks", false);
+  await useTrack(G.track);
+  keys.clear();
+  setMode("fly");
+  FLY.start();
+};
+$("flyBtn").onclick = fly;
+$("flyX").onclick = menu;
+$("trackBtn").onclick = () => sheet("tracks", true);
+$("rivalsBtn").onclick = () => sheet("rivals", true);
+$("rivalsX").onclick = () => sheet("rivals", false);
+$("tracksX").onclick = () => sheet("tracks", false);

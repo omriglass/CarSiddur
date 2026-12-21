@@ -1,7 +1,7 @@
 // The test ground (?lab=1): every item and power on one straight, without driving. The computer steers, the rest stands ready.
-import { RULES, threat } from "./race.js";
-import { ITEMS, POWERS, SPECIALS, INFO } from "./powers.js";
-import { CARS } from "./sim.js";
+import { RULES, threat } from "../race/race.js";
+import { ITEMS, POWERS, SPECIALS, INFO } from "../race/powers.js";
+import { CARS } from "../race/sim.js";
 const OWNER = Object.fromEntries(Object.entries(SPECIALS).map(([c, p]) => [p, c]));
 const VIEWS = { chase: "מאחור", drone: "מלמעלה", front: "מלפנים" },
   LONG = { tractor: 8, train: 11, slowmo: 5.5, portal: 5, shield: 5, mud: 5, swap: 4.5, quake: 5, skyway: 7, tank: 4 };

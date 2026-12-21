@@ -2,8 +2,8 @@
 // ground heights and skyline). Everything is made on flat ground; the renderer lifts it by the ground heights (R.setLand). What the map does not
 // know (single trees, colours of crops, how a house looks) is invented by rule and always comes out the same.
 // The road is cut into chunks of CH metres and every mesh belongs to the nearest one, so that only what is near is drawn.
-import { MB, MAT, SUN, rgb } from "./gl.js";
-import { TREES, TOWN, townSheet } from "./pictures.js";
+import { MB, MAT, SUN, rgb } from "../engine/gl.js";
+import { TREES, TOWN, townSheet } from "../engine/pictures.js";
 import { LANDMARK } from "./landmarks.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const EARTH = [-3, 0, 0],
