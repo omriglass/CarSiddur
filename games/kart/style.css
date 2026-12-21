@@ -1833,3 +1833,158 @@ button:disabled {
   background: var(--pane);
   box-shadow: var(--bevel);
 }
+
+/* the sign for the next bend */
+#pace {
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 128px);
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  background: #f5c21c;
+  box-shadow:
+    inset 0 0 0 3px #17130a,
+    0 3px 10px #0009;
+  visibility: hidden;
+}
+#pace.on {
+  visibility: visible;
+}
+#pace svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #17130a;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#pace.warm {
+  background: #ff9417;
+}
+#pace.hot {
+  background: #e3260f;
+  animation: beat 0.32s infinite alternate;
+}
+#pace.hot svg {
+  stroke: #fff;
+}
+@keyframes beat {
+  to {
+    transform: scale(1.16);
+  }
+}
+/* steering with two buttons */
+.turn {
+  position: absolute;
+  bottom: 26px;
+  width: 92px;
+  height: 92px;
+  border-radius: 24px;
+  background: var(--glass);
+  box-shadow:
+    0 0 0 1px #fff4,
+    0 6px 14px #000a;
+  font: 900 64px/84px system-ui;
+  text-align: center;
+  direction: ltr;
+  pointer-events: none;
+}
+#goLeft {
+  left: max(20px, var(--sl));
+}
+#goRight {
+  left: calc(max(20px, var(--sl)) + 104px);
+}
+.turn.on {
+  background: var(--lit);
+  color: #1c1204;
+}
+#stage:not([data-steer="keys"]) .turn {
+  display: none !important;
+}
+/* choosing how to steer, and the lesson */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ways button {
+  border: 2px solid #3a444b;
+  border-radius: 12px;
+  background: #10161a;
+  padding: 8px 9px;
+  text-align: center;
+  line-height: 1.25;
+}
+.ways button.sel {
+  border-color: var(--amber);
+  box-shadow: 0 0 12px #ff9d1c60;
+}
+.ways b {
+  display: block;
+  font-size: 17px;
+}
+.ways small {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+#lesson {
+  display: none;
+}
+.lessonOn #lesson {
+  display: block;
+}
+.lessonOn #place,
+.lessonOn #lap,
+.lessonOn #time,
+.lessonOn #quit,
+.lessonOn #feed {
+  display: none !important;
+}
+#lesson .card {
+  position: absolute;
+  top: 8px;
+  left: max(150px, calc(var(--sl) + 140px));
+  right: max(14px, var(--sr));
+  display: grid;
+  gap: 7px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: var(--pane);
+  box-shadow: var(--bevel);
+}
+#lesson p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+#lesson p b {
+  color: var(--amber);
+  margin-inline-end: 5px;
+}
+#lesson .metal {
+  font-size: 13px;
+  padding: 5px 11px;
+}
+#lesson .metal:empty {
+  visibility: hidden;
+}
+#lesson .go,
+.go.small {
+  font-size: 15px;
+  padding: 7px 16px;
+}
+.lessonOn #pace {
+  top: 160px;
+  left: calc(50% - 27px);
+}
+#version {
+  font-size: 12px;
+  font-weight: 600;
+  font-style: normal;
+  opacity: 0.7;
+}

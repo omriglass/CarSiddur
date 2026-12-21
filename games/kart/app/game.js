@@ -19,7 +19,7 @@ import { $, stage, Q, clamp, store, touch, S } from "./page.js";
 
 export const CAM = { dist: 8.2, height: 3.7, ahead: 7, lag: 6.5, fov: 0.98 };
 export const F = { ...FEEL, ...(Q.has("tune") ? store.get("feel", {}) : {}) };
-export const env = { fog: rgb(0xb9b6b0), fogSun: rgb(0xf6d9a2), far: 520, half: 8 };
+export const env = { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c), far: 560, half: 8 };
 // T is one object for the whole page: choosing another track fills it with that one (useTrack). "mat1" = laps on the first track; the others are roads that exist.
 export const T = buildTrack(TRACKS.mat1),
   LISTED = [
@@ -49,29 +49,10 @@ if (Q.has("fx")) R.fx = +Q.get("fx");
 export const world = buildWorld(R, T, photos),
   M = buildBits(R),
   MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8 };
+world.stand();
 export const models = Object.fromEntries(CARS.map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)]));
 loadFlags(R);
-export const skyTex = R.texture(photos.sky, false, true, false),
-  limitTex = (() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const g = c.getContext("2d"),
-      d = (q, col) => {
-        g.beginPath();
-        g.arc(64, 64, q, 0, 7);
-        g.fillStyle = col;
-        g.fill();
-      };
-    d(62, "#8d9296");
-    d(59, "#c8201a");
-    d(45, "#f4f3ee");
-    g.fillStyle = "#15171a";
-    g.font = "900 46px Arial,sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("120", 64, 67);
-    return R.texture(c, true);
-  })();
+export const skyTex = R.texture(photos.sky, false, true, false);
 export function layout() {
   const W = innerWidth,
     H = innerHeight;
@@ -134,7 +115,8 @@ export async function useTrack(id) {
     land = null;
     const laps = { home: undefined };
     Object.assign(T, laps, buildTrack(def));
-    if (id !== "mat1") land = buildLand(R, T, photos, world.tex);
+    if (id === "mat1") world.stand();
+    else land = buildLand(R, T, photos, world.tex);
     trackId = id;
     env.half = def.half;
     G.onTrack?.(); // the little map measures itself again

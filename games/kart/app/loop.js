@@ -4,7 +4,8 @@ import { Q, store, S } from "./page.js";
 import { R, layout, G } from "./game.js";
 import { ROOM, CAST, FILM, LAB } from "./services.js";
 import { say } from "./messages.js";
-import { step } from "./rounds.js";
+import { off, step } from "./rounds.js";
+import { benchFrame, benching } from "./bench.js";
 import { draw } from "./view.js";
 import { hud } from "./hud.js";
 
@@ -15,7 +16,7 @@ const STEPS = [[0.82], [0, 2], [0.68], [0, 1], [0.55], [0.45]]; // [resolution, 
 let given = 0;
 const lower = (dt = 0) => {
   const k = STEPS[given];
-  if (Q.has("fx")) return;
+  if (Q.has("fx") || benching) return;
   if (!k) {
     if (G.tv && dt > 1 / 26) weak();
     return;
@@ -29,7 +30,8 @@ const lower = (dt = 0) => {
 for (let n = store.get("given", 0) - 1; n > 0; n--) lower(); // start where this phone ended last time, one step better
 export function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  if (benching) benchFrame(now - last);
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   G.t += dt;
   if (G.tv) G.tv.frame(dt);
@@ -47,6 +49,7 @@ export function frame(now) {
         } else {
           say("סעו!", 800);
           A.sfx.go();
+          off();
         }
       }
     }
@@ -60,7 +63,14 @@ export function frame(now) {
       }
     }
     const c = G.me;
-    A.motor(c.v, G.mode === "race" && (!c.done || c.v > 1), !!c.drift, c.rug, c.boost > 0, c.spec.fuel === "diesel");
+    A.motor(
+      c.v,
+      G.mode === "race" && (!c.done || c.v > 1),
+      !!c.drift || Math.abs(Math.sin(c.mv - c.th)) > 0.24,
+      c.rug,
+      c.boost > 0,
+      c.spec.fuel === "diesel",
+    );
     hud();
   } else if (G.noisy) A.motor(0, false);
   G.noisy = G.mode === "race" || G.mode === "end";

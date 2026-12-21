@@ -3,7 +3,8 @@ import { MAT, rgb } from "../engine/gl.js";
 import { CARS } from "../race/sim.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { drawTractor } from "../world/tractor.js";
-export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 176) {
+import { cowKit } from "../world/cow.js";
+export function makeIcons({ R, M, models, tex, skyTex, glow }, size = 176) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }),
     thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }),
     car = (id, o) => {
@@ -34,13 +35,38 @@ export function makeIcons({ R, M, models, tex, skyTex, limitTex, glow }, size = 
       },
     ],
     hole: [cam(4.4, 4.4, 0, 0.62, 0), road, () => R.draw(M.hole, { gloss: 0, s: 1.15 })],
-    cam: [
-      cam(6.5, 2.6, 3, 0.48, 0.5),
+    water: [
+      cam(5, 1.9, 0.9, 0.62, 0.7),
+      [0.12, 0.17, 0.2],
+      () => {
+        R.draw(M.sprinkler, { yaw: 2.4, s: 1.5, gloss: 0.6 });
+        for (let k = 0; k < 46; k++) {
+          const u = (k % 23) / 23;
+          const e = k < 23 ? 1 : -1;
+          const y = 1.6 + 4.2 * u * (1 - u) - u * 1.5;
+          R.sprite(e * u * 2.6, y, 0.3 - u, 0.07 + u * 0.13, 0.07 + u * 0.13, 0, [0.75, 0.88, 1], 0.9 - u * 0.3, false);
+        }
+      },
+    ],
+    police: [
+      cam(7.6, 2.3, 0.75, 0.44),
       bg,
       () => {
-        R.draw(M.cam, { yaw: Math.PI + 0.35 });
-        R.draw(M.limit, { x: 0.1, y: 2.2, z: 0.35, yaw: 0.35, paint: limitTex, gloss: 0.1 });
-        glow(0.25, 3.75, 0.7, 0.55, [1, 1, 1], 0.9);
+        shade(0, 0, 2.6);
+        drawCarModel(R, models.marisa, { color: 0xf2f4f6, flag: null, plain: true, s: 0.92, yaw: 0.25 });
+        const y = models.marisa.high * 0.92;
+        R.draw(M.lightbar, { y, yaw: 0.25, s: 1.05, gloss: 0.8 });
+        glow(0.45, y + 0.1, -0.1, 1.5, [0.12, 0.35, 1], 1);
+        glow(-0.45, y + 0.1, 0.1, 1.1, [1, 0.08, 0.05], 0.9);
+      },
+    ],
+    herd: [
+      cam(5.2, 1.9, 0.95, 0.56, 0.9),
+      [0.24, 0.3, 0.2],
+      () => {
+        const cow = cowKit(R);
+        cow({ x: 0.2, z: 0.5, th: 0.35, i: 0 }, 0.4);
+        cow({ x: -1.5, z: -1.6, th: 0.7, i: 1 }, 1.2);
       },
     ],
     mud: [

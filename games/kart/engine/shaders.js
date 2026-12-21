@@ -1,0 +1,194 @@
+// The shaders. One pair for everything that is a mesh (M says what it is made of, see MAT in gl.js), the rest for the finished picture.
+export const VS = `
+attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aOff; attribute vec3 aCol; attribute vec2 aUV;
+uniform mat4 uProj, uView; uniform vec3 uOff, uScale, uCam, uRight, uLight, uFogCol, uFogSun; uniform float uYaw, uRoll, uPitch, uFogF, uFlip, uGround; uniform vec2 uWave;
+varying vec3 vN, vCol, vW, vFogC; varying float vFog, vDist, vUp, vHigh; varying vec2 vUV;
+uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uHigh; // ground heights of a real place: everything is built on flat ground and lifted here
+uniform sampler2D uBank; uniform vec4 uBankBox; uniform float uBankH; // how much of the bank under the road there is at a place, 0 … 1 (a finer picture than the heights)
+float bank(vec2 p){ return uHigh > 0.5 ? texture2D(uBank, (p - uBankBox.xy) * uBankBox.zw).r * uBankH : 0.0; }
+float base(vec2 p){ return uHigh > 0.5 ? texture2D(uLand, (p - uBox.xy) * uBox.zw).r : 0.0; }
+#if M == 11
+#define ground base
+#else
+float ground(vec2 p){ return base(p) + bank(p); }
+#endif
+vec3 turn(vec3 p){
+  float cp = cos(uPitch), sp = sin(uPitch); p = vec3(p.x, p.y*cp - p.z*sp, p.y*sp + p.z*cp);
+  float cr = cos(uRoll), sr = sin(uRoll); p = vec3(p.x*cr - p.y*sr, p.x*sr + p.y*cr, p.z);
+  float c = cos(uYaw), s = sin(uYaw); return vec3(p.x*c + p.z*s, p.y, -p.x*s + p.z*c);
+}
+void main(){
+  vec3 q = aPos; if (uWave.y > 0.0) { float k = clamp(-aPos.z / 0.44, 0.0, 1.0); q.x += sin(aPos.z * 15.0 + uWave.x) * uWave.y * k; q.y += sin(aPos.z * 9.0 + uWave.x * 0.7) * 0.02 * k - 0.05 * k * k; }
+  vec3 w = turn(q * uScale) + uOff; vec2 foot = w.xz;
+#if M == 5
+  w += uRight * aOff.x + vec3(0.0, aOff.y, 0.0); // trees always face the camera
+#endif
+#if M == 10
+vHigh = max(0.0, w.y - uGround); w.xz -= uLight.xz / uLight.y * vHigh; w.y = uGround + 0.05; foot = w.xz; // pressed flat along the sunlight = a shadow
+#endif
+#if M == 6 || M == 0
+  foot += aOff.xz; // a house stands level: all of it is lifted by the ground under one point
+#endif
+  float g = ground(foot); vUp = w.y; vW = vec3(w.x, w.y + g, w.z); vec3 to = vW - uCam; vDist = length(to); gl_Position = uProj * uView * vec4(w.x, w.y * uFlip + g, w.z, 1.0);
+#if M == 10
+  gl_Position.z -= 0.05 * min(1.0, 14.0 / vDist); // over kerbs and pavements, which stand a little higher than the road
+#endif
+  vN = turn(aNrm);
+#if M == 3 || M == 11
+  if (uHigh > 0.5) { vN = vec3(base(foot - vec2(9.0, 0.0)) - base(foot + vec2(9.0, 0.0)), 18.0, base(foot - vec2(0.0, 9.0)) - base(foot + vec2(0.0, 9.0)));
+  #if M == 3
+   vN.xz += 14.0 * vec2(bank(foot - vec2(1.2, 0.0)) - bank(foot + vec2(1.2, 0.0)), bank(foot - vec2(0.0, 1.2)) - bank(foot + vec2(0.0, 1.2)));
+  #endif
+  vN = normalize(vN); }
+#endif
+  vCol = aCol * 4.0; vUV = aUV; float f = vDist / uFogF; vFog = 1.0 - exp(-f * f);
+  vFogC = mix(uFogCol, uFogSun, pow(max(dot(to / vDist, normalize(vec3(uLight.x, 0.05, uLight.z))), 0.0), 4.0));
+}`;
+export const PRE = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+`;
+export const FS = `
+varying vec3 vN, vCol, vW, vFogC; varying float vFog, vDist, vUp, vHigh; varying vec2 vUV;
+uniform sampler2D uMap; uniform vec4 uMapBox; uniform float uHigh;
+uniform vec3 uLight, uTint, uCam; uniform float uGloss, uAlpha, uHalf, uTurn, uMirror, uDirt, uRoughA2C;
+uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
+const vec3 SUNC = vec3(3.05, 2.42, 1.68), SKYC = vec3(0.50, 0.62, 0.86), EARTH = vec3(0.30, 0.26, 0.21);
+vec3 film(vec3 x){ x *= 0.82; return sqrt(clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0)); }
+vec3 env(vec3 d){ return texture2D(uEnv, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265, 0.01, 0.99))).rgb; }
+void out4(vec3 c, float a){ gl_FragColor = vec4(mix(c, vFogC, vFog), a); }
+#if M == 3 || M == 11
+/** The ground of a real place. The map picture says the colour and which way the rows run; photographs give it a surface. */
+vec3 landAt(vec3 big, vec3 mid, vec3 dry, vec3 lush, out float rowed){
+  vec2 p = vW.xz + (mid.rb - 0.5) * 3.0, uv = (p - uMapBox.xy) * uMapBox.zw; vec4 L = texture2D(uMap, uv); L.a = texture2D(uMap, (floor(uv * vec2(2048.0, 1024.0)) + 0.5) / vec2(2048.0, 1024.0)).a; // the direction of rows must not be blended between two fields
+ 
+  vec2 q = floor(p / vec2(170.0, 120.0)); float h = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), out_ = smoothstep(0.0, 0.004, max(max(-uv.x, uv.x - 1.0), max(-uv.y, uv.y - 1.0))); // beyond the map: invented fields
+  L = mix(L, vec4(mix(vec3(0.62, 0.55, 0.32), vec3(0.38, 0.42, 0.21), step(0.5, h)) * (0.85 + 0.3 * h), 0.0), out_);
+  float top = max(L.r, max(L.g, L.b)), low = min(L.r, min(L.g, L.b)), grey = 1.0 - smoothstep(0.02, 0.06, top - low), far = 1.0 - smoothstep(12.0, 75.0, vDist), an = L.a * 3.14159; rowed = step(0.06, L.a);
+  float row = sin(dot(p, vec2(cos(an), sin(an))) * 4.6 + (mid.r - 0.5) * 1.1); vec3 soil = texture2D(uSoil, vW.xz * 0.19).rgb, tone = L.rgb / max(0.2, dot(L.rgb, vec3(0.333)));
+  vec3 crop = mix(dry, lush * vec3(0.9, 0.98, 0.8), smoothstep(-0.03, 0.1, L.g - L.r + (big.r - 0.5) * 0.22 + (mid.b - 0.5) * 0.12)); crop *= mix(vec3(1.0), tone, 0.35) * (0.6 + 0.75 * big.g) * (0.36 + 0.95 * dot(L.rgb, vec3(0.333)));
+  vec3 c = mix(crop, mix(soil * tone, crop, smoothstep(-0.4, 0.3, row)), rowed * far * 0.8); return mix(c, vec3(0.2 + 0.75 * texture2D(uAsph, p * 0.24).r) * (0.75 + 0.4 * big.g) * (0.6 + top * 0.8), grey);
+}
+#endif
+void main(){
+  float a = uAlpha;
+#if M == 8
+  vec2 q = vUV * 2.0 - 1.0; gl_FragColor = vec4(mix(vCol * uTint, vFogC, vFog * 0.6), a * smoothstep(1.0, 0.0, dot(q, q))); // soft round sprite
+#elif M == 7
+  gl_FragColor = vec4(0.05, 0.055, 0.09, texture2D(uTex, vUV).a * a * vCol.r * (1.0 - vFog)); // shadow on the ground
+#elif M == 10
+  gl_FragColor = vec4(0.055, 0.06, 0.1, a * (1.0 - vFog) * (1.0 - 0.7 * smoothstep(0.2, 7.0, vHigh))); // far from what throws it a shadow is thinner
+#elif M == 9
+  vec3 v = normalize(uCam - vW), n = normalize(vN); float r = 1.0 - abs(dot(n, v)); gl_FragColor = vec4(uTint + 0.5 * pow(r, 6.0), a * (0.1 + 0.9 * r * r * r)); // energy bubble
+#elif M == 5
+  vec4 t = texture2D(uTex, vUV), b = texture2D(uTex, vUV + vec2(0.0, 0.25)); if (t.a < 0.3) discard; // lit from the front, lit from behind
+  vec2 to = normalize(uCam.xz - vW.xz), l = normalize(uLight.xz); float k = dot(to, l) * 0.5 + 0.5;
+  vec3 c = mix(b.rgb / max(b.a, 0.05) * vec3(1.18, 1.02, 0.78), t.rgb / t.a * vec3(1.12, 1.0, 0.82), k) * vCol;
+  out4(c, uRoughA2C > 0.5 ? clamp((t.a - 0.3) * 2.2, 0.0, 1.0) : 1.0);
+#else
+  vec3 n = normalize(vN), v = normalize(uCam - vW), base = vCol * uTint;
+ #if M == 3 || M == 4 || M == 11
+  vec3 big = texture2D(uNoise, vW.xz * 0.011).rgb, mid = texture2D(uNoise, vW.xz * 0.083).rgb; float near = 1.0 - smoothstep(12.0, 80.0, vDist);
+  vec3 dry = mix(texture2D(uGrass, vW.xz * 0.21).rgb, texture2D(uGrass, vW.zx * 0.047).rgb, 0.45), lush = mix(texture2D(uGreen, vW.xz * 0.24).rgb, texture2D(uGreen, vW.zx * 0.053).rgb, 0.4);
+ #endif
+ #if M == 4 // a field: rows of a crop with soil between them
+  float row = sin(vUV.x * 5.5 + (mid.r - 0.5) * 1.3), far = 1.0 - smoothstep(25.0, 130.0, vDist); vec3 soil = texture2D(uSoil, vW.xz * 0.19).rgb;
+  vec3 crop = mix(dry * vec3(1.12, 1.0, 0.74), lush * vec3(0.86, 1.02, 0.72), smoothstep(0.0, 0.16, vCol.g - vCol.r)) * (0.65 + 0.7 * big.r) * (0.5 + 0.8 * vCol.g);
+  crop = mix(crop, crop * crop * 1.6, vUV.y * 0.35); base = mix(crop, mix(soil, crop, smoothstep(-0.35, 0.35, row)), vUV.y * far * 0.85);
+  n = normalize(n + vec3((mid.r - 0.5) * 0.5, 0.0, (mid.b - 0.5) * 0.5) + vec3(0.25 * cos(vUV.x * 5.5) * vUV.y * far, 0.0, 0.0));
+  vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.8 + SUNC * s * 0.95)), 1.0);
+ #elif M == 11
+  float rowed; base = landAt(big, mid, dry, lush, rowed); n = normalize(vN + vec3((mid.r - 0.5) * 0.4, 0.0, (mid.b - 0.5) * 0.4)); vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.85 + SUNC * s * 0.95)), 1.0);
+ #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along; vCol = how much paint: all, edge lines, middle line
+  float d = vCol.r < -0.5 ? 0.0 : abs(vUV.x), s = vUV.y, // vCol.r = -1: nothing but asphalt
+    soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
+  float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.98, 0.98, 1.0) * (0.16 + lum * 0.72) * (0.82 + 0.3 * big.g);
+  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); if (vCol.r < -0.5) tar *= 0.9; if (vCol.r < -1.5) { vec3 k = texture2D(uGravel, vW.xz * 0.31).rgb; tar = vec3(0.86, 0.82, 0.73) * (0.34 + 0.95 * dot(k, vec3(0.333))) * (0.84 + 0.26 * mid.r) * (0.9 + 0.2 * big.g); if (vCol.r < -2.5) tar *= vec3(0.68, 0.58, 0.45) * (1.0 - 0.2 * wheel) * (0.8 + 0.4 * big.r); } // -2: kurkar, whitish gravel; -3: a field track of brown earth with two ruts // patches
+  float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + 0.5)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, d)) * step(fract(s / 9.0), 0.42), line = max(vCol.r, 0.0) * max(edge * vCol.g, dash * vCol.b) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
+  tar = mix(tar, vec3(0.84, 0.83, 0.78), line);
+  float t = d - uHalf + (mid.b - 0.5) * 1.3, on = smoothstep(0.2, -0.12, t);
+  vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.35, 0.6, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;
+  base = mix(gravel, tar, on); float g = smoothstep(0.7, 2.6, t + (big.b - 0.5) * 4.0 + (dot(dry, vec3(1.0)) - 1.4) * 2.0); if (uHigh > 0.5) { float rowed; grass = mix(grass, landAt(big, mid, dry, lush, rowed), smoothstep(1.5, 6.0, t + mid.r * 2.0)); } base = mix(base, grass, g);
+  vec2 bump = (A.gb * 2.0 - 1.0) * on * near; n = normalize(vN + vec3(bump.x * 0.55, 0.0, bump.y * 0.55));
+  float wet = on * smoothstep(0.63, 0.74, big.r * 0.62 + mid.b * 0.38 + 0.05 * wheel - 0.14 * (lum - 0.35)); base *= 1.0 - 0.42 * wet; // a wet patch here and there, the rest is dry
+  vec3 c = base * base, h = normalize(uLight + v); float sun = max(dot(n, uLight), 0.0); c *= SKYC * 0.95 + SUNC * sun * 1.2;
+  c += SUNC * on * (0.10 * pow(max(dot(n, h), 0.0), 22.0) + wet * 0.4 * pow(max(dot(normalize(n + vec3(0.0, 0.6, 0.0)), h), 0.0), 260.0));
+  float fr = 0.05 + 0.95 * pow(1.0 - max(dot(normalize(n + vec3(0.0, 2.0, 0.0)), v), 0.0), 5.0), mir = min(0.8, (wet * 1.35 + 0.035 * on) * fr + wet * 0.07); vec3 o = film(c);
+  if (uMirror < 0.5) { o = mix(o, env(reflect(-v, normalize(n + vec3(0.0, 4.0, 0.0)))), mir); mir = 0.0; }
+  out4(o, 1.0 - mir * (1.0 - vFog));
+ #else
+  float gloss = uGloss, glass = 0.0;
+  #if M == 6
+   vec4 t = texture2D(uTex, vUV); if (t.a < 0.5) discard; base *= t.rgb / t.a;
+  #endif
+  #if M == 2 // paint over the body colour
+   vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); glass = t.a * (1.0 - smoothstep(0.1, 0.3, dot(base, vec3(0.333)))) * step(0.5, gloss);
+   if (uDirt > 0.0) { float m = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, m); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * m), k); gloss *= 1.0 - k * 0.85; }
+  #endif
+  float s = max(dot(n, uLight), 0.0), ao = 1.0; vec3 c = base * base;
+  #if M == 2
+   ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.86, 0.80, 0.74), n.y * 0.5 + 0.5) + SUNC * vec3(0.50, 0.56, 0.70) * s) * ao * 0.95; c *= 1.0 - 0.55 * glass;
+  #else
+   c *= mix(EARTH, SKYC, n.y * 0.5 + 0.5) + SUNC * s * 0.85;
+  #endif
+  if (gloss > 0.0) {
+   vec3 h = normalize(uLight + v); float nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.0);
+  #if M == 2 // clear coat: sharp sun, the evening sky in the bonnet and the windows
+   c += SUNC * gloss * (1.6 * pow(nh, 420.0) + 0.12 * pow(nh, 28.0)) * step(0.001, s); vec3 rf = reflect(-v, n), e = env(rf); e *= e * 1.1; float fr = (0.07 + 0.13 * glass + 0.8 * pow(1.0 - nv, 4.0)) * gloss * mix(0.55, 1.0, ao);
+   c = mix(c, e, min(fr, 0.85));
+  #else
+   c += SUNC * 0.25 * gloss * pow(nh, 36.0);
+  #endif
+  }
+  out4(film(c), a);
+ #endif
+#endif
+}`;
+export const FULL = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Position = vec4(aP, 0.9999, 1.0); }`;
+export const SKY_FS =
+  PRE +
+  `
+varying vec2 vP; uniform vec3 uR, uU, uF, uSun, uFogCol, uFogSun; uniform vec2 uTan; uniform sampler2D uSky; uniform float uTurn;
+void main(){ // below the horizon the same sky again, upside down: that is what a damp road mirrors
+  vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y); float y = abs(d.y);
+  vec3 c = texture2D(uSky, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(1.0 - asin(y) * 0.63661977, 0.004, 0.996))).rgb;
+  float s = max(dot(vec3(d.x, y, d.z), uSun), 0.0); vec3 f = mix(uFogCol, uFogSun, pow(s, 4.0)); c = pow(c, vec3(1.5, 1.4, 1.22)) * mix(vec3(0.98), vec3(0.72, 0.82, 0.98), smoothstep(0.02, 0.6, y)); // the photograph is bright: deeper towards the top, so that clouds keep their shape
+  c = mix(f, c, smoothstep(0.0, 0.16, y)); c += vec3(1.0, 0.66, 0.30) * (0.16 * pow(s, 10.0) + 0.8 * pow(s, 900.0)); gl_FragColor = vec4(c, 1.0);
+}`;
+export const BRIGHT =
+  PRE +
+  `varying vec2 vP; uniform sampler2D uS; uniform vec2 uPx; void main(){ vec2 u = vP * 0.5 + 0.5; vec3 c = (texture2D(uS, u + uPx).rgb + texture2D(uS, u - uPx).rgb + texture2D(uS, u + vec2(uPx.x, -uPx.y)).rgb + texture2D(uS, u + vec2(-uPx.x, uPx.y)).rgb) * 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.9, 1.0, l), 1.0); }`;
+export const BLUR =
+  PRE +
+  `varying vec2 vP; uniform sampler2D uS; uniform vec2 uPx; void main(){ vec2 u = vP * 0.5 + 0.5; vec3 c = texture2D(uS, u).rgb * 0.227; c += (texture2D(uS, u + uPx * 1.385).rgb + texture2D(uS, u - uPx * 1.385).rgb) * 0.316; c += (texture2D(uS, u + uPx * 3.231).rgb + texture2D(uS, u - uPx * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`;
+export const RAYS =
+  PRE +
+  `varying vec2 vP; uniform sampler2D uS; uniform vec2 uAt; void main(){ vec2 u = vP * 0.5 + 0.5, st = (uAt - u) / 20.0; vec3 c = vec3(0.0); float w = 1.0; for (int i = 0; i < 20; i++) { u += st * 0.94; c += texture2D(uS, u).rgb * w; w *= 0.93; } gl_FragColor = vec4(c / 11.0, 1.0); }`;
+export const GRADE =
+  PRE +
+  `
+varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold; uniform vec3 uHole;
+void main(){
+  vec2 u = vP * 0.5 + 0.5; if (uHole.z > 0.0) { vec2 w = (u - uHole.xy) * vec2(uAsp, 1.0); float e = length(w) / uHole.z, k = smoothstep(5.0, 1.0, e) * 0.55 / max(e, 0.7), a = k * 1.1; w = mat2(cos(a), sin(a), -sin(a), cos(a)) * w * (1.0 - k); u = clamp(uHole.xy + w / vec2(uAsp, 1.0), 0.002, 0.998); } // a black hole bends the picture round it
+  vec2 q = u - vec2(0.5, 0.46); float r = length(q * vec2(uAsp, 1.0)); vec3 c = texture2D(uS, u).rgb;
+  if (uRush > 0.01) { float k = uRush * 0.75 * smoothstep(0.34, 1.0, r); vec3 m = c; float j = fract(sin(dot(u, vec2(12.9898, 78.233)) + uT) * 43758.5); for (int i = 0; i < 7; i++) m += texture2D(uS, u - q * k * 0.15 * (float(i) + j) / 7.0).rgb; c = mix(c, m / 8.0, smoothstep(0.0, 0.05, k)); }
+  if (uBloom > 0.5) { c += texture2D(uB, u).rgb * 0.26; c += texture2D(uL, u).rgb * vec3(1.0, 0.78, 0.5) * uRay; }
+  vec3 high = max(c - 0.78, 0.0); c = min(c, 0.78) + high / (1.0 + 2.6 * high); // bright places keep their colour instead of burning out
+  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.04); // evening: warm where the sun is, cool in the shade, and white stays white
+  c *= mix(vec3(0.90, 0.98, 1.10), vec3(1.045, 1.0, 0.93), smoothstep(0.04, 0.62, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+  if (uCold > 0.0) { float g = dot(c, vec3(0.3, 0.59, 0.11)), keep = smoothstep(0.5, 0.75, c.r - c.b); c = mix(c, vec3(0.62, 0.86, 1.12) * g * 0.92, uCold * (1.0 - keep)); c *= 1.0 - uCold * 0.5 * smoothstep(0.3, 1.0, r); } // slow motion: everything but gold loses its colour
+  c *= 1.0 - 0.3 * smoothstep(0.5, 1.2, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
+}`;
+
+/** Sparks, smoke, lamps and flames: soft round pictures that face the camera, all drawn in one go. */
+export const SPRITE_VS = `
+attribute vec3 aPos; attribute vec2 aUV; attribute vec4 aCol; uniform mat4 uProj, uView; uniform vec3 uCam; uniform float uFogF; varying vec2 vUV; varying vec4 vCol; varying float vFog;
+void main(){ gl_Position = uProj * uView * vec4(aPos, 1.0); vUV = aUV; vCol = aCol; float d = distance(aPos, uCam), f = d / uFogF; vFog = 1.0 - exp(-f * f); vCol.a *= smoothstep(1.2, 5.0, d); }`; // right at the eye they would only blind
+export const SPRITE_FS =
+  PRE +
+  `
+varying vec2 vUV; varying vec4 vCol; varying float vFog; uniform vec3 uFogCol; uniform float uAdd;
+void main(){ float q = dot(vUV, vUV); gl_FragColor = vec4(mix(vCol.rgb, uFogCol, vFog * 0.6 * (1.0 - uAdd)), vCol.a * smoothstep(1.0, 0.0, q) * (1.0 - vFog * uAdd)); }`;

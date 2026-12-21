@@ -25,6 +25,7 @@ const WHY = {
   back: "חטפת בחזרה!",
   traffic: "תנועה רגילה לא זזה הצידה!",
   works: "עבודות בכביש!",
+  herd: "פרה! היא בזכות קדימה",
 };
 const MINE = {
   mud: (n) => `בוץ על ${n}!`,
@@ -37,7 +38,10 @@ const MINE = {
   swarm: (n) => `ברונו קטן תפס את ${n}!`,
   eaten: (n) => `${n} יצא מתא המטען!`,
   back: (n) => `חזר אל ${n}!`,
-  flash: (n) => `${n} בצילום!`,
+  ticket: (n) => `דוח ל${n}!`,
+  herd: (n) => `${n} פגש/ה פרה!`,
+  wet: (n) => `${n} על הרטוב!`,
+  sip: (n) => `דלק מ${n}, תודה!`,
   swap: (n) => `התחלפת עם ${n}`,
 };
 const TAG = {
@@ -51,7 +55,9 @@ const TAG = {
   swarm: "נתפס",
   eaten: "נשאב",
   back: "בומרנג",
-  flash: "צולם",
+  ticket: "דוח",
+  herd: "פרה",
+  wet: "מחליק",
   swap: "החלפה",
 };
 /** A line at the top about something you did to somebody. */
@@ -117,6 +123,10 @@ export function react(ev) {
     if (e.e === "perfect") burst(c.x, 1, c.z, 44, [0.6, 0.9, 1], true);
     if (e.e === "use" && e.item === "slowmo")
       feed(e.c === me ? "כולם בהילוך איטי!" : `${name} האט/ה את הזמן`, e.c === me);
+    if (e.e === "bush") burst(c.x, 0.7, c.z, 16, [0.2, 0.3, 0.12]);
+    if (e.e === "start") for (let i = 0; i < 10; i++) puff(c, 1, [0.8, 0.8, 0.78], 0.7);
+    if (e.e === "toll") burst(e.x, 5, e.z, 22, [0.9, 0.7, 1], true);
+    if (e.e === "back") G.prev[e.c] = { ...c };
     if (e.e === "warp" || e.e === "eaten") {
       const gold = e.e === "warp" ? [1, 0.6, 0.2] : [0.65, 0.35, 1];
       G.prev[e.c] = { ...c };
@@ -165,7 +175,7 @@ export function react(ev) {
       finish();
     }
     if (e.e === "bump" || (e.e === "knock" && e.f > 6)) {
-      G.shake = 0.2;
+      G.shake = Math.max(G.shake, 0.22);
       navigator.vibrate?.(20);
     }
     if (e.e === "hit") {
@@ -176,9 +186,18 @@ export function react(ev) {
     if (e.e === "saved") say("המגן עצר את זה", 1000, true);
     if (e.e === "perfect") say("תזמון מושלם! חזר לשולח", 1200, true);
     if (e.e === "dodge") say("התחמקות יפה!", 800, true);
-    if (e.e === "flash") {
+    if (e.e === "ticket") {
       G.flash = 1;
-      say(`צולמת! ${Math.round(e.v * 3.6)} קמ״ש`, 1200, true);
+      say(`דוח! ${Math.round(e.v * 3.6)} קמ״ש`, 1300, true);
+    }
+    if (e.e === "escaped") say("ברחת מהניידת!", 1000, true);
+    if (e.e === "wet") say("רטוב! לא לשבור את ההגה", 1000, true);
+    if (e.e === "start") say("זינוק מושלם!", 1000, true);
+    if (e.e === "toll") say("אגרה שולמה!", 500, true);
+    if (e.e === "back") {
+      G.flash = 0.7;
+      G.cam.a = c.th;
+      say("חזרה לכביש", 900, true);
     }
     if (e.e === "use" && e.item in POWERS) {
       say(POWERS[e.item], 900, true);

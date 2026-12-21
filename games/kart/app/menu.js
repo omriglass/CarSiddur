@@ -9,7 +9,9 @@ import * as A from "../sound/audio.js";
 import { $, clamp, store, touch, toStage, hex, ui } from "./page.js";
 import { LISTED, models, G, useTrack, flagBy } from "./game.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
-import { keys } from "./input.js";
+import { keys, STEERING, steerBy, steering } from "./input.js";
+import { leave, LESSON, startLesson } from "./tutorial.js";
+import { VERSION } from "./version.js";
 import { setMode, start } from "./rounds.js";
 import { say } from "./messages.js";
 import { ICON, SHOW, n8 } from "./view.js";
@@ -18,6 +20,7 @@ Object.assign(ui, { menu, help, pick, go, roomUi });
 
 // ---------- menu ----------
 export function menu() {
+  if (LESSON.on) return leave();
   if (G.net) ROOM.quit();
   G.net = false;
   say("", 0);
@@ -51,7 +54,7 @@ export function help(on) {
     row = (k) =>
       `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
   $("helpBody").innerHTML =
-    `<p>${touch ? "הגז אוטומטי. צד שמאל: גוררים כדי לפנות, והחלקה מהירה למעלה שורפת דלק. צד ימין: נגיעה לקפיצה, החזקה בפנייה להחלקה, ושחרור לדחיפה." : "חיצים לפנייה, רווח לקפיצה (בפנייה: החלקה), X לפריט, חץ למעלה לדלק. הגז אוטומטי."}</p><p>בנזין בג׳ריקן אדום, סולר בחבית שחורה. הסוג הלא נכון מוחק מנה.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה היא בלם יד, ושחרור אחרי החלקה טובה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: בלם יד), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>שלט צהוב: פנייה מתקרבת. אדום: מהר מדי. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן אדום, סולר בחבית שחורה. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
 }
 $("howBtn").onclick = () => help(true);
 $("helpX").onclick = () => help(false);
@@ -125,6 +128,38 @@ $("labBtn").onclick = async () => {
   help(false);
   await useTrack("mat1");
   LAB.start();
+};
+// ---------- how to steer, and the lesson ----------
+$("version").textContent = VERSION;
+function paintSteering(note = "") {
+  $("steerBtn").textContent = `הגה: ${STEERING[steering.way].he}`;
+  $("steerState").textContent = note;
+  $("steerWays").innerHTML = Object.entries(STEERING)
+    .map(
+      ([k, w]) =>
+        `<button data-way="${k}" class="${k === steering.way ? "sel" : ""}"><b>${w.he}</b><small>${w.how}</small></button>`,
+    )
+    .join("");
+}
+paintSteering();
+if (!touch) $("steerBtn").style.display = "none"; // a keyboard has its own ways
+$("steerBtn").onclick = () => {
+  paintSteering();
+  sheet("steer", true);
+};
+$("steerX").onclick = () => sheet("steer", false);
+$("steerWays").onclick = async (e) => {
+  const way = e.target.closest("[data-way]")?.dataset.way;
+  if (way) paintSteering((await steerBy(way)) === way ? "" : "הטלפון לא נותן גישה לחיישן ההטיה");
+};
+$("lessonBtn").onclick = $("welcomeGo").onclick = () => {
+  wide();
+  startLesson();
+};
+$("welcomeX").onclick = () => {
+  store.set("taught", 1);
+  sheet("welcome", false);
+  go();
 };
 // ---------- which track ----------
 const trackOf = (id) => LISTED.find((t) => t.id === id) || LISTED[0];
@@ -215,6 +250,7 @@ if (touch)
     true,
   ); // a friend started the race, or the phone left the full screen
 export function go() {
+  if (!store.get("taught", 0) && !G.auto && !G.tv && !ROOM.friends()) return sheet("welcome", true); // the first race with the new driving
   wide();
   if (!ROOM.friends()) return start(false);
   if (ROOM.lead()) {

@@ -4,11 +4,26 @@ import { ITEMS, POWERS, SPECIALS, INFO } from "../race/powers.js";
 import { CARS } from "../race/sim.js";
 const OWNER = Object.fromEntries(Object.entries(SPECIALS).map(([c, p]) => [p, c]));
 const VIEWS = { chase: "מאחור", drone: "מלמעלה", front: "מלפנים" },
-  LONG = { tractor: 8, train: 11, slowmo: 5.5, portal: 5, shield: 5, mud: 5, swap: 4.5, quake: 5, skyway: 7, tank: 4 };
+  LONG = {
+    tractor: 8,
+    train: 11,
+    slowmo: 5.5,
+    portal: 5,
+    shield: 5,
+    mud: 5,
+    swap: 4.5,
+    quake: 5,
+    skyway: 7,
+    tank: 4,
+    police: 10,
+    herd: 9,
+    water: 7,
+  };
 /** Where the one who does it to you stands: [metres ahead of you, metres to the right of you]. */
 const FROM = {
   hole: [13, 0],
-  cam: [16, 1],
+  water: [24, 1],
+  police: [-20, 3],
   train: [13, 2.5],
   skyway: [-9, 0],
   portal: [9, 0],
@@ -20,7 +35,7 @@ const FROM = {
   slowmo: [-8, 3],
   swap: [-12, 2.5],
 };
-export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, buildGauge }) {
+export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, buildGauge, flagBy }) {
   const L = { on: false, power: "barrage", them: false, rate: 1, view: "chase", t: 0, fired: false, home: 0 };
   {
     // the longest straight
@@ -55,12 +70,13 @@ export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, bu
     });
   }
   function run(power = L.power) {
-    if (power !== L.power) L.view = ["train", "hole"].includes(power) && !L.them ? "front" : "chase";
+    if (power !== L.power) L.view = ["train", "hole", "water"].includes(power) && !L.them ? "front" : "chase";
     L.power = power;
     L.t = 0;
     L.fired = false;
     L.shot = false;
     const R = (G.race = newRace(T, { me: G.car, seed: 5, level: "mid" }));
+    for (const c of R.cars) c.flag = flagBy(c.spec.flag);
     R.calm = R.auto = true;
     R.boxes = [];
     R.cans = [];
@@ -83,7 +99,7 @@ export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, bu
       others.splice(others.indexOf(by), 1);
       others.unshift(by);
       spots = [FROM[power] || [-12, 2], [30, -3], [-20, -3], [41, 3], [-30, 2], [52, 0], [-40, 0]];
-      if (power === "tractor")
+      if (power === "tractor" || power === "herd")
         spots = [
           [-10, 2],
           [-16, -2],
@@ -153,12 +169,6 @@ export function makeLab({ G, T, $, stage, ICON, newRace, press, say, pickCar, bu
         R.force = user;
       }
     }
-    if (L.power === "cam")
-      for (const c of R.cars)
-        if (R.cars.indexOf(c) !== L.by) {
-          c.boost = 0.2;
-          c.bk = 1.2;
-        } // only fast cars are caught
     if (shield && L.fired && !L.shot) {
       const k = L.them ? L.foe : R.me,
         t = threat(R, k);

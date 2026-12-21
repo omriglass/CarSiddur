@@ -6,7 +6,7 @@ import { makeCast } from "../net/cast.js";
 import { makeRoom } from "../net/mp.js";
 import { makeFilm } from "../net/film.js";
 import { $, stage, S, toStage, fmt, ui } from "./page.js";
-import { T, R, F, G } from "./game.js";
+import { T, R, F, G, flagBy } from "./game.js";
 import { keys, press } from "./input.js";
 import { makeLab } from "./lab.js";
 import { makeFly } from "./fly.js";
@@ -51,4 +51,4 @@ export const FILM = makeFilm({
   fmt,
   POD,
 });
-export const LAB = makeLab({ G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: (d) => ui.pick(d) });
+export const LAB = makeLab({ flagBy, G, T, $, stage, ICON, newRace, press, say, buildGauge, pickCar: (d) => ui.pick(d) });

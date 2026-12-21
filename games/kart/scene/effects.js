@@ -1,6 +1,6 @@
 // What the eight special powers look like. Everything is light and the meshes of buildBits; the rules are in race.js.
 import { MAT, rgb } from "../engine/gl.js";
-import { RULES } from "../race/race.js";
+import { ahead, RULES, tollGate } from "../race/rules.js";
 import { CARS } from "../race/sim.js";
 import { drawCarModel } from "../engine/carkit.js";
 const lerp = (a, b, t) => a + (b - a) * t,
@@ -14,7 +14,7 @@ const GREEN = [0.45, 1, 0.3],
   RED = [1, 0.16, 0.08],
   FIRE = [1, 0.5, 0.12];
 
-export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat, size }) {
+export function makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, flat, size }) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o });
   const near = (o, r = 200) => R.sees(o.x, o.z, 12) && Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]) < r;
   const wagon = (w, yaw, n, extra) =>
@@ -116,20 +116,6 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
             R.draw(M.rocket, { x, y, z, yaw: p.yaw, pitch: -1.5, s: 0.45, gloss: 0.8 });
           }
       }
-      for (const h of hazards)
-        if (h.kind === "cam" && near(h)) {
-          const p = T.at(h.s),
-            d = p.half + 1.2;
-          R.draw(M.limit, {
-            x: h.x + p.rx * d,
-            y: 2.45,
-            z: h.z + p.rz * d,
-            yaw: p.th + Math.PI,
-            paint: limitTex,
-            gloss: 0.1,
-            both: true,
-          });
-        }
       for (const m of G.race.marks)
         if (m.x !== undefined && m.t > 0) {
           const u = 1 - m.t / RULES.barrage.first,
@@ -177,6 +163,33 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
             R.hole.far = a[2];
           }
         }
+    },
+    /** Where a car cannot go: lamps on the barriers of closed roads, and a line of light along a railing or parapet that comes close. */
+    limits(me) {
+      const t = G.t;
+      for (const b of T.closed) {
+        if (!b.lamps || !near(b, 230)) continue;
+        b.lamps.forEach(([x, y, z], k) => {
+          const on = SIN(t * 7 + k * 2.1) > 0;
+          glow(x, y, z, on ? 0.6 : 0.16, [1, 0.6, 0.1], on ? 0.95 : 0.5);
+        });
+      }
+      if (me.i >= T.N || me.alt > 1.5) return;
+      for (const k of [0, 1]) {
+        const e = k ? 1 : -1;
+        const lim = T.at(me.s).lim?.[k] ?? 99;
+        if (lim > 16) continue;
+        const heat = clamp(1 - (lim - me.d * e - 0.4) / 3.6, 0, 1); // 0 far away … 1 touching
+        if (heat <= 0) continue;
+        for (let m = -4; m <= 16; m += 1.2) {
+          const s = me.s + m;
+          const p = T.at(s);
+          if (!(p.lim?.[k] < 16)) continue;
+          const q = T.on(s, e * (p.lim[k] + 0.9));
+          const fade = heat * (1 - Math.abs(m - 5) / 13);
+          if (fade > 0) glow(q.x, 0.45, q.z, 0.5, heat > 0.75 ? RED : [1, 0.62, 0.15], 0.55 * fade, 1.1);
+        }
+      }
     },
     /** Light, after everything solid. */
     lights(cars, hazards, waves) {
@@ -238,7 +251,7 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
             age = v.deckT || 0,
             n = Math.floor(c.s / 3);
           for (let k = -10; k < 26; k++) {
-            const q = T.on((n + k) * 3, v.deck ?? c.d);
+            const q = T.on((n + k) * 3, 0);
             if (!R.sees(q.x, q.z)) continue;
             const drop = Math.max(0, -2 - k),
               up = clamp(age * 2.2 - k * 0.05, 0, 1) * clamp(c.skyway * 3, 0, 1),
@@ -251,11 +264,18 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
                 z: q.z,
                 yaw: q.th + drop * 0.05 * (k % 2 ? 1 : -1),
                 roll: drop * 0.12 * (k % 2 ? 1 : -1),
-                tint: [1, 0.9, 1.25],
-                alpha: al,
+                sx: T.def.half / 2.75,
+                tint: [0.8, 0.55, 1.3],
+                alpha: al * 0.6,
               });
           }
         }
+        if (c.skyway > 0.3)
+          for (let k = 0; k < 3; k++) {
+            const g = tollGate(T, (c.toll ?? c.s + 12) + k * RULES.skyway.every);
+            const q = T.on(g.s, g.d);
+            if (ahead(T, c.s, g.s) > 0 && near(q, 120)) toll(q, c === cars[G.race.me] ? 1 : 0.5);
+          }
         if (v.door > 0 && p && p.m.door) {
           if (p.m.door.kind === "boot") {
             const [x, y, z] = spot(p, 0, 0.95, -p.m.len / 2 + 0.7);
@@ -412,6 +432,25 @@ export function makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite
       }
     },
   };
+  /** A toll gate: two pillars of light and a beam; the way is through the middle. */
+  function toll(q, bright) {
+    const y = RULES.skyway.high;
+    const w = RULES.skyway.gate + 0.3;
+    for (const e of [-1, 1])
+      for (let k = 0; k < 6; k++)
+        glow(q.x + COS(q.th) * e * w, y + 0.2 + k * 0.5, q.z - SIN(q.th) * e * w, 0.42, GOLD, 0.8 * bright);
+    for (let k = -3; k <= 3; k++) {
+      const u = (k / 3) * w;
+      glow(
+        q.x + COS(q.th) * u,
+        y + 3.1 + 0.12 * SIN(G.t * 6 + k),
+        q.z - SIN(q.th) * u,
+        0.4,
+        k ? GOLD : [1, 1, 1],
+        0.8 * bright,
+      );
+    }
+  }
   function highY0(c) {
     return (c.alt || 0) + (c.hop > 0 ? 0.6 : 0);
   }

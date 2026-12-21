@@ -5,6 +5,9 @@
 import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { TREES, TOWN, townSheet } from "../engine/pictures.js";
 import { LANDMARK } from "./landmarks.js";
+import { closeRoads, townRailing } from "./closures.js";
+import { plantVerge, drawVerge } from "./verge.js";
+import { REACH as STRAY } from "../race/ground.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
@@ -388,7 +391,7 @@ export function buildLand(R, T, photos, shared) {
   });
   // ---------- chunks ----------
   const NEAR = 330,
-    NAMES = ["close", "afar", "road", "side", "land", "built", "leaf", "dark", "cast", "solid"],
+    NAMES = ["close", "afar", "road", "side", "land", "built", "leaf", "dark", "cast", "solid", "tuft"],
     chunks = Array.from({ length: Math.ceil(T.len / CH) }, (_, i) => {
       const p = T.at((i + 0.5) * CH);
       return { x: p.x, z: p.z, r: 0, m: Object.fromEntries(NAMES.map((n) => [n, new MB()])) };
@@ -447,7 +450,15 @@ export function buildLand(R, T, photos, shared) {
         mark(x, z, 2);
       }
   for (const L of pads) for (const [x, z] of L) mark(x, z, 3);
-  for (const w of M.roads) walk(w, 1, 10, 2, (x, z) => mark(x, z, Math.abs(w[0]) + 1));
+  const paved = new Set(); // squares of 2 m on which another road lies: no grass there
+  for (const w of M.roads)
+    walk(w, 1, 10, 2, (x, z) => {
+      mark(x, z, Math.abs(w[0]) + 1);
+      if (nearest(x, z).d < 30)
+        for (let a = -Math.abs(w[0]); a <= Math.abs(w[0]) + 1; a += 2)
+          for (let b = -Math.abs(w[0]); b <= Math.abs(w[0]) + 1; b += 2)
+            paved.add(Math.floor((x + a) / 2) * 1e5 + Math.floor((z + b) / 2));
+    });
   for (const [x, z, , r] of M.rounds) mark(x, z, r + 1);
   for (const [x, z, dx, dz, r, b0, b1] of M.under || [])
     for (let d = -8; d < (b0 + b1) / 2; d += 3) mark(x - dx * d, z - dz * d, r + 1);
@@ -500,6 +511,7 @@ export function buildLand(R, T, photos, shared) {
     }
     if (q.d < 130) shade(m.dark, x, z, S * 0.16, S * 0.3, S * 0.14);
     mark(x, z, r);
+    if (q.d < STRAY + 6) T.solids.circle(x, z, kind === "bush" ? S * 0.3 : 0.22 + S * 0.012, kind === "bush");
     trees++;
     return true;
   };
@@ -1347,21 +1359,7 @@ export function buildLand(R, T, photos, shared) {
         continue;
       }
       if (curved(i, e)) {
-        const a = at(p, d, 0.42),
-          b = at(q, d, 0.42),
-          up = (w) => [w[0], 0.8, w[2]];
-        face(mb, a, b, up(b), up(a), n, "tin");
-        face(
-          mb,
-          b,
-          a,
-          up(a),
-          up(b),
-          n.map((w) => -w),
-          "tin",
-        );
-        if (i % 2 === 0) block(mb, ...at(p, d + e * 0.12), 0.06, 0.78, 0.08, p.th, "tin");
-        if (Math.abs(p.k) > 0.02 && i % 5 === 0) {
+        if (Math.abs(p.k) > 0.02 && i % 4 === 0) {
           const [x, , z] = at(p, d + e * 0.3),
             c = Math.cos(p.th),
             s = Math.sin(p.th),
@@ -1520,54 +1518,16 @@ export function buildLand(R, T, photos, shared) {
       });
     }
   }
-  // plastic barriers, red and white, close the side roads for the race
-  for (const [bx, bz, th, r] of M.blocks) {
-    const x = bx / 10,
-      z = bz / 10,
-      a = th / 100,
-      c = [Math.cos(a), 0, -Math.sin(a)],
-      f = [Math.sin(a), 0, Math.cos(a)],
-      n = Math.max(3, Math.round((r * 2 + 1.4) / 1.5)),
-      m = home(x, z);
-    level(m.solid, x, z, (mb) => {
-      for (let i = 0; i < n; i++) {
-        const u = (i - (n - 1) / 2) * 1.5,
-          j = rnd(i + bx, 81) * 0.16,
-          col = i % 2 ? [0.86, 0.85, 0.82] : [0.72, 0.1, 0.07],
-          Q = (a, y, t) => [x + c[0] * (u + a) + f[0] * (t + j), y, z + c[2] * (u + a) + f[2] * (t + j)],
-          S = [
-            [0.3, 0],
-            [0.3, 0.16],
-            [0.16, 0.42],
-            [0.11, 0.95],
-          ];
-        for (const e of [1, -1]) {
-          for (let k = 0; k < 3; k++)
-            mb.quad(
-              Q(-0.71, S[k][1], S[k][0] * e),
-              Q(0.71, S[k][1], S[k][0] * e),
-              Q(0.71, S[k + 1][1], S[k + 1][0] * e),
-              Q(-0.71, S[k + 1][1], S[k + 1][0] * e),
-              col,
-              null,
-              [f[0] * e, k === 1 ? 0.5 : 0.08, f[2] * e],
-            );
-          for (let k = 0; k < 3; k++)
-            mb.quad(
-              Q(0.71 * e, S[k][1], -S[k][0]),
-              Q(0.71 * e, S[k][1], S[k][0]),
-              Q(0.71 * e, S[k + 1][1], S[k + 1][0]),
-              Q(0.71 * e, S[k + 1][1], -S[k + 1][0]),
-              col,
-              null,
-              [c[0] * e, 0, c[2] * e],
-            );
-        }
-        mb.quad(Q(-0.71, 0.95, -0.11), Q(0.71, 0.95, -0.11), Q(0.71, 0.95, 0.11), Q(-0.71, 0.95, 0.11), col, null, UP);
-      }
-    });
-    shade(m.dark, x, z, 1.1, n * 1.5, 0.5);
-  }
+  plantVerge(
+    ctx,
+    (p) => piece(p).tuft,
+    (x, z) =>
+      !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
+      !onPad({ x, z }) &&
+      !T.rings.some((g) => hyp(x - g.x, z - g.z) < g.r1 + 1),
+  );
+  closeRoads(ctx, level, shade);
+  townRailing(ctx, face);
   // straw in rolls, left on the fields that were painted as cut wheat
   for (const a of M.areas)
     if (a[0] === "farm") {
@@ -1609,6 +1569,7 @@ export function buildLand(R, T, photos, shared) {
         s = Math.sin(th),
         m = home(x, z),
         g0 = R.groundAt(x, z);
+      T.solids.circle(x, z, 0.2);
       level(m.solid, x, z, (mb) => {
         mb.cyl(x, 5.2, z, 0.17, 10.4, rgb(0x6f5a44), "y", 0.12, 6);
         const ax = [c, 0, -s],
@@ -1735,6 +1696,12 @@ export function buildLand(R, T, photos, shared) {
   }
   // bus stops: a shelter with a bench, on the side where the map has it
   for (const [s, side, name] of M.bays) {
+    const shelter = [-2.2, 2.2].map((a) =>
+      at(T.at(s), side * (h + T.at(s).ex[side > 0 ? 1 : 0] + 2.4)).map(
+        (v, k) => v + [T.at(s).tx, 0, T.at(s).tz][k] * a,
+      ),
+    );
+    T.solids.line(shelter[0][0], shelter[0][2], shelter[1][0], shelter[1][2]);
     const q = { name },
       p = T.at(s),
       off = h + p.ex[side > 0 ? 1 : 0] + 1.7,
@@ -2311,6 +2278,7 @@ export function buildLand(R, T, photos, shared) {
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
+  const close = (c, more) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < CH / 2 + more;
   return {
     stand: (() => {
       const f = { school: 6, nursery: -4 }[M.yard] ?? -6,
@@ -2351,6 +2319,13 @@ export function buildLand(R, T, photos, shared) {
       each("dark", { mat: MAT.shade, tex: shared.round, alpha: 0.6 });
       each("cast", { mat: MAT.shade, tex: shared.tree, alpha: 0.6 });
       this.drawTall();
+      for (const c of chunks) if (seen(c, c.r) && close(c, 40)) drawVerge(R, c.m.tuft, shared.grass);
+    },
+    /** The shadows of houses, signs and poles near the camera, pressed flat on the ground. */
+    shadows() {
+      const flat = { mat: MAT.cast, alpha: 0.5, both: true };
+      for (const c of chunks)
+        if (seen(c, c.r) && close(c, 20)) for (const n of ["built", "close", "solid"]) R.draw(c.m[n], flat);
     },
     free() {
       for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);

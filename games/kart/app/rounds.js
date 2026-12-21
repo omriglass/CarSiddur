@@ -8,14 +8,16 @@ import { $, stage, clamp, lerp, store, fmt, ui } from "./page.js";
 import { F, T, trackId, G, useTrack, flagBy } from "./game.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
 import { clearMarks, after } from "./particles.js";
-import { thumb, press, readInput } from "./input.js";
+import { press, readInput, releaseAll, steering, wakeTilt } from "./input.js";
+import { levelTilt } from "./tilt.js";
+import { LESSON, lesson } from "./tutorial.js";
 import { say, react } from "./messages.js";
 import { readySplats } from "./windscreen.js";
 import { POD } from "./view.js";
 import { hud, buildGauge } from "./hud.js";
 
 const REC = 6; // a sample of the run every 6 steps = 10 a second
-const bestKey = () => `best.${trackId}`;
+const bestKey = () => `best2.${trackId}`;
 /** The first echo, until there is a best run of your own: a decent computer driver does it in advance. */
 function botGhost() {
   const q = newRace(T, { grid: [3], solo: true, level: "mid" }),
@@ -30,6 +32,8 @@ function botGhost() {
   return { car: 3, time: c.t, pts, bot: true };
 }
 const pt = (c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.th.toFixed(3), +c.prog.toFixed(1)];
+/** At "go" the way the phone is held means straight ahead. */
+export const off = () => steering.way === "tilt" && levelTilt();
 export function setMode(m) {
   G.mode = m;
   if (m !== "fly") FLY.stop();
@@ -42,15 +46,14 @@ export function setMode(m) {
           ? "race end"
           : m === "podium"
             ? "race end podium"
-            : "menu") + (G.solo ? " solo" : "");
+            : "menu") +
+    (G.solo ? " solo" : "") +
+    (LESSON.on ? " lessonOn" : "");
   if (m !== "race") {
     G.shown = {};
     if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0;
     A.motor(0, false);
-    $("pad").style.display = "none";
-    thumb.id = null;
-    thumb.steer = 0;
-    thumb.drift.clear();
+    releaseAll();
   }
 }
 /** m = a race with friends: the same cars, places and chance on every phone */
@@ -68,7 +71,7 @@ export function start(solo = false, m = null, slot = 0) {
         }
       });
   }
-  for (const id of ["room", "cast", "tracks", "help"]) $(id).classList.remove("open");
+  for (const id of ["room", "cast", "tracks", "help", "steer", "welcome"]) $(id).classList.remove("open");
   G.solo = solo;
   G.net = !!m;
   G.race = m
@@ -114,6 +117,7 @@ export function start(solo = false, m = null, slot = 0) {
   $("feed").textContent = "";
   buildGauge(G.me.spec.fuel);
   setMode("race");
+  wakeTilt();
   if (!solo) readySplats();
   CAST.race();
   $("gap").textContent = !solo
@@ -189,12 +193,13 @@ export function before(R0, dt) {
     v.deckT = c.skyway > 0 || c.alt > 0.4 ? (v.deckT || 0) + (c.skyway > 0 ? dt : 0) : 0;
     v.deck = v.deckT > dt * 2 ? lerp(v.deck, c.d, 0.05) : c.d;
     if (c.slowmo > 0) {
-      if (G.tv || G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th - c.drift * 0.28 });
+      if (G.tv || G.n % 4 === 0) (v.trail ||= []).push({ x: c.x, y: highY(c, F), z: c.z, yaw: c.th });
       if (v.trail?.length > 9) v.trail.shift();
     } else v.trail = null;
   });
   G.was.clear();
-  for (const h of [...R0.shots, ...R0.hazards, ...R0.minis]) G.was.set(h.id, { x: h.x, z: h.z, y: h.y, th: h.th });
+  for (const h of [...R0.shots, ...R0.hazards, ...R0.minis, ...R0.patrols])
+    G.was.set(h.id, { x: h.x, z: h.z, y: h.y, th: h.th });
 }
 export function step() {
   const R0 = G.race;
@@ -206,6 +211,7 @@ export function step() {
   react(ev);
   ev.forEach(FILM.event);
   after();
+  lesson(ev);
   CAST.step(ev);
   if (G.net) ROOM.after(ev);
 }

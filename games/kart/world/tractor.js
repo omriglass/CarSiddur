@@ -17,7 +17,7 @@ const BLACK = rgb(0x17181a),
 export const PAINTS = [rgb(0x9c2a20), rgb(0x2b527d), rgb(0xb8601c), rgb(0x3a6b40)];
 
 /** A body drawn through cross-sections [z, middle height, half width, half height]: rounded boxes with smooth light. power: 2 = oval, 8 = almost square. */
-function loft(m, S, col, power = 5, n = 24) {
+export function loft(m, S, col, power = 5, n = 24) {
   const at = ([z, y, w, h], i) => {
       const a = (i / n) * 6.28318,
         c = Math.cos(a),

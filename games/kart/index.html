@@ -57,7 +57,10 @@
       <canvas class="hud" id="map" width="224" height="176"></canvas>
       <div class="hud" id="speed"></div>
       <div id="pad"><div id="knob"></div></div>
-      <div class="hud" id="drift">קפיצה<br />החלקה</div>
+      <div class="hud" id="pace"></div>
+      <div class="hud turn" id="goLeft">‹</div>
+      <div class="hud turn" id="goRight">›</div>
+      <div class="hud" id="drift">קפיצה<br />בלם יד</div>
       <div class="hud" id="item" data-act="item"></div>
       <div class="hud" id="fuel" data-act="fuel"></div>
       <div class="tag hud" id="urea"><span>אוריאה</span><u></u></div>
@@ -68,9 +71,10 @@
       <div id="msg"></div>
       <div id="menu">
         <div class="row">
-          <h1>המרוץ להגשמה</h1>
+          <h1>המרוץ להגשמה <small id="version"></small></h1>
           <div class="row">
-            <button class="alt" id="castBtn">שידור</button><button class="alt" id="howBtn">איך משחקים</button
+            <button class="alt" id="castBtn">שידור</button><button class="alt" id="steerBtn">הגה</button
+            ><button class="alt" id="howBtn">איך משחקים</button
             ><button class="alt" id="mute">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 9v6h4l5 4.5V4.5L7 9z" fill="currentColor" />
@@ -100,6 +104,26 @@
         </div>
       </div>
       <div id="lab"></div>
+      <div id="lesson"></div>
+      <div id="welcome" class="sheet">
+        <div>
+          <h2>הנהיגה השתנתה</h2>
+          <p>הרכבים כבדים יותר: בולמים לפני פנייה, מחליקים עם בלם יד, ואפשר לבחור איך לפנות, גם בהטיית הטלפון.</p>
+          <div class="row">
+            <button class="alt" id="welcomeX">ישר למרוץ</button><button class="go" id="welcomeGo">הדרכה של דקה</button>
+          </div>
+        </div>
+      </div>
+      <div id="steer" class="sheet">
+        <div>
+          <div class="row">
+            <h2>איך פונים</h2>
+            <button class="alt" id="steerX">סגירה</button>
+          </div>
+          <div class="ways" id="steerWays"></div>
+          <p class="state" id="steerState"></p>
+        </div>
+      </div>
       <div id="end">
         <div>
           <h2 id="eT"></h2>
@@ -221,7 +245,8 @@
         <div class="row">
           <h2>איך משחקים</h2>
           <div class="row">
-            <button class="alt" id="labBtn">מגרש ניסויים</button><button class="alt" id="helpX">סגירה</button>
+            <button class="go small" id="lessonBtn">הדרכה</button><button class="alt" id="labBtn">מגרש ניסויים</button
+            ><button class="alt" id="helpX">סגירה</button>
           </div>
         </div>
         <div id="helpBody"></div>

@@ -526,7 +526,8 @@ export function drawCarModel(R, M, o) {
       v = x * sr + y * cr;
     return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s };
   };
-  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll, s },
+  // the body leans and dives on its springs, the wheels stay on the road
+  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll: roll + (o.lean || 0), pitch: o.dive || 0, s },
     tint = rgb(o.color);
   if (o.door > 0 && M.door) {
     // the tailgate swings up; the glass roof lifts a little and slides back

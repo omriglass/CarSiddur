@@ -1,17 +1,17 @@
 import { rgb, MAT } from "../engine/gl.js";
 import { angDiff } from "../race/track.js";
-import { drawTractor } from "../world/tractor.js";
 import { CARS, hopY } from "../race/sim.js";
 import { RULES, highY } from "../race/race.js";
 import { makeTraffic } from "../scene/trafficview.js";
 import { makeEffects } from "../scene/effects.js";
+import { makeRoadThings } from "../scene/roadthings.js";
 import { makeIcons } from "../scene/icons.js";
 import { makePodium } from "../scene/podium.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, lerp, S } from "./page.js";
-import { CAM, F, env, T, land, R, world, M, models, skyTex, limitTex, G, layout } from "./game.js";
+import { CAM, F, env, T, land, R, world, M, models, skyTex, G, layout } from "./game.js";
 import { FLY, LAB } from "./services.js";
 import { skid, burst } from "./particles.js";
 import { dash, ghostAt } from "./rounds.js";
@@ -37,15 +37,19 @@ function drawPodium(dt, aside) {
 // ---------- drawing ----------
 function camera(dt, c) {
   const K = G.cam,
-    aim = c.th + angDiff(c.mv, c.th) * 0.55;
+    aim = c.th + angDiff(c.mv, c.th) * 0.72 - clamp((c.yr || 0) * 0.09, -0.12, 0.12); // a slide is seen from the side it goes to, a bend from a little inside
   K.a += angDiff(aim, K.a) * (1 - Math.exp(-CAM.lag * dt));
   const fast = clamp((c.v - 20) / 22, 0, 1),
     fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0.12 * clamp((c.v - F.top - 2) / 8, 0, 1));
   K.fov += (fov - K.fov) * Math.min(1, dt * (fov < K.fov ? 2.2 : 5));
   G.shake = Math.max(0, (G.shake || 0) - dt);
-  const sh = (G.shake || 0) * 1.1;
+  const field = c.soft > 0.1 && c.v > 5 && highY(c, F) < 0.2 ? c.soft * 0.05 * Math.min(1, c.v / 16) : 0;
+  const sh = (G.shake || 0) * 1.1 + field;
   K.tow = (K.tow || 0) + ((c.cars ? 1 : 0) - (K.tow || 0)) * Math.min(1, dt * 4);
-  const back = CAM.dist + K.tow * 4.5,
+  K.far =
+    (K.far || 0) +
+    (clamp((c.v - 14) / 26, 0, 1) * 1.3 + (c.boost > 0 ? 0.9 : 0) - (K.far || 0)) * Math.min(1, dt * 2.2); // speed pulls away from the camera
+  const back = CAM.dist - 0.6 + K.far + K.tow * 4.5,
     x = c.x - Math.sin(K.a) * back,
     z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
   const up = highY(c, F) - hopY(c, F);
@@ -95,6 +99,18 @@ const blob = (m, o) =>
     ...o,
   });
 const off = (o, k) => (o.err ? o.err[k] : 0); // a friend's car that was not quite where we thought moves there softly
+/** The body on its springs: it leans out of a bend, squats when it pulls away and dives when it brakes. */
+function springs(vis, c, dt) {
+  if (!dt) return;
+  const pull = clamp((c.v - (vis.v ?? c.v)) / dt / 60, -0.6, 0.6);
+  vis.v = c.v;
+  const ease = (k, goal, stiff) => {
+    vis[k] = (vis[k] || 0) + (goal - (vis[k] || 0)) * Math.min(1, dt * stiff);
+  };
+  const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.02 : 0;
+  ease("lean", clamp((c.yr || 0) * c.v * -0.0021, -0.09, 0.09) + (Math.random() - 0.5) * rough, 7);
+  ease("dive", clamp(-pull * 0.11, -0.05, 0.06) + (Math.random() - 0.5) * rough, 6);
+}
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
 function pose(c, i, dt) {
   const spec = c.spec,
@@ -102,6 +118,7 @@ function pose(c, i, dt) {
     far = Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]),
     vis = G.vis[i];
   vis.pose = null;
+  springs(vis, c, dt);
   vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832;
   if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
   const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0;
@@ -114,8 +131,10 @@ function pose(c, i, dt) {
       x: c.x,
       y: highY(c, F),
       z: c.z,
-      yaw: c.th - (c.drift || 0) * 0.28 + turn,
-      roll: (c.st || 0) * (c.drift ? 0.07 : 0.035) + (c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0),
+      yaw: c.th + turn,
+      roll: c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0,
+      lean: vis.lean,
+      dive: vis.dive,
       s,
       color: spec.color,
       flag: far > 130 ? null : c.flag,
@@ -186,7 +205,7 @@ function aura(p) {
     w = p.m.spec.halfW;
   if (p.dist > 190) return;
   if ((R.camPos[0] - p.x) * Math.sin(p.yaw) + (R.camPos[2] - p.z) * Math.cos(p.yaw) < 0)
-    for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.25, [1, 0.1, 0.05], 0.6);
+    for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.16, [1, 0.08, 0.04], 0.5);
   else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6);
   wind(p);
   if (c.boost > 0)
@@ -194,9 +213,9 @@ function aura(p) {
       for (let k = 0; k < 4; k++)
         glow(
           ...spot(p, e * w * 0.55, 0.3, -back - 0.1 - k * 0.28 * (0.8 + Math.random() * 0.5)),
-          0.34 - k * 0.05,
+          0.26 - k * 0.045,
           c.nitro > 0 ? (k < 2 ? [0.5, 0.7, 1] : [0.35, 0.4, 1]) : k < 2 ? [1, 0.75, 0.35] : [1, 0.35, 0.1],
-          0.85 - k * 0.15,
+          0.6 - k * 0.12,
         );
   for (const [k, tint] of Object.entries(BUBBLE))
     if (c[k] > 0) {
@@ -230,36 +249,14 @@ function aura(p) {
     }
   }
 }
-const sprite = (x, y, z, s, tint, alpha, _l, _r) =>
-  R.draw(M.puff, {
-    x,
-    y,
-    z,
-    s,
-    tint,
-    alpha,
-    mat: MAT.glow,
-    both: true,
-    yaw: Math.atan2(R.camPos[0] - x, R.camPos[2] - z),
-  });
-const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) =>
-  R.draw(M.puff, {
-    x,
-    y,
-    z,
-    sx: s,
-    sy: s * long,
-    roll,
-    tint,
-    alpha,
-    add: true,
-    mat: MAT.glow,
-    both: true,
-    yaw: Math.atan2(R.camPos[0] - x, R.camPos[2] - z),
-  });
-export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, limitTex, glow });
+/** Smoke and dust. */
+const sprite = (x, y, z, s, tint, alpha) => R.sprite(x, y, z, s, s, 0, tint, alpha, false);
+/** Light: added to what is behind it. long = stretched along its own height, roll = turned. */
+const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) => R.sprite(x, y, z, s, s * long, roll, tint, alpha, true);
+export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, glow });
 layout(); // the pictures of the items were taken with this renderer, at their own size
-const FXS = makeEffects({ R, M, T, G, models, skyTex, limitTex, glow, sprite, spot, flat: world.tex, size: SIZE });
+const THINGS = makeRoadThings({ R, M, T, G, models, tex: world.tex, glow, sprite, size: SIZE });
+const FXS = makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, flat: world.tex, size: SIZE });
 export const ROADSIDE = makeTraffic({
   R,
   M,
@@ -351,6 +348,7 @@ export function draw(dt, cam = G.tv) {
     ROADSIDE.look(FLY.road(), G.t, dt, true);
     ROADSIDE.blobs();
     R.shadows(true);
+    w.shadows();
     ROADSIDE.shadows();
     R.shadows(false);
     ROADSIDE.solids();
@@ -389,7 +387,8 @@ export function draw(dt, cam = G.tv) {
     me = cars[cam ? cam.focus() : race.me],
     shots = race.shots.map((h) => mid(G.was.get(h.id), h)),
     hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)),
-    minis = race.minis.map((h) => mid(G.was.get(h.id), h));
+    minis = race.minis.map((h) => mid(G.was.get(h.id), h)),
+    patrols = race.patrols.map((h) => mid(G.was.get(h.id), h));
   const full = F.top + 2;
   G.haste =
     (G.haste || 0) +
@@ -397,9 +396,7 @@ export function draw(dt, cam = G.tv) {
   R.rush = clamp((me.v - full) / 26, 0, 0.5) + 0.45 * G.haste + (G.vis[race.me].glide ? 0.5 : 0);
   if (cam) R.rush *= 0.4;
   R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env);
-  const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean),
-    t = G.t,
-    on = (o, r = 160) => R.sees(o.x, o.z) && Math.hypot(o.x - me.x, o.z - me.z) < r;
+  const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean);
   if (R.fx >= 3) {
     R.mirror(true);
     scene.drawTall();
@@ -407,86 +404,22 @@ export function draw(dt, cam = G.tv) {
     R.mirror(false);
   }
   scene.draw();
-  R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.62, both: true });
+  R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.6, both: true });
   ROADSIDE.look(race, race.t - G.dt + G.acc, dt);
   ROADSIDE.blobs();
   for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) });
   R.shadows(true);
-  for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.62, both: true });
-  for (const h of hazards)
-    if (h.kind === "tractor" && on(h, 260))
-      drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th, mat: MAT.cast, alpha: 0.62, both: true });
+  for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.6, both: true });
+  scene.shadows();
+  THINGS.shadows(race, hazards);
   FXS.shadows(cars, hazards);
   ROADSIDE.shadows();
   R.shadows(false);
-  for (const b of race.boxes)
-    if (b.back <= 0 && on(b)) {
-      const gold = race.gold[b.row] === b.col,
-        y = 0.45 + SIN(t * 2 + b.d) * 0.1;
-      shadow1(b, 0.9);
-      R.draw(gold ? M.gold : M.crate, {
-        x: b.x,
-        y,
-        z: b.z,
-        yaw: b.th + t * (gold ? 1.6 : 0.9) + b.d,
-        mat: MAT.built,
-        tex: world.tex.surf,
-        gloss: gold ? 1 : 0,
-      });
-      if (gold) {
-        glow(b.x, y + 0.8, b.z, 2.6, [1, 0.72, 0.2], 0.34 + 0.08 * SIN(t * 5));
-        for (let k = 0; k < 9; k++) {
-          const a = k * 2.4 + t * 1.3,
-            q = (t * 0.6 + k * 0.37) % 1;
-          glow(
-            b.x + Math.cos(a) * 1.25,
-            0.3 + q * 2.4,
-            b.z + Math.sin(a) * 1.25,
-            0.17 * Math.abs(SIN(t * 7 + k * 1.9)) + 0.03,
-            [1, 0.95, 0.7],
-            1 - q,
-          );
-        }
-      }
-    }
-  for (const b of [...race.cans, ...(race.urea ? [race.urea] : [])])
-    if (b.back <= 0 && on(b)) {
-      shadow1(b, 0.8);
-      R.draw(M[b.kind], {
-        x: b.x,
-        y: 0.2 + SIN(t * 2.4 + b.s) * 0.06,
-        z: b.z,
-        yaw: b.th + Math.PI + SIN(t * 1.3 + b.s) * 0.5,
-        s: 1.15,
-        mat: MAT.built,
-        tex: world.tex.surf,
-        gloss: 0.5,
-      });
-    }
-  for (const h of hazards)
-    if (on(h, 260)) {
-      if (h.kind === "hole") R.draw(M.hole, { x: h.x, z: h.z, gloss: 0 });
-      if (h.kind === "cam") {
-        const p = T.at(h.s),
-          d = p.half + 1.2;
-        R.draw(M.line, { x: h.x, z: h.z, yaw: p.th, gloss: 0 });
-        R.draw(M.cam, { x: h.x + p.rx * d, z: h.z + p.rz * d, yaw: p.th });
-        if (SIN(t * 6) > 0.3) glow(h.x + p.rx * d, 4.35, h.z + p.rz * d, 0.5, [1, 0.6, 0.1], 0.9);
-      }
-      if (h.kind === "tractor") {
-        drawTractor(R, M.tractor, { x: h.x, z: h.z, yaw: h.th }, 0, h.s);
-        if (SIN(t * 8) > 0)
-          glow(h.x - Math.sin(h.th) * 0.75, 2.8, h.z - Math.cos(h.th) * 0.75, 0.55, [1, 0.6, 0.1], 0.9);
-      }
-    }
+  THINGS.lying(race, hazards);
   for (const p of P) drawCarModel(R, p.m, p);
   FXS.solids(cars, hazards, minis);
   ROADSIDE.solids();
-  for (const h of shots)
-    if (on(h, 300)) {
-      shadow1(h, 0.6);
-      R.draw(M.lump, { x: h.x, y: h.y, z: h.z, yaw: t * 9, pitch: t * 13, s: 1.15, gloss: 0.6 });
-    }
+  THINGS.moving({ ...race, patrols }, shots);
   if (G.solo) {
     const g = ghostAt(me.t),
       spec = CARS[G.ghost.car],
@@ -523,6 +456,7 @@ export function draw(dt, cam = G.tv) {
   G.parts = G.parts.filter((p) => p.t > 0);
   for (const p of P) aura(p);
   FXS.lights(cars, hazards, race.waves);
+  FXS.limits(me);
   ROADSIDE.lights();
   R.end();
   if (cam !== G.tv) return labels(P);
@@ -574,5 +508,3 @@ function tags(P, dt) {
     el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%) scale(${v.tag ? 1 : clamp(16 / p.dist, 0.65, 1).toFixed(2)})`;
   });
 }
-const shadow1 = (b, s) =>
-  R.draw(M.shadow, { x: b.x, y: 0.045, z: b.z, s, mat: MAT.shade, tex: world.tex.round, alpha: 0.6, both: true });

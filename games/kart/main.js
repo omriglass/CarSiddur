@@ -15,6 +15,7 @@ import { ROADSIDE, POD, SHOW, draw } from "./app/view.js";
 import { drawMap } from "./app/hud.js";
 import "./app/tuning.js";
 import { frame } from "./app/loop.js";
+import { bench, benching } from "./app/bench.js";
 import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
 if (Q.has("tv"))
@@ -71,7 +72,8 @@ window.__kart = {
   step,
   R,
 };
-if (!G.tv) {
+if (benching) bench();
+else if (!G.tv) {
   menu();
   pickTrack(Q.get("track") || G.track);
 }

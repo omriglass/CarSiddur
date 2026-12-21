@@ -2,6 +2,7 @@
 import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { tractorKit } from "./tractor.js";
 import { SURF, TREES, surfaceSheet, softShadow } from "../engine/pictures.js";
+import { grassPicture, plantVerge, drawVerge } from "./verge.js";
 const W = [1, 1, 1],
   UP = [0, 1, 0];
 const rnd = (i, k = 0) => {
@@ -141,7 +142,9 @@ export function buildWorld(R, T, photos) {
       const q = T.locate(x, z);
       return Math.hypot(q.p.x - x, q.p.z - z) > v + r;
     };
+  const solids = []; // what stands beside this road, for useTrack: the track forgets it when another one is driven
   const plant = (kind, x, z, s = 1) => {
+    solids.push(kind === "bush" ? [x, z, KIND.bush * s * 0.3, true] : [x, z, 0.22 + KIND[kind] * s * 0.012, false]);
     const S = KIND[kind] * s;
     tree(leaf, kind, x, z, S, 0.86 + rnd(x, z + 3) * 0.24);
     if (free(x - SUN[0] * S, z - SUN[2] * S, -T.verge - 40)) treeShade(cast, kind, x, z, S);
@@ -217,7 +220,7 @@ export function buildWorld(R, T, photos) {
           [-Math.cos(a) * 0.5, 0.8, -Math.sin(a) * 0.5],
         );
     }
-  // the edge the cars slide along: steel rails with straw bales on the outside of bends, marker posts elsewhere
+  // straw bales on the outside of bends, marker posts elsewhere
   const curved = (i, s) => {
     for (let k = -4; k <= 4; k++) {
       const q = P[(i + k + N) % N];
@@ -228,26 +231,11 @@ export function buildWorld(R, T, photos) {
   for (let i = 0; i < N; i++)
     for (const s of [-1, 1]) {
       const p = P[i],
-        q = P[(i + 1) % N],
-        d = s * (v + 0.5),
-        n = [-p.rx * s, 0.15, -p.rz * s];
+        d = s * (v + 0.5);
       if (curved(i, s)) {
-        const a = at(p, d, 0.42),
-          b = at(q, d, 0.42),
-          up = (w) => [w[0], 0.82, w[2]];
-        face(built, a, b, up(b), up(a), n, "rail");
-        face(
-          built,
-          b,
-          a,
-          up(a),
-          up(b),
-          n.map((w) => -w),
-          "rail",
-        );
-        if (i % 2 === 0) block(built, ...at(p, d + s * 0.12), 0.07, 0.78, 0.1, p.th, "concrete", "concrete");
         if (Math.abs(p.k) > 0.026 && i % 2 === 0) {
           const [x, , z] = at(p, s * (v - 0.5));
+          solids.push([x, z, 0.8, false]);
           block(built, x, 0, z, 0.5, 0.95, 0.95, p.th + (rnd(i, s) - 0.5) * 0.16, "straw", "straw");
           if (i % 4 === 0)
             block(
@@ -472,11 +460,19 @@ export function buildWorld(R, T, photos) {
   const tex = {
     tree: R.texture(photos.trees, true),
     surf: R.texture(surfaceSheet(photos), true),
+    grass: R.texture(grassPicture(), true),
     round: R.texture(softShadow(false), true),
     car: R.texture(softShadow(true), true),
   };
+  const tuft = new MB();
+  plantVerge(
+    { T, P, h, rnd, town: [] },
+    () => tuft,
+    () => true,
+  );
   const up = (m) => R.upload(m),
     M = {
+      tuft: up(tuft),
       road: up(road),
       field: up(field),
       leaf: up(leaf),
@@ -548,6 +544,12 @@ export function buildWorld(R, T, photos) {
   return {
     tex,
     box: { x0, x1, z0, z1 },
+    stand() {
+      for (const q of solids) T.solids.circle(...q);
+    },
+    shadows() {
+      for (const m of [M.built, M.solid]) R.draw(m, { mat: MAT.cast, alpha: 0.5, both: true });
+    },
     /** What a damp road mirrors. */
     drawTall() {
       R.draw(M.built, { mat: MAT.built, tex: tex.surf, gloss: 0, both: true });
@@ -561,6 +563,7 @@ export function buildWorld(R, T, photos) {
       R.draw(M.dark, { mat: MAT.shade, tex: tex.round, alpha: 0.62 });
       R.draw(M.cast, { mat: MAT.shade, tex: tex.tree, alpha: 0.62 });
       this.drawTall();
+      drawVerge(R, M.tuft, tex.grass);
     },
     drawYard(yaw, table = true) {
       R.draw(Y.yard, { mat: MAT.road, gloss: 0 });
@@ -730,7 +733,6 @@ export function buildBits(R) {
     step: mk((m) => block(m, 0, 0, 0, 1.8, 1, 2.35, 0, "plain", "plain")),
     trim: mk((m) => block(m, 0, 0, 0, 1.86, 0.13, 2.41, 0, "gold", "steel")),
     paper: mk((m) => m.flat(0, 0, 0, 0.1, 0.06, W)),
-    limit: R.quadMesh(0.62, 0.62),
     // Tosia's three trailers: a low box on one axle with a cage of five bars, a spare wheel and a V drawbar; each with its own load
     wagons: [
       ["boxes", rgb(0x7d3831)],
@@ -876,14 +878,22 @@ export function buildBits(R) {
         m.tri([0, 0.053, 0], p(i, 0.9, 0.053), p(i + 1, 0.9, 0.053), [0.05, 0.045, 0.04], null, UP);
       }
     }),
-    cam: mk((m) => {
-      m.cyl(0, 1.7, 0, 0.12, 3.4, rgb(0xb8bec2), "y", 0.1, 8);
-      m.box(0, 3.2, 0, 0.42, 0.95, 0.4, rgb(0xd9dcdc));
-      m.box(0, 3.35, -0.4, 0.3, 0.6, 0.06, rgb(0x15181c));
-      m.box(0, 4.15, 0, 0.45, 0.08, 0.45, rgb(0xe0a11b));
+    // a field sprinkler: a tripod with a nozzle; the lamps of a patrol car; a square that fades to its edges
+    sprinkler: mk((m) => {
+      const steel = rgb(0x9aa3a8);
+      for (let k = 0; k < 3; k++)
+        m.cyl(Math.sin(k * 2.09) * 0.22, 0.35, Math.cos(k * 2.09) * 0.22, 0.03, 0.75, steel, "y", 0.03, 6);
+      m.cyl(0, 0.8, 0, 0.045, 0.5, steel, "y", 0.045, 8);
+      m.cyl(0, 1.05, 0.14, 0.05, 0.42, rgb(0xc98a22), "z", 0.03, 8);
     }),
-    line: mk((m) => {
-      for (let i = 0; i < 12; i++) m.flat(-7.2 + i * 1.31, 0.04, 0, 0.36, 0.5, [0.95, 0.75, 0.15]);
+    lightbar: mk((m) => {
+      m.box(0, 0, -0.1, 0.62, 0.05, 0.13, rgb(0x15181b));
+      m.box(0.33, 0.05, -0.1, 0.27, 0.11, 0.12, rgb(0x1c4fd8));
+      m.box(-0.33, 0.05, -0.1, 0.27, 0.11, 0.12, rgb(0xc81f1a));
+    }),
+    sheen: mk((m) => {
+      const q = (x, z) => ({ p: [x, 0, z], n: UP, c: W, u: [(x + 1) / 2, (z + 1) / 2] });
+      m.v.push(q(-1, -1), q(1, 1), q(1, -1), q(-1, -1), q(-1, 1), q(1, 1));
     }),
     tractor: tractorKit((m) => R.upload(m)),
     puff: mk((m) => {

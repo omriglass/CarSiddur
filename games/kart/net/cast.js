@@ -153,14 +153,12 @@ export function makeCast({ G, ROOM, film }) {
     const tvs = ROOM.tv;
     await c.requestSession();
     for (let k = 0; k < 50 && ROOM.status !== "on"; k++) await new Promise((r) => setTimeout(r, 100));
-    await c
-      .getCurrentSession()
-      .sendMessage(DASHCAST.ns, {
-        url: new URL(`./?tv=${ROOM.code}`, location.href).href,
-        force: false,
-        reload: false,
-        reload_time: 0,
-      }); // not forced: inside DashCast's own page, which then still listens when the next show comes
+    await c.getCurrentSession().sendMessage(DASHCAST.ns, {
+      url: new URL(`./?tv=${ROOM.code}`, location.href).href,
+      force: false,
+      reload: false,
+      reload_time: 0,
+    }); // not forced: inside DashCast's own page, which then still listens when the next show comes
     for (let k = 0; k < 25 && ROOM.tv <= tvs; k++) await new Promise((r) => setTimeout(r, 1000));
     if (ROOM.tv <= tvs) {
       C.hide();

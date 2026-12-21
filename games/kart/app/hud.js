@@ -1,3 +1,4 @@
+import { paceSign } from "./pace.js";
 import { INFO, ITEMS, POWERS } from "../race/powers.js";
 import { buildDash } from "./dash.js";
 import { $, clamp, fmt, hex } from "./page.js";
@@ -139,6 +140,7 @@ export function hud() {
   G.flash = Math.max(0, (G.flash || 0) - 0.04);
   set("flash", Math.ceil(G.flash * 10), (el, v) => (el.style.opacity = v / 10));
   if (c.wrong > 1.2) say("הפוך!", 400);
+  paceSign();
   drawMap();
 }
 const ROLL = Object.keys(ITEMS),
@@ -150,7 +152,9 @@ const ROLL = Object.keys(ITEMS),
     slowmo: "גל זמן",
     swarm: "ברונו קטן בדרך אליך",
     vortex: "חור שחור: תתרחקו",
-    cam: "מצלמה! מעל 120",
+    police: "ניידת מאחור! דלק או שדה",
+    herd: "פרות על הכביש!",
+    water: "כביש רטוב",
     traffic: "רכב ממול!",
     works: "עבודות בכביש",
   };
