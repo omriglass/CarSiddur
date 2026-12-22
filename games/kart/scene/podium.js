@@ -17,7 +17,7 @@ const rnd = (i) => {
     return s - Math.floor(s);
   },
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
+export function makePodium({ R, M, G, models, world, glow, size, env, land, stands }) {
   const plate = R.quadMesh(0.78, 0.46),
     nums = METAL.map((m, n) => {
       const c = document.createElement("canvas");
@@ -37,12 +37,24 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
       return R.texture(c, true);
     });
   const S = { t: 0, list: [], landed: 0, pos: [] };
+  // the camera round the podium: where it stands (radians), how far a finger has raised it, how fast it still turns, how long nobody has touched it
+  const eye = { a: 0, up: 0, spin: 0, rest: 99, held: false, good: 0, far: 17 };
   return Object.assign(S, {
     /** list: [{ spec, flag }] by place. */
     start(list) {
       S.t = 0;
       S.list = list;
       S.landed = 0;
+      Object.assign(eye, { a: 0, up: 0, spin: 0, rest: 99, held: false, good: 0, far: 17 });
+    },
+    /** A finger moved: across and up, as parts of the width of the picture. null = it was lifted. */
+    drag(x, y, dt = 1 / 60) {
+      eye.held = x !== null;
+      eye.rest = 0;
+      if (!eye.held) return;
+      eye.a -= x * 4.5;
+      eye.up = clamp(eye.up + y * 2, -0.1, 0.95);
+      eye.spin = eye.spin * 0.6 - (x * 4.5 * 0.4) / Math.max(dt, 0.004);
     },
     /** Returns the places (0…2) whose car touched down in this picture. */
     draw(dt) {
@@ -96,16 +108,36 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
       R.hole = null;
       R.rush = 0;
       env.land = !!scene;
-      // where there is something to see all round, the camera goes slowly round it, after the cars have landed
-      const round = w?.round ? (Math.max(0, t - 4) ** 2 / (Math.max(0, t - 4) + 3)) * 0.14 : 0;
-      const [cr, sr] = [Math.cos(round), Math.sin(round)];
+      // one may turn it with a finger; where there is something to see all round it also goes round slowly by itself, once the cars have landed
+      eye.rest += dt;
+      if (!eye.held) {
+        eye.a += eye.spin * dt;
+        eye.spin *= Math.exp(-2.6 * dt);
+        if (w?.round && t > 4)
+          eye.a += dt * 0.14 * clamp((Math.min(eye.rest, t - 4) - (eye.rest < 90 ? 2.5 : 0)) / 3, 0, 1);
+      }
+      // not into a house: it stops where there is no room behind the cars, and comes closer where there is little
+      const ray = (a) => {
+        let r = 5;
+        while (w && r < 20 && !stands(w.x + Math.sin(w.th + a) * r, w.z + Math.cos(w.th + a) * r)) r += 0.7;
+        return w ? r : 20;
+      };
+      const room = (a) => Math.min(...[-0.26, -0.13, 0, 0.13, 0.26].map((q) => ray(a + q))); // the picture is wide
+      if (room(eye.a) < 11 && eye.a !== eye.good) {
+        eye.a = eye.good;
+        eye.spin = 0;
+      }
+      eye.good = eye.a;
+      eye.far += (Math.min(17, room(eye.a) - 1.5) - eye.far) * Math.min(1, dt * 5);
+      const [cr, sr] = [Math.cos(eye.a), Math.sin(eye.a)];
+      const [near, rise] = [Math.cos(eye.up), Math.sin(eye.up) * 15];
       const seen = ([x, y, z]) => spot([x * cr + z * sr, y, z * cr - x * sr]);
       R.begin(
         {
           pos: seen([
             1.2 + sway,
-            (scene ? 2.5 : 2.1) + (w?.round ? 1.6 : 0) + (1 - ease) * 4,
-            (w?.round ? 17 : 15.5) + (1 - ease) * 7,
+            rise + (scene ? 2.5 : 2.1) + (w?.round ? 1.6 : 0) + (1 - ease) * 4,
+            (Math.min(w?.round ? 17 : 15.5, eye.far) + (1 - ease) * 7) * near,
           ]),
           target: seen([2.4, (scene ? 2.2 : 1.75) + (w?.round ? 0.5 : 0), 0]),
           fov: w?.round ? 0.6 : 0.52,

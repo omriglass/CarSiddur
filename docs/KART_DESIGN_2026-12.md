@@ -681,3 +681,16 @@ out, only right after it breaks; empty child seats in some cars.
 - **Tosia:** a hit from behind opens her tailgate, once in a race; spare wheel, boxes, toolbox, tools, triangle and blanket fall out in the next two seconds.
 - **Switch:** "נזקים" in the main menu, on by default, remembered on the phone.
 - **Cost:** building all seven models takes about a second longer on a slow phone; drawing about the same number of triangles. To be judged on a real phone.
+
+## 19. Version 3.7 (2026-12-22): both sides of the main street, a wider toy road, turning the podium
+
+- **The other side of the street** (owner: a choice, with the traffic or against it, which also limits whom one can hurt and who can hurt one). In Harish the main street is divided by a planted
+  strip. Between every two roundabouts (six stretches, 260–540 m) one may leave the roundabout to the left, past a sign "נגד התנועה", and drive on the other roadway. `race/avenue.js` makes
+  these out of the compiled map (`land.gap`); every other town with a divided street gets them by itself. They are cuts (`T.cuts`, `avenue: true`).
+  - Traffic there comes towards you in both lanes, more of it than elsewhere; passing it closely gives the usual push. A row of crates stands on every longer stretch.
+  - Cars on different sides cannot hurt each other: no power picks, reaches or waits for a car across the strip (`T.apart`, `T.gap`).
+  - Computer drivers take it in about a third of the cases. For them it is about 10% slower, with fewer hits on most stretches.
+  - A computer driver that has turned round for 2.5 s is put back on the road.
+- **Toy road:** 63 cm wide instead of 54 (`half` 6.3), the short cut 42 instead of 37.
+- **Podium:** a finger or the mouse turns the camera round it and raises it; it goes on turning a little. In the toy level it also goes round by itself again after a few seconds. It does not
+  go into a house (`stands`).

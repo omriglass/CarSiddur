@@ -130,6 +130,19 @@ export function planTraffic(T, seed, rows = []) {
       add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v, side);
     }
   }
+  // the other side of a divided street: here they all come towards you, in both lanes
+  T.cuts.forEach((C) => {
+    if (!C.avenue) return;
+    const [a, b] = [C.s0 + 78, C.s0 + C.len - 74];
+    const t = (s) => (T.flat(s) - T.start) / K.pace;
+    for (let at = t(a) - K.before - (b - a) / 15; at < t(b) + K.after; at += (2.6 + r() * 2.6) / some) {
+      const kind = draw(4, true);
+      const [from, to] = [b - r() * (b - a) * 0.25, a + r() * (b - a) * 0.25];
+      if (at <= 0.5) continue;
+      add(-1, kind, from, to, at, KINDS[kind][2], C.half + 1.1);
+      plan.list.at(-1).lane = (r() < 0.55 ? -0.52 : 0.52) * C.half;
+    }
+  });
   return plan;
 }
 /** On some roundabouts somebody just keeps going round, the way the law wants it: harmless for those who do the same. */

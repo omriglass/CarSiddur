@@ -116,10 +116,10 @@ export const TOYTRACK = {
   calm: true, // no traffic (owner, 2026-12-22)
   name: "נבו – מכוניות צעצוע",
   laps: 2,
-  half: 5.4,
+  half: 6.3,
   verge: 1.4,
   pts: WAY.map(place),
-  cuts: [{ half: 3.7, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
+  cuts: [{ half: 4.2, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
   way: WAY,
 };
 

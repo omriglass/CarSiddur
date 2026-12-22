@@ -12,7 +12,7 @@ import { makePodium } from "../scene/podium.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
-import { $, clamp, lerp, S } from "./page.js";
+import { $, clamp, lerp, S, stage, toStage } from "./page.js";
 import { CAM, F, env, T, land, R, world, M, models, skyTex, G, layout } from "./game.js";
 import { FLY, LAB } from "./services.js";
 import { nextRing } from "./pace.js";
@@ -20,6 +20,24 @@ import { skid, burst } from "./particles.js";
 import { dash, ghostAt } from "./rounds.js";
 import { drawPieces, pieceShadows, stepDamage } from "./damage.js";
 
+// on the podium a finger (or the mouse) turns the camera
+const finger = { id: null, x: 0, y: 0, t: 0 };
+stage.addEventListener("pointerdown", (e) => {
+  if (G.mode !== "podium" || G.tv || e.target.closest("button")) return;
+  Object.assign(finger, { id: e.pointerId, ...toStage(e), t: e.timeStamp });
+});
+addEventListener("pointermove", (e) => {
+  if (e.pointerId !== finger.id || G.mode !== "podium") return;
+  const p = toStage(e);
+  POD.drag((p.x - finger.x) / S.w, (p.y - finger.y) / S.w, (e.timeStamp - finger.t) / 1000);
+  Object.assign(finger, p, { t: e.timeStamp });
+});
+for (const what of ["pointerup", "pointercancel"])
+  addEventListener(what, (e) => {
+    if (e.pointerId !== finger.id) return;
+    finger.id = null;
+    POD.drag(null);
+  });
 function drawPodium(dt, aside) {
   for (const n of POD.draw(dt)) {
     A.sfx.land();
@@ -390,7 +408,13 @@ ROADSIDE.knocked = (c) => {
   burst(c.x, 0.5, c.z, 5, [1, 0.6, 0.25], true);
   if (Math.hypot(c.x - G.me.x, c.z - G.me.z) < 3) A.sfx.knock();
 };
-export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land });
+/** Does something stand here that one cannot look through? */
+const stands = (x, z) => {
+  let n = 0;
+  T.solids.touch(x, z, 0.8, () => n++);
+  return n > 0;
+};
+export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land, stands });
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
 export const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) },
   n8 = CARS.length;

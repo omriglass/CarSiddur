@@ -270,14 +270,28 @@ function park(R, i, p) {
   };
 }
 
+/** Does it take the other road that begins ahead? Decided once for each time it comes to one: short cuts are for those who know them, the wrong side of the street for the bold. */
+function sideWay(T, c, m, r, skill) {
+  const k = T.cuts.findIndex((C) =>
+    c.s > T.len ? T.at(c.s).cut - 1 === T.cuts.indexOf(C) : c.s > C.from - 70 && c.s < C.way[0],
+  );
+  if (k < 0) return (m.way = m.cut = -1);
+  const gone = c.s > T.len && c.s > T.cuts[k].gate1; // too late to change one's mind
+  if (m.way === k) return gone ? k : m.cut;
+  m.way = k;
+  if (gone) return k;
+  return r() < (T.cuts[k].avenue ? 0.12 + skill * 0.3 : 0.2 + skill * 0.4) ? k : -1;
+}
+
 /** A computer driver: aims at a point ahead, brakes for bends, slides through sharp ones, picks what it needs, avoids what it can. skill 0…1. */
 export function botInput(R, i, skill = R.cars[i].skill) {
   const { T, cars, r } = R;
   const c = cars[i];
   const m = c.mem;
   const half = T.def.half;
-  if (m.cut === undefined) m.cut = T.cuts.length && r() < 0.2 + skill * 0.4 ? Math.floor(r() * T.cuts.length) : -1; // some know the short cuts
-  const on = (a) => T.at(T.via(c.s, a, m.cut));
+  if (T.cuts.length) m.cut = sideWay(T, c, m, r, skill);
+  const here = m.cut < 0 && c.s > T.len ? T.flat(c.s) : c.s; // on the paving that both roads share, but bound for the race road
+  const on = (a) => T.at(T.via(here, a, m.cut));
   const look = 6 + c.v * 0.35;
   const p = on(look);
   if (T.open && c.done) return park(R, i, p);

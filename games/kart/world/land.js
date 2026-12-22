@@ -814,9 +814,10 @@ export function buildLand(R, T, photos, shared) {
         return 1 + u * u * (3.2 / w[0]);
       },
       paint = (i) => [w[0] > 2.8 && !ring ? Math.min(1, Math.max(0, (end(i) - 5) / 4)) : 0, 1, bit & 1 ? 0 : 1],
-      bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
+      // where the other side of a street begins it is one paving with the race road, without gravel between them
+      bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, ((bit & 16 ? 66 : 11) - end(i)) / 4))),
       o = ring ? half : half + 1.1,
-      y = ring ? 0.015 : 0.02;
+      y = ring ? 0.015 : bit & 16 ? 0.034 : 0.02;
     for (let i = 1; i < L.length; i++) {
       const [ax, az, a, b] = L[i - 1],
         [bx, bz, c, d] = L[i],
@@ -1734,6 +1735,10 @@ export function buildLand(R, T, photos, shared) {
     if (s - 110 > T.start + 60) board(s - 110, 1, v + 1.8, name, "g", 2.7);
   }
   for (const C of T.cuts) {
+    if (C.avenue) {
+      board(C.from + 8, -1, h + 5, "נגד התנועה", "y", 2, 1.6);
+      continue;
+    }
     const p = C.pts[Math.round((C.gate1 - C.s0) / C.ds)],
       [x, , z] = at(p, -C.hand * (C.half + 1)),
       c = Math.cos(p.th),

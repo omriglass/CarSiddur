@@ -32,7 +32,10 @@ export function makeActions(R) {
   const others = (i, far) =>
     cars
       .map((o, k) => [k, o.prog - cars[i].prog])
-      .filter(([k, q]) => k !== i && !cars[k].done && (far > 0 ? q > 0 && q < far : q < 0 && q > far))
+      .filter(
+        ([k, q]) =>
+          k !== i && !cars[k].done && !T.apart(cars[i].s, cars[k].s) && (far > 0 ? q > 0 && q < far : q < 0 && q > far),
+      )
       .sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))
       .map(([k]) => k);
   /** 0 … 1: how far car i is behind the leader. Crates and fuel help with it, the car itself is never faster. */
@@ -218,7 +221,8 @@ export function makeActions(R) {
     herd: (c, i) => lay("herd", i, R.leader.s + RULES.lead + 25, 0, RULES.herd.life, { side: r() < 0.5 ? -1 : 1 }),
     swap(c) {
       const k = R.rank[c.place - 2];
-      if (k === undefined || cars[k].done || cars[k].prog - c.prog > RULES.castFar) return false;
+      if (k === undefined || cars[k].done || T.apart(c.s, cars[k].s) || cars[k].prog - c.prog > RULES.castFar)
+        return false;
       c.cast = { t: RULES.cast, k };
     },
 

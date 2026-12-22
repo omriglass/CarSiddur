@@ -15,6 +15,7 @@ import {
 } from "./ground.js";
 import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
+import { withAvenues } from "./avenue.js";
 import { TOYTRACK, makeToy } from "./toy.js";
 
 export const TRACKS = {
@@ -62,10 +63,11 @@ export const angDiff = (a, b) => {
 };
 
 /** The compiled map of a real place (maps/<id>.js, made by games/tools/map) as a track. */
-export const roadOf = (map) => ({
-  ...withPlace(map),
-  pts: Array.from({ length: map.line.length / 2 }, (_, i) => [map.line[i * 2], map.line[i * 2 + 1]]),
-});
+export const roadOf = (map) =>
+  withAvenues({
+    ...withPlace(map),
+    pts: Array.from({ length: map.line.length / 2 }, (_, i) => [map.line[i * 2], map.line[i * 2 + 1]]),
+  });
 const nthOf = (open) => (open ? (i, m) => Math.max(0, Math.min(m - 1, i)) : wrap);
 /** Resample control points to even steps of about `step` metres, with place, direction and curvature. */
 function curve(P, open, step, half) {
@@ -175,7 +177,7 @@ export function buildTrack(def, step = 2) {
     };
   // Short cuts: def.cuts = [{ half, verge, from, to, line }]. A car in one has a progress s beyond the end of the road (from s0 on) and a point index from i0 on, so
   // whatever is thrown, laid or aimed in there stays in there; T.flat turns such an s into the same amount of progress on the road itself.
-  const FAR = 1000,
+  const FAR = 2000, // a way of its own may be up to half as long
     cuts = (T.cuts = (def.cuts || []).map((c, k) => {
       const q = curve(
           Array.from({ length: c.line.length / 2 }, (_, i) => [c.line[i * 2], c.line[i * 2 + 1]]),
@@ -203,6 +205,7 @@ export function buildTrack(def, step = 2) {
         p.ex = [0, 0];
         p.wall = [V2, V2];
         p.cut = k + 1;
+        p.town = !!c.avenue;
       }
       // beside which point of the road is each end? apart = how far the two middles are from each other; until they are two roads the paving between them is one
       const open2 = def.half + c.half + 2,
@@ -216,7 +219,9 @@ export function buildTrack(def, step = 2) {
             d = side(p, m),
             D = Math.abs(d);
           if (D > 60) break;
-          if (d) e = Math.sign(d);
+          if (c.avenue)
+            e = -1; // always to the left
+          else if (d) e = Math.sign(d);
           const r = e > 0 ? 1 : 0,
             l = 1 - r;
           if (D < open2 && !(way > 0 ? C.gate1 : C.gate2)) {
@@ -288,7 +293,15 @@ export function buildTrack(def, step = 2) {
     const q = round(T.flat(b) - T.flat(a)),
       C = A || B,
       s = A ? a : b;
-    return s < (C.gate1 || 0) || s > (C.gate2 || 0) ? q : q < 0 ? Math.min(q, -60) : Math.max(q, 60);
+    const apart = C.avenue ? 250 : 60; // further than any power reaches
+    return s < (C.gate1 || 0) || s > (C.gate2 || 0) ? q : q < 0 ? Math.min(q, -apart) : Math.max(q, apart);
+  };
+  /** Do two cars drive on two different roads right now? Then neither can do anything to the other. */
+  T.apart = (a, b) => {
+    const [A, B] = [cutAt(a), cutAt(b)];
+    const C = A || B;
+    const s = A ? a : b;
+    return A !== B && !!C.avenue && s > (C.gate1 || 0) && s < (C.gate2 || 0);
   };
   T.nth = (i) => pts[nth(i, N)];
   T.at = (s) => {

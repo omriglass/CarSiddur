@@ -141,8 +141,11 @@ function layCrates(R) {
     : [0.1, 0.34, 0.58, 0.83].map((f) => f * T.len);
   const across = T.def.half < 7 ? [-4, 0, 4] : [-5.4, -1.8, 1.8, 5.4];
   R.row = across.length;
-  R.boxes = rows.flatMap((s, row) => across.map((d, col) => ({ ...T.on(s, d), row, col, back: 0 })));
-  R.gold = rows.map(() => Math.floor(r() * across.length));
+  // on the other side of a divided street too: whoever goes there gives up nothing
+  const all = [...rows, ...T.cuts.flatMap((C) => (C.avenue && C.len > 300 ? [C.s0 + C.len * 0.52] : []))];
+  const fit = (s) => (s > T.len ? T.at(s).half / T.def.half : 1);
+  R.boxes = all.flatMap((s, row) => across.map((d, col) => ({ ...T.on(s, d * fit(s)), row, col, back: 0 })));
+  R.gold = all.map(() => Math.floor(r() * across.length));
   if (T.glass)
     for (const b of R.boxes)
       if (b.s > T.glass.a - 20 && b.s < T.glass.b + 40) Object.assign(b, T.on(T.glass.a - 60, b.d)); // on the glass one looks at the view
@@ -623,8 +626,10 @@ function nearbyTraffic(R) {
     high = Math.max(high, s);
   }
   R.road = [];
+  const { flat } = R.T;
   for (const v of R.traffic)
-    if (Math.max(v.a, v.b) > low - 30 && Math.min(v.a, v.b) < high + 140) R.road.push([v, vehicleAt(v, R.t)]);
+    if (Math.max(flat(v.a), flat(v.b)) > low - 30 && Math.min(flat(v.a), flat(v.b)) < high + 140)
+      R.road.push([v, vehicleAt(v, R.t)]);
 }
 
 /** It does not give way. Past it with a hand's width of air = a short push. */

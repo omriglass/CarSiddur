@@ -137,7 +137,11 @@ export function cityStreet(c, parked) {
     if (y) lift(m.leaf, i, y);
     else shade(m.dark, x, z, S * 0.16, S * 0.34, S * 0.14);
   };
-  const wide = (i) => (gap[i] ? gap[i] - 3.3 - h - 0.3 : 0); // of the planted strip
+  // where the other roadway is driven on it is wider, and where a car changes over to it nothing is planted
+  const avenue = P.map((p) => T.cuts.find((C) => C.avenue && p.s > C.from && p.s < C.to));
+  const other = (i) => (avenue[i] ? avenue[i].half + 0.5 : 3.3);
+  const change = (i) => avenue[i] && (P[i].s < avenue[i].from + 58 || P[i].s > avenue[i].to - 58);
+  const wide = (i) => (gap[i] && !change(i) ? gap[i] - other(i) - h - 0.3 : 0); // of the planted strip
   for (let i = 0; i < N - 1; i++) {
     const p = P[i],
       q = P[i + 1],
@@ -242,11 +246,11 @@ export function cityStreet(c, parked) {
       if (n % 16 === 8) lamp(p, -(h + 1.4), 1, false);
       if (n % 16 === 0) lamp(p, -(h + w - 0.5), -1, false);
       // cars parked along the far side, and the pavement there
-      const o = -(gap[i] + 3.3);
+      const o = -(gap[i] + other(i));
       if (free(p, o - 3, 0.2) && free(q, o - 3, 0.2)) {
         strip(i, o, o - 3.4, 0.14, "paving", TILE);
         up(i, o, o, -0.05, 0.14, "concrete", 1);
-        if (k === 3 && n % 3 === 0 && rnd(i, 21) < 0.55) {
+        if (k === 3 && !avenue[i] && n % 3 === 0 && rnd(i, 21) < 0.55) {
           const [x, , z] = at(p, o + 1.15);
           parked(piece(p), x, z, p.th + Math.PI, n);
         }
@@ -593,7 +597,7 @@ export function cityHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, are
 /** The shopping centre that a short cut drives through: stone and glass outside; inside two rows of shops, a gallery with a rail, hanging signs and a strip of sky. */
 export function mallHouse(c, { L, E, tris, cx, cz, m, area }) {
   const { T, at, rnd, inside, shade, R } = c,
-    C = T.cuts[0],
+    C = T.cuts.find((o) => o.hall),
     [a, b] = C.hall,
     W = C.half + C.verge + 1,
     TOP = 10,
