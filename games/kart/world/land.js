@@ -9,13 +9,16 @@ import { closeRoads, townRailing } from "./closures.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
+import { buildGiva } from "./giva.js";
+import { givaSheet } from "./givasheet.js";
+import { placeFrame, within } from "../race/place.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
   UP = [0, 1, 0],
   CH = 220,
   SEE = 760,
-  KIND = { euca: 14, acacia: 12, cypress: 13, oak: 11, bush: 3.4, shady: 14 },
+  KIND = { euca: 14, acacia: 12, cypress: 13, oak: 11, bush: 3.4, shady: 14, pine: 13, palm: 8 },
   hyp = Math.hypot;
 const rnd = (i, k = 0) => {
   const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
@@ -108,7 +111,7 @@ export function ears(L) {
 }
 
 /** The picture of the map: colour of the ground, and in the alpha channel which way the rows of a field run (0 = no rows). */
-function paintMap(M, x0, x1, z0, z1) {
+function paintMap(M, x0, x1, z0, z1, G) {
   const S = 2048,
     H = 1024,
     c = document.createElement("canvas");
@@ -235,6 +238,37 @@ function paintMap(M, x0, x1, z0, z1) {
     g.restore();
     r.restore();
   });
+  if (G) {
+    // the lawns of a known place, as they are green on the air photo, on ground that is drier than they are
+    const F = placeFrame(G),
+      { x, z, nx, nz, bits } = G.lawns,
+      B = Uint8Array.from(atob(bits), (q) => q.charCodeAt(0)),
+      green = document.createElement("canvas"),
+      [ax, az] = F.to([x + nx * 2, z + nz * 2]),
+      poly = (L) => {
+        g.beginPath();
+        for (const q of L) {
+          const [X, Z] = F.to(q);
+          g.lineTo((X - x0) * kx, (Z - z0) * kz);
+        }
+        g.closePath();
+        g.fill();
+      };
+    g.fillStyle = css([0.55, 0.53, 0.31]);
+    poly(G.edge);
+    green.width = nx;
+    green.height = nz;
+    const q = green.getContext("2d"),
+      I = q.createImageData(nx, nz);
+    // the kart looks at the place from the other side: both axes run backwards
+    for (let i = 0; i < nx * nz; i++)
+      if (B[i >> 3] & (1 << (i & 7))) I.data.set([99, 137, 58, 255], (nx * nz - 1 - i) * 4);
+    q.putImageData(I, 0, 0);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(green, (ax - x0) * kx, (az - z0) * kz, nx * 2 * kx, nz * 2 * kz);
+    g.fillStyle = css([0.36, 0.55, 0.22]);
+    poly(G.lawn);
+  }
   for (const w of M.streams) {
     path(w, 1);
     g.strokeStyle = css([0.34, 0.4, 0.19]);
@@ -314,6 +348,9 @@ export function buildLand(R, T, photos, shared) {
       for (let s = 0; s < l; s += step) f(X + (dx * s) / l, Z + (dz * s) / l, dx / l, dz / l);
     }
   };
+  const G = D.place,
+    gFrame = G && placeFrame(G),
+    known = (x, z) => !!G && within(gFrame.from([x, z]), G.edge); // inside a place that is built as it is
   const inCampus = (p) => M.areas.some((a) => a[0] === "campus" && inside(p.x, p.z, a)),
     campus = P.map(inCampus),
     pads = M.pads.map((a) => {
@@ -382,7 +419,7 @@ export function buildLand(R, T, photos, shared) {
       j = Math.floor((z - z0) / 2);
     return i < 0 || j < 0 || i >= bw || j >= bh ? 0 : bank[j * bw + i] / 255;
   }
-  const paint = paintMap(M, x0, x1, z0, z1);
+  const paint = paintMap(M, x0, x1, z0, z1, G);
   R.setLand({ nx: M.nx, nz: M.nz, step: M.step, x0: M.x0, z0: M.z0, h: H }, paint, [x0, x1, z0, z1], {
     nx: bw,
     nz: bh,
@@ -392,7 +429,7 @@ export function buildLand(R, T, photos, shared) {
   });
   // ---------- chunks ----------
   const NEAR = 330,
-    NAMES = ["close", "afar", "road", "side", "land", "built", "leaf", "dark", "cast", "solid", "tuft"],
+    NAMES = ["close", "afar", "road", "side", "land", "built", "leaf", "dark", "cast", "solid", "tuft", "giva", "wire"],
     chunks = Array.from({ length: Math.ceil(T.len / CH) }, (_, i) => {
       const p = T.at((i + 0.5) * CH);
       return { x: p.x, z: p.z, r: 0, m: Object.fromEntries(NAMES.map((n) => [n, new MB()])) };
@@ -509,11 +546,14 @@ export function buildLand(R, T, photos, shared) {
   const shade = (mb, x, z, long, wide, back = wide * 0.35) => lay(mb, x, z, long, wide, back, [0, 0, 1, 1], 0.06);
   let trees = 0;
   const plant = (kind, x, z, s = 1, r = 1.6) => {
-    if (!open(x, z)) return false;
+    if (!open(x, z) || known(x, z)) return false;
+    return grow(kind, x, z, KIND[kind] * s, r);
+  };
+  /** A tree S metres high at a place that is known to be free. */
+  const grow = (kind, x, z, S, r = 1.6) => {
     const q = nearest(x, z);
     if (q.d > 400) return false;
-    const S = KIND[kind] * s,
-      m = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m;
+    const m = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m;
     tree(m.leaf, kind, x, z, S, 0.84 + rnd(x, z + 3) * 0.26);
     if (q.d < 70 && S > 3) {
       const [i, j] = TREES[kind];
@@ -894,9 +934,22 @@ export function buildLand(R, T, photos, shared) {
     sideOf,
     joins,
   };
+  const placed =
+    G &&
+    buildGiva(
+      {
+        ...ctx,
+        grow,
+        ears,
+        level,
+        sites: T.sites.map((q) => ({ x: q.x, z: q.z, r: q.kind === "field" ? ROOM - 1 : 4 })),
+      },
+      G,
+    );
   const TINT = [W, [1, 0.97, 0.9], [0.97, 0.98, 1], [1, 0.94, 0.86], [0.95, 0.9, 0.84]],
     groundLow = (L) => Math.min(...L.map(([x, z]) => R.groundAt(x, z)));
   M.houses.forEach((a, n) => {
+    if (a[0] === "place") return; // buildGiva draws it
     const L = polys[n],
       floors = a[1],
       hall = M.halls.find((o) => inside(...o.of, [0, ...a.slice(2).map((c) => c / 10)])),
@@ -1394,7 +1447,8 @@ export function buildLand(R, T, photos, shared) {
             "chevron",
           );
         }
-      } else if (i % 12 === 0) block(mb, ...at(p, d), 0.06, 0.95, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
+      } else if (i % 12 === 0 && !known(p.x, p.z))
+        block(mb, ...at(p, d), 0.06, 0.95, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
     }
   // roundabouts: a kerb in black and white, a paved rim, a low green hill with olives, stones and lavender, and arrow boards
   for (const [x, z, r0] of M.rounds) {
@@ -2264,7 +2318,8 @@ export function buildLand(R, T, photos, shared) {
       }
   }
 
-  const walls = R.texture(townSheet(photos, signs, urban), true),
+  const own = G && R.texture(givaSheet(photos), true),
+    walls = R.texture(townSheet(photos, signs, urban), true),
     up = (m) => {
       const b = R.upload(m);
       m.v = null;
@@ -2274,7 +2329,7 @@ export function buildLand(R, T, photos, shared) {
     byName = {};
   let count = 0;
   for (const c of chunks) {
-    for (const n of ["road", "built", "afar", "leaf", "side"])
+    for (const n of ["road", "built", "afar", "leaf", "side", "giva"])
       for (const q of c.m[n].v) c.r = Math.max(c.r, hyp(q.p[0] - c.x, q.p[2] - c.z));
     c.wide = c.r;
     for (const q of c.m.land.v) c.wide = Math.max(c.wide, hyp(q.p[0] - c.x, q.p[2] - c.z));
@@ -2322,6 +2377,7 @@ export function buildLand(R, T, photos, shared) {
         if (!seen(c, c.r) || (mirrored && !close(c, 60))) continue;
         R.draw(c.m.built, wall);
         R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < NEAR ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
+        if (own) for (const n of mirrored ? ["giva"] : ["giva", "wire"]) R.draw(c.m[n], { ...wall, tex: own });
         R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
       }
     },
@@ -2348,12 +2404,13 @@ export function buildLand(R, T, photos, shared) {
     shadows() {
       const flat = { mat: MAT.cast, alpha: 0.5, both: true };
       for (const c of chunks)
-        if (seen(c, c.r) && close(c, 20)) for (const n of ["built", "close", "solid"]) R.draw(c.m[n], flat);
+        if (seen(c, c.r) && close(c, 20)) for (const n of ["built", "close", "solid", "giva"]) R.draw(c.m[n], flat);
     },
     free() {
       for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);
       R.free(horizon);
       R.gl.deleteTexture(walls);
+      if (own) R.gl.deleteTexture(own);
       R.setLand(null);
     },
   };

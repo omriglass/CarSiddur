@@ -38,6 +38,7 @@ function obstacles(T) {
   for (const w of M.roads || []) line(w, 1, 10, Math.abs(w[0]) + 1);
   for (const w of M.houses || []) line(w, 2, 10, 3);
   for (const w of M.pads || []) line(w, 0, 10, 4);
+  for (const w of M.rails || []) line(w, 0, 1, 2);
   for (const w of M.poles || []) for (let i = 0; i + 1 < w.length; i += 2) put(w[i], w[i + 1], 1);
   for (const w of M.streams || []) line(w, 1, 1, 6);
   for (const [x, z, , r] of M.rounds || []) put(x, z, r + 3);

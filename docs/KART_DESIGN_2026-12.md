@@ -610,3 +610,20 @@ too many words; the roundabout sign confuses. This overrules the "weightier" dec
 - **Shared ride:** a green car-pool lane of diamonds under both cars and passengers who hop between the roofs, one more for each third.
 - **Words** (`app/messages.js`): `NOW` = what to do this moment, `TEACH` = twice on a phone and never again, `JOY` = rare. The red banner shows only "קפיצה!", "לא לזוז!", "דלק!". About 64 → 26 words a minute.
 - **Roundabouts:** a blue sign with one plain arrow (which way one leaves), and yellow arrows on the asphalt all the way through. Yellow signs only for sharp bends.
+
+## 16. Version 3, first part (2026-12-22): Givat Haviva and Nevo as they are
+
+**Asked by the owner:** the Giva in the kart must look like the real one, with the data of the other game (haviva-world).
+
+- **One way, facts only:** `games/tools/map/giva.mjs` reads that project's data (permit site plan, the owner's house plans, roofs, trees, walks and lawns from the air photo) and writes
+  `kart/places/giva.js` (90 KB). After a change there: run it again. No code and no model is shared; its models are too heavy for a phone.
+- **A place over the map** (`"place": "giva"` in `places/haviva.json`; `race/place.js`): inside the outline of the place, the ordinary map's houses, footpaths and invented trees go, the real
+  ones come. The rules and the picture read the same data, so what one sees is what stops a car, fences included.
+- **Room for the race road:** it is 12 m wide where the real one is 4–5. Everything beside it moves out (3.6 m, fading with distance). Nevo's houses stand wall to wall, so each side
+  of the street moves as one block: about 9 m south, 5 m north. Along the street this is the one thing that is not true to the place.
+- **Built** (`world/giva.js`, picture `world/givasheet.js`): 19 houses of Nevo from their plans (walls, windows, doors, roofs, decks, pergolas), 74 other buildings, by hand after the photos:
+  Moreshet, Abba Kovner, Yad Yaari, Golan hall, library, dining hall, art centre, water tower, the glass house of the Kibbutz Movement, hostels, dome; fences, sails, court, Sindiana's yard;
+  1,250 trees at their places and heights. Pine and palm are new pictures.
+- **Cost:** about 40% more triangles on the campus (200,000 instead of 140,000), a similar number of draw calls. To be judged on a real phone.
+- **Fixed on the way:** a car that shook in a corner was never put back on the road, so a race on the Karkur road could go on without it for ever (`still` in `sim.js`).
+

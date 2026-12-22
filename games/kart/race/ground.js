@@ -288,6 +288,7 @@ export function fillSolids(T) {
   const L = T.def.land;
   if (!L) return;
   for (const b of T.closed) T.solids.line(...b.ends);
+  for (const r of L.rails || []) if (beside(T, r[0], r[1]) < REACH && beside(T, r[2], r[3]) > 0.9) T.solids.line(...r); // fences of a known place
   for (const h of L.houses) {
     const x = h[2] / 10;
     const z = h[3] / 10;

@@ -14,6 +14,7 @@ import {
   fillSolids,
 } from "./ground.js";
 import { findSites } from "./scenes.js";
+import { withPlace } from "./place.js";
 
 export const TRACKS = {
   mat1: {
@@ -60,7 +61,7 @@ export const angDiff = (a, b) => {
 
 /** The compiled map of a real place (maps/<id>.js, made by games/tools/map) as a track. */
 export const roadOf = (map) => ({
-  ...map,
+  ...withPlace(map),
   pts: Array.from({ length: map.line.length / 2 }, (_, i) => [map.line[i * 2], map.line[i * 2 + 1]]),
 });
 const nthOf = (open) => (open ? (i, m) => Math.max(0, Math.min(m - 1, i)) : wrap);

@@ -331,7 +331,7 @@ function goBack(c, track, ev) {
     i: track.idx(at.s),
     soft: 0,
   });
-  Object.assign(c, { drift: 0, level: 0, charge: 0, boost: 0, kx: 0, kz: 0, stuck: 0, lost: 0, rug: false });
+  Object.assign(c, { drift: 0, level: 0, charge: 0, boost: 0, kx: 0, kz: 0, stuck: 0, still: 0, lost: 0, rug: false });
   c.safe = Math.max(c.safe, 1.6);
   ev.push("back");
 }
@@ -372,7 +372,10 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
 
   const lazy = !input.brake && !c.held && c.hit <= 0 && !c.done && c.t > 1;
   c.stuck = lazy && c.v < 3 ? (c.stuck || 0) + dt : 0;
-  if ((c.lost || c.stuck > 1.4) && !c.done) goBack(c, track, ev);
+  // a car that shakes in a corner is not slow, but it gets nowhere either
+  if (!lazy || !(Math.hypot(c.x - c.nx, c.z - c.nz) < 5)) Object.assign(c, { nx: c.x, nz: c.z, still: 0 });
+  else c.still += dt;
+  if ((c.lost || c.stuck > 1.4 || c.still > 3) && !c.done) goBack(c, track, ev);
   const facing = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 && !q.ring;
   c.wrong = facing ? c.wrong + dt : 0;
   if (!c.done) countLaps(c, track, ev);

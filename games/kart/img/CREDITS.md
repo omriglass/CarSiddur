@@ -5,7 +5,7 @@ All of these are made from photographs and scans by [Poly Haven](https://polyhav
 | File | Made from |
 |---|---|
 | sky.webp | Kloppenheim 06 (pure sky), the upper half |
-| trees.webp | tree_small_02, island_tree_02, searsia_lucida (also stretched into the cypress), island_tree_01, jacaranda_tree: rendered as flat pictures, lit from the front (upper) and from behind (lower) |
+| trees.webp | tree_small_02, island_tree_02, searsia_lucida (also stretched into the cypress), island_tree_01, jacaranda_tree, a pine and a palm of our own with the twigs of pine_tree_01: rendered as flat pictures, lit from the front (upper) and from behind (lower) |
 | asphalt.webp | asphalt_02: red = brightness, green and blue = slope |
 | grass, green, gravel, soil, roof, plaster | withered_grass, leafy_grass, gravelly_sand, farm_soil, clay_roof_tiles_02, white_plaster_rough_01, with their own shading baked in |
 
