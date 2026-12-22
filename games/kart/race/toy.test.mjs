@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import NEVO from "../places/nevo.js";
 import { planOf } from "./place.js";
 import { newRace, stepRace } from "./race.js";
-import { newCar } from "./sim.js";
+import { newCar, stepCar } from "./sim.js";
 import { TOY, toToy, toyTrees } from "./toy.js";
 import { buildTrack, TRACKS } from "./track.js";
 
@@ -142,4 +142,15 @@ assert(short > 1000, "nobody takes the short cut");
 ok("24 races, everyone finishes");
 const c = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
 assert(T.onLoop(T.loop.a + 0.01, 0).y - T.high(T.loop.a) < 0.1 && c.v === 0);
+// the button on the stripe before the great jump gives a push, too early it is only a hop
+for (const [from, want] of [
+  [T.lip + 4, true],
+  [T.lip - 12, false],
+]) {
+  const k = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
+  const p = T.on(from);
+  Object.assign(k, { x: p.x, z: p.z, th: p.th, mv: p.th, s: p.s, i: T.idx(p.s), v: 40 });
+  assert.equal(stepCar(k, { drift: true }, T).includes("vault"), want);
+}
+ok("the button at the right moment of the jump gives a push");
 console.log("ok");

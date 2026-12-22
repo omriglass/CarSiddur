@@ -44,7 +44,9 @@ export function drawMap() {
     else mc.moveTo(x, y);
   });
   if (!T.open) mc.closePath();
-  for (const C of T.cuts)
+  for (const C of T.def.toy ? [] : T.cuts)
+    // that one is for whoever finds it
+
     C.pts.forEach((p, i) => {
       const [x, y] = mp(p.x, p.z);
       if (i) mc.lineTo(x, y);

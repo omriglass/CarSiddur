@@ -197,8 +197,14 @@ export function statsOf(spec, track, F) {
 }
 
 /** The one button: a press is a jump; kept down in a turn it becomes a drift, which ends on release, with a push if it was long enough. */
-function button(c, input, F, dt, ev) {
+function button(c, input, F, dt, ev, track) {
   const down = !!input.drift;
+  // pressed on the stripe at the end of the roof, or just after it: a leap with a push that lasts until after the landing
+  if (track.high && down && !c.held && c.hit <= 0 && c.s > track.lip && c.s < track.edge + 7) {
+    c.boost = Math.max(c.boost, 2.3);
+    c.bk = Math.max(c.bk, 1.3);
+    ev.push("vault");
+  }
   if (down && !c.held && c.hop <= 0 && c.hit <= 0 && !(c.air > 0.3)) {
     c.hop = F.hop;
     ev.push("hop");
@@ -347,11 +353,19 @@ function fly(c, track, F, dt, ev) {
   c.roadAt = c.s;
   if (track.inLoop(c.s)) {
     const p = track.at(c.s);
-    c.v = Math.max(c.v, 33);
+    c.v = clamp(c.v, 33, 37);
     c.th += angDiff(p.th, c.th) * Math.min(1, dt * 14);
     c.mv = c.th;
     Object.assign(c, { air: 0, up: 0, drift: 0, hop: 0, looped: true });
     return;
+  }
+  // it comes out of the loop with the camera still beside it: for the first metres the track helps to steer
+  const out = c.s - track.loop.b;
+  if (out >= 0 && out < 40) {
+    const help = Math.min(1, dt * 9) * (1 - out / 40);
+    const goal = track.on(c.s + 7).th;
+    c.th += angDiff(goal, c.th) * help;
+    c.mv += angDiff(goal, c.mv) * help;
   }
   if (c.looped) {
     c.looped = false;
@@ -382,14 +396,21 @@ function fly(c, track, F, dt, ev) {
   if (c.flown > 0.35) ev.push("touch");
 }
 
+/** In the great jump time goes by more slowly, for every car alike: a moment to look round. It slows down softly, and is itself again just before the wheels touch. */
+function floating(c, track) {
+  if (!(c.air > 0) || !(c.s > track.edge && c.s < track.leap.b)) return 1;
+  return Math.max(0.5, 1 - c.flown * 2.5, 1 - c.air / 14);
+}
+
 /** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool }. Returns event names for sound and effects. */
 export function stepCar(c, input, track, F = FEEL, dt = DT) {
   // a shorter dt = slow motion for this car alone
+  if (track.high) dt *= floating(c, track);
   const ev = [];
   const K = statsOf(c.spec, track, F);
   const steer = clamp(input.steer || 0, -1, 1) * (c.hit > 0 ? 0.6 : 1); // even while spinning one is not a passenger
   c.st += (steer - c.st) * Math.min(1, F.steerIn * dt);
-  button(c, input, F, dt, ev);
+  button(c, input, F, dt, ev, track);
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
   drive(c, input, K, F, dt);

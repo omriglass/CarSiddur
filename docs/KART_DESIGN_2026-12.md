@@ -659,4 +659,8 @@ household fences elsewhere).
   or before the camera stand aside or are smaller (`toyTrees`; on the climb after house 9 one filled the whole screen). **A short cut:** off the deck of 13 to the left, narrow, through a
   cardboard box and up to the window of 12 instead of through 13's living room (about 2.7 s a lap; `cuts` now also work on a closed lap and have a height). The podium stands on the deck,
   at its edge, with the lawn behind it.
+- **3.4, after the second drive:** the bend comes before the loop, wide, and after the loop it goes straight on into house 9 (a sharp turn right after it was too hard). In the great jump the
+  camera looks from the garden's side at the houses and the lawn, and time goes at half speed for every car alike (2.8 s in the air instead of 1.5; `floating` in `sim.js`). Pressing the button on the green and white
+  stripe at the end of the roof gives a push that lasts until after the landing (`vault`). The camera goes slowly round the podium. The short cut looks like a gap in the edge of the deck: no orange, no arrow and no line on the map before the ramp. Every support stands on the roof that is
+  really there (`roofSpan`), and no rod stands on the glass below. The tall pine by the spiral is small.
 - **Open:** how it feels on a phone; the speed there; the TV's cameras do not know heights yet; whether the balance of the cars matters here (סילביה and טוסיה win more often).

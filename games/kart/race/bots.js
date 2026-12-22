@@ -423,5 +423,12 @@ export function botInput(R, i, skill = R.cars[i].skill) {
     m.still ??= { st: clamp(c.st, -1, 1), on: r() < 0.3 + skill * 0.45 && Math.abs(bend) < 0.55 };
     if (m.still.on) return { steer: m.still.st, drift: false, brake: false, item: false, fuel: false };
   }
+  if (T.high && c.s > T.lip && c.s < T.edge) {
+    // the great jump: some press at the right moment
+    if (m.lip !== c.lap) {
+      m.lip = c.lap;
+      jump = r() < 0.15 + skill * 0.55;
+    }
+  }
   return { steer, drift: !!m.hold || (jump && !c.held), brake: brake && !m.hold, item, fuel };
 }

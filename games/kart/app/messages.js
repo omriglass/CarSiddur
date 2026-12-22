@@ -138,6 +138,13 @@ export function react(ev) {
       glitter(c, mine ? 14 : 4, 1.6);
       if (mine) A.sfx.boost1?.();
     }
+    if (e.e === "vault") {
+      glitter(c, mine ? 50 : 12, 3);
+      if (mine) {
+        A.sfx.boost2();
+        feed("בדיוק בזמן!");
+      }
+    }
     if (e.e === "touch") {
       burst(c.x, 0.4, c.z, 14, [1, 0.85, 0.4], true);
       glitter(c, mine ? 40 : 10, 3.4);

@@ -52,12 +52,14 @@ const WAY = [
   ["12", 4.75, 4.6, FLOOR, "f"],
   ["12", 5.35, 5.7, FLOOR, "f"],
   ["12", 5.62, 6.85, FLOOR, "f"],
-  ["12", 5.64, 7.7, 0.24, "o", "loop"],
-  ["12", 5.64, 10.4, 0.24, "o", "loopEnd"],
-  ["12", 5.6, 11.3, 0.22, "o"],
-  ["", 276.55, 57.5, 0.2, "d"],
-  ["", 275.85, 56.3, 0.2, "d"],
-  ["", 275.68, 54.6, 0.22, "d"],
+  ["12", 5.64, 7.9, 0.24, "o"],
+  ["12", 5.64, 9.4, 0.23, "o"],
+  ["", 278.2, 57.84, 0.23, "o"], // first a wide bend, then the loop, and after it straight on into the house
+  ["", 277.13, 57.8, 0.22, "o"],
+  ["", 276.22, 57.18, 0.2, "o"],
+  ["", 275.82, 56.3, 0.22, "o"],
+  ["", 275.7, 55.8, 0.22, "o", "loop"],
+  ["", 275.4, 53.6, 0.24, "o", "loopEnd"],
   ["9-10", 11.7, -9.96, FLOOR, "f"],
   ["9-10", 11.75, -11.2, FLOOR, "f"],
   ["9-10", 12.25, -12.35, FLOOR, "f"],
@@ -94,12 +96,14 @@ const WAY = [
 ];
 // The short cut: from the deck of 13 past the house instead of through it, narrow, up a ramp and through a cardboard box, onto the road to the window of 12.
 const SHORT = [
-  [294.55, 50.4],
-  [293.95, 49.65],
-  [293.2, 48.95],
-  [292.1, 48.3],
-  [290.6, 47.75],
-  [289, 47.2],
+  [293.97, 49.77],
+  [293.7, 49.44],
+  [293.3, 49.04],
+  [292.8, 48.76],
+  [292.1, 48.55],
+  [291.2, 48.3],
+  [290.2, 47.95],
+  [289, 47.4],
   [287.6, 46.85],
   [286.4, 46.95],
   [285.55, 47.55],
@@ -118,7 +122,7 @@ export const TOYTRACK = {
   half: 5.4,
   verge: 1.4,
   pts: WAY.map(place),
-  cuts: [{ half: 3.9, verge: 0.4, from: 332, to: 738, line: SHORT.flatMap(toToy) }],
+  cuts: [{ half: 3.7, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
   way: WAY,
 };
 
@@ -152,7 +156,12 @@ export function toyTrees(T) {
       return d > CROWN[kind] * high + half * 0.6 || y > high * 1.05 + 0.05 || y + 0.9 < high * 0.2;
     });
   return NEVO.trees.map(([x, z, kind, tall]) => {
-    const high = hyp(x - TOWER[0], z - TOWER[1]) < 3.4 ? Math.min(tall, 2) : tall; // inside the spiral nothing stands before the view
+    const high =
+      hyp(x - TOWER[0], z - TOWER[1]) < 3.4
+        ? Math.min(tall, 2)
+        : hyp(x - TOWER[0], z - TOWER[1]) < 9
+          ? Math.min(tall, 3.6)
+          : tall; // inside the spiral and close to it nothing tall stands before the view
     if (clear(x, z, kind, high)) return [x, z, kind, high];
     const best = { cost: 1e9, tree: null };
     for (let size = 1; size > 0.3; size -= 0.05)
@@ -208,21 +217,25 @@ export function makeToy(T, cum) {
     return q <= edge ? before(q) : after(Math.max(q, landing));
   };
   T.edge = edge;
+  T.lip = edge - 15; // from here on is the right moment to press for the great jump
   // the short cut: as high as the road where it leaves it and comes back, and an even slope between
   for (const C of T.cuts) {
     const main = (p) =>
       T.high(T.pts.reduce((a, q) => (hyp(q.x - p.x, q.z - p.z) < hyp(a.x - p.x, a.z - p.z) ? q : a)).s);
     const free = C.pts.filter((p) => !p.gate);
     const [u, v] = [free[0].s, free.at(-1).s];
-    const deck = u + (v - u) * 0.3; // level as long as it lies on the deck
+    // level as long as it lies on the deck, where it looks like nothing but a gap in the edge of the road; the orange ramp begins behind it
+    const rim = toToy([290.1, 47.9]);
+    const deck = C.pts.reduce((a, q) => (hyp(q.x - rim[0], q.z - rim[1]) < hyp(a.x - rim[0], a.z - rim[1]) ? q : a)).s;
+    C.deck = deck;
     const K = C.pts.filter((p) => p.gate || p.s === u || p.s === v).map((p) => [p.s, main(p)]);
     K.push([deck, main(free[0])]);
     C.high = smooth(K.sort((a, b) => a[0] - b[0]));
-    C.box = { a: deck + 6, b: deck + 34 }; // the cardboard box
+    C.box = { a: deck + 10, b: deck + 36 }; // the cardboard box
   }
   T.kind = (s) => {
     const q = T.wrap(s);
-    if (q > L) return "o";
+    if (q > L) return q < T.cuts[0].deck ? "d" : "o";
     let k = 0;
     while (k < WAY.length - 1 && at(k + 1) <= q) k++;
     return WAY[k][4];
@@ -267,9 +280,7 @@ export function makeToy(T, cum) {
   // orange strips with arrows: whoever drives over one is thrown on
   T.pads = [
     // the long way through 13 is the fast one, so that the short cut does not win every race
-    { s: at(markAt("start") + 8) - 4, long: 9 },
     { s: at(markAt("start") + 14) + 4, long: 9 },
-    { s: S("loop") - 17, long: 9 },
     { s: S("climb") + 6, long: 9 },
     { s: S("climb") + 120, long: 9 },
     { s: S("slide") + 8, long: 9 },

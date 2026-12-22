@@ -145,7 +145,7 @@ function layCrates(R) {
   R.gold = rows.map(() => Math.floor(r() * across.length));
   if (T.loop)
     for (const b of R.boxes)
-      if (T.inLoop(b.s) || T.inLoop(b.s + 12) || T.inLoop(b.s - 12)) Object.assign(b, T.on(T.loop.b + 34, b.d));
+      if (T.inLoop(b.s) || T.inLoop(b.s + 12) || T.inLoop(b.s - 12)) Object.assign(b, T.on(T.loop.b + 52, b.d));
   if (T.glass)
     for (const b of R.boxes)
       if (b.s > T.glass.a - 20 && b.s < T.glass.b + 40) Object.assign(b, T.on(T.glass.a - 60, b.d)); // on the glass one looks at the view
@@ -167,7 +167,7 @@ function layCans(R) {
   if (T.loop)
     R.cans = R.cans.filter(
       (b) =>
-        !(b.s > T.loop.a - 24 && b.s < T.loop.b + 12) &&
+        !(b.s > T.loop.a - 24 && b.s < T.loop.b + 30) &&
         !(b.s > T.edge - 10 && b.s < T.edge + 60) &&
         !(b.s > T.glass.a && b.s < T.glass.b + 20),
     );

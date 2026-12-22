@@ -95,11 +95,19 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
       R.hole = null;
       R.rush = 0;
       env.land = !!scene;
+      // where there is something to see all round, the camera goes slowly round it, after the cars have landed
+      const round = w?.round ? (Math.max(0, t - 4) ** 2 / (Math.max(0, t - 4) + 3)) * 0.14 : 0;
+      const [cr, sr] = [Math.cos(round), Math.sin(round)];
+      const seen = ([x, y, z]) => spot([x * cr + z * sr, y, z * cr - x * sr]);
       R.begin(
         {
-          pos: spot([1.2 + sway, (scene ? 2.5 : 2.1) + (1 - ease) * 4, 15.5 + (1 - ease) * 7]),
-          target: spot([2.4, scene ? 2.2 : 1.75, 0]),
-          fov: 0.52,
+          pos: seen([
+            1.2 + sway,
+            (scene ? 2.5 : 2.1) + (w?.round ? 1.6 : 0) + (1 - ease) * 4,
+            (w?.round ? 17 : 15.5) + (1 - ease) * 7,
+          ]),
+          target: seen([2.4, (scene ? 2.2 : 1.75) + (w?.round ? 0.5 : 0), 0]),
+          fov: w?.round ? 0.6 : 0.52,
         },
         env,
       );
@@ -142,15 +150,17 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
           tint: n === 0 ? [1, 1, 1] : n === 1 ? [0.85, 1.05, 1.5] : [0.95, 0.75, 0.72],
           gloss: 1,
         });
-        put(plate, {
-          x,
-          y: (h - 0.13) / 2 + 0.02,
-          z: 2.36,
-          s: n === 0 ? 1.25 : n === 1 ? 0.92 : 0.6,
-          paint: nums[n],
-          tint: [0.17, 0.19, 0.215],
-          gloss: 0.4,
-        });
+        for (const e of w?.round ? [1, -1] : [1])
+          put(plate, {
+            x,
+            y: (h - 0.13) / 2 + 0.02,
+            z: 2.36 * e,
+            yaw: e > 0 ? 0 : Math.PI,
+            s: n === 0 ? 1.25 : n === 1 ? 0.92 : 0.6,
+            paint: nums[n],
+            tint: [0.17, 0.19, 0.215],
+            gloss: 0.4,
+          });
       });
       for (const c of cars)
         if (c.show) {

@@ -9,7 +9,7 @@ import { TOY, fromToy, toToy, toyTrees } from "../race/toy.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { COLOR, CREAM, STEEL, W, WOOD, dice, makeKit } from "./kit.js";
-import { extra, heater, heaters, roofs, roofTop, skinOf } from "./nevohouse.js";
+import { extra, heater, heaters, roofs, roofSpan, roofTop, skinOf } from "./nevohouse.js";
 import { BITS, BRIGHT, babySwing } from "./toybits.js";
 import { GROUND, aroundHouses, buildAround, groundTone, skyline } from "./around.js";
 import { ears } from "./land.js";
@@ -597,9 +597,8 @@ export function buildToy(R, T, photos, shared) {
       const [dx, dz] = [a - q.at[0], b - q.at[1]];
       const [x, y] = [dx * Math.cos(r) - dz * Math.sin(r), dx * Math.sin(r) + dz * Math.cos(r)];
       for (const f of q.roofs) {
-        const [x0, y0, x1, y1] = f.rect;
-        const o = f.overhang ?? 0.45;
-        if (x < x0 - o || x > x1 + o || y < y0 - o || y > y1 + o) continue;
+        const [x0, y0, x1, y1] = roofSpan(f);
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
         const t = roofTop(q, f, x, y);
         if (t < road) top = Math.max(top, t);
       }
@@ -757,8 +756,10 @@ export function buildToy(R, T, photos, shared) {
     } else if (kind === "v") {
       // it stands on thin rods of steel
       if (i % 20 === 5)
-        for (const e of [-1]) {
+        for (const e of [-1, 1]) {
           const [x, , z] = at(p, e * (h - 0.2));
+          // only on one side, where no part of the track lies below
+          if (WAYS.some((o) => p.y - o.y > 8 && hyp(o.x - x, o.z - z) < T.def.half + 1.5)) continue;
           const [m, n] = fromToy(x, z);
           K.mb = out;
           bar(
@@ -767,6 +768,7 @@ export function buildToy(R, T, photos, shared) {
             0.035,
             [0.85, 0.95, 1],
           );
+          break;
         }
     } else
       for (const e of e2) {
@@ -837,8 +839,8 @@ export function buildToy(R, T, photos, shared) {
           );
         }
       }
-    // where it runs on a floor or in the grass: a strip of white tape along the middle
-    if (kind !== "o" && kind !== "v" && i % 4 < 2)
+    // where it runs on a floor or in the grass (not on the short cut: that one is no road at first sight): a strip of white tape along the middle
+    if (!p.cut && kind !== "o" && kind !== "v" && i % 4 < 2)
       raw(
         flat,
         [at(p, -0.22, 0.06), at(p, 0.22, 0.06), at(q, 0.22, 0.06), at(q, -0.22, 0.06)],
@@ -851,7 +853,7 @@ export function buildToy(R, T, photos, shared) {
     if (kind === "e")
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.8, 0.82, 0.84]);
   }
-  // over the short cut stands a cardboard box without ends, and where it begins an arrow
+  // over the short cut stands a cardboard box without ends
   for (const C of T.cuts) {
     const m = (s) => {
       const q = T.on(s);
@@ -897,8 +899,6 @@ export function buildToy(R, T, photos, shared) {
       raw(mb, [at(a, -w, tall), at(a, w, tall), at(b, w, tall), at(b, -w, tall)], [0, -1, 0], "plain", dark);
       raw(mb, [at(a, -0.9, tall + 0.18), at(a, 0.9, tall + 0.18), at(b, 0.9, tall + 0.18), at(b, -0.9, tall + 0.18)], UP, "plain", [0.88, 0.78, 0.55]); // prettier-ignore
     }
-    const [a, b] = [m(C.gate1 - 14), m(C.gate1 - 5)];
-    raw(cellAt(a.x, a.z).flat, [at(a, -2.6, 0.12), at(a, 2.6, 0.12), at(b, 2.6, 0.12), at(b, -2.6, 0.12)], UP, "arrow", [1.2, 1.2, 1.2]); // prettier-ignore
   }
   // strips that push, the line, and the gate of two crayons
   for (const o of T.pads)
@@ -916,6 +916,18 @@ export function buildToy(R, T, photos, shared) {
         [1.2, 1.2, 1.2],
       );
     }
+  // the end of the roof: whoever presses the button on this stripe leaps with a push
+  for (let k = 0; k < 6; k++) {
+    const [a, b] = [k, k + 1].map((u) => {
+      const q = T.on(T.lip + ((T.edge - 0.6 - T.lip) * u) / 6);
+      return { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th) };
+    });
+    for (let c = 0; c < 6; c++) {
+      const [u, v] = [c, c + 1].map((n) => -T.def.half + (n * T.def.half) / 3);
+      const col = (k + c) % 2 ? [0.3, 1.1, 0.45] : [1, 1, 0.95];
+      raw(cellAt(a.x, a.z).flat, [at(a, u, 0.09), at(a, v, 0.09), at(b, v, 0.09), at(b, u, 0.09)], UP, "plain", col);
+    }
+  }
   const S0 = { ...T.on(0), rx: -Math.cos(T.on(0).th), rz: Math.sin(T.on(0).th), s: 0 };
   {
     const n = 10;
@@ -1214,7 +1226,7 @@ export function buildToy(R, T, photos, shared) {
       const P = plans["13-15"];
       const [x, z] = toToy(P(7.1, -1.1));
       const [u, v] = toToy(P(7.1, 0));
-      return { x, z, y: 0.3 * TOY, th: Math.atan2(u - x, v - z) + Math.PI }; // the lawn is behind it
+      return { x, z, y: 0.3 * TOY, round: true, th: Math.atan2(u - x, v - z) + Math.PI }; // the lawn is behind it
     })(),
     box: box2,
     stats: { vertices: count, chunks: cells.size, trees: NEVO.trees.length, byName: {} },

@@ -106,7 +106,7 @@ function toyCamera(dt, c, K, back, sh) {
   soft("film", c.air > 2 && c.s > T.leap.a && c.s < T.leap.b ? 1 : 0, c.air > 2 ? 5 : 3.2);
   T.eye = T.high(c.s);
   env.far = lerp(1500, 7000, soft("haze", clamp((T.eye - 45) / 60, 0, 1), 1.5));
-  const swing = K.film * 1.75;
+  const swing = K.film * -1.75; // from the side of the garden, so that one looks at the houses and the grass
   const far = back + K.view * 5 + K.film * 9;
   const shake = () => (Math.random() - 0.5) * sh;
   // on the glass one looks across the inside of the bend, over the roofs, with the head a little on that side
@@ -128,11 +128,11 @@ function toyCamera(dt, c, K, back, sh) {
   const mid = T.on((a + b) / 2);
   const w = K.loop * K.loop * (3 - 2 * K.loop);
   const mix = (p, q) => p.map((v, i) => lerp(v, q[i], w));
-  const [sx, sz] = [Math.cos(mid.th), -Math.sin(mid.th)];
+  const [sx, sz] = [-Math.cos(mid.th), Math.sin(mid.th)]; // from the right: the courtyard
   const high = T.high(mid.s) + r;
   const beside = {
-    pos: [mid.x + sx * 37 - Math.sin(mid.th) * 10, high - 3, mid.z + sz * 37 - Math.cos(mid.th) * 10],
-    target: [mid.x, high - 1, mid.z],
+    pos: [mid.x + sx * 41 - Math.sin(mid.th) * 10, high - 3, mid.z + sz * 41 - Math.cos(mid.th) * 10],
+    target: [mid.x, high + 1, mid.z],
   };
   return {
     free: true,

@@ -263,6 +263,14 @@ export function extra({ face, tiled, box, bar }, V, e, F0) {
 }
 
 /** Height of a roof of a house at a place of its plan. */
+/** What a roof really covers, its overhangs counted: [x0, y0, x1, y1] in the plan of its house. */
+export function roofSpan(r) {
+  const [x0, y0, x1, y1] = r.rect;
+  const over = r.overhang ?? 0.45;
+  const [dx, dy] = r.down || [0, 0];
+  const at = (d) => (d > 0 ? (r.ov_down ?? over) : d < 0 ? (r.ov_up ?? over) : over);
+  return [x0 - at(-dx), y0 - at(-dy), x1 + at(dx), y1 + at(dy)];
+}
 export function roofTop(h, r, x, y) {
   const [x0, y0, x1, y1] = r.rect;
   const base = h.floor + (r.h || h.high);
