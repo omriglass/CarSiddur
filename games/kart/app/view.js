@@ -18,6 +18,7 @@ import { FLY, LAB } from "./services.js";
 import { nextRing } from "./pace.js";
 import { skid, burst } from "./particles.js";
 import { dash, ghostAt } from "./rounds.js";
+import { drawPieces, pieceShadows, stepDamage } from "./damage.js";
 
 function drawPodium(dt, aside) {
   for (const n of POD.draw(dt)) {
@@ -199,9 +200,10 @@ function pose(c, i, dt) {
       spin: vis.spin,
       t: G.t + i,
       wind: clamp(c.v / 30, 0, 1.3),
-      far: far > 34,
+      far: far > 27,
       dirt: clamp(c.mud / 1.2, 0, 1),
       door: vis.door,
+      dmg: vis.dmg,
     }),
     c.inside ? emerge(vis.pose) : vis.pose
   );
@@ -521,6 +523,7 @@ export function draw(dt, cam = G.tv) {
   R.rush = clamp((me.v - full) / 26, 0, 0.5) + 0.45 * G.haste + (G.vis[race.me].glide ? 0.5 : 0);
   if (cam) R.rush *= 0.4;
   R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env);
+  stepDamage(dt || 0);
   const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean);
   if (R.fx >= 3) {
     R.mirror(true);
@@ -546,6 +549,7 @@ export function draw(dt, cam = G.tv) {
   R.shadows(true);
   for (const p of P)
     if (p.dist < 120 && Math.abs(p.tilt) < 0.12) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.6, both: true });
+  pieceShadows();
   scene.shadows();
   THINGS.shadows(race, hazards);
   FXS.shadows(cars, hazards);
@@ -558,6 +562,7 @@ export function draw(dt, cam = G.tv) {
     toyLights(race, me);
   }
   THINGS.lying(race, hazards);
+  drawPieces();
   for (const p of P) drawCarModel(R, p.m, p);
   FXS.solids(cars, hazards, minis);
   ROADSIDE.solids();

@@ -326,6 +326,17 @@ export const sfx = {
     play("glass", 0.35, 1, 0.06);
     thump(55, 0.4, 0.6);
   },
+  crack: () => play("glass", 0.3, 1.5),
+  shatter: () => {
+    play("glass", 0.75, 0.95);
+    play("glass", 0.4, 1.4, 0.05);
+  },
+  /** Sheet metal: a part comes loose, or falls off. */
+  clank: (f = 1) => {
+    play("crash2", 0.4 * f, 0.75);
+    play("can", 0.45 * f, 0.6, 0.07);
+    if (f > 0.8) play("can", 0.3, 0.8, 0.5);
+  },
   saved: () => {
     play("crash2", 0.35, 1.5);
     bell(740, 0.4, 0.2);

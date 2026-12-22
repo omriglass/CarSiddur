@@ -665,3 +665,19 @@ household fences elsewhere).
   really there (`roofSpan`), and no rod stands on the glass below. The tall pine by the spiral is small.
 - **3.5: no loop any more** (owner: "it doesn't work well"). In the courtyard there is one wide bend from house 12 into house 9; everything above about a loop is history.
 - **Open:** how it feels on a phone; the speed there; the TV's cameras do not know heights yet; whether the balance of the cars matters here (סילביה and טוסיה win more often).
+
+## 18. Version 3.6 (2026-12-22): better cars, and damage
+
+**Asked by the owner:** cars that look better; damage (doors, bumpers, windows, mirrors) that is only for the eye, with a switch in the main menu; Tosia's tailgate opens and things fall
+out, only right after it breaks; empty child seats in some cars.
+
+- **The shapes and paintings are the old ones** (§5.1). What is new is worked out from them (`engine/carparts.js`): every colour of a painter says what the spot is made of (glass, rough
+  plastic, lacquer, lamp, chrome) and how high it lies, so joints and creases catch the light. A new colour in a car spec therefore also chooses a material (`substance`, `relief`).
+- **Real windows:** cabin with seats, dashboard, a driver, and child seats in the 2008, Focus, Combo, Tiggo and both Méganes. Wheels with rounded tyres, open spokes and brake discs; shaped
+  mirrors; linings in the wheel arches. Cars far away, and all of them on the lowest effect level, are drawn with dark glass and no cabin.
+- **Damage** (`app/damage.js`): the rules know nothing of it. From the events (`knock`, `bump`, `hit`, `touch`) each of six zones collects load; at fixed loads (`YIELD`, a little different for
+  every car) something cracks, hangs, falls off. Up to five dents a car are pushed in by the shader. Which spot belongs to which part stands in a small picture made from `DOORS`. Parts that fell
+  off lie about for 11 s. Every phone and TV works it out for itself, so two screens can differ. The cars stand on the podium as they arrived.
+- **Tosia:** a hit from behind opens her tailgate, once in a race; spare wheel, boxes, toolbox, tools, triangle and blanket fall out in the next two seconds.
+- **Switch:** "נזקים" in the main menu, on by default, remembered on the phone.
+- **Cost:** building all seven models takes about a second longer on a slow phone; drawing about the same number of triangles. To be judged on a real phone.

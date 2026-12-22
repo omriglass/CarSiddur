@@ -14,6 +14,7 @@ import { leave, LESSON, startLesson } from "./tutorial.js";
 import { VERSION } from "./version.js";
 import { setMode, start } from "./rounds.js";
 import { say } from "./messages.js";
+import { DAMAGE, setDamage } from "./damage.js";
 import { ICON, SHOW, n8 } from "./view.js";
 
 Object.assign(ui, { menu, help, pick, go, roomUi });
@@ -119,6 +120,15 @@ $("again").onclick = () => {
 };
 $("back").onclick = menu;
 $("quit").onclick = menu;
+const damageUi = () => {
+  $("damageBtn").classList.toggle("off", !DAMAGE.on);
+  $("damageBtn").setAttribute("aria-pressed", DAMAGE.on);
+};
+$("damageBtn").onclick = () => {
+  setDamage(!DAMAGE.on);
+  damageUi();
+};
+damageUi();
 $("mute").onclick = () => {
   A.unlock();
   A.setMuted(!A.isMuted());

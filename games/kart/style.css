@@ -745,6 +745,25 @@ button:active {
 .starts .go {
   white-space: nowrap;
 }
+/* on: a green lamp in the button; off: grey and struck through */
+#damageBtn::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: #5fe07a;
+  box-shadow: 0 0 7px #5fe07a;
+}
+#damageBtn.off {
+  color: #9aa3a8;
+  text-decoration: line-through;
+}
+#damageBtn.off::before {
+  background: #59626a;
+  box-shadow: none;
+}
 #mute svg {
   width: 22px;
   height: 22px;

@@ -18,6 +18,7 @@ export const MAT = {
   bubble: 9,
   cast: 10,
   land: 11,
+  car: 12,
 };
 export const SUN = norm([0.8, 0.5, 0.47]); // what lights things: a little higher than the sun one sees, so that shadows are not endless
 const LOW_SUN = norm([0.8, 0.1, 0.47]); // where the sun of the photograph stands
@@ -329,12 +330,27 @@ export function createRenderer(canvas, photos, post = true) {
     }
     return raw;
   };
-  R.upload = (mb) => {
+  const store = (raw, count) => {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, pack(mb.v), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, raw, gl.STATIC_DRAW);
     R.lastMesh = null;
-    return { buf, count: mb.v.length };
+    return { buf, count };
+  };
+  R.upload = (mb) => store(pack(mb.v), mb.v.length);
+  /** A mesh, and a way to make others out of some of its triangles without packing them again: share.part(list of triangles). */
+  R.share = (mb) => {
+    const raw = pack(mb.v);
+    const all = new Uint8Array(raw);
+    const T3 = BYTES * 3;
+    return {
+      whole: store(raw, mb.v.length),
+      part(list) {
+        const out = new Uint8Array(list.length * T3);
+        list.forEach((i, k) => out.set(all.subarray(i * T3, (i + 1) * T3), k * T3));
+        return store(out, list.length * 3);
+      },
+    };
   };
   R.free = (m) => {
     if (m?.buf) gl.deleteBuffer(m.buf);
@@ -353,26 +369,29 @@ export function createRenderer(canvas, photos, post = true) {
     gl.bufferSubData(gl.ARRAY_BUFFER, at * BYTES, pack(v));
     R.lastMesh = null;
   };
-  R.texture = (picture, pre = false, repeat = false, mips = true) => {
-    // width and height must be powers of two
+  const an = gl.getExtension("EXT_texture_filter_anisotropic"); // asked once: every question makes the graphics card wait
+  const SHARP = an && {
+    name: an.TEXTURE_MAX_ANISOTROPY_EXT,
+    most: Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+  };
+  /** exact: no colour between two pixels (numbers, not a picture) */
+  R.texture = (picture, pre = false, repeat = false, mips = true, exact = false) => {
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      exact ? gl.NEAREST : mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, exact ? gl.NEAREST : gl.LINEAR);
     const w = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
-    const an = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (an && mips && repeat)
-      gl.texParameterf(
-        gl.TEXTURE_2D,
-        an.TEXTURE_MAX_ANISOTROPY_EXT,
-        Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
-      );
+    if (mips && SHARP) gl.texParameterf(gl.TEXTURE_2D, SHARP.name, SHARP.most);
     return t;
   };
   /** The ground of a real place: { nx, nz, step, x0, z0, h: heights in metres }, and the picture of the map with the box it covers. null = flat again.
@@ -487,7 +506,18 @@ export function createRenderer(canvas, photos, post = true) {
     return R.upload(mb);
   };
   // what never changes stays bound: unit 0 is for the mesh's own picture
-  const UNIT = { uNoise: 1, uAsph: 2, uGrass: 3, uGreen: 4, uGravel: 5, uSoil: 6, uSky: 7, uEnv: 8 },
+  const UNIT = {
+      uNoise: 1,
+      uAsph: 2,
+      uGrass: 3,
+      uGreen: 4,
+      uGravel: 5,
+      uSoil: 6,
+      uSky: 7,
+      uEnv: 8,
+      uMatl: 14,
+      uPart: 15,
+    },
     made = { uNoise: R.texture(noisePicture(), false, true) };
   for (const [u, p] of [
     ["uAsph", "asphalt"],
@@ -501,6 +531,7 @@ export function createRenderer(canvas, photos, post = true) {
   made.uEnv = R.texture(envPicture(photos.sky), false, true, false);
   gl.activeTexture(gl.TEXTURE7);
   for (const [u, i] of Object.entries(UNIT)) {
+    if (!made[u]) continue; // of each car its own
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, made[u]);
   }
@@ -797,6 +828,27 @@ export function createRenderer(canvas, photos, post = true) {
       return U;
     };
   /** o: x, y, z, yaw, roll, pitch, s or sx/sy/sz, tint, alpha, gloss, mat (from MAT), tex, wave, dirt, add (glows: light is added), half (of a road), haze (its own distance of mist), loose (not lifted by the ground). paint = short for a painted car body. */
+  const WHOLE = [0, 0, 0, 0];
+  const NO_DENTS = new Float32Array(20);
+  /** What a car wears: its pictures (skin = { matl, part }), pass (see the shader), only (one part), and dmg = { L, R, M, W, dents } of what is broken. */
+  const wear = (U, skin, o) => {
+    if (R.skin !== skin) {
+      R.skin = skin;
+      gl.activeTexture(gl.TEXTURE14);
+      gl.bindTexture(gl.TEXTURE_2D, skin.matl);
+      gl.activeTexture(gl.TEXTURE15);
+      gl.bindTexture(gl.TEXTURE_2D, skin.part);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    const d = o.dmg;
+    gl.uniform1f(U.uPass, o.pass || 0);
+    gl.uniform1f(U.uOnly, o.only || 0);
+    gl.uniform4fv(U.uGoneL, d?.L || WHOLE);
+    gl.uniform4fv(U.uGoneR, d?.R || WHOLE);
+    gl.uniform4fv(U.uGoneM, d?.M || WHOLE);
+    gl.uniform4fv(U.uGoneW, d?.W || WHOLE);
+    gl.uniform4fv(U["uDent[0]"], d?.dents || NO_DENTS);
+  };
   R.draw = (m, o = {}) => {
     if (!m.count) return;
     const mat = o.mat || (o.paint ? MAT.paint : 0),
@@ -829,6 +881,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform1f(U.uHalf, o.half || env.half || 8);
     gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);
     if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (mat === MAT.car) wear(U, o.skin, o);
     gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
     if (flat || o.clear) gl.depthMask(false);
     if (o.both || leaf) gl.disable(gl.CULL_FACE);

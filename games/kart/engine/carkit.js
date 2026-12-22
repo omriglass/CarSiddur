@@ -2,7 +2,18 @@
 // A spec gives measured curves along the car (heights and half-widths, in metres, at positions traced in pixels from a side
 // view) and paints windows, lamps and gaps on side / top / front / rear views in the pixels of the reference drawing. The kit
 // lofts a smooth body through cross-sections, cuts the wheel arches and projects the paint on it. Model: metres, nose at +z.
-import { MB, rgb } from "./gl.js";
+import { MAT, MB, rgb } from "./gl.js";
+import {
+  PART,
+  buildArches,
+  buildBones,
+  buildCabin,
+  buildMirror,
+  buildWheel,
+  describeCar,
+  doorsOf,
+  paintSwatches,
+} from "./carparts.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
 export function curve(P) {
@@ -47,12 +58,20 @@ const BOX = {
   wheel: [600, 606, 260, 260],
 };
 
-/** The painted picture. Every painter draws in the pixel coordinates of its own reference view. */
-export function paintCar(spec, doc = document) {
-  const c = doc.createElement("canvas");
-  c.width = c.height = SZ;
+/**
+ * The painted picture. Every painter draws in the pixel coordinates of its own reference view.
+ * wrap: a ctx that changes the colours on the way (see describeCar); base: a colour under everything; q: sharper than 1024 pixels.
+ */
+export function paintCar(spec, wrap = null, base = null, q = 1) {
+  const c = document.createElement("canvas");
+  c.width = c.height = Math.round(SZ * q);
   const g = c.getContext("2d"),
     V = spec.views;
+  g.scale(q, q);
+  if (base) {
+    g.fillStyle = base;
+    g.fillRect(0, 0, SZ, SZ);
+  }
   // the half views are painted once more mirrored, a few pixels over the middle, so that no seam shows there
   const view = (name, x0, y0, w, h, draw, up) => {
     const [bx, by, bw, bh] = BOX[name],
@@ -77,7 +96,7 @@ export function paintCar(spec, doc = document) {
         g.translate(-x0, h);
         g.scale(1, -1);
       } else g.translate(-x0, -y0);
-      draw(g);
+      draw(wrap ? wrap(g, name) : g);
       g.restore();
     }
     g.restore();
@@ -90,6 +109,7 @@ export function paintCar(spec, doc = document) {
   view("front", f.cx, f.ground - f.h, spec.halfW * f.k, f.h, spec.paint.front, f.up);
   view("rear", r.cx, r.ground - r.h, spec.halfW * r.k, r.h, spec.paint.rear, r.up);
   view("wheel", -1, -1, 2, 2, spec.paint.wheel);
+  if (!wrap && !base) paintSwatches(g, BOX.wheel);
   return c;
 }
 
@@ -161,8 +181,19 @@ function buildDoor(R, spec, mb, zOf) {
     [r0, r1, floor] = D.room,
     a = zOf(r0),
     b = zOf(r1);
-  room.box(0, floor - 0.05, (a + b) / 2, spec.halfW * 0.84, 0.05, (a - b) / 2, rgb(0x24272c));
-  if (D.kind === "boot") room.box(0, floor, a, spec.halfW * 0.82, 0.55, 0.06, rgb(0x2b2e34));
+  room.box(
+    0,
+    floor - 0.05,
+    (a + b) / 2,
+    spec.halfW * (D.kind === "boot" ? 0.7 : 0.84),
+    0.05,
+    (a - b) / 2,
+    rgb(0x24272c),
+  );
+  // the wheels stand up into the boot on both sides
+  if (D.kind === "boot")
+    for (const e of [-1, 1])
+      room.box(e * spec.halfW * 0.78, floor - 0.2, zOf(spec.axles[1]), spec.halfW * 0.17, spec.arch.y + spec.arch.r + 0.23 - floor, spec.arch.r + 0.04, rgb(0x1b1d21)); // prettier-ignore
   return {
     kind: D.kind,
     slide: D.slide || 0,
@@ -348,22 +379,139 @@ export function buildBody(spec, far = false) {
   return { mb, L, zOf, F };
 }
 
+/** Turned as the shader turns things: first pitch, then roll, then yaw. */
+export function turned([x, y, z], { yaw = 0, pitch = 0, roll = 0 }) {
+  const [cp, sp, cr, sr, c, s] = [
+    Math.cos(pitch),
+    Math.sin(pitch),
+    Math.cos(roll),
+    Math.sin(roll),
+    Math.cos(yaw),
+    Math.sin(yaw),
+  ];
+  const [b, d] = [y * cp - z * sp, y * sp + z * cp];
+  const [u, v] = [x * cr - b * sr, x * sr + b * cr];
+  return [u * c + d * s, v, -u * s + d * c];
+}
+/** Every triangle looks the way its normals say. */
+function orient(mb) {
+  const { v } = mb;
+  for (let i = 0; i < v.length; i += 3) {
+    const [a, b, c] = [v[i], v[i + 1], v[i + 2]];
+    const p = [0, 1, 2].map((k) => b.p[k] - a.p[k]);
+    const q = [0, 1, 2].map((k) => c.p[k] - a.p[k]);
+    const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    if ([0, 1, 2].reduce((s, k) => s + n[k] * (a.n[k] + b.n[k] + c.n[k]), 0) < 0) [v[i + 1], v[i + 2]] = [c, b];
+  }
+  return mb;
+}
+const flipped = (mb) => {
+  const m = new MB();
+  m.v = mb.v.map((q) => ({ ...q, p: [-q.p[0], q.p[1], q.p[2]], n: [-q.n[0], q.n[1], q.n[2]] }));
+  return m;
+};
+/** For every triangle of a body: which parts it touches, as bits (1 << number), and bit 0 when it touches glass. */
+function sortOut(v, matter, parts) {
+  const out = new Uint8Array(v.length / 3);
+  const N = 4;
+  for (let i = 0; i < v.length; i += 3) {
+    const [a, b, c] = [v[i].u, v[i + 1].u, v[i + 2].u];
+    let bits = 0;
+    for (let p = 0; p <= N; p++)
+      for (let q = 0; p + q <= N; q++) {
+        const [k, l, m] = [p / N, q / N, (N - p - q) / N];
+        const x = Math.min(SZ - 1, ((a[0] * k + b[0] * l + c[0] * m) * SZ) | 0);
+        const y = Math.min(SZ - 1, ((a[1] * k + b[1] * l + c[1] * m) * SZ) | 0);
+        const o = (y * SZ + x) * 4;
+        if (matter[o] > 100) bits |= 1;
+        if (parts[o]) bits |= 1 << Math.round(parts[o] / 40);
+      }
+    out[i / 3] = bits;
+  }
+  return out;
+}
+const picked = (bits, is) => {
+  const L = [];
+  for (let i = 0; i < bits.length; i++) if (is(bits[i], i)) L.push(i);
+  return L;
+};
+/** The parts of a body that can come off, each with the place it hangs from. */
+function buildPieces(share, bits, spec, mb, zOf, F) {
+  const D = doorsOf(spec);
+  const V = spec.views.side;
+  const at = (cm) => zOf(V.x0 + (cm / 100) * V.k);
+  const W = spec.halfW;
+  const list = {
+    doorFL: [PART.doorF, 1, [W * 0.96, 0.6, at(D.a[2][0])]],
+    doorFR: [PART.doorF, -1, [-W * 0.96, 0.6, at(D.a[2][0])]],
+    doorRL: [PART.doorR, 1, [W * 0.96, 0.6, at(D.b[2][0])]],
+    doorRR: [PART.doorR, -1, [-W * 0.96, 0.6, at(D.b[2][0])]],
+    bumperF: [PART.bumperF, 0, [W * 0.8, D.front / 100, at(40)]],
+    bumperR: [PART.bumperR, 0, [W * 0.8, D.rear / 100, at((V.w / V.k) * 100 - 30)]],
+    bonnet: [PART.bonnet, 0, [0, F.top(V.x0 + (D.bonnet / 100) * V.k), at(D.bonnet)]],
+  };
+  const out = {};
+  for (const [k, [id, side, hinge]] of Object.entries(list)) {
+    const T3 = picked(bits, (q, i) => q & (1 << id) && (!side || mb.v[i * 3].p[0] * side + mb.v[i * 3 + 1].p[0] * side > 0)); // prettier-ignore
+    const lo = [9, 9, 9];
+    const hi = [-9, -9, -9];
+    for (const i of T3)
+      for (let q = i * 3; q < i * 3 + 3; q++)
+        for (let n = 0; n < 3; n++) {
+          lo[n] = Math.min(lo[n], mb.v[q].p[n]);
+          hi[n] = Math.max(hi[n], mb.v[q].p[n]);
+        }
+    out[k] = { id, mesh: share.part(T3), hinge, mid: lo.map((v, n) => (v + hi[n]) / 2) };
+  }
+  return out;
+}
+
+/** The body and everything on it; two cars of one model share it. */
+const BUILT = new Map();
 export function buildCarModel(R, spec, name) {
+  if (!BUILT.has(spec)) BUILT.set(spec, buildShape(R, spec));
+  const g = plateOf(name);
+  return { ...BUILT.get(spec), name: R.texture(g, true) };
+}
+/** The number plate carries the car's name. */
+function plateOf(name) {
+  const pc = document.createElement("canvas");
+  pc.width = 256;
+  pc.height = 64;
+  const g = pc.getContext("2d");
+  g.fillStyle = "#f5c518";
+  g.fillRect(0, 0, 256, 64);
+  g.strokeStyle = "#1a1a1a";
+  g.lineWidth = 5;
+  g.strokeRect(3, 3, 250, 58);
+  g.fillStyle = "#1a1a1a";
+  g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.direction = "rtl";
+  g.fillText(name, 128, 35);
+  return pc;
+}
+function buildShape(R, spec) {
   const { mb, zOf, F } = buildBody(spec),
     K = spec.views.side.k,
     w = spec.wheel,
     dark = rgb(0x17181b),
     W = [1, 1, 1];
   const under = new MB(),
-    tint = new MB(),
     wheel = new MB(),
     zs = spec.axles.map(zOf);
+  const { mats, matter, parts } = describeCar(spec, paintCar, BOX, SZ);
+  const bits = sortOut(mb.v, matter, parts.data);
+  const share = R.share(mb);
+  const mirror = orient(buildMirror(spec, BOX, SZ));
   const len = zs[0] - zs[1],
     mid = (zs[0] + zs[1]) / 2,
-    iw = spec.track / 2 - w.w / 2 - 0.03;
-  for (const z of zs) under.box(0, 0.17, z, iw, 0.62, spec.arch.r + 0.04, dark);
+    iw = spec.track / 2 - w.w / 2 - 0.05;
+  for (const z of zs) under.box(0, 0.17, z, iw - 0.01, 0.5, spec.arch.r + 0.04, dark);
   under.box(0, 0.17, mid, spec.halfW * 0.9, F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1, len / 2, dark);
   under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + 0.55, dark);
+  buildArches(spec, zOf, under);
   if (spec.rails) {
     // roof bars, following the roof
     const { from, to, half, color, lift = 0.035 } = spec.rails,
@@ -396,22 +544,6 @@ export function buildCarModel(R, spec, name) {
     under.box(0, 0.33, z - 0.05, 0.05, 0.05, 0.2, dark);
     under.box(0, 0.37, z - 0.13, 0.035, 0.08, 0.035, dark);
     under.sphere(0, 0.43, z - 0.13, 0.04, 0.04, 0.04, rgb(0xb9bfc4), 8, 6);
-  }
-  for (const s of [-1, 1]) {
-    const [mx, my, mz] = spec.mirror(zOf);
-    (spec.mirrorColor ? under : tint).sphere(
-      s * mx,
-      my,
-      mz,
-      0.125,
-      0.085,
-      0.07,
-      spec.mirrorColor ? rgb(spec.mirrorColor) : W,
-      8,
-      5,
-    );
-    under.box(s * (mx - 0.13), my - 0.07, mz, 0.1, 0.03, 0.03, dark);
-    under.box(s * mx, my - 0.055, mz - 0.062, 0.1, 0.11, 0.012, rgb(0x8fa3ae));
   }
   // wheel: tyre and a painted face on both sides; axis along x
   const seg = 20,
@@ -451,22 +583,6 @@ export function buildCarModel(R, spec, name) {
       ];
     wheel.v.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   }
-  // the number plate carries the car's name
-  const pc = document.createElement("canvas");
-  pc.width = 256;
-  pc.height = 64;
-  const g = pc.getContext("2d");
-  g.fillStyle = "#f5c518";
-  g.fillRect(0, 0, 256, 64);
-  g.strokeStyle = "#1a1a1a";
-  g.lineWidth = 5;
-  g.strokeRect(3, 3, 250, 58);
-  g.fillStyle = "#1a1a1a";
-  g.font = '800 46px "Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif';
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.direction = "rtl";
-  g.fillText(name, 128, 35);
   // flag on the left rear window: a pole, cloth that the shader waves, and gold tassels for flags that have them
   const pole = new MB();
   pole.cyl(0, 0.27, 0, 0.011, 0.54, rgb(0xf4f2ea), "y", 0.009, 6);
@@ -491,22 +607,29 @@ export function buildCarModel(R, spec, name) {
   return {
     spec,
     door: buildDoor(R, spec, mb, zOf),
-    body: R.upload(mb),
+    body: share.whole,
+    glass: share.part(picked(bits, (q) => q & 1)),
     far: R.upload(buildBody(spec, true).mb),
     under: R.upload(under),
-    tint: R.upload(tint),
-    wheel: R.upload(wheel),
+    cabin: R.upload(orient(buildCabin(spec, zOf, F))),
+    bones: R.upload(buildBones(spec, zOf, F)),
+    wheel: R.upload(orient(buildWheel(spec, BOX, SZ))),
+    wheelFar: R.upload(wheel),
+    mirrors: [R.upload(mirror), R.upload(orient(flipped(mirror)))],
+    mirrorAt: spec.mirror(zOf),
+    pieces: buildPieces(share, bits, spec, mb, zOf, F),
     pole: R.upload(pole),
     cloth: R.upload(cloth),
     fringe: R.upload(fringe),
     plate: R.quadMesh(0.26, 0.057),
-    paint: R.texture(paintCar(spec), true),
-    name: R.texture(pc, true),
+    paint: R.texture(paintCar(spec, null, null, 1.5), true),
+    skin: { matl: R.texture(mats), part: R.texture(parts, false, false, false, true) },
     zs,
     tris: mb.v.length / 3,
     len: spec.views.side.w / K,
     high: Math.max(...spec.curves.top.map((p) => p[1])),
     plates: spec.plates(zOf),
+    bumperTop: [doorsOf(spec).front / 100, doorsOf(spec).rear / 100],
     flagAt: spec.flag(zOf, F),
     K,
   };
@@ -544,10 +667,17 @@ export function drawCarModel(R, M, o) {
       ref,
     },
     tint = rgb(o.color);
-  if (o.door > 0 && M.door) {
+  const dmg = o.dmg;
+  const near = !o.far && R.fx >= 2; // through the windows one sees the cabin
+  const coat = { mat: MAT.car, tex: M.paint, skin: M.skin, tint, dirt: o.dirt, dmg };
+  const inside = near && { mat: MAT.car, tex: M.paint, skin: M.skin, tint, dmg, pass: 1, clear: true };
+  const shell = near ? { ...coat, both: true } : { ...coat, pass: 2, both: !!dmg };
+  const panes = [];
+  const door = Math.max(o.door || 0, dmg?.boot?.open || 0);
+  if (door > 0 && M.door) {
     // the tailgate swings up; the glass roof lifts a little and slides back
     const D = M.door,
-      q = o.door,
+      q = door,
       up = D.kind === "boot" ? 0 : clamp01(q * 3.5),
       go = D.kind === "boot" ? 0 : ease((q - 0.2) / 0.8),
       [x, y, z] = D.at,
@@ -556,38 +686,61 @@ export function drawCarModel(R, M, o) {
         ...at(x, y + up * 0.075, z - go * D.slide),
         pitch: tilt + (D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035),
       };
-    R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt });
+    R.draw(D.body, { ...base, ...shell });
     R.draw(D.inner, { ...base, gloss: 0 });
     R.draw(D.room, { ...base, gloss: 0 });
-    R.draw(D.lid, { ...l, paint: M.paint, tint, gloss: 1 });
+    R.draw(D.lid, { ...l, ...shell, dmg: dmg && { W: dmg.W } });
     R.draw(D.lining, { ...l, gloss: 0 });
-  } else R.draw(o.far ? M.far : M.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt });
+    if (near) panes.push([D.body, base], [D.lid, { ...l, dmg: dmg && { W: dmg.W } }]);
+  } else {
+    R.draw(o.far ? M.far : M.body, { ...base, ...shell });
+    if (near) panes.push([M.glass, base]);
+  }
   R.draw(M.under, { ...base, gloss: 0 });
-  R.draw(M.tint, { ...base, tint, gloss: 0.6 });
+  if (near) R.draw(M.cabin, { ...base, gloss: 0.15 });
+  if (dmg?.open) R.draw(M.bones, { ...base, gloss: 0.3 });
+  M.mirrors.forEach((m, i) => {
+    const [x, y, z] = M.mirrorAt;
+    if (!dmg?.mirrors[i]) R.draw(m, { ...base, ...at((i ? -1 : 1) * (x - 0.1), y, z), ...coat, dmg: null });
+  });
+  // parts that hang on by one end
+  for (const h of dmg?.hang || []) {
+    const p = M.pieces[h.part];
+    const turn = { yaw: yaw + (h.yaw || 0), pitch: base.pitch + (h.pitch || 0), roll: base.roll + (h.roll || 0) };
+    const v = turned(p.hinge, turn);
+    const g = at(...p.hinge);
+    const place = { x: g.x - v[0] * s, y: g.y - v[1] * s, z: g.z - v[2] * s, ...turn, s, ref: ref || [g.x, g.z] };
+    R.draw(p.mesh, { ...place, ...coat, only: p.id, both: true, pass: near ? 0 : 2 });
+    if (near) panes.push([p.mesh, { ...place, only: p.id }]);
+  }
+  for (const [m, l] of panes) R.draw(m, { ...inside, ...l });
   const w = M.spec.wheel;
   M.zs.forEach((z, i) => {
     for (const e of [-1, 1])
-      R.draw(M.wheel, {
+      R.draw(near ? M.wheel : M.wheelFar, {
         ...at(e * (M.spec.track / 2), w.r, z),
         s,
         yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45),
         pitch: tilt + (o.spin || 0),
         ref,
-        paint: M.paint,
-        gloss: 0.4,
+        ...(near ? { mat: MAT.car, tex: M.paint, skin: M.skin } : { paint: M.paint, gloss: 0.4 }),
       });
   });
   if (!o.plain)
     for (const [y, z, turn] of M.plates)
-      R.draw(M.plate, {
-        ...at(0, y, z),
-        s,
-        ref,
-        pitch: Math.cos(turn) * tilt,
-        yaw: yaw + turn,
-        paint: M.name,
-        gloss: 0.2,
-      });
+      if (
+        !(z < 0 && door > 0 && M.door?.kind === "boot" && y > M.spec.door.low) &&
+        !(dmg?.M[z > 0 ? 0 : 1] && y < M.bumperTop[z > 0 ? 0 : 1])
+      )
+        R.draw(M.plate, {
+          ...at(0, y, z),
+          s,
+          ref,
+          pitch: Math.cos(turn) * tilt,
+          yaw: yaw + turn,
+          paint: M.name,
+          gloss: 0.2,
+        });
   if (o.flag) {
     // on the left rear window, blown a little outwards so that it shows from behind
     const p = at(...M.flagAt),

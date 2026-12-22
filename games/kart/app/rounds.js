@@ -1,3 +1,4 @@
+import { clearDamage } from "./damage.js";
 import { angDiff } from "../race/track.js";
 import { DT } from "../race/sim.js";
 import { RULES, newRace, stepRace, highY, ahead } from "../race/race.js";
@@ -97,6 +98,7 @@ export function start(solo = false, m = null, slot = 0) {
   G.race.cars.forEach((c, i) => (c.nick = m ? tidy(m.names[i]) : c === G.me ? G.nick : ""));
   G.ghost = solo ? store.get(bestKey(), null) || botGhost() : null;
   G.vis = G.race.cars.map(() => ({ spin: 0 }));
+  clearDamage();
   G.prev = G.race.cars.map((c) => ({ ...c }));
   G.rec = [];
   G.n = 0;
@@ -174,7 +176,9 @@ export function podium(list) {
     : R0.cars.slice().sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9) || b.prog - a.prog);
   $("eP").innerHTML =
     `<span class="table">${L.map((q, i) => `<span class="${q === me ? "me" : ""}"><b>${i + 1}</b><em>${nameOf(q)}</em><bdi dir="ltr">${q.doneAt ? fmt(q.doneAt) : ""}</bdi></span>`).join("")}</span>`;
-  POD.start(L.slice(0, 3).map((q) => ({ spec: q.spec, flag: q.flag, nick: q.nick })));
+  POD.start(
+    L.slice(0, 3).map((q) => ({ spec: q.spec, flag: q.flag, nick: q.nick, dmg: G.vis[R0.cars.indexOf(q)]?.dmg })),
+  );
   CAST.podium(POD.list);
   say("", 0);
   setMode("podium");

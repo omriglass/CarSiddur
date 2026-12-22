@@ -119,6 +119,7 @@ export default car({
       [440, 2],
     ],
   },
+  door: { kind: "boot", at: [402, 1.8], z: [402, 446], half: 0.7, low: 0.56, room: [318, 432, 0.58] }, // the tailgate: it opens when she is hit from behind
   mirror: (z) => [1.02, 1.23, z(150)],
   plates: (z) => [
     [0.44, z(0) + 0.02, 0],

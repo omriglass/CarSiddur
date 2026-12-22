@@ -86,6 +86,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
           s: size,
           color: q.spec.color,
           flag: q.flag,
+          dmg: q.dmg,
           t: G.t + n,
           wind: 0.4,
           show: u > -0.8,

@@ -101,7 +101,12 @@ export function makeTv({
     } // after a pause: straight to the present
     else if (m.k === "podium") {
       queue.length = 0;
-      POD.start(m.list.map((q) => ({ spec: CARS.find((c) => c.id === q.id), flag: flagBy(q.flag), nick: q.nick })));
+      POD.start(
+        m.list.map((q) => {
+          const i = base ? base.cars.findIndex((c) => c.spec.id === q.id) : -1;
+          return { spec: CARS.find((c) => c.id === q.id), flag: flagBy(q.flag), nick: q.nick, dmg: G.vis?.[i]?.dmg };
+        }),
+      );
       say("", 0);
       mode("podium");
     }

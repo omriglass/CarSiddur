@@ -1,3 +1,4 @@
+import { damageBy } from "./damage.js";
 import { POWERS } from "../race/powers.js";
 import { RULES } from "../race/rules.js";
 import { nameOf } from "../net/director.js";
@@ -138,6 +139,7 @@ export function react(ev) {
       glitter(c, mine ? 14 : 4, 1.6);
       if (mine) A.sfx.boost1?.();
     }
+    damageBy(e);
     if (e.e === "vault") {
       glitter(c, mine ? 50 : 12, 3);
       if (mine) {
