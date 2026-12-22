@@ -401,6 +401,8 @@ export const heMember = {
     cancelPartDone: "הנסיעה ל{{place}} בוטלה. הנסיעה ל{{other}} נשארה.",
     stopEqualsOrigin: "העצירה זהה למקום היציאה",
     stopEqualsDestination: "העצירה זהה ליעד",
+    // REQ item 294: two stops in a row at the same place
+    stopRepeatsPrevious: "אותה עצירה מופיעה פעמיים ברצף",
     originEqualsDestination: "מקום היציאה והיעד זהים",
     shortenSeries: "קיצור הבקשה",
     // SP1 (REQ item 228): split a multi-day ride.

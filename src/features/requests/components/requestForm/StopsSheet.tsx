@@ -22,6 +22,8 @@ import { clock, durationLabel } from "./stopHoursLabels";
 import { useStopSchedule } from "./useStopSchedule";
 import { FieldSheet } from "./sentence/FieldSheet";
 import { PlacePicker, type PlaceOption } from "./sentence/PlacePicker";
+import { FieldError } from "./FieldError";
+import { stopsError } from "./stopsError";
 import { placeName, legAt, type Leg, fromBlocks, insertStop, addPosition, moveStop, nudgeStop, removeBlock, replaceStop, toBlocks, type StopBlock } from "./stopsModel";
 
 type Picking = null | { kind: "origin" | "destination" } | { kind: "add"; index: number } | { kind: "edit"; index: number };
@@ -79,6 +81,8 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
     if (!picking) return;
     if (picking.kind === "origin" || picking.kind === "destination") {
       form.setValue(picking.kind, value, { shouldDirty: true, shouldValidate: true });
+      // The stops are checked against the start and the destination.
+      void form.trigger(["outStops", "returnStops"]);
     } else if (picking.kind === "add") {
       // REQ item 246: with the route priced, offer every position with what changes (owner 2026-11-16).
       if (timing.schedule && timing.hops && timing.values) setAddingPlace(value);
@@ -201,6 +205,7 @@ export function StopsSheet({ form, places, hasReturn, open, onOpenChange, render
         </div>
       ) : (
         <div className="space-y-2">
+          <FieldError message={stopsError(form.formState.errors)} />
           <div ref={listRef} className="grid grid-cols-[2rem_1.25rem_minmax(0,1fr)] gap-x-1" data-testid="stops-list">
             {(() => {
               const destinationAt = blocks.findIndex((b) => b.kind === "destination");

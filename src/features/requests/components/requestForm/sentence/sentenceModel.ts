@@ -56,7 +56,7 @@ export function hasCarAndLuggage(values: Pick<RequestFormValues, "luggage" | "pr
 /** The sheets of the "אם אין רכב" line (`PlanBLine`). */
 export type PlanBSheet = "planBKind" | "planBPlace" | "planBArrive" | "planBPickup" | "planBPickupPlace";
 export type SentenceSheet = "trip" | "origin" | "destination" | "day" | "out" | "return" | "who" | "windowHours" | "windowStart" | "windowEnd" | PlanBSheet;
-export type InvalidTarget = { kind: "sheet"; sheet: SentenceSheet } | { kind: "row"; row: "description" | "notes" } | { kind: "stage2" };
+export type InvalidTarget = { kind: "sheet"; sheet: SentenceSheet } | { kind: "row"; row: "description" | "notes" } | { kind: "stops" } | { kind: "stage2" };
 
 export function invalidTargetOf(field: string): InvalidTarget | null {
   switch (field) {
@@ -86,6 +86,8 @@ export function invalidTargetOf(field: string): InvalidTarget | null {
     case "guestNames": return { kind: "sheet", sheet: "who" };
     case "rideDescription": return { kind: "row", row: "description" };
     case "notes": return { kind: "row", row: "notes" };
+    case "outStops":
+    case "returnStops": return { kind: "stops" };
     case "rideTypeId":
     case "preferredCarId": return { kind: "stage2" };
     default: return null;

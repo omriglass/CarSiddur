@@ -56,6 +56,7 @@ import { StageTwo } from "./StageTwo";
 import { estimateLine } from "./estimateLine";
 import { TimeAnchorSheet } from "./TimeAnchorSheet";
 import { StopsEndHour } from "../StopsEndHour";
+import { stopsError } from "../stopsError";
 import { StopsSheet } from "../StopsSheet";
 import { TimeField15 } from "@/components/TimeField15";
 import { WhoSheet } from "./WhoSheet";
@@ -212,6 +213,7 @@ export function SentenceFields(props: SentenceFieldsProps) {
     setHandledSignal(invalidSignal.n);
     const target = invalidTargetOf(invalidSignal.field);
     if (target?.kind === "sheet") setSheet(target.sheet);
+    if (target?.kind === "stops") setStopsOpen(true);
     if (target?.kind === "row") {
       if (target.row === "description") setDescriptionOpen(true);
       else setNotesOpen(true);
@@ -590,7 +592,7 @@ export function SentenceFields(props: SentenceFieldsProps) {
       {errorMessages.map((message) => <FieldError key={message} message={message} />)}
       {variant !== "carNow" ? (
         <div data-field="outStops">
-          <FieldError message={(typeof errors.outStops?.message === "string" ? errors.outStops.message : undefined) ?? (typeof errors.returnStops?.message === "string" ? errors.returnStops.message : undefined)} />
+          <FieldError message={stopsError(errors)} />
         </div>
       ) : null}
 

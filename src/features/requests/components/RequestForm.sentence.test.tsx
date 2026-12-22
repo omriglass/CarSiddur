@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { he, tv } from "@/i18n/he";
 
 import { RequestForm } from "./RequestForm";
+import { invalidTargetOf, STAGE_ONE_FIELDS } from "./requestForm/sentence/sentenceModel";
 
 const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
@@ -228,6 +229,33 @@ describe("RequestForm sentence layout (REQ §13.110)", () => {
     await waitFor(() => expect(screen.getByPlaceholderText(he.requestSentence.placeSearch)).toBeVisible());
     expect(screen.queryByTestId("stage-two")).not.toBeInTheDocument();
     expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("REQ item 294: a refused stop keeps stage 1, says why and opens the stops list", async () => {
+    show({ day: "2044-01-05", departTime: "08:00", returnTime: "16:45" });
+    await waitFor(() => expect(openSheetTitle()).toBe(he.requestSentence.sheet.destination));
+    fireEvent.click(screen.getByText("Destination"));
+    fireEvent.click(screen.getByTestId("add-stop"));
+    fireEvent.click(screen.getByTestId("add-stop-here"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByText("Destination"));
+    // Past the destination: a stop on the way back, at the destination itself.
+    fireEvent.keyDown(await screen.findByTestId("stop-grip"), { key: "ArrowDown" });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: he.requestSentence.sheetDone }));
+    await waitFor(() => expect(openSheetTitle()).toBeNull());
+    expect(await screen.findByText(he.request.stopEqualsDestination)).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("stage-next"));
+    await waitFor(() => expect(openSheetTitle()).toBe(he.request.stopsEditorTitle));
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(he.request.stopEqualsDestination);
+
+    fireEvent.click(screen.getByTestId("stop-remove"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: he.requestSentence.sheetDone }));
+    await goToStageTwo();
+  });
+
+  it("every stage-1 field that can be refused has something to open", () => {
+    // timeMode is a switch with no error of its own.
+    expect(STAGE_ONE_FIELDS.filter((field) => field !== "timeMode" && !invalidTargetOf(field))).toEqual([]);
   });
 
   it("stage 2 holds the car field (luggage and a specific car are one choice); the recap goes back to stage 1", async () => {

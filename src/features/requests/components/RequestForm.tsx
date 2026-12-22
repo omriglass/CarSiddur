@@ -112,6 +112,7 @@ import { FieldError } from "./requestForm/FieldError";
 import { PlanBFields } from "./requestForm/PlanBFields";
 import { OriginField } from "./requestForm/OriginField";
 import { StopsField } from "./requestForm/StopsField";
+import { stopsError } from "./requestForm/stopsError";
 import { FlexibilityFields, TimeFields } from "./requestForm/TimesFlexibilityFields";
 import { PassengersFields } from "./requestForm/PassengersFields";
 import { RequestRidersField } from "./requestForm/RequestRidersField";
@@ -304,17 +305,6 @@ function emptyValues(
     durationHours,
     repeatWeekly: false,
   };
-}
-
-/** First message among an array field's per-item errors (and its own). */
-function stopsError(errors: unknown): string | undefined {
-  if (!errors || typeof errors !== "object") return undefined;
-  const list = Array.isArray(errors) ? errors : [errors];
-  for (const item of list) {
-    const message = (item as { message?: unknown } | undefined)?.message;
-    if (typeof message === "string") return message;
-  }
-  return undefined;
 }
 
 /**
@@ -1735,7 +1725,7 @@ export function RequestForm({
           <StopsField
             form={form}
             hasReturn={needsReturn}
-            error={stopsError(form.formState.errors.outStops) ?? stopsError(form.formState.errors.returnStops)}
+            error={stopsError(form.formState.errors)}
             places={(destinationsQuery.data ?? []).map((d) => ({ id: d.id, name: d.name, aliases: d.aliases, zone: d.zone, travelMinutes: d.travel_minutes }))}
           />
         ) : null}

@@ -70,6 +70,34 @@ export function isSamePlace(a: DestinationValue, b: DestinationValue): boolean {
   return false;
 }
 
+export interface RepeatedStop {
+  field: "outStops" | "returnStops";
+  index: number;
+  /** What the stop repeats: the place it starts/ends next to, or the stop just before it. */
+  repeats: "origin" | "destination" | "stop";
+}
+
+/**
+ * REQ item 294: stops that name the same place as their neighbour on the route (nowhere to drive). Coming back to a
+ * place later is a real trip (home → school → home → school → home). Hidden return stops (no return leg) don't count.
+ */
+export function repeatedStops(
+  route: { origin: DestinationValue; destination: DestinationValue; outStops: readonly DestinationValue[]; returnStops: readonly DestinationValue[] },
+  hasReturn: boolean,
+): RepeatedStop[] {
+  const legs = [
+    { field: "outStops" as const, stops: route.outStops, from: "origin" as const, to: "destination" as const },
+    ...(hasReturn ? [{ field: "returnStops" as const, stops: route.returnStops, from: "destination" as const, to: "origin" as const }] : []),
+  ];
+  return legs.flatMap(({ field, stops, from, to }) =>
+    stops.flatMap((stop, index): RepeatedStop[] => {
+      const previous = stops[index - 1];
+      if (previous ? isSamePlace(stop, previous) : isSamePlace(stop, route[from])) return [{ field, index, repeats: previous ? "stop" : from }];
+      if (index === stops.length - 1 && isSamePlace(stop, route[to])) return [{ field, index, repeats: to }];
+      return [];
+    }));
+}
+
 function timeToMinutes(value: string): number {
   const [h, m] = value.split(":").map(Number);
   return (h ?? 0) * 60 + (m ?? 0);
@@ -308,18 +336,11 @@ export const requestFormSchema = z
       ctx.addIssue({ path: ["destination"], code: z.ZodIssueCode.custom, message: he.request.originEqualsDestination });
     }
 
-    // R3B21: a stop equal to the place the leg already ends/starts at is a no-op detour.
-    const originPlace = value.origin;
-    value.outStops.forEach((stop, index) => {
-      if (isSamePlace(stop, originPlace)) {
-        ctx.addIssue({ path: ["outStops", index], code: z.ZodIssueCode.custom, message: he.request.stopEqualsOrigin });
-      }
-    });
-    value.returnStops.forEach((stop, index) => {
-      if (isSamePlace(stop, value.destination)) {
-        ctx.addIssue({ path: ["returnStops", index], code: z.ZodIssueCode.custom, message: he.request.stopEqualsDestination });
-      }
-    });
+    // R3B21, REQ item 294: a stop may repeat any place of the route except the one right before or after it.
+    for (const { field, index, repeats } of repeatedStops(value, needsReturn)) {
+      const message = { origin: he.request.stopEqualsOrigin, destination: he.request.stopEqualsDestination, stop: he.request.stopRepeatsPrevious }[repeats];
+      ctx.addIssue({ path: [field, index], code: z.ZodIssueCode.custom, message });
+    }
 
     // REQ §13.112 (a): an active plan B needs its place and times, the pickup after the arrival, and a drop place that is not the origin.
     if (planBActive(value)) {

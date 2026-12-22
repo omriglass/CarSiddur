@@ -194,3 +194,31 @@ describe("origin = destination (R7B12)", () => {
     expect(requestFormSchema.safeParse(baseValues({ origin: { presetId: "p2", name: "y" }, destination: place })).success).toBe(true);
   });
 });
+
+describe("repeated stops (REQ item 294)", () => {
+  const home = { presetId: "home", name: "home" };
+  const school = { presetId: "school", name: "school" };
+  const shop = { presetId: "shop", name: "shop" };
+  const stopIssues = (overrides: Partial<RequestFormValues>) => {
+    const result = requestFormSchema.safeParse(baseValues({ origin: home, destination: school, ...overrides }));
+    return result.success ? [] : result.error.issues.map((i) => [i.path.join("."), i.message]);
+  };
+
+  it("accepts coming back to the destination or the start later on the route", () => {
+    expect(stopIssues({ returnStops: [home, school] })).toEqual([]);
+    expect(stopIssues({ returnStops: [shop, school] })).toEqual([]);
+    expect(stopIssues({ outStops: [school, home] })).toEqual([]);
+  });
+
+  it("refuses the place right before or after", () => {
+    expect(stopIssues({ returnStops: [school] })).toEqual([["returnStops.0", he.request.stopEqualsDestination]]);
+    expect(stopIssues({ returnStops: [shop, home] })).toEqual([["returnStops.1", he.request.stopEqualsOrigin]]);
+    expect(stopIssues({ outStops: [home] })).toEqual([["outStops.0", he.request.stopEqualsOrigin]]);
+    expect(stopIssues({ outStops: [shop, school] })).toEqual([["outStops.1", he.request.stopEqualsDestination]]);
+    expect(stopIssues({ outStops: [shop, shop] })).toEqual([["outStops.1", he.request.stopRepeatsPrevious]]);
+  });
+
+  it("ignores return stops kept while the trip has no return", () => {
+    expect(stopIssues({ tripType: "one_way", tripShape: "one_way_to", returnStops: [school] })).toEqual([]);
+  });
+});
