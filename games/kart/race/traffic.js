@@ -133,7 +133,7 @@ export function planTraffic(T, seed, rows = []) {
   // the other side of a divided street: here they all come towards you, in both lanes
   T.cuts.forEach((C) => {
     if (!C.avenue) return;
-    const [a, b] = [C.s0 + 78, C.s0 + C.len - 74];
+    const [a, b] = [C.s0 + 26, C.s0 + C.len - 26];
     const t = (s) => (T.flat(s) - T.start) / K.pace;
     for (let at = t(a) - K.before - (b - a) / 15; at < t(b) + K.after; at += (2.6 + r() * 2.6) / some) {
       const kind = draw(4, true);

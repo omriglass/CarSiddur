@@ -188,6 +188,11 @@ export function buildTrack(def, step = 2) {
         s0 = len + FAR * (k + 1),
         V2 = c.half + c.verge,
         C = { ...c, ...q, s0, i0: 0, way: [0, 0] };
+      if (c.avenue) {
+        // it has no paving in common with the road: the roundabouts at both ends are where one changes over
+        for (const p of q.pts) Object.assign(p, { s: p.s + s0, ex: [0, 0], wall: [V2, V2], cut: k + 1, town: true });
+        return Object.assign(C, { gate1: s0, gate2: s0 + q.len, way: [c.from, c.to], hand: -1, late: c.from + 8 }); // late: until there one can still turn off
+      }
       const dist = (i, p) => Math.hypot(pts[i].x - p.x, pts[i].z - p.z);
       let a = Math.round(c.from / ds),
         b = Math.round(c.to / ds),
@@ -205,7 +210,6 @@ export function buildTrack(def, step = 2) {
         p.ex = [0, 0];
         p.wall = [V2, V2];
         p.cut = k + 1;
-        p.town = !!c.avenue;
       }
       // beside which point of the road is each end? apart = how far the two middles are from each other; until they are two roads the paving between them is one
       const open2 = def.half + c.half + 2,
@@ -219,9 +223,7 @@ export function buildTrack(def, step = 2) {
             d = side(p, m),
             D = Math.abs(d);
           if (D > 60) break;
-          if (c.avenue)
-            e = -1; // always to the left
-          else if (d) e = Math.sign(d);
+          if (d) e = Math.sign(d);
           const r = e > 0 ? 1 : 0,
             l = 1 - r;
           if (D < open2 && !(way > 0 ? C.gate1 : C.gate2)) {
@@ -275,9 +277,11 @@ export function buildTrack(def, step = 2) {
     }
     return open ? Math.max(0, Math.min(len - 0.01, s)) : wrap(s, len);
   };
+  const EARLY = 12; // so many metres before the mouth of the other roadway one looks at it already
   /** s and m metres on, turning off into short cut k where it leaves the road (k undefined: along the road). */
   T.via = (s, m, k) => {
     const C = cuts[k];
+    if (C?.late) return s < C.late && s + m > C.from - EARLY ? C.s0 + Math.max(0, s + m - C.from) : s + m;
     return C && s < C.way[0] && s + m > C.from ? C.s0 + s + m - C.from : s + m;
   };
   T.idx = (s) => {
@@ -359,6 +363,12 @@ export function buildTrack(def, step = 2) {
     if (C) {
       const q = inCut(C, x, z, hint - C.i0),
         u = q.s - C.s0;
+      if (C.avenue) {
+        const near = u < C.len / 2;
+        const g = C.rings[near ? 0 : 1];
+        if (u > 0.5 && u < C.len - 0.5 && Math.hypot(x - g.x, z - g.z) > g.r - 0.5) return q;
+        return round(x, z, road(x, z, Math.round((near ? C.from : C.to) / ds)));
+      }
       if (u <= 0.5 || u >= C.len - 0.5) return road(x, z, Math.round((u <= 0.5 ? C.from : C.to) / ds));
       if (q.p.gate) {
         const m = road(x, z, Math.round(T.flat(q.s) / ds));
@@ -369,6 +379,17 @@ export function buildTrack(def, step = 2) {
     const q = road(x, z, hint);
     if (hint >= 0)
       for (const C of cuts) {
+        if (C.avenue) {
+          // out of a roundabout through the mouth of the other roadway
+          const end = C.rings.findIndex((g) => q.s > g.a - 30 && q.s < g.b + 30);
+          if (end < 0) continue;
+          const g = C.rings[end];
+          if (Math.hypot(x - g.x, z - g.z) < g.r - 0.5) continue;
+          const o = inCut(C, x, z, end ? C.N - 1 : 0);
+          const u = o.s - C.s0;
+          if (u > 0.5 && u < C.len - 0.5 && deep(o) < 2 && deep(o) < deep(q) - 0.3) return o;
+          continue;
+        }
         const first = q.s > C.from + 1 && q.s < C.way[0] + 1;
         if (!first && !(q.s > C.way[1] - 1 && q.s < C.to - 1)) continue;
         const o = inCut(C, x, z, Math.round((first ? q.s - C.from : C.len - (C.to - q.s)) / C.ds)),
@@ -385,6 +406,8 @@ export function buildTrack(def, step = 2) {
       const spot = onRing(g, x, z);
       if (spot.dist > g.r1 + (g.town ? 10 : 1)) continue;
       const onRoad = Math.abs(q.d) < q.p.half + 1.5 && (spot.dist > g.r1 - 1.5 || !spot.left);
+      // in front of the strip that divides a street the paving of the roundabout goes over into both roadways
+      if (spot.dist > g.r1 - 1 && Math.abs(q.d) < q.p.half + 6 && cuts.some((c) => c.avenue && Math.min(Math.abs(q.s - c.from), Math.abs(q.s - c.to)) < 26)) return q; // prettier-ignore
       const o = spot.left && !onRoad ? ringSpot(T, g, spot) : q;
       o.ring = g;
       o.dist = spot.dist;
@@ -402,6 +425,16 @@ export function buildTrack(def, step = 2) {
   T.closed = closures(T);
   T.solids = makeSolids();
   fillSolids(T);
+  // where the planted strip of a divided street begins stands something that stops a car: [x, z, x, z] across it
+  for (const C of cuts)
+    if (C.avenue)
+      C.noses = [C.from + 12, C.to - 12].map((s) => {
+        const a = T.on(s, -def.half - 1.3);
+        const p = C.pts.reduce((m, q) => (Math.hypot(q.x - a.x, q.z - a.z) < Math.hypot(m.x - a.x, m.z - a.z) ? q : m));
+        const line = [a.x, a.z, p.x + p.rx * (C.half + 0.7), p.z + p.rz * (C.half + 0.7)];
+        T.solids.line(...line);
+        return line;
+      });
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
   return T;

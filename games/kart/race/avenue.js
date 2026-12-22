@@ -1,16 +1,14 @@
 // The other side of a divided main street, as a way of its own: from one roundabout to the next one may drive on it too, against the
-// traffic. Worked out from the compiled map (land.gap = how far away the middle of that roadway is), so every such street has it.
+// traffic. It runs into both roundabouts on its own side of the island, as the real one does; there one changes over, or stays. Worked out from the compiled map (land.gap = how far away the middle of that roadway is), so every such street has it.
 // It is a "cut" (track.js): whatever is thrown, laid or aimed stays on its own side of the planted strip.
 const hyp = Math.hypot;
 
 export const AVENUE = {
   half: 5, // half its width, metres; the race road has 6
   verge: 0.9,
-  over: 62, // so many metres from leaving the race road to being on it, and back
+  bend: 18, // so many metres from a roundabout it turns straight towards the middle of the island
   least: 230, // a shorter stretch is not worth it
 };
-
-const ease = (u) => u * u * (3 - 2 * u);
 
 export function withAvenues(def) {
   const L = def.land;
@@ -32,32 +30,54 @@ export function withAvenues(def) {
     const [tx, tz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u + tz * d, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u - tx * d];
   };
-  const atRing = (m) => L.rounds.some(([x, z, , r]) => hyp(place(m, 0)[0] - x, place(m, 0)[1] - z) < r + 5);
+  /** The roundabout at m metres along the road, and where the road comes into it and leaves it. */
+  const ringAt = (m) => {
+    const [x, z] = place(m, 0);
+    const g = L.rounds.find(([cx, cz, , r]) => hyp(x - cx, z - cz) < r + 8);
+    if (!g) return null;
+    const inside = (q) => hyp(place(q, 0)[0] - g[0], place(q, 0)[1] - g[1]) < g[3];
+    let [a, b] = [m, m];
+    while (!inside(a) && a > m - 20) a--;
+    while (!inside(b) && b < m + 20) b++;
+    const at = inside(a) ? a : b;
+    [a, b] = [at, at];
+    while (inside(a - 1)) a--;
+    while (inside(b + 1)) b++;
+    return { x: g[0], z: g[1], r: g[3], a, b };
+  };
   const cuts = [];
   let from = null;
   for (let m = 0; m <= len; m += 2) {
     if (gap(m) && from === null) from = m;
     if (gap(m) || from === null) continue;
-    const [a, b] = [from - 10, m + 8];
+    const [A, B] = [ringAt(from - 10), ringAt(m + 8)];
+    const [first, last] = [from, m];
     from = null;
-    if (b - a < AVENUE.least || !atRing(a) || !atRing(b)) continue;
+    if (!A || !B || B.a - A.b < AVENUE.least) continue;
     // the width between the roads changes from metre to metre on the map: evened out
     const wide = (q) => {
       let sum = 0;
       let n = 0;
       for (let k = -24; k <= 24; k += 4) {
-        const g = gap(Math.max(a + 14, Math.min(b - 14, q + k)));
+        const g = gap(Math.max(first + 4, Math.min(last - 6, q + k)));
         if (g) [sum, n] = [sum + g, n + 1];
       }
       return sum / Math.max(1, n);
     };
-    const line = [];
+    const [a, b] = [A.b + AVENUE.bend, B.a - AVENUE.bend];
     const n = Math.round((b - a) / 6);
-    for (let i = 0; i <= n; i++) {
-      const q = a + ((b - a) * i) / n;
-      line.push(...place(q, wide(q) * ease(Math.min(1, (q - a) / AVENUE.over, (b - q) / AVENUE.over))));
-    }
-    cuts.push({ avenue: true, half: AVENUE.half, verge: AVENUE.verge, from: a, to: b, line });
+    const P2 = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n).map((q) => place(q, wide(q)));
+    /** From a place straight to the edge of the island's roadway. */
+    const mouth = (g, [x, z]) => {
+      const l = hyp(x - g.x, z - g.z);
+      const k = (g.r - 1) / l;
+      const e = [g.x + (x - g.x) * k, g.z + (z - g.z) * k];
+      return [e, [(e[0] + x) / 2, (e[1] + z) / 2]];
+    };
+    const [e0, h0] = mouth(A, P2[0]);
+    const [e1, h1] = mouth(B, P2.at(-1));
+    const line = [e0, h0, ...P2, h1, e1].flat();
+    cuts.push({ avenue: true, half: AVENUE.half, verge: AVENUE.verge, from: A.b, to: B.a, rings: [A, B], line });
   }
   if (!cuts.length) return def;
   const spots = cuts.flatMap((c) => c.line.flatMap((v, i) => (i % 2 ? [] : [[v, c.line[i + 1]]])));
@@ -86,13 +106,15 @@ export function withAvenues(def) {
       for (let j = 0; j < k; j++) Q.push([ax + ((bx - ax) * j) / k, az + ((bz - az) * j) / k]);
     }
     Q.push([w.at(-2) / 10, w.at(-1) / 10]);
-    const keep = Q.map(([x, z]) => off(x, z) > 3.4);
+    const keep = Q.map(([x, z]) => off(x, z) > 4.6);
     if (keep.every(Boolean)) return void (roads.push(w), bits.push(bit));
     for (let i = 0; i < Q.length; i++) {
       if (!keep[i]) continue;
       let j = i;
       while (keep[j + 1]) j++;
-      if (j - i > 1) {
+      const long = Q.slice(i, j).reduce((sum, p, n) => sum + hyp(Q[i + n + 1][0] - p[0], Q[i + n + 1][1] - p[1]), 0);
+      if (long > 16) {
+        // a shorter rest would only be a stub beside the new mouth
         roads.push([w[0], ...Q.slice(i, j + 1).flatMap((p) => p.map((v) => Math.round(v * 10)))]);
         bits.push((bit & 3) | (i === 0 ? bit & 4 : 4) | (j === Q.length - 1 ? bit & 8 : 8));
       }

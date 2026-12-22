@@ -814,10 +814,9 @@ export function buildLand(R, T, photos, shared) {
         return 1 + u * u * (3.2 / w[0]);
       },
       paint = (i) => [w[0] > 2.8 && !ring ? Math.min(1, Math.max(0, (end(i) - 5) / 4)) : 0, 1, bit & 1 ? 0 : 1],
-      // where the other side of a street begins it is one paving with the race road, without gravel between them
-      bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, ((bit & 16 ? 66 : 11) - end(i)) / 4))),
+      bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
       o = ring ? half : half + 1.1,
-      y = ring ? 0.015 : bit & 16 ? 0.034 : 0.02;
+      y = ring ? 0.015 : bit & 16 ? 0.024 : 0.02;
     for (let i = 1; i < L.length; i++) {
       const [ax, az, a, b] = L[i - 1],
         [bx, bz, c, d] = L[i],
@@ -1701,7 +1700,7 @@ export function buildLand(R, T, photos, shared) {
   const board = (s, side, off, text, kind, w = 2.4, up = 2, hgt = w * 0.375) => {
     const k = sign(text, kind);
     if (!k) return;
-    const p = T.at(s),
+    const p = typeof s === "object" ? s : T.at(s), // a place along the road, or a point of another one
       [x, , z] = at(p, side * off),
       c = Math.cos(p.th),
       n = Math.sin(p.th),
@@ -1736,7 +1735,47 @@ export function buildLand(R, T, photos, shared) {
   }
   for (const C of T.cuts) {
     if (C.avenue) {
-      board(C.from + 8, -1, h + 5, "נגד התנועה", "y", 2, 1.6);
+      board({ ...T.at(C.s0 + 9), s: C.from }, -1, C.half + 2.6, "נגד התנועה", "y", 2, 1.6);
+      // the end of the strip between the two roadways: a low wall in red and white, and a board with arrows over it
+      C.noses.forEach(([ax, az, bx, bz], end) => {
+        const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+        const l = hyp(bx - ax, bz - az);
+        const [tx, tz] = [(bx - ax) / l, (bz - az) / l];
+        const g = C.rings[end];
+        const away = (g.x - x) * tz - (g.z - z) * tx > 0 ? 1 : -1; // it looks towards the roundabout
+        const n = [tz * away, 0, -tx * away];
+        level(piece({ s: end ? C.to : C.from }).built, x, z, (mb) => {
+          const parts = Math.max(2, Math.round(l / 1.1));
+          for (let i = 0; i < parts; i++) {
+            const u = -l / 2 + (l * (i + 0.5)) / parts;
+            block(
+              mb,
+              x + tx * u,
+              0,
+              z + tz * u,
+              l / parts / 2,
+              0.7,
+              0.22,
+              Math.atan2(-tz, tx),
+              "plain",
+              i % 2 ? [0.95, 0.94, 0.9] : [0.8, 0.12, 0.1],
+            );
+          }
+          const w = Math.min(1.7, l / 2 - 0.2);
+          for (const e of [-1, 1]) {
+            const Q = (u, y) => [x + tx * u + n[0] * 0.05 * e, y, z + tz * u + n[2] * 0.05 * e];
+            face(
+              mb,
+              Q(-w * e * away, 0.8),
+              Q(w * e * away, 0.8),
+              Q(w * e * away, 1.75),
+              Q(-w * e * away, 1.75),
+              n.map((v) => v * e),
+              e > 0 ? "chevron" : "tin",
+            );
+          }
+        });
+      });
       continue;
     }
     const p = C.pts[Math.round((C.gate1 - C.s0) / C.ds)],

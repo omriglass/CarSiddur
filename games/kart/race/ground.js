@@ -94,7 +94,11 @@ export function findRings(T) {
   const kept = rings.filter(
     (g) => !rings.some((o) => o !== g && hyp(o.x - g.x, o.z - g.z) < 12 && o.b - o.a > g.b - g.a),
   );
-  for (const g of kept) for (const p of T.pts) if (p.s > g.a - 14 && p.s < g.b + 14) p.lim = [99, p.lim[1]];
+  for (const g of kept) {
+    // where a planted strip begins right behind the roundabout one cannot cut across it
+    const strip = (s) => T.cuts.some((C) => C.avenue && s > C.from + 11 && s < C.to - 9);
+    for (const p of T.pts) if (p.s > g.a - 14 && p.s < g.b + 14 && !strip(p.s)) p.lim = [99, p.lim[1]];
+  }
   return kept;
 }
 
@@ -322,7 +326,14 @@ export function speedProfile(T, yaw = 1.6, brake = 26) {
       const next = at(i + 1).fast;
       at(i).fast = Math.min(at(i).fast, Math.sqrt(next * next + 2 * brake * T.ds));
     }
-  for (const C of T.cuts) for (const p of C.pts) p.fast = Math.min(99, yaw / Math.max(Math.abs(p.k), 1e-3));
+  for (const C of T.cuts) {
+    for (const p of C.pts) p.fast = Math.min(99, yaw / Math.max(Math.abs(p.k), 1e-3));
+    if (!C.avenue) continue;
+    // it ends in a roundabout
+    C.pts.at(-1).fast = 25;
+    for (let i = C.N - 2; i >= 0; i--)
+      C.pts[i].fast = Math.min(C.pts[i].fast, Math.sqrt(C.pts[i + 1].fast ** 2 + 2 * brake * C.ds));
+  }
 }
 
 /** The bends worth a warning: where they begin and end, how far they turn (+ = right), and how fast they can be driven. */

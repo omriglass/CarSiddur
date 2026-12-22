@@ -694,3 +694,7 @@ out, only right after it breaks; empty child seats in some cars.
 - **Toy road:** 63 cm wide instead of 54 (`half` 6.3), the short cut 42 instead of 37.
 - **Podium:** a finger or the mouse turns the camera round it and raises it; it goes on turning a little. In the toy level it also goes round by itself again after a few seconds. It does not
   go into a house (`stands`).
+- **3.8, roundabouts** (owner: "very weird"): in 3.7 the other lane ran slantwise over the junctions. Now both roadways run straight into the roundabout, each on its own side of the strip,
+  as the real ones do, and one changes over inside it, on either side of the island. An avenue has no paving in common with the race road (`C.rings`, no gates); the tip of the strip is solid,
+  with a red and white wall and arrows (`C.noses`). `race/avenue.test.mjs` drives all eight ways through a roundabout and finds hidden edges. Computer drivers who come from the other side go
+  on past the island on that side (`roundIsland` in `bots.js`); one that rolls backwards for 2 s is put back on the road.

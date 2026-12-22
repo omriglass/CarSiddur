@@ -270,10 +270,34 @@ function park(R, i, p) {
   };
 }
 
+/** On roundabouts of a divided street. Who comes from the other roadway drives on past the island on that side, to where it wants to go behind it. And where the
+ * island lies between a car and the place it aims at, it aims at a place on the way round, the shorter way. */
+function roundIsland(T, c, m, tx, tz) {
+  const s = T.flat(c.s);
+  const g = T.rings.find((o) => s > o.a - 30 && s < o.b + 30);
+  if (!g) return [tx, tz];
+  if (c.s > T.len) m.left = s < g.a ? g : null;
+  else if (m.left !== g || s > g.b + 6) m.left = null;
+  const far = Math.hypot(c.x - g.x, c.z - g.z);
+  if (m.left && far < g.r1 + 12) {
+    const next = c.s < T.len && m.cut >= 0 ? T.cuts[m.cut] : null;
+    const p = next && Math.abs(next.from - g.b) < 20 ? T.at(next.s0 + 4) : T.on(g.b + 7, -2);
+    [tx, tz] = [p.x, p.z];
+  }
+  const [dx, dz] = [tx - c.x, tz - c.z];
+  const u = clamp(((g.x - c.x) * dx + (g.z - c.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  if (Math.hypot(c.x + dx * u - g.x, c.z + dz * u - g.z) > g.r0 + 2.6) return [tx, tz];
+  const angle = Math.atan2(c.x - g.x, c.z - g.z);
+  const turn = angDiff(Math.atan2(tx - g.x, tz - g.z), angle);
+  const to = angle + Math.sign(turn || 1) * Math.min(Math.abs(turn), 0.8);
+  const mid = (g.r0 + g.r1) / 2 + 1.2;
+  return [g.x + Math.sin(to) * mid, g.z + Math.cos(to) * mid];
+}
+
 /** Does it take the other road that begins ahead? Decided once for each time it comes to one: short cuts are for those who know them, the wrong side of the street for the bold. */
 function sideWay(T, c, m, r, skill) {
   const k = T.cuts.findIndex((C) =>
-    c.s > T.len ? T.at(c.s).cut - 1 === T.cuts.indexOf(C) : c.s > C.from - 70 && c.s < C.way[0],
+    c.s > T.len ? T.at(c.s).cut - 1 === T.cuts.indexOf(C) : c.s > C.from - 70 && c.s < (C.late || C.way[0]),
   );
   if (k < 0) return (m.way = m.cut = -1);
   const gone = c.s > T.len && c.s > T.cuts[k].gate1; // too late to change one's mind
@@ -368,6 +392,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
       }
     }
   } else m.ring = null;
+  if (T.cuts.some((C) => C.avenue)) [tx, tz] = roundIsland(T, c, m, tx, tz);
   const err = angDiff(Math.atan2(tx - c.x, tz - c.z), c.mv);
   let bend = 0;
   for (let a = 4; a < 34; a += 5) bend += on(a).k * 5; // how far it turns over the next stretch

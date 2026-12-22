@@ -137,11 +137,11 @@ export function cityStreet(c, parked) {
     if (y) lift(m.leaf, i, y);
     else shade(m.dark, x, z, S * 0.16, S * 0.34, S * 0.14);
   };
-  // where the other roadway is driven on it is wider, and where a car changes over to it nothing is planted
+  // where the other roadway is driven on it is wider, and the strip between them reaches up to the roundabout
   const avenue = P.map((p) => T.cuts.find((C) => C.avenue && p.s > C.from && p.s < C.to));
   const other = (i) => (avenue[i] ? avenue[i].half + 0.5 : 3.3);
-  const change = (i) => avenue[i] && (P[i].s < avenue[i].from + 58 || P[i].s > avenue[i].to - 58);
-  const wide = (i) => (gap[i] && !change(i) ? gap[i] - other(i) - h - 0.3 : 0); // of the planted strip
+  const close = (i) => avenue[i]?.rings.some((g) => hyp(P[i].x - g.x, P[i].z - g.z) < g.r + 12);
+  const wide = (i) => (gap[i] ? gap[i] - other(i) - h - 0.3 : 0); // of the planted strip
   for (let i = 0; i < N - 1; i++) {
     const p = P[i],
       q = P[i + 1],
@@ -178,7 +178,7 @@ export function cityStreet(c, parked) {
     // ---- the left-hand side: the planted strip of an avenue, or a pavement
     const w = wide(i),
       w2 = wide(i + 1);
-    if (w > 3 && w2 > 3 && !ring && !pad) {
+    if (w > 3 && w2 > 3 && !(avenue[i] ? close(i) || close(i + 1) : ring) && !pad) {
       const mid = h + 0.3 + w / 2;
       if (!free(p, -mid, 0.6) || !free(q, -mid, 0.6)) continue;
       const D = (u, z = w) => -(h + 0.3 + u * z),
