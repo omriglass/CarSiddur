@@ -510,7 +510,7 @@ lets one choose how to steer. Versions have names, so that an earlier one can be
 `kart-v1` (git tag) = the game before this rework, as published on 2026-12-13. `kart-v2` = this one. The menu shows the number
 (`app/version.js`). To put version 1 back: `git checkout kart-v1 -- games/kart games/tools games/cloudflare games/tv`, commit, deploy.
 
-### Driving (`race/sim.js`, numbers in `FEEL`)
+### Driving (`race/sim.js`, numbers in `FEEL`): **replaced in 2.2, see §15**
 
 - The nose turns, and the tyres pull the movement after it as well as they can hold (`grip`). Asking for more makes the car slide wide
   and lose speed, so sharp bends need the brake. Without steering the car follows the road a little (`assist`, people only).
@@ -595,3 +595,18 @@ Taking part: the pensioners' marks for a slide (9–10 = a portion of fuel) · s
 mud off · the bride's bouquet (caught = golden power) · the car nobody brought back to the siddur (about one race in three; full tank and golden power).
 Watching: the camp with the leader's name in fire · the film on the lawn, which shows this race · sunflowers that look at the leader · boards that write about the standings · gazelles that race
 along · egrets behind a combine · kites shaped like the fleet · the pool · storks, cranes and starlings.
+
+## 15. Version 2.2 (2026-12-22): light steering again, and nothing that stops you
+
+**The owner after driving 2.1:** the heavier steering is much less fun than the lighter one; too many powers make you stop; the shared ride looks like the swap and the rope;
+too many words; the roundabout sign confuses. This overrules the "weightier" decision of §13.
+
+- **Steering** is version 1's model: the wheel turns the nose, the movement follows, no tyre simulation. A press always jumps; kept down in a bend it becomes a drift that pays. Open country,
+  roundabouts both ways and closed roads stay. Bends hardly need the brake.
+- **Hits** cost time but never stop a car. Spin 0.8 s at 62% speed and one can still steer. Fish, matkot and drums knock aside instead (`act.bonk`). After anything that others do to a car
+  nobody can touch it for 5 s (`RULES.rest`). Mud, tickets, small Brunos, slow time and the rope slow less. Crates hold more that makes oneself faster and fewer attacks.
+- **Measured** (karkur, 20 races, drivers who never hold still or dodge): average 125 → 139 km/h, spinning 3.0 → 0.8 s a minute, time under 65 km/h 4.2 → 0.0 s a minute.
+  Version 1 had 125 km/h, 2.3 s and 3.8 s.
+- **Shared ride:** a green car-pool lane of diamonds under both cars and passengers who hop between the roofs, one more for each third.
+- **Words** (`app/messages.js`): `NOW` = what to do this moment, `TEACH` = twice on a phone and never again, `JOY` = rare. The red banner shows only "קפיצה!", "לא לזוז!", "דלק!". About 64 → 26 words a minute.
+- **Roundabouts:** a blue sign with one plain arrow (which way one leaves), and yellow arrows on the asphalt all the way through. Yellow signs only for sharp bends.

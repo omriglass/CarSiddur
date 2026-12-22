@@ -1,7 +1,7 @@
 // What the items for good drivers look like: bats and ball, the salted fish, drums, the hitch-hiker, the rope, the ring of a shared ride,
 // and the ring that is aimed. The rules are in race/duels.js.
 import { MAT } from "../engine/gl.js";
-import { RULES } from "../race/rules.js";
+import { ahead, RULES } from "../race/rules.js";
 import { sweet } from "../race/duels.js";
 import { highY } from "../race/actions.js";
 
@@ -12,7 +12,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const GOLD = [1, 0.75, 0.25];
 const MINT = [0.3, 1, 0.75];
 
-export function makeDuelView({ R, M, T, G, F, glow, stage, rod, sound }) {
+export function makeDuelView({ R, M, T, G, F, glow, stage, rod, sound, nextRing }) {
   const near = (o, r = 200) => R.sees(o.x, o.z, 8) && Math.hypot(o.x - R.camPos[0], o.z - R.camPos[2]) < r;
   const ring = (o, s, tint, alpha = 1, y = 0.08) =>
     R.draw(M.ring, { x: o.x, y, z: o.z, s, tint, alpha, mat: MAT.glow, add: true, both: true });
@@ -207,28 +207,60 @@ export function makeDuelView({ R, M, T, G, F, glow, stage, rod, sound }) {
     }
   }
 
+  /** A shared ride: a green car-pool lane under both cars, and their passengers who hop from one roof to the other, one more for every
+   * third of the way. No line and no ring: those belong to the rope and to the car swap. */
   function pools(cars) {
+    const t = G.t;
     for (const c of cars) {
       if (!c.pool) continue;
       const o = cars[c.pool.k];
-      const mid = { x: (c.x + o.x) / 2, z: (c.z + o.z) / 2 };
-      const wide = Math.hypot(c.x - o.x, c.z - o.z);
-      if (!near(mid, 220)) continue;
-      const close = wide < RULES.pool.near;
-      const tint = close ? MINT : [1, 0.45, 0.3];
-      for (const q of [c, o]) ring(q, 2.6, tint, close ? 0.55 : 0.35);
-      for (let k = 0; k < 14; k++) {
-        const u = k / 13;
-        glow(c.x + (o.x - c.x) * u, 1.1 + SIN(u * Math.PI) * 1.3, c.z + (o.z - c.z) * u, 0.22, tint, 0.5);
+      if (!near(c, 220) && !near(o, 220)) continue;
+      const close = Math.hypot(c.x - o.x, c.z - o.z) < RULES.pool.near;
+      const tint = close ? [0.1, 0.95, 0.35] : [0.9, 0.35, 0.1];
+      for (const q of [c, o]) {
+        const flat = { y: 0.055, yaw: T.on(q.s).th, mat: MAT.glow, add: true, both: true, tint };
+        for (let k = -2; k <= 2; k++) {
+          const p = T.on(q.s + k * 4.2, q.d);
+          thing("diamond", { ...flat, x: p.x, z: p.z, alpha: (close ? 0.95 : 0.5) * (1 - Math.abs(k) * 0.28) });
+        }
       }
-      // how much of the way they have shared
-      const r = Math.max(4.5, wide / 2 + 2.5);
-      for (let k = 0; k < 40; k++) {
-        const on = k / 40 < c.pool.fill;
-        const a = (k / 40) * TAU;
-        if (on || k % 4 === 0)
-          glow(mid.x + COS(a) * r, 0.35, mid.z + SIN(a) * r, on ? 0.36 : 0.16, on ? MINT : [1, 1, 1], on ? 0.7 : 0.4);
+      const [a, b] = [roof(c), roof(o)];
+      const n = close ? 1 + Math.floor(c.pool.fill * 2.99) : 1;
+      for (let k = 0; k < n; k++) {
+        const u = (t * 0.85 + k / n) % 2;
+        const go = close ? (u < 1 ? u : 2 - u) : 0;
+        const hop = close ? Math.sin(go * Math.PI) * 2.4 : Math.abs(SIN(t * 7)) * 0.2;
+        const at = { x: a.x + (b.x - a.x) * go, y: a.y - 0.35 + (b.y - a.y) * go + hop, z: a.z + (b.z - a.z) * go };
+        thing("rider" + k, {
+          ...at,
+          yaw: Math.atan2(b.x - a.x, b.z - a.z) + (u < 1 ? 0 : Math.PI),
+          pitch: close ? go * TAU : 0,
+          s: 0.85,
+        });
       }
+    }
+  }
+
+  /** The way through a roundabout, as arrows of light on the road that run ahead. */
+  function wayRound(me) {
+    const g = nextRing(me, 2.2);
+    if (!g || me.done || me.alt > 2) return;
+    for (let s = g.a - 14; s < g.b + 16; s += 4.5) {
+      const q = ahead(T, me.s, s);
+      if (q < 3 || q > 75) continue;
+      const p = T.on(s, 0);
+      const run = Math.max(0, SIN(G.t * 7 - s * 0.35));
+      const tint = [0.95 + run * 0.6, 0.62 + run * 0.4, 0.04];
+      thing("chevron", {
+        x: p.x,
+        y: 0.09,
+        z: p.z,
+        yaw: p.th,
+        tint,
+        alpha: 0.95 * clamp((q - 3) / 6, 0, 1),
+        s: 1.25,
+        gloss: 0,
+      });
     }
   }
 
@@ -255,6 +287,7 @@ export function makeDuelView({ R, M, T, G, F, glow, stage, rod, sound }) {
       tremps(cars, me);
       ropes(cars);
       pools(cars);
+      wayRound(me);
       aims(cars, me);
     },
   };

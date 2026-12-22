@@ -1,6 +1,6 @@
 // The computer drivers, and what is about to happen to a car (which the display warns of and the drivers react to).
 import { angDiff } from "./track.js";
-import { DT, mostYaw, statsOf } from "./sim.js";
+import { DT } from "./sim.js";
 import { otherWay } from "./ground.js";
 
 import { ahead, clamp, dist, RULES, tollGate } from "./rules.js";
@@ -278,7 +278,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   const half = T.def.half;
   if (m.cut === undefined) m.cut = T.cuts.length && r() < 0.2 + skill * 0.4 ? Math.floor(r() * T.cuts.length) : -1; // some know the short cuts
   const on = (a) => T.at(T.via(c.s, a, m.cut));
-  const look = 6 + c.v * 0.32;
+  const look = 6 + c.v * 0.35;
   const p = on(look);
   if (T.open && c.done) return park(R, i, p);
   const far = on(look + 14);
@@ -297,7 +297,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
     if (ahead(T, c.s, m.want.s) < 1) m.want = null;
     else want = m.want.d;
   }
-  if (c.skyway > 0) want = r() < 0.98 ? tollGate(T, c.s + 3).d * skill : want;
+  if (c.skyway > 0) want = r() < 0.98 ? tollGate(T, c.toll ?? c.s + 3).d * (0.7 + 0.3 * skill) : want;
   for (const [s, d, w] of m.shy || []) {
     if (ahead(T, c.s, s) <= 0 || Math.abs(want - d) >= w) continue;
     const side = c.d >= d ? w : -w;
@@ -359,24 +359,18 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   for (let a = 4; a < 34; a += 5) bend += on(a).k * 5; // how far it turns over the next stretch
 
   const safe = Math.min(on(c.v * 0.12).fast, on(c.v * 0.12 + 6).fast) * (0.84 + 0.16 * skill) * (c.wet > 0 ? 0.75 : 1);
-  const K = statsOf(c.spec, T, R.F);
-  const turn = -err * 2.6 - (c.i < T.N ? T.at(c.s + 3).k * c.v * 0.6 : 0); // towards the point, and with the road
-  // the handbrake through long, sharp bends; the brake before anything the tyres would not hold
+  // a drift through long bends; the brake only before what even a drift would not hold
   m.wait = Math.max(0, (m.wait || 0) - DT);
   const was = m.hold;
   if (!c.drift) {
-    const sharp = Math.abs(bend) > 0.8 && Math.abs(err) > 0.12 && Math.sign(bend) === Math.sign(err);
-    m.hold = sharp && !c.rug && !m.wait && skill > 0.3 && c.v > 15 && c.v < safe * 1.1;
-  } else {
-    const over =
-      Math.abs(bend) < 0.25 || Math.sign(bend) !== -c.drift || c.d * -c.drift > p.half - 1.8 || turn * c.drift < -0.1;
-    m.hold = !over && !c.rug && c.v < safe * 1.3;
-  }
-  if (was && !m.hold) m.wait = 0.6;
-  let steer = clamp((turn + 0.2 * (turn - c.yr)) / mostYaw(c, K, R.F), -1, 1);
-  if (c.drift) steer = clamp((turn * c.drift * c.v) / K.grip - 0.75, -1, 1) * c.drift; // more or less of the slide
+    const long = Math.abs(bend) > 0.9 && Math.abs(err) > 0.1 && Math.sign(bend) === Math.sign(err);
+    m.hold = long && !c.rug && !m.wait && skill > 0.3;
+  } else if (Math.abs(bend) < 0.16 || Math.sign(bend) !== -c.drift || c.rug || c.d * -c.drift > p.half - 0.5)
+    m.hold = false;
+  if (was && !m.hold) m.wait = 0.5;
+  let steer = clamp(-err * (c.drift ? 5 : 3.2), -1, 1);
   if (c.mud > 0) steer = clamp(steer + Math.sin(R.t * 5 + i) * 0.35, -1, 1);
-  const brake = c.v > safe + 0.8 && c.v > 12 && !(c.skyway > 0);
+  const brake = c.v > safe + 1.5 && c.v > 14 && !(c.skyway > 0);
 
   // buttons: react to what is coming (once per threat, the better drivers more often), then attack
   let item = false;

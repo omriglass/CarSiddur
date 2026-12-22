@@ -1860,8 +1860,16 @@ button:disabled {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#pace.warm {
-  background: #ff9417;
+/* a roundabout */
+#pace.ring {
+  background: #1766d1;
+  box-shadow:
+    inset 0 0 0 3px #fff,
+    0 3px 10px #0009;
+}
+#pace.ring svg {
+  stroke: #fff;
+  stroke-width: 6;
 }
 #pace.hot {
   background: #e3260f;

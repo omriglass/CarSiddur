@@ -36,7 +36,9 @@ export function stepRallies(R) {
       continue;
     }
     m.life = 0;
-    if (act.strike(m.to, "matkot", m.from) && act.own(m.from)) act.style(m.from, 0.5);
+    // the point is worth more to the winner than it costs the loser
+    if (act.guarded(m.to, "matkot", m.from) || !act.bonk(m.to, "matkot", m.from, a)) continue;
+    if (act.own(m.from)) act.style(m.from, 0.5 + m.n * 0.15);
   }
   R.rallies = alive(R.rallies);
 }
@@ -66,7 +68,7 @@ export function stepFishes(R) {
       h.st[i] ??= c.st;
       if (Math.abs(c.st - h.st[i]) > K.move) {
         h.seen.push(i);
-        act.strike(i, "fish", h.by);
+        if (!act.guarded(i, "fish", h.by, false)) act.bonk(i, "fish", h.by);
       } else if (h.life <= DT * 1.5) {
         h.seen.push(i);
         act.say("froze", i, { by: h.by });

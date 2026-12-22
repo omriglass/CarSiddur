@@ -537,6 +537,23 @@ export const BUILD = {
     m.cyl(0, 2.7, 0, 0.55, 0.06, rgb(0x2f7a4a), "z", 0.55, 16);
     person(m, { x: 0, y: 2.36, z: 0.05, s: 0.36, shirt: [1, 1, 1], legs: [1, 1, 1], pose: "stand" });
   },
+  // painted on the road in light: the diamond of a car-pool lane, and an arrow that says where to go
+  diamond: (m) => {
+    const L = [
+      [0, 2],
+      [0.85, 0],
+      [0, -2],
+      [-0.85, 0],
+    ];
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [L[k], L[(k + 1) % 4]];
+      strip(m, a, b, 0.55);
+    }
+  },
+  chevron: (m) => {
+    strip(m, [-1.5, -0.9], [0, 0.7], 0.6);
+    strip(m, [0, 0.7], [1.5, -0.9], 0.6);
+  },
   /** One metre along +z, to be stretched: ropes and strings. */
   rod: (m) => m.box(0, -0.5, 0.5, 0.5, 1, 0.5, [1, 1, 1]),
   weeds(m) {
@@ -573,6 +590,14 @@ export const FLOWERS = Array.from({ length: 24 }, (_, i) => [
   1.7 + 0.5 * Math.abs(Math.sin(i * 2.3)),
 ]);
 
+/** A line of light lying on the ground from a to b, drawn with MAT.glow. */
+function strip(m, a, b, w) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [nx, nz] = [((b[1] - a[1]) / l) * w * 0.5, (-(b[0] - a[0]) / l) * w * 0.5];
+  const v = (p, e, u) => ({ p: [p[0] + nx * e, 0, p[1] + nz * e], n: [0, 1, 0], c: [1, 1, 1], u: [0.5, u] });
+  const Q = [v(a, -1, 0.1), v(a, 1, 0.9), v(b, 1, 0.9), v(b, -1, 0.1)];
+  for (const k of [0, 1, 2, 0, 2, 3]) m.v.push(Q[k]);
+}
 function hiker(m, shirt, hat) {
   person(m, { shirt, hat, pose: "thumb", hair: 2 });
   m.box(0, 0.95, -0.24, 0.2, 0.55, 0.12, rgb(0xc98a22)); // the rucksack

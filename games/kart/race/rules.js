@@ -1,8 +1,9 @@
 // Every number of the race in one place (owner: "wild", and most powers need timing or aim).
 
 export const RULES = {
-  spin: 1.15, // seconds lost to a hit …
-  safe: 1.6, // … and seconds of protection after it
+  spin: 0.8, // seconds lost to a hit …
+  safe: 1.6, // … and seconds in which nothing at all happens to it
+  rest: 5, // after anything that somebody did to a car, nobody can do anything to it for so long
   boxBack: 4, // seconds until a crate returns …
   boxBackLast: 2, // … and once somebody is near the end
   roll: 0.9, // seconds the item wheel turns
@@ -14,11 +15,11 @@ export const RULES = {
   mud: 3.4,
   mudV: 40,
   mudLife: 1.9,
-  mudTop: 0.86,
+  mudTop: 0.94,
   splash: 5,
   hole: 40,
   water: { life: 14, long: 34, behind: 8 }, // a sprinkler wets the road behind you
-  police: { v: 45, life: 9, behind: 42, reach: 220, ticket: 1.9, field: 0.7 }, // field = seconds off the road until the patrol gives up
+  police: { v: 45, life: 9, behind: 42, reach: 220, ticket: 1.2, field: 0.7 }, // field = seconds off the road until the patrol gives up
   tractor: 14,
   tractorV: 9,
   herd: { life: 13, n: 5, v: 2, wide: 1.55 }, // cows that cross the road
@@ -27,10 +28,10 @@ export const RULES = {
   castFar: 90, // … and how far ahead it reaches
 
   matkot: { fly: 1.45, faster: 0.87, least: 0.52, reach: 75, far: 125 }, // a rally: seconds of the first flight, each next one shorter
-  fish: { chant: 1.9, look: 1.25, grace: 0.16, move: 0.3 }, // seconds with its back turned, seconds looking; move = how much steering is seen
+  fish: { chant: 1.9, look: 0.9, grace: 0.16, move: 0.55 }, // seconds with its back turned, seconds looking; move = how much steering is seen
   drums: { n: 5, beat: 0.62, wide: 1.55, solo: 4, v: 62, reach: 34, life: 11 },
   tremp: { lead: 85, ride: 16, way: 190, close: 2.5 }, // he waits so far ahead, wants to go so much further; close = to the edge of the road
-  rope: { v: 52, life: 0.95, time: 3.4, pull: 1.3, sweet: 10.5, far: 75, fling: 1.55, flingTime: 1.25, drag: 0.88 },
+  rope: { v: 52, life: 0.95, time: 3.4, pull: 1.3, sweet: 10.5, far: 75, fling: 1.55, flingTime: 1.25, drag: 0.95 },
   pool: { reach: 45, near: 10.5, time: 3.2, leak: 0.3, life: 11, top: 1.07 },
   aim: { from: 12, v: 58, far: 150 }, // the ring of the two powers that are aimed
 
@@ -42,9 +43,9 @@ export const RULES = {
   lost: { w: 5, near: 5.2 },
 
   // the eight golden powers
-  swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.72, drag: 2.6, steal: 1.5 }, // steal = seconds for one portion of fuel
+  swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.88, drag: 1.6, steal: 1.5 }, // steal = seconds for one portion of fuel
   quake: { air: 1.2, top: 1.4, high: 9, v: 62, reach: 48, lift: 1.1 },
-  slowmo: { v: 130, reach: 150, time: 2.6, tempo: 0.45 },
+  slowmo: { v: 130, reach: 150, time: 2.2, tempo: 0.62 },
   vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9, carry: 0.85 },
   skyway: { time: 5, high: 4, top: 1.3, every: 34, gate: 1.9, paid: 0.75, paidTop: 1.55 }, // toll gates on it: through the middle = a push
   portal: { lead: 38, life: 3, wide: 3.3, jump: 110 },
@@ -91,13 +92,25 @@ export const LEVELS = {
   wild: { name: "מטורף", skill: 0.95, top: 1.015, wait: 0.025, rush: 0.08, act: 1.5 },
 };
 
-/** What a crate holds, by place: the first, the front half, the back half. */
+/** What a crate holds, by place, mostly things that make oneself faster (drums, rope, hitch-hiker, shared ride, tank), few that hold others up: the first, the front half, the back half. */
 export const ODDS = [
-  { hole: 1.5, water: 2, shield: 3, fish: 3, drums: 3, tremp: 2.5 },
-  { hole: 1, water: 1.5, shield: 2, mud: 2.5, police: 1, matkot: 3, fish: 2, drums: 2.5, tremp: 2.5, rope: 3, pool: 2 },
+  { hole: 1.5, water: 1, shield: 3, fish: 1.2, drums: 4, tremp: 3.5 },
   {
-    ...{ tank: 2.5, mud: 2, police: 1.5, tractor: 1, herd: 1.2, swap: 1.5, shield: 0.7 },
-    ...{ matkot: 2.5, fish: 1.5, drums: 3, tremp: 2.5, rope: 3.5, pool: 2.5 },
+    hole: 1,
+    water: 1,
+    shield: 2,
+    mud: 1.5,
+    police: 0.6,
+    matkot: 2.5,
+    fish: 1,
+    drums: 3.5,
+    tremp: 3,
+    rope: 3.5,
+    pool: 3,
+  },
+  {
+    ...{ tank: 4, mud: 1.2, police: 0.6, tractor: 0.4, herd: 0.5, swap: 1.5, shield: 0.7 },
+    ...{ matkot: 1.8, fish: 0.8, drums: 4, tremp: 3, rope: 4, pool: 3.5 },
   },
 ];
 
@@ -135,5 +148,5 @@ export function cowsOf(T, h) {
 /** The toll gates on the road of light, for whoever is on it: the next one after s, and how far to the side it stands. */
 export function tollGate(T, s) {
   const k = Math.ceil(s / RULES.skyway.every);
-  return { s: k * RULES.skyway.every, d: Math.sin(k * 2.4) * (T.def.half - 2.4) };
+  return { s: k * RULES.skyway.every, d: Math.sin(k * 1.1) * (T.def.half - 3) };
 }

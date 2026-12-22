@@ -131,7 +131,7 @@ test("the handbrake never spins a car out, and pays when it is let go", () => {
     }
 });
 
-test("a short press jumps, also in a bend; a long one in a bend is the handbrake", () => {
+test("a press jumps, also in a bend; kept down in a bend it becomes a drift", () => {
   const c = carAt(circuit, 20, 0, 28);
   const run = (steer, n) => {
     const ev = [];
@@ -141,8 +141,9 @@ test("a short press jumps, also in a bend; a long one in a bend is the handbrake
   };
   for (let i = 0; i < 30; i++) stepCar(c, { steer: 0.9 }, circuit);
   assert(run(0.9, 5).includes("hop"));
-  for (let i = 0; i < 40; i++) stepCar(c, { steer: -0.9 }, circuit);
-  assert(!run(-0.9, 30).includes("hop"));
+  const b = carAt(circuit, 20, 0, 28);
+  for (let i = 0; i < 12; i++) stepCar(b, { steer: -0.9, drift: i > 3 }, circuit);
+  assert(b.drift === -1);
 });
 
 test("cutting corners or circling a roundabout gives no progress", () => {
@@ -251,10 +252,32 @@ test("matkot: a jump at the right moment sends the ball back, faster, and a miss
   for (let i = 0; i < 90; i++) ev.push(...stepRace(R, {}));
   assert(ev.some((e) => e.e === "hit" && e.c === 0 && e.why === "matkot"));
 });
+test("nothing that others do stops a car, and after one attack it is left alone for a while", () => {
+  for (const why of ["fish", "matkot", "drums"]) {
+    const { R } = duel("shield", undefined, 0.1);
+    const was = R.cars[1].v;
+    assert(R.act.bonk(1, why, 0, R.cars[0]));
+    let low = 99;
+    for (let i = 0; i < 90; i++) {
+      stepRace(R, {});
+      low = Math.min(low, R.cars[1].v);
+    }
+    assert(low > was * 0.75, `${why}: ${was.toFixed(0)} to ${low.toFixed(0)}`);
+    assert(R.act.guarded(1, "mud", 0), "left alone");
+  }
+  const { R } = duel("shield", undefined, 0.1);
+  R.act.strike(1, "rocket", 0);
+  let low = 99;
+  for (let i = 0; i < 120; i++) {
+    stepRace(R, {});
+    low = Math.min(low, R.cars[1].v);
+  }
+  assert(low > 17, `a rocket leaves ${low.toFixed(0)}`);
+});
 test("the salted fish slaps whoever steers and spares whoever holds still", () => {
   const { R } = duel("fish", undefined, RULES.fish.chant + RULES.fish.grace + 0.1);
   const ev = [];
-  R.cars[1].st += 0.6;
+  R.cars[1].st += 0.95;
   for (let i = 0; i < 70; i++) ev.push(...stepRace(R, {}));
   assert(ev.some((e) => e.e === "hit" && e.c === 1 && e.why === "fish"));
   assert(ev.some((e) => e.e === "froze" && e.c === 2));

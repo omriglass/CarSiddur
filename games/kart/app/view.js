@@ -15,6 +15,7 @@ import * as A from "../sound/audio.js";
 import { $, clamp, lerp, S } from "./page.js";
 import { CAM, F, env, T, land, R, world, M, models, skyTex, G, layout } from "./game.js";
 import { FLY, LAB } from "./services.js";
+import { nextRing } from "./pace.js";
 import { skid, burst } from "./particles.js";
 import { dash, ghostAt } from "./rounds.js";
 
@@ -39,7 +40,7 @@ function drawPodium(dt, aside) {
 // ---------- drawing ----------
 function camera(dt, c) {
   const K = G.cam,
-    aim = c.th + angDiff(c.mv, c.th) * 0.72 - clamp((c.yr || 0) * 0.09, -0.12, 0.12); // a slide is seen from the side it goes to, a bend from a little inside
+    aim = c.th + angDiff(c.mv, c.th) * 0.55;
   K.a += angDiff(aim, K.a) * (1 - Math.exp(-CAM.lag * dt));
   const fast = clamp((c.v - 20) / 22, 0, 1),
     fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0.12 * clamp((c.v - F.top - 2) / 8, 0, 1));
@@ -50,8 +51,8 @@ function camera(dt, c) {
   K.tow = (K.tow || 0) + ((c.cars ? 1 : 0) - (K.tow || 0)) * Math.min(1, dt * 4);
   K.far =
     (K.far || 0) +
-    (clamp((c.v - 14) / 26, 0, 1) * 1.3 + (c.boost > 0 ? 0.9 : 0) - (K.far || 0)) * Math.min(1, dt * 2.2); // speed pulls away from the camera
-  const back = CAM.dist - 0.6 + K.far + K.tow * 4.5,
+    (clamp((c.v - 14) / 26, 0, 1) * 0.7 + (c.boost > 0 ? 0.8 : 0) - (K.far || 0)) * Math.min(1, dt * 2.2); // speed pulls away from the camera
+  const back = CAM.dist - 0.2 + K.far + K.tow * 4.5,
     x = c.x - Math.sin(K.a) * back,
     z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
   const up = highY(c, F) - hopY(c, F);
@@ -110,7 +111,8 @@ function springs(vis, c, dt) {
     vis[k] = (vis[k] || 0) + (goal - (vis[k] || 0)) * Math.min(1, dt * stiff);
   };
   const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.02 : 0;
-  ease("lean", clamp((c.yr || 0) * c.v * -0.0021, -0.09, 0.09) + (Math.random() - 0.5) * rough, 7);
+  ease("lean", clamp((c.yr || 0) * c.v * -0.0016, -0.08, 0.08) + (Math.random() - 0.5) * rough, 7);
+  ease("slide", c.drift * 0.28, 9); // in a drift the nose points further in than the car goes
   ease("dive", clamp(-pull * 0.11, -0.05, 0.06) + (Math.random() - 0.5) * rough, 6);
 }
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
@@ -133,7 +135,7 @@ function pose(c, i, dt) {
       x: c.x,
       y: highY(c, F),
       z: c.z,
-      yaw: c.th + turn,
+      yaw: c.th - (vis.slide || 0) + turn,
       roll: c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0,
       lean: vis.lean,
       dive: vis.dive,
@@ -269,6 +271,7 @@ const DUELS = makeDuelView({
   glow,
   stage: SCENERY.stage,
   rod: SCENERY.rod,
+  nextRing,
   sound: (k, v) => A.sfx[k]?.(v),
 });
 export const ROADSIDE = makeTraffic({

@@ -45,16 +45,33 @@ export function makeActions(R) {
     if (!own(i) || c.hit > 0 || c.safe > 0 || c.done) return false;
     c.hit = RULES.spin;
     c.safe = RULES.spin + RULES.safe;
+    c.rest = RULES.rest;
     c.boost = c.nitro = c.drift = c.charge = c.level = 0;
     c.cast = c.aim = null;
     say("hit", i, { why, by });
+    return true;
+  };
+  /** A knock instead of a spin: aside, a little hop, the push of a boost gone. at = where it came from. */
+  const bonk = (i, why, by, at) => {
+    const c = cars[i];
+    if (!own(i) || c.hit > 0 || c.done) return false;
+    const p = T.at(c.s);
+    let side = c.d > 0 ? -1 : 1; // towards the middle of the road, never off it
+    if (at && Math.abs(c.d) < half * 0.5) side = Math.sign((c.x - at.x) * p.rx + (c.z - at.z) * p.rz) || side;
+    c.kx += p.rx * side * 11;
+    c.kz += p.rz * side * 11;
+    c.v *= 0.9;
+    c.hop = Math.max(c.hop, R.F.hop * 0.8);
+    c.boost = c.nitro = c.drift = c.charge = c.level = 0;
+    c.rest = RULES.rest;
+    say("hit", i, { why, by, soft: true });
     return true;
   };
   /** Does something stop this attack? back = may be thrown back at the sender. */
   const guarded = (i, why, by, back = true) => {
     if (!own(i)) return true;
     const c = cars[i];
-    if (c.safe > 0 || c.hit > 0 || c.done) return true;
+    if (c.safe > 0 || c.hit > 0 || c.done || c.rest > 0) return true;
     if (c.shield <= 0) return false;
     const perfect = c.shield > RULES.shield - RULES.perfect;
     c.shield = 0;
@@ -69,7 +86,7 @@ export function makeActions(R) {
     if (!own(i)) return;
     const c = cars[i];
     c.mud = RULES.mud;
-    c.boost = c.nitro = 0;
+    c.rest = RULES.rest;
     say("mud", i, { by, back });
     if (i === R.me) R.mudT = 8;
   };
@@ -340,6 +357,7 @@ export function makeActions(R) {
     need,
     wave,
     spin,
+    bonk,
     guarded,
     strike,
     muddy,

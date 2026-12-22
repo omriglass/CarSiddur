@@ -307,20 +307,20 @@ export function fillSolids(T) {
 }
 
 /** For every point: p.fast = the speed at which the bend there can be driven, already counting the way needed to brake for the bends after it. */
-export function speedProfile(T, grip = 33, brake = 21) {
+export function speedProfile(T, yaw = 1.6, brake = 26) {
   const n = T.N;
   const at = (i) => T.nth(i);
   for (let i = 0; i < n; i++) {
     let sharp = 0;
     for (const w of [5, 9]) sharp = Math.max(sharp, Math.abs(angDiff(at(i + w).th, at(i - w).th)) / (2 * w * T.ds));
-    at(i).fast = Math.min(99, Math.sqrt(grip / Math.max(sharp, 1e-3)));
+    at(i).fast = Math.min(99, yaw / Math.max(sharp, 1e-3));
   }
   for (let pass = 0; pass < (T.open ? 1 : 2); pass++)
     for (let i = n - 2; i >= 0; i--) {
       const next = at(i + 1).fast;
       at(i).fast = Math.min(at(i).fast, Math.sqrt(next * next + 2 * brake * T.ds));
     }
-  for (const C of T.cuts) for (const p of C.pts) p.fast = Math.sqrt(grip / Math.max(Math.abs(p.k), 1e-3));
+  for (const C of T.cuts) for (const p of C.pts) p.fast = Math.min(99, yaw / Math.max(Math.abs(p.k), 1e-3));
 }
 
 /** The bends worth a warning: where they begin and end, how far they turn (+ = right), and how fast they can be driven. */

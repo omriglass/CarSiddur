@@ -58,11 +58,12 @@ export function stepWaves(R) {
       w.seen.push(i);
       if (highY(c, F) > 0.3) return act.dodge(i, w.kind, w.by);
       if (act.guarded(i, w.kind, w.by, w.kind !== "slowmo")) return;
-      if (w.kind === "drums") act.spin(i, "drums", w.by);
+      if (w.kind === "drums") act.bonk(i, "drums", w.by, w);
       else if (w.kind === "quake") {
         if (act.spin(i, "quake", w.by)) c.toss = RULES.quake.lift;
       } else {
         c.slowed = Math.max(0.5, cars[w.by].slowmo);
+        c.rest = RULES.rest;
         act.say("slowed", i, { by: w.by });
       }
     });
@@ -147,7 +148,8 @@ export function stepMinis(R) {
         side: r() < 0.5 ? -1 : 1,
         sip: RULES.swarm.steal,
       };
-      o.boost = o.nitro = 0;
+      o.nitro = 0;
+      o.rest = RULES.rest;
       act.say("swarm", m.k, { by: m.by });
     }
   }
@@ -185,6 +187,7 @@ export function stepPatrols(R) {
     m.life = 0;
     if (!act.own(m.k) || act.guarded(m.k, "police", m.by)) continue;
     o.slow = P.ticket;
+    o.rest = RULES.rest;
     o.boost = o.nitro = 0;
     act.say("ticket", m.k, { by: m.by, v: o.v });
   }
@@ -357,7 +360,7 @@ const HAZARD = {
   },
   vortex(R, h, c, i, y) {
     const { act, T, cars } = R;
-    if (!act.own(i) || i === h.by || h.age < 0.35 || y > 2 || c.safe > 0) return;
+    if (!act.own(i) || i === h.by || h.age < 0.35 || y > 2 || c.safe > 0 || c.rest > 0) return;
     const V = RULES.vortex;
     const q = dist(c, h);
     if (q < V.pull) {
@@ -371,7 +374,7 @@ const HAZARD = {
     const from = { x: c.x, z: c.z };
     const m = Math.min(0, u.prog - V.back - c.prog);
     act.shift(c, m, clamp(u.d, 2 - T.def.half, T.def.half - 2));
-    Object.assign(c, { v: u.v * 0.6, boost: 0, nitro: 0, hit: 0.5, safe: 2, cast: null });
+    Object.assign(c, { v: Math.max(24, u.v * 0.95), boost: 0, nitro: 0, safe: 2, rest: RULES.rest, cast: null });
     if (m < 0) {
       if (c.cars) act.loose(i);
       c.leap = c.slowmo = c.alt = 0;

@@ -20,6 +20,7 @@ if (Q.has("tune")) {
       boostTop: [1, 1.8],
       boostPull: [15, 90],
       rug: [0.2, 1],
+      knocked: [0.2, 1],
     },
     CG = { dist: [4, 16], height: [1.5, 10], ahead: [0, 20], lag: [2, 16], fov: [0.6, 1.4] };
   Object.assign(CAM, store.get("cam", {}));

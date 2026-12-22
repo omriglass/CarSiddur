@@ -161,15 +161,17 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
       },
     ],
     pool: [
-      cam(9.5, 5, 0.4, 0.56, 0.25),
-      bg,
+      cam(9, 3.6, 1.3, 0.56, 0.3),
+      [0.07, 0.3, 0.14],
       () => {
-        car("hushi", { x: -1.4, yaw: 0.2 });
-        car("rita", { x: 1.4, yaw: 0.2 });
-        for (let k = 0; k < 44; k++) {
-          const a = k * 0.1428;
-          glow(Math.cos(a) * 3.3, 0.3, Math.sin(a) * 3, 0.35, k < 33 ? [0.3, 1, 0.75] : [0.5, 0.5, 0.5], 0.9);
-        }
+        for (const x of [-1.9, 1.9])
+          for (const z of [-2.6, 2.2])
+            R.draw(stage("diamond"), { x, y: 0.03, z, tint: [0.3, 1, 0.45], mat: MAT.glow, add: true, both: true });
+        car("shrek", { x: -1.9, yaw: 0.15 });
+        car("rita", { x: 1.9, yaw: 0.15 });
+        R.draw(stage("rider0"), { x: -1.6, y: 1, z: 0.2, yaw: 0.4, both: true, gloss: 0 });
+        R.draw(stage("rider1"), { x: 0.1, y: 2.3, z: 0.2, yaw: 0.8, roll: -0.5, both: true, gloss: 0 });
+        R.draw(stage("rider2"), { x: 1.8, y: 1, z: 0.2, yaw: 0.2, both: true, gloss: 0 });
       },
     ],
     tank: [

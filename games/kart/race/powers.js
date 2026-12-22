@@ -32,7 +32,7 @@ export const INFO = {
     how: "נשאר מאחוריך. מתחמקים בקפיצה",
     en: {
       name: "Pothole",
-      what: "A hole behind you: 1.15 s spin. Gone after three victims or 40 s",
+      what: "A hole behind you: 0.8 s spin. Gone after three victims or 40 s",
       who: "Whoever drives into it",
       aim: "Dropped behind, in your lane",
       evade: "Jump, or drive round it",
@@ -60,7 +60,7 @@ export const INFO = {
     how: "ניידת רודפת אחרי מי שלפניך ומחלקת דוח. בורחים עם דלק, או יורדים לשדה",
     en: {
       name: "Patrol car",
-      what: "Hunts one car for 9 s. If it catches it: a ticket, half speed for 1.9 s and the boost is gone",
+      what: "Hunts one car for 9 s. If it catches it: a ticket, slower for 1.2 s and the boost is gone",
       who: "The next car ahead of you, up to 220 m; for the leader the one behind",
       aim: "Automatic",
       evade: "Burn fuel and outrun it, leave the road (it does not follow into a field), or a shield",
@@ -74,7 +74,7 @@ export const INFO = {
     how: "עף ישר קדימה: קודם מכוונים. מתחמקים בקפיצה",
     en: {
       name: "Mud ball",
-      what: "Dirty windscreen and 14% slower for 3.4 s. Splashes 5 m around",
+      what: "Dirty windscreen and 6% slower for 3.4 s. Splashes 5 m around",
       who: "The first car in its path, and cars close to it",
       aim: "Straight ahead from where you point",
       evade: "Jump as it arrives, or a shield",
@@ -88,7 +88,7 @@ export const INFO = {
     how: "טרקטור לפני המוביל. רק עוקפים מהצד",
     en: {
       name: "Traffic jam",
-      what: "A slow tractor for 14 s; touching it is a 1.15 s spin",
+      what: "A slow tractor for 14 s; touching it is a 0.8 s spin",
       who: "The leader first, then whoever arrives",
       aim: "Automatic: 55 m ahead of first place",
       evade: "Drive round it. Jumping does not help",
@@ -102,7 +102,7 @@ export const INFO = {
     how: "פרות חוצות את הכביש לפני המוביל. קפיצה לא עוזרת: מחפשים את הרווח",
     en: {
       name: "Herd",
-      what: "Five cows cross the road for 13 s; touching one is a 1.15 s spin",
+      what: "Five cows cross the road for 13 s; touching one is a 0.8 s spin",
       who: "The leader first, then whoever arrives",
       aim: "Automatic: 85 m ahead of first place",
       evade: "Find the gap, or go round them through the field",
@@ -141,10 +141,10 @@ export const INFO = {
   },
   matkot: {
     he: "מטקות",
-    how: "מגישים כדור לרכב שלפניך. קופצים בדיוק כשהוא מגיע כדי להחזיר, וכל חבטה מהירה יותר. מי שמפספס מסתחרר",
+    how: "מגישים כדור לרכב שלפניך. קופצים בדיוק כשהוא מגיע כדי להחזיר, וכל חבטה מהירה יותר. מי שמפספס נהדף הצידה",
     en: {
       name: "Matkot",
-      what: "A rally between two cars: the ball flies to and fro, each time 13% faster, until somebody misses and spins. Every return fills your tank a little",
+      what: "A rally between two cars: the ball flies to and fro, each time 13% faster, until somebody misses and is knocked aside. Every return fills your tank a little",
       who: "The nearest car ahead, or right behind",
       aim: "Automatic; it is all timing",
       evade: "Jump exactly when it arrives, or a shield",
@@ -158,7 +158,7 @@ export const INFO = {
     how: "אחת, שתיים, שלוש, דג מלוח! כשהדג מסתובב, מי שמזיז את ההגה חוטף סטירה. כדאי לקרוא לו רגע לפני פנייה",
     en: {
       name: "One two three, salted fish",
-      what: "A giant salted fish stands over the road with its back turned and counts; then it looks for 1.25 s and slaps every rival who moves the wheel",
+      what: "A giant salted fish stands over the road with its back turned and counts; then it looks for 0.9 s and slaps aside every rival who moves the wheel",
       who: "Everybody but you",
       aim: "Choose the moment: just before a bend is cruel",
       evade: "Point the car in good time and hold the wheel still",
@@ -201,7 +201,7 @@ export const INFO = {
     en: {
       name: "Tow rope",
       what: "A hook flies straight ahead. The car it catches pulls you along; let go close behind it and you are slung past",
-      who: "The first car in its way; it loses 12% of its speed meanwhile",
+      who: "The first car in its way; it loses 5% of its speed meanwhile",
       aim: "Aim with the car, then press again while the rope is gold",
       evade: "Jump as it arrives; two jumps shake it off later. A shield",
       skill: "Aim, then timing, then steering",
@@ -211,7 +211,7 @@ export const INFO = {
   },
   pool: {
     he: "נסיעה משותפת",
-    how: "את/ה והרכב הקרוב הופכים לצוות. נשארים צמודים עד שהטבעת מתמלאת, ושניכם מקבלים מיכל מלא ודחיפה",
+    how: "את/ה והרכב הקרוב הופכים לצוות. נשארים צמודים עד ששלושה נוסעים קופצים ביניכם, ושניכם מקבלים מיכל מלא ודחיפה",
     en: {
       name: "Shared ride",
       what: "You and the nearest car are a team: stay within 10 m of each other for 3.2 s and both get a full tank and a big push",
@@ -219,7 +219,7 @@ export const INFO = {
       aim: "The nearest car",
       evade: "Not an attack; the other one can simply drive off",
       skill: "Keeping formation with somebody who wants to beat you",
-      look: "A ring round both cars that fills up",
+      look: "A green car-pool lane under both cars, and passengers who hop from roof to roof",
     },
     mk: "Nothing similar",
   },
@@ -228,7 +228,7 @@ export const INFO = {
     how: "חמישה ברונו קטנים נתלים על מי שלפניך, מאטים אותו ושותים לו את הדלק בשבילך. שתי קפיצות מנערות אותם",
     en: {
       name: "Bruno's pack",
-      what: "Five tiny Brunos race ahead. Each one clings to a car for 4.5 s, slows it by 28%, drags it sideways and siphons a portion of its fuel to you every 1.5 s",
+      what: "Five tiny Brunos race ahead. Each one clings to a car for 4.5 s, slows it by 12%, drags it sideways and siphons a portion of its fuel to you every 1.5 s",
       who: "Up to five cars ahead, the nearest first",
       aim: "They find their own way",
       evade: "Two jumps shake one off. A shield throws it off",
@@ -256,7 +256,7 @@ export const INFO = {
     how: "העולם כולו נכנס להילוך איטי, רק לא את/ה. מי שקופץ כשהגל מגיע נשאר ער",
     en: {
       name: "Sixth sense",
-      what: "Time runs at 45% for everyone else for 2.6 s, also for mud balls and rockets in flight",
+      what: "Time runs at 62% for everyone else for 2.2 s, also for mud balls and rockets in flight",
       who: "Everyone within 150 m whom the wave reaches",
       aim: "A wave from your car in all directions",
       evade: "Jump as the wave passes, or a shield",

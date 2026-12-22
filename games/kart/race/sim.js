@@ -5,35 +5,27 @@ export const DT = 1 / 60;
 
 /** Every number that decides how driving feels. The tuning panel (?tune=1) edits a copy of this. */
 export const FEEL = {
-  top: 34, // top speed, units/s (a car is about 4 long)
-  accel: 17, // pull at standstill
-  turn: 2.3, // radians/s at full steering, as long as the tyres can follow
-  steerIn: 9, // how fast the wheel follows the finger
-  yawIn: 9, // how fast the nose follows the wheel: lower = heavier
-  grip: 35, // what the tyres hold sideways, units/s²: more than that and the car slides wide
-  bite: 11, // how fast a small slide is caught
-  over: 1.1, // how far the steering may ask for more than the grip
-  scrub: 0.55, // how much speed a tyre loses that slides sideways
-  handGrip: 0.78, // in a slide the tyres hold less …
-  handIn: 0.2, // … a little more when steering into it, less when steering out
-  handBrake: 6.5, // what the handbrake costs, units/s²
-  slide: 0.52, // the deepest angle of a slide, radians
-  slideIn: 6, // how fast that angle is reached
-  align: 3.2, // how fast the nose comes back in line afterwards
-  charge1: 0.6, // seconds of good sliding for the small …
-  charge2: 1.35, // … and the big push out of the bend
-  boost1: 0.7,
-  boost2: 1.35, // seconds those pushes last
+  top: 33, // top speed, units/s (a car is about 4 long)
+  accel: 16, // pull at standstill
+  turn: 1.75, // radians/s at full steering
+  steerIn: 11, // how fast the wheel follows the finger
+  grip: 9, // how fast the movement follows the nose
+  driftGrip: 4.5, // the same while drifting: lower = wider slide
+  driftTurn: 1.32, // turning strength in a drift
+  driftHold: 0.42, // how far a drift opens by steering out (1 = all the way straight)
+  charge1: 0.7, // seconds of drift for the small …
+  charge2: 1.6, // … and the big push out of the bend
+  boost1: 0.75,
+  boost2: 1.5, // seconds those pushes last
   coast: 2.2, // how gently the extra speed of a boost goes away (a crash, mud or a field still take it at once)
-  boostTop: 1.26,
-  boostPull: 30,
-  brake: 26,
+  boostTop: 1.34,
+  boostPull: 46,
+  brake: 34,
   rug: 0.5, // top speed deep in a field
   hop: 0.4,
   hopHigh: 0.95, // jump: seconds in the air, height
-  tap: 0.17, // a shorter press than this is a jump, also in a bend
   bounce: 0.22, // how much of a crash comes back
-  assist: 0.32, // radians/s with which a car that nobody steers follows the road
+  knocked: 0.62, // speed left while spinning from a hit: it costs time, it never stops the car
 };
 
 /** Stats 1–5 → multipliers, 12 points each; 3 is neutral. color = the real car's; flag = its usual flag, an id from flags.js (five cars are white).
@@ -45,8 +37,8 @@ export const CARS = [
     id: "bruno",
     model: "mazda2",
     fuel: "petrol",
-    even: 1.0078,
-    road: 1.0193,
+    even: 1.021,
+    road: 1.0115,
     size: [3.75, 1.56],
     name: "ברונו",
     color: 0xf4f3ee,
@@ -60,8 +52,8 @@ export const CARS = [
     id: "shrek",
     model: "p2008",
     fuel: "petrol",
-    even: 1.0044,
-    road: 1.0039,
+    even: 1.0095,
+    road: 1.0025,
     size: [3.96, 1.63],
     name: "שרק",
     color: 0xf4f3ee,
@@ -75,8 +67,8 @@ export const CARS = [
     id: "hushi",
     model: "megane",
     fuel: "diesel",
-    even: 0.9905,
-    road: 1.0258,
+    even: 1.0085,
+    road: 1.028,
     size: [4.26, 1.67],
     name: "חושי",
     color: 0xc3c7cb,
@@ -90,8 +82,8 @@ export const CARS = [
     id: "rita",
     model: "focus",
     fuel: "petrol",
-    even: 1.0121,
-    road: 0.982,
+    even: 1.0076,
+    road: 0.9893,
     size: [4.3, 1.68],
     name: "ריטה",
     color: 0x868b91,
@@ -105,8 +97,8 @@ export const CARS = [
     id: "silvia",
     model: "arkana",
     fuel: "petrol",
-    even: 0.9638,
-    road: 0.9481,
+    even: 0.977,
+    road: 0.9665,
     size: [4.2, 1.67],
     name: "סילביה",
     color: 0xf4f3ee,
@@ -120,8 +112,8 @@ export const CARS = [
     id: "marisa",
     model: "megane",
     fuel: "diesel",
-    even: 0.9305,
-    road: 0.958,
+    even: 0.9585,
+    road: 0.9715,
     size: [4.26, 1.67],
     name: "מריסה",
     color: 0x4a4e54,
@@ -135,8 +127,8 @@ export const CARS = [
     id: "tosia",
     model: "combo",
     fuel: "diesel",
-    even: 1.0359,
-    road: 1.0339,
+    even: 1.013,
+    road: 1.0265,
     size: [4.05, 1.7],
     name: "טוסיה",
     color: 0xf4f3ee,
@@ -151,8 +143,8 @@ export const CARS = [
     model: "tiggo8",
     fuel: "petrol",
     battery: true,
-    even: 1.0551,
-    road: 1.0311,
+    even: 1.0045,
+    road: 1.0045,
     size: [4.34, 1.71],
     name: "מישל",
     color: 0xf4f3ee,
@@ -171,7 +163,7 @@ export function newCar(track, spec, slot = 0) {
   const p = track.at(s);
   const side = slot % 2 ? 3 : -3;
   const car = { spec, x: p.x + p.rx * side, z: p.z + p.rz * side, th: p.th, mv: p.th, v: 0, st: 0, yr: 0 };
-  const slide = { drift: 0, charge: 0, level: 0, held: false, press: 0, boost: 0, bk: 1, hop: 0 };
+  const slide = { drift: 0, charge: 0, level: 0, held: false, boost: 0, bk: 1, hop: 0 };
   const trouble = {
     hit: 0,
     safe: 0,
@@ -193,48 +185,31 @@ export function newCar(track, spec, slot = 0) {
 /** Height above the road while jumping. */
 export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Math.PI) * F.hopHigh : 0);
 
-/** What this car's numbers make of the feel: heavier cars are calmer on the verge and in a crash, light ones turn in faster. */
+/** What this car's numbers make of the feel: heavier cars are calmer on the verge, light ones turn faster. */
 export function statsOf(spec, track, F) {
   return {
     top: F.top * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
-    pull: F.accel * mul(spec.accel, 0.1),
-    grip: F.grip * mul(spec.handling, 0.045),
-    turn: F.turn * mul(spec.handling, 0.03),
-    yawIn: F.yawIn * mul(spec.weight, -0.05),
+    pull: F.accel * mul(spec.accel, 0.14),
+    grip: F.grip * mul(spec.handling, 0.06),
+    turn: F.turn * mul(spec.handling, 0.05),
     rug: F.rug + 0.02 * (spec.weight - 3),
   };
 }
 
-/** The one button. A press while driving straight is a jump at once; in a bend it is the handbrake, unless it is let go right away. */
+/** The one button: a press is a jump; kept down in a turn it becomes a drift, which ends on release, with a push if it was long enough. */
 function button(c, input, F, dt, ev) {
   const down = !!input.drift;
-  const hop = () => {
-    if (c.hop > 0 || c.hit > 0) return;
+  if (down && !c.held && c.hop <= 0 && c.hit <= 0) {
     c.hop = F.hop;
     ev.push("hop");
-  };
-  if (down && !c.held) {
-    c.press = 1e-6;
-    if (Math.abs(c.st) < 0.4 || c.v < 12) {
-      hop();
-      c.press = F.tap;
-    }
-  } else if (down) c.press += dt;
-  else if (c.held && c.press < F.tap) hop();
-  if (!down) c.press = 0;
+  }
   c.held = down;
-}
-
-/** The slide begins with the handbrake in a bend, and pays when it is let go after long enough. */
-function slide(c, F, dt, ev) {
-  const slip = Math.abs(angDiff(c.mv, c.th));
-  if (!c.drift && c.held && c.hop <= 0 && Math.abs(c.st) > 0.25 && c.v > 12 && c.hit <= 0) {
+  if (!c.drift && down && Math.abs(c.st) > 0.22 && c.v > 12 && !c.rug && c.hit <= 0) {
     c.drift = Math.sign(c.st);
-    c.charge = 0;
-    c.level = 0;
+    c.charge = c.level = 0;
   }
   if (!c.drift) return;
-  if (!c.held || c.v < 8) {
+  if (!down || c.v < 8 || c.soft > 0.7) {
     if (c.level && c.v >= 8) {
       c.boost = Math.max(c.boost, c.level === 2 ? F.boost2 : F.boost1);
       c.bk = Math.max(c.bk, F.boostTop);
@@ -243,7 +218,7 @@ function slide(c, F, dt, ev) {
     c.drift = c.charge = c.level = 0;
     return;
   }
-  c.charge += dt * clamp(slip / 0.3, 0, 1.25);
+  c.charge += dt * (0.8 + 0.5 * Math.max(0, c.st * c.drift));
   const level = c.charge > F.charge2 ? 2 : c.charge > F.charge1 ? 1 : 0;
   if (level > c.level) {
     c.level = level;
@@ -251,71 +226,29 @@ function slide(c, F, dt, ev) {
   }
 }
 
-/** The most a car can turn at its speed, radians/s: the wheel at low speed, the tyres at high speed. */
-export const mostYaw = (c, K, F) => Math.min(K.turn, (F.over * K.grip * (1 - 0.3 * (c.soft || 0))) / Math.max(6, c.v));
-
-/** How fast the driver wants the nose to turn. */
-function wantedYaw(c, steer, slip, grip, K, track, F) {
-  if (c.hit > 0) return 0;
-  if (c.drift) {
-    // a slide holds an angle that the driver chooses: steer in for a deep, tight one, out for a shallow, wide one
-    const into = c.st * c.drift;
-    const angle = F.slide * (0.62 + 0.38 * into);
-    return c.drift * (grip / Math.max(10, c.v) + F.slideIn * (angle - slip * c.drift));
-  }
-  if (!c.bot && Math.abs(steer) < 0.06 && !(c.soft > 0.3) && c.v > 10 && c.i < track.N) {
-    const off = angDiff(track.nth(c.i).th, c.th); // nobody steers: follow the road a little
-    if (Math.abs(off) < 0.5) return clamp(-off * 1.6, -F.assist, F.assist);
-  }
-  const want = c.st * mostYaw(c, K, F);
-  const wide = Math.sign(want) === Math.sign(slip) ? clamp((Math.abs(slip) - 0.14) / 0.2, 0, 1) : 0;
-  return want * (1 - wide); // the car does not let itself be spun
-}
-
-/** Steering, tyres and engine: the nose turns, the tyres pull the movement after it as well as they can hold. */
-function drive(c, input, steer, K, track, F, dt) {
+/** Light and direct (version 1): the wheel turns the nose, the movement follows it, no tyre ever lets go. */
+function drive(c, input, K, F, dt) {
   const soft = c.soft || 0; // 0 on the road … 1 in a field
-  const wet = c.wet > 0 ? 0.42 : 1;
-  const hand = c.drift !== 0;
-  const into = c.st * c.drift;
-  const hold = hand ? F.handGrip + F.handIn * into : c.hop > 0 ? 0.25 : 1;
-  const grip = K.grip * (1 - 0.3 * soft) * wet * hold;
-
-  // the nose
-  const slip = angDiff(c.mv, c.th);
-  const rolling = Math.cos(slip) * c.v;
-  const want = wantedYaw(c, steer, slip, grip, K, track, F) * clamp(rolling / 7, -1, 1);
-  c.yr += (want - c.yr) * Math.min(1, K.yawIn * wet * dt);
+  const wet = c.wet > 0;
+  const into = c.st * c.drift; // 1 = steering into the drift, -1 = steering out
+  const wheel = c.drift ? c.drift * F.driftTurn * (1 - F.driftHold + F.driftHold * into) : c.st;
+  const lazy = Math.min(1, c.v / 9) * (1 - 0.16 * Math.min(1, c.v / F.top)); // no turning on the spot, a little calmer at speed
+  c.yr = wheel * K.turn * lazy;
   c.th -= c.yr * dt;
-  if (!hand && rolling > 0 && Math.abs(slip) > 0.14)
-    c.th += (slip - Math.sign(slip) * 0.14) * Math.min(1, F.align * dt);
+  const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : 1) * (1 - 0.3 * soft);
+  c.mv += angDiff(c.th, c.mv) * Math.min(1, follow * dt);
 
-  // the tyres: what they cannot hold becomes a slide, and a slide costs speed
-  const turned = angDiff(c.mv, c.th);
-  let along = Math.cos(turned) * c.v;
-  let across = Math.sin(turned) * c.v;
-  const held = Math.min(Math.abs(across), Math.min(Math.abs(across) * F.bite, grip) * dt);
-  across -= Math.sign(across) * held;
-  if (along > 0 && !hand) along = Math.max(0, along - held * F.scrub * clamp((Math.abs(turned) - 0.16) / 0.25, 0, 1));
-
-  // the engine
   c.boost = Math.max(0, c.boost - dt);
   if (c.boost <= 0) c.bk = 1;
-  const state =
-    c.hit > 0 ? 0.2 : c.slow > 0 ? 0.5 : (c.boost > 0 ? c.bk : 1) * (1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1));
-  const top = K.top * c.band * state;
-  const straightHold = c.held && !c.drift && c.hop <= 0 && c.press > 0.45 && Math.abs(c.st) < 0.25;
-  if (input.brake || straightHold) along = along > 0 ? Math.max(0, along - F.brake * dt) : Math.max(-7, along - 9 * dt);
-  else if (along < top) {
-    const pull = c.boost > 0 ? F.boostPull : K.pull * (1.12 - Math.max(0, along) / top) * (soft > 0.5 ? 0.8 : 1);
-    along = Math.min(top, along + Math.max(1.2, pull) * dt);
-  } else {
-    const hard = c.hit > 0 || c.slow > 0 ? 45 : soft > 0.2 ? 26 : c.mud > 0 || c.slowed > 0 || c.boost > 0 ? 11 : 0;
-    along = Math.max(top, along - (hard || F.coast + 0.35 * (along - top)) * dt);
+  const field = 1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1);
+  const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk : 1) * field;
+  const top = K.top * c.band * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
+  if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
+  else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * (1.15 - c.v / top)) * dt);
+  else {
+    const hard = c.hit > 0 || c.slow > 0 ? 26 : soft > 0.2 ? 26 : c.mud > 0 || c.slowed > 0 || c.boost > 0 ? 11 : 0;
+    c.v = Math.max(top, c.v - (hard || F.coast + 0.35 * (c.v - top)) * dt);
   }
-  if (hand && along > 14) along -= F.handBrake * dt;
-  c.v = Math.hypot(along, across);
-  c.mv = c.v > 0.05 ? c.th + Math.atan2(across, along) : c.th;
 }
 
 /** Something solid with its face towards (nx, nz): slide along it, lose what went into it, never stick to it. */
@@ -408,13 +341,12 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   // a shorter dt = slow motion for this car alone
   const ev = [];
   const K = statsOf(c.spec, track, F);
-  const steer = c.hit > 0 ? 0 : clamp(input.steer || 0, -1, 1);
+  const steer = clamp(input.steer || 0, -1, 1) * (c.hit > 0 ? 0.6 : 1); // even while spinning one is not a passenger
   c.st += (steer - c.st) * Math.min(1, F.steerIn * dt);
   button(c, input, F, dt, ev);
-  slide(c, F, dt, ev);
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
-  drive(c, input, steer, K, track, F, dt);
+  drive(c, input, K, F, dt);
 
   c.x += (Math.sin(c.mv) * c.v + c.kx) * dt;
   c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading

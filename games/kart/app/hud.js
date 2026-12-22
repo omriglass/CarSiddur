@@ -1,4 +1,5 @@
 import { paceSign } from "./pace.js";
+import { RULES } from "../race/rules.js";
 import { INFO, ITEMS, POWERS } from "../race/powers.js";
 import { buildDash } from "./dash.js";
 import { $, clamp, fmt, hex } from "./page.js";
@@ -121,13 +122,13 @@ export function hud() {
       Math.round((Math.min(3, c.fuel + (c.batt || 0)) / 3) * 60),
       (el, v) => (el.style.transform = `translateY(${60 - v}px)`),
     );
-    const w = G.warn,
-      now = w && w.jump && w.t < 0.5;
-    set("warn", w ? w.kind + (now ? "!" : "") : "", (el) => {
-      el.className = "hud" + (w ? " on" : "") + (now ? " now" : "");
-      if (w) el.querySelector("b").textContent = now ? "קפיצה!" : WARN[w.kind];
+    // only what the thumb has to do, and only when it is time to do it
+    const looks = race.fishes.some((h) => h.by !== race.me && h.t > RULES.fish.chant - 0.5);
+    const w = looks ? "לא לזוז!" : G.warn && callFor(G.warn);
+    set("warn", w || "", (el) => {
+      el.className = "hud" + (w ? " on now" : "");
+      if (w) el.querySelector("b").textContent = w;
     });
-    if (w) $("warnBar").style.transform = `scaleX(${clamp(w.t / 1.6, 0, 1)})`;
     set("urea", c.urea === null ? "-" : Math.ceil(c.urea * 20), (el, v) => {
       el.style.display = v === "-" ? "none" : "";
       el.className = "tag hud" + (c.smoke ? " low" : "");
@@ -143,25 +144,12 @@ export function hud() {
   paceSign();
   drawMap();
 }
-const ROLL = Object.keys(ITEMS),
-  WARN = {
-    mud: "כדור בוץ מאחור",
-    rocket: "רקטה: צאו מהטבעת",
-    swap: "מחליפים איתך",
-    quake: "גל הדף",
-    slowmo: "גל זמן",
-    swarm: "ברונו קטן בדרך אליך",
-    vortex: "חור שחור: תתרחקו",
-    police: "ניידת מאחור! דלק או שדה",
-    herd: "פרות על הכביש!",
-    water: "כביש רטוב",
-    traffic: "רכב ממול!",
-    works: "עבודות בכביש",
-    matkot: "כדור בדרך אליך!",
-    fish: "אחת, שתיים, שלוש… לא לזוז!",
-    rope: "חבל בדרך אליך",
-    drums: "גל דרבוקות",
-  };
+const ROLL = Object.keys(ITEMS);
+/** The word for a danger, once it is near enough; most dangers one sees, and need none. */
+function callFor(w) {
+  if (w.kind === "police") return w.t < 1.2 ? "דלק!" : "";
+  return w.jump && w.t < 0.5 ? "קפיצה!" : "";
+}
 /** The fuel gauge is the outline of what you collect, a jerrycan or a barrel, and fills with it. */
 const SHAPE = {
   petrol: [

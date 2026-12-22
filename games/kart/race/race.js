@@ -45,6 +45,7 @@ const inRace = (k, slot, skill, bot) => ({
   fuel: RULES.startFuel,
   urea: CARS[k].fuel === "diesel" ? 1 : null,
   smoke: 0,
+  rest: 0, // seconds in which nobody can hurt it again
   cast: null,
   place: slot + 1,
   batt: 0, // part of a portion of fuel, from good driving
@@ -277,8 +278,7 @@ function comeOut(R, c, i) {
   const u = carry(R, c);
   if (c.inside.t > 0) return;
   c.inside = null;
-  c.v = u.v * 0.6;
-  c.hit = 0.35;
+  c.v = Math.max(24, u.v * 0.95);
   R.act.say("out", i, { x: c.x, z: c.z });
 }
 
@@ -339,10 +339,10 @@ function stepOwn(R, c, i, input, person) {
     if (!auto && input.drift && !c.held && c.skyway < RULES.skyway.time - 0.5) c.skyway = 0.01;
     c.held = !!(!auto && input.drift);
     q = { ...q, drift: c.held, brake: false };
-    c.press = 9;
   }
   if (c.leap > 0 || c.alt > 0.3) q = { ...q, drift: c.held };
   if (R.calm && i === R.me && input.drift) q = { ...q, drift: true }; // on the test ground the computer steers and you only jump
+  c.rest = Math.max(0, c.rest - DT);
   if (!c.off) startWell(R, c, i, q, auto);
   c.tempo = c.slowed > 0 ? RULES.slowmo.tempo : 1;
 
@@ -440,7 +440,6 @@ function startWell(R, c, i, q, auto) {
     const down = !!q.drift;
     const fresh = down && !c.held && R.t > DT * 1.5;
     c.held = down;
-    if (down) c.press = 9; // no jump on the line
     if (!fresh) return;
   }
   c.off = true;
@@ -611,7 +610,7 @@ function meetTraffic(R) {
         c.kx += p.rx * push;
         c.kz += p.rz * push;
         if (act.strike(i, "traffic")) {
-          c.v *= 0.35;
+          c.v *= 0.75;
           c.met = v.id;
         }
         continue;
@@ -639,7 +638,7 @@ function meetRounds(R) {
       const q = Math.hypot(c.x - o.x, c.z - o.z) || 1;
       c.kx += ((c.x - o.x) / q) * 2.6;
       c.kz += ((c.z - o.z) / q) * 2.6;
-      if (act.strike(i, "traffic")) c.v *= 0.35;
+      if (act.strike(i, "traffic")) c.v *= 0.75;
     });
   }
 }
@@ -657,7 +656,7 @@ function meetWorks(R) {
     const m = Math.min(over, 0.24);
     if (c.s < w.a + 2 && over > 0.5 && c.v > 9) {
       act.strike(i, "works");
-      c.v = Math.min(c.v, 6);
+      c.v = Math.min(c.v, 13);
     } else if (over < 0.6 && c.bump <= 0 && Math.abs(Math.sin(angDiff(c.mv, p.th))) * c.v > 4) {
       act.say("bump", i);
       c.bump = 0.35;
