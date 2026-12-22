@@ -585,10 +585,7 @@ export function buildToy(R, T, photos, shared) {
   };
   raw.uv = K.uvOf;
   /** A place on the track: d to the right, y over it. */
-  const at = (p, d, y = 0) =>
-    T.inLoop(p.s)
-      ? (({ x, y: Y, z }) => [x, Y, z])(T.onLoop(p.s, d, y))
-      : [p.x + p.rx * d, T.high(p.s) + y, p.z + p.rz * d];
+  const at = (p, d, y = 0) => [p.x + p.rx * d, T.high(p.s) + y, p.z + p.rz * d];
   /** What a support of the track at this place stands on, in metres: the highest roof under the road there, or the ground. */
   const footAt = ([a, b], road) => {
     let top = 0;
@@ -618,15 +615,11 @@ export function buildToy(R, T, photos, shared) {
     const low = p.cut ? -0.05 : 0;
     const kind = T.kind(p.s + 0.01);
     if (p.s <= T.edge && q.s > T.edge && !gapAt(p.s)) continue;
-    const loop = T.inLoop(p.s) || T.inLoop(q.s);
     const out = cellAt(p.x, p.z).out;
     const flat = cellAt(p.x, p.z).flat;
-    const N = loop ? T.onLoop(Math.min(Math.max(p.s, T.loop.a + 0.01), T.loop.b - 0.01), 0).up : UP;
-    const steps = loop ? 3 : 1; // the loop is bent, so it is cut finer
-    for (let k = 0; k < steps; k++) {
-      const mixed = (t) =>
-        t <= 0 ? p : t >= 1 ? q : { ...T.on(p.s + (q.s - p.s) * t), s: p.s + (q.s - p.s) * t, rx: p.rx, rz: p.rz };
-      const [a, b] = [mixed(k / steps), mixed((k + 1) / steps)];
+    const N = UP;
+    {
+      const [a, b] = [p, q];
       if (kind === "v") {
         // glass: one sees through it; its edge is a bar of light
         const w = h + 0.35;
@@ -663,7 +656,7 @@ export function buildToy(R, T, photos, shared) {
           );
         }
       }
-      if (kind === "o" || loop) {
+      if (kind === "o") {
         const w = h + 0.35;
         const O = [0.95, 0.62, 0.5];
         raw(
@@ -713,7 +706,6 @@ export function buildToy(R, T, photos, shared) {
       }
     }
     const e2 = [-1, 1];
-    if (loop) continue;
     if (kind === "o") {
       // it stands on wooden blocks of all colours, on a roof on short ones
       const y = T.high(p.s);

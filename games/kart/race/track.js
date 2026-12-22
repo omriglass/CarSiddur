@@ -380,7 +380,7 @@ export function buildTrack(def, step = 2) {
     return q;
   };
   T.rings = [];
-  Object.assign(T, { high: null, loop: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
+  Object.assign(T, { high: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
   if (def.toy) makeToy(T, cum);
   openCountry(T);
   T.rings = findRings(T);

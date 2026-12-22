@@ -344,33 +344,13 @@ function goBack(c, track, ev) {
 }
 
 const WEIGHT = 75; // how fast a toy falls
-/** On a track that goes up and down: a car leaves the road where the road falls away faster than it does, and in the loop the track holds it. */
+/** On a track that goes up and down: a car leaves the road where it ends in the air. */
 function fly(c, track, F, dt, ev) {
   const road = track.high(c.s);
   const moved = Math.abs(c.s - (c.roadAt ?? c.s)) > 4; // by a power, or put back: not driven there, so its old height means nothing
   const was = moved ? road : (c.road ?? road);
   c.road = road;
   c.roadAt = c.s;
-  if (track.inLoop(c.s)) {
-    const p = track.at(c.s);
-    c.v = clamp(c.v, 33, 37);
-    c.th += angDiff(p.th, c.th) * Math.min(1, dt * 14);
-    c.mv = c.th;
-    Object.assign(c, { air: 0, up: 0, drift: 0, hop: 0, looped: true });
-    return;
-  }
-  // it comes out of the loop with the camera still beside it: for the first metres the track helps to steer
-  const out = c.s - track.loop.b;
-  if (out >= 0 && out < 40) {
-    const help = Math.min(1, dt * 9) * (1 - out / 40);
-    const goal = track.on(c.s + 7).th;
-    c.th += angDiff(goal, c.th) * help;
-    c.mv += angDiff(goal, c.mv) * help;
-  }
-  if (c.looped) {
-    c.looped = false;
-    ev.push("looped");
-  }
   if (c.air > 2 && c.s > track.leap.a && c.s < track.leap.b) {
     // the great jump is filmed from the side: nobody has to steer in it
     c.th += angDiff(track.at(c.s).th, c.th) * Math.min(1, dt * 4);

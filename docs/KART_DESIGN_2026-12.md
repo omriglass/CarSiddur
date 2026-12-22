@@ -663,4 +663,5 @@ household fences elsewhere).
   camera looks from the garden's side at the houses and the lawn, and time goes at half speed for every car alike (2.8 s in the air instead of 1.5; `floating` in `sim.js`). Pressing the button on the green and white
   stripe at the end of the roof gives a push that lasts until after the landing (`vault`). The camera goes slowly round the podium. The short cut looks like a gap in the edge of the deck: no orange, no arrow and no line on the map before the ramp. Every support stands on the roof that is
   really there (`roofSpan`), and no rod stands on the glass below. The tall pine by the spiral is small.
+- **3.5: no loop any more** (owner: "it doesn't work well"). In the courtyard there is one wide bend from house 12 into house 9; everything above about a loop is history.
 - **Open:** how it feels on a phone; the speed there; the TV's cameras do not know heights yet; whether the balance of the cars matters here (סילביה and טוסיה win more often).

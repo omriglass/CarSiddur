@@ -89,13 +89,12 @@ function camera(dt, c) {
     fov: K.fov,
   };
 }
-/** Where the road climbs and falls the camera has a height of its own, which follows softly; from the loop it stays away, to see the car go round. */
+/** Where the road climbs and falls the camera has a height of its own, which follows softly. */
 function toyCamera(dt, c, K, back, sh) {
   const soft = (k, goal, stiff) =>
     (K[k] = K[k] === undefined || Math.abs(K[k] - goal) > 60 ? goal : K[k] + (goal - K[k]) * Math.min(1, dt * stiff));
   const air = highY(c, F) - hopY(c, F);
   const road = T.high(c.s) + air;
-  soft("loop", T.inLoop(c.s) ? 1 : 0, 6);
   // the road ends in the air: before that the camera must not look down to the landing, nor after it back up to the roof
   const cut = (s) => (c.s <= T.edge ? Math.min(s, T.edge) : Math.max(s, T.edge + 1));
   const at = soft("yAt", Math.max(road, T.high(cut(c.s - back)) + air * 0.8), 9);
@@ -123,21 +122,10 @@ function toyCamera(dt, c, K, back, sh) {
       c.z + Math.cos(look) * CAM.ahead * (1 - K.film * 0.8),
     ],
   };
-  // the loop is seen from the side, all of it, while the car goes round
-  const { a, b, r } = T.loop;
-  const mid = T.on((a + b) / 2);
-  const w = K.loop * K.loop * (3 - 2 * K.loop);
-  const mix = (p, q) => p.map((v, i) => lerp(v, q[i], w));
-  const [sx, sz] = [-Math.cos(mid.th), Math.sin(mid.th)]; // from the right: the courtyard
-  const high = T.high(mid.s) + r;
-  const beside = {
-    pos: [mid.x + sx * 41 - Math.sin(mid.th) * 10, high - 3, mid.z + sz * 41 - Math.cos(mid.th) * 10],
-    target: [mid.x, high + 1, mid.z],
-  };
   return {
     free: true,
-    pos: mix(chase.pos, beside.pos),
-    target: mix(chase.target, beside.target),
+    pos: chase.pos,
+    target: chase.target,
     fov: K.fov,
     roll: K.view * -0.1,
   };
@@ -182,19 +170,12 @@ function pose(c, i, dt) {
     tilt = 0;
   if (T.high) {
     const q = T.locate(c.x, c.z, c.i);
-    if (T.inLoop(q.s)) {
-      const o = T.onLoop(q.s, q.d, place.y);
-      place = { x: o.x, y: o.y - T.lift(o.x, o.z), z: o.z };
-      tilt = -o.turn;
-      vis.tilt = 0;
-    } else {
-      // on the road it lies on the slope; in the air the nose follows the way it flies
-      const goal = c.air > 0 ? clamp(Math.atan2(c.up, Math.max(20, c.v)) * 0.6, -0.5, 0.5) : T.slope(q.s);
-      vis.tilt = (vis.tilt || 0) + (goal - (vis.tilt || 0)) * Math.min(1, dt * (c.air > 0 ? 3 : 14));
-      tilt = -vis.tilt;
-      const [h, now] = [T.high(q.s), T.high(c.s)]; // between two steps, but never on the other side of the edge
-      place.y += (Math.abs(h - now) > 6 ? now : h) - T.lift(c.x, c.z); // exact also where the road passes over itself
-    }
+    // on the road it lies on the slope; in the air the nose follows the way it flies
+    const goal = c.air > 0 ? clamp(Math.atan2(c.up, Math.max(20, c.v)) * 0.6, -0.5, 0.5) : T.slope(q.s);
+    vis.tilt = (vis.tilt || 0) + (goal - (vis.tilt || 0)) * Math.min(1, dt * (c.air > 0 ? 3 : 14));
+    tilt = -vis.tilt;
+    const [h, now] = [T.high(q.s), T.high(c.s)]; // between two steps, but never on the other side of the edge
+    place.y += (Math.abs(h - now) > 6 ? now : h) - T.lift(c.x, c.z); // exact also where the road passes over itself
   }
   if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
   const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0;
@@ -243,7 +224,7 @@ function emerge(p) {
   p.far = p.dist > 34;
   return R.sees(p.x, p.z) && p.dist < 200 && p.dist > 2.6 ? p : (G.vis[p.i].pose = null);
 }
-/** Stars to collect, lamps that run round the loop, strings of coloured lights, dust in the sun: what makes a room a fairground. */
+/** Stars to collect, dust in the sun: what makes a room a fairground. */
 const RAINBOW = [
   [1, 0.35, 0.3],
   [1, 0.75, 0.2],
@@ -273,15 +254,6 @@ function toyLights(race, me) {
       );
     }
   });
-  const { a, b } = T.loop;
-  const L = T.on((a + b) / 2);
-  if (close(L.x, L.z, 420))
-    for (let i = 0; i < 64; i++) {
-      const u = (i >> 1) / 32;
-      const o = T.onLoop(a + (b - a) * (0.004 + u * 0.992), (i % 2 ? 1 : -1) * (T.def.half + 0.4), 1.5);
-      const on = Math.max(0, Math.sin(u * 25 - t * 9)) ** 3;
-      glow(o.x, o.y - R.groundAt(o.x, o.z), o.z, 0.35 + on * 0.8, RAINBOW[(i >> 1) % 5], 0.35 + on * 0.65);
-    }
   for (const p of T.pads) {
     const q = T.on(p.s + ((t * 26) % p.long));
     if (close(q.x, q.z, 200))
@@ -565,7 +537,7 @@ export function draw(dt, cam = G.tv) {
     if (!(p.c.air > 0) || p.y < 12)
       blob(p.m, {
         x: p.x,
-        y: T.high && !(p.c.air > 0) && !T.inLoop(p.c.s) ? p.y + 0.045 : 0.045,
+        y: T.high && !(p.c.air > 0) ? p.y + 0.045 : 0.045,
         z: p.z,
         yaw: p.yaw,
         pitch: p.c.air > 0 ? 0 : p.tilt,

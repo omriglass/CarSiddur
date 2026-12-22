@@ -29,7 +29,7 @@ export function after() {
     else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
     if (c.smoke && n % (c.smoke === 2 ? 4 : 12) === 0)
       puff(c, c.smoke === 2 ? 2.4 : 1.1, [0.13, 0.13, 0.14], c.smoke === 2 ? 1.7 : 0.9, true);
-    if (T.high && !T.inLoop(c.s) && (c.boost > 0 || c.air > 1) && n % (i === me ? 1 : 3) === 0) glitter(c);
+    if (T.high && (c.boost > 0 || c.air > 1) && n % (i === me ? 1 : 3) === 0) glitter(c);
     marks(c, i, slide && !c.rug && !T.at(c.s).dirt && highY(c, F) <= 0);
   });
   for (const h of R0.shots)

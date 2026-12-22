@@ -141,7 +141,7 @@ ok("down every slope the wheels stay on the road");
 assert(short > 1000, "nobody takes the short cut");
 ok("24 races, everyone finishes");
 const c = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
-assert(T.onLoop(T.loop.a + 0.01, 0).y - T.high(T.loop.a) < 0.1 && c.v === 0);
+
 // the button on the stripe before the great jump gives a push, too early it is only a hop
 for (const [from, want] of [
   [T.lip + 4, true],

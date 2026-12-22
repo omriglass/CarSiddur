@@ -1,6 +1,6 @@
 // The level with toy cars: the way through the houses, over the roofs and across the lawn of Nevo. Everything is twenty times as large as it is, so that a car of
 // four metres is a toy of twenty centimetres. The way is written in metres of the place, or in the plan of a house ("12": x, y), with the height of the road.
-// What the ordinary tracks do not have, and this one tells the rules by T.high (height of the road), T.loop, T.pads (strips that push), T.stars.
+// What the ordinary tracks do not have, and this one tells the rules by T.high (height of the road), T.pads (strips that push), T.stars.
 import NEVO from "../places/nevo.js";
 import { planOf } from "./place.js";
 
@@ -53,13 +53,10 @@ const WAY = [
   ["12", 5.35, 5.7, FLOOR, "f"],
   ["12", 5.62, 6.85, FLOOR, "f"],
   ["12", 5.64, 7.9, 0.24, "o"],
-  ["12", 5.64, 9.4, 0.23, "o"],
-  ["", 278.2, 57.84, 0.23, "o"], // first a wide bend, then the loop, and after it straight on into the house
-  ["", 277.13, 57.8, 0.22, "o"],
-  ["", 276.22, 57.18, 0.2, "o"],
-  ["", 275.82, 56.3, 0.22, "o"],
-  ["", 275.7, 55.8, 0.22, "o", "loop"],
-  ["", 275.4, 53.6, 0.24, "o", "loopEnd"],
+  ["", 279.2, 57.57, 0.23, "o"], // a wide bend through the courtyard
+  ["", 277.67, 57.53, 0.22, "o", "bend"],
+  ["", 276.41, 56.66, 0.22, "d"],
+  ["", 275.87, 55.57, 0.22, "d"],
   ["9-10", 11.7, -9.96, FLOOR, "f"],
   ["9-10", 11.75, -11.2, FLOOR, "f"],
   ["9-10", 12.25, -12.35, FLOOR, "f"],
@@ -242,38 +239,6 @@ export function makeToy(T, cum) {
   };
   T.slope = (s) => Math.atan((T.high(s + 1.5) - T.high(s - 1.5)) / 3);
 
-  // the loop: inside it a car is held by the track, and goes round while it drives on along the straight
-  const [a, b] = [S("loop"), S("loopEnd")];
-  T.loop = { a, b, r: 17, side: 7.2 };
-  T.inLoop = (s) => s > a && s < b;
-  /** s, d metres to the right, h over the road → place, the way forward and up. */
-  T.onLoop = (s, d, h = 0) => {
-    const C = (q) => {
-      const u = (q - a) / (b - a);
-      const w = u * Math.PI * 2;
-      const p = T.on(a + (b - a) * u);
-      const f = Math.sin(w) * T.loop.r;
-      const out = -Math.sin(w) * T.loop.side * Math.sin(u * Math.PI); // the way down passes beside the way up
-      return {
-        p,
-        w,
-        x: p.x + Math.sin(p.th) * f - Math.cos(p.th) * out,
-        y: T.high(q) + (1 - Math.cos(w)) * T.loop.r,
-        z: p.z + Math.cos(p.th) * f + Math.sin(p.th) * out,
-      };
-    };
-    const o = C(s);
-    const up = [-Math.sin(o.w) * Math.sin(o.p.th), Math.cos(o.w), -Math.sin(o.w) * Math.cos(o.p.th)];
-    return {
-      x: o.x - Math.cos(o.p.th) * d + up[0] * h,
-      y: o.y + up[1] * h,
-      z: o.z + Math.sin(o.p.th) * d + up[2] * h,
-      turn: o.w,
-      th: o.p.th,
-      up,
-    };
-  };
-
   T.glass = { a: S("glass"), b: S("slide") };
   T.leap = { a: edge - 4, b: landing + 32 }; // the jump that is filmed from the side
 
@@ -287,7 +252,7 @@ export function makeToy(T, cum) {
     { s: S("launch") - 6, long: 10 },
     { s: at(3) - 10, long: 9 },
   ];
-  // stars in the air: over the jump, through the loop's shadow, along the roofs. [s, d, over the road]
+  // stars in the air: over the jump, in the courtyard, along the roofs. [s, d, over the road]
   T.stars = [];
   const row = (s, n, step, d, h) => {
     for (let i = 0; i < n; i++)
@@ -297,7 +262,7 @@ export function makeToy(T, cum) {
   row(S("climb") + 40, 6, 14, (i) => (i % 2 ? 3 : -3), 1.3);
   row(edge + 6, 5, 8.5, 0, (i) => 38 - i * 2.4 - i * i * 1.5);
   row(at(e + 6), 5, 11, (i) => Math.cos(i * 1.1) * 3.4, 1.3);
-  row(b + 14, 3, 9, 0, 1.3);
+  row(S("bend") + 6, 4, 11, 0, 1.3);
   T.stars = T.stars.map((o) => ({ ...T.on(o.s, o.d), h: o.h }));
 
   // the height of the road under any place near it, for whatever is drawn with a place only
