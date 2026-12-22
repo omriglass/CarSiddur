@@ -261,3 +261,58 @@ export function extra({ face, tiled, box, bar }, V, e, F0) {
     }
   }
 }
+
+/** Height of a roof of a house at a place of its plan. */
+export function roofTop(h, r, x, y) {
+  const [x0, y0, x1, y1] = r.rect;
+  const base = h.floor + (r.h || h.high);
+  if (r.down) {
+    const up = r.down[0]
+      ? (r.down[0] > 0 ? x1 - x : x - x0) / (x1 - x0)
+      : (r.down[1] > 0 ? y1 - y : y - y0) / (y1 - y0);
+    return h.floor + r.low + r.rise * up + 0.12;
+  }
+  if (r.type === "gable") {
+    const [q, a, b] = r.ridge === "x" ? [y, y0, y1] : [x, x0, x1];
+    return base + ((b - a) / 2 - Math.abs(q - (a + b) / 2)) * Math.tan((r.pitch * Math.PI) / 180) + 0.13;
+  }
+  return base + (r.type === "arc" ? r.rise : 0.22);
+}
+/** A solar water heater, as on every roof here: a panel or two that lean to the south, and the white drum behind them. F: x = east, z = south. */
+export function heater({ face, box, bar, disc }, F, two = false) {
+  const n = two ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * 1.05;
+    const P = (u, v) => F(x + u * 0.48, 0.12 + v * 0.92, 0.75 - v * 1.15);
+    face(P(-1, 0), P(1, 0), P(1, 1), P(-1, 1), F.n(0, 0.78, 0.62), "solar");
+    face(P(-1, 0), P(1, 0), P(1, 1), P(-1, 1), F.n(0, -0.78, -0.62), "plain", STEEL);
+  }
+  const w = n * 0.52;
+  for (const x of [-w, w]) {
+    bar(F(x, -0.05, 0.75), F(x, 0.14, 0.75), 0.04, STEEL);
+    bar(F(x, -0.05, -0.75), F(x, 1.05, -0.75), 0.04, STEEL);
+    bar(F(x, 1.0, -0.4), F(x, 1.0, -0.95), 0.04, STEEL);
+  }
+  // the drum lies along the panels
+  const [R, Y, Z, L] = [0.27, 1.3, -0.68, 0.62];
+  const white = [0.96, 0.96, 0.94];
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = [(i / 12) * 6.2832, ((i + 1) / 12) * 6.2832];
+    const P = (x, t) => F(x, Y + Math.sin(t) * R, Z + Math.cos(t) * R);
+    const m = (a + b) / 2;
+    face(P(-L, a), P(L, a), P(L, b), P(-L, b), F.n(0, Math.sin(m), Math.cos(m)), "plain", white);
+    for (const e of [-1, 1])
+      face(P(e * L, a), P(e * L, b), F(e * L, Y, Z), F(e * L, Y, Z), F.n(e, 0, 0), "plain", [0.8, 0.8, 0.78]);
+  }
+  for (const x of [-0.4, 0.4]) bar(F(x, 1.05, -0.4), F(x, Y - 0.2, Z), 0.03, [0.5, 0.3, 0.2]);
+}
+/** The roofs of a house that carry one, and where: [x, y of the plan, height, two panels]. */
+export const heaters = (h) =>
+  h.roofs
+    .filter((r) => (r.rect[2] - r.rect[0]) * (r.rect[3] - r.rect[1]) > 24 && r.type !== "arc")
+    .map((r, i) => {
+      const [x0, y0, x1, y1] = r.rect;
+      const u = i % 2 ? 0.3 : 0.68;
+      const [x, y] = x1 - x0 > y1 - y0 ? [x0 + (x1 - x0) * u, (y0 + y1) / 2] : [(x0 + x1) / 2, y0 + (y1 - y0) * u];
+      return [x, y, roofTop(h, r, x, y), i % 2 === 0];
+    });

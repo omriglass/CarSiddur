@@ -254,7 +254,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
         g.closePath();
         g.fill();
       };
-    g.fillStyle = css([0.55, 0.53, 0.31]);
+    g.fillStyle = css([0.47, 0.5, 0.29]);
     poly(G.edge);
     green.width = nx;
     green.height = nz;

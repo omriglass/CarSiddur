@@ -647,6 +647,11 @@ household fences elsewhere).
 - **The great jump** (owner: scripted, with the camera changing its angle): the camera swings round to the side in the air and comes back behind the car on landing. Nobody has to steer in it.
 - **Fun:** strips that push (`pads`), stars worth a little fuel, glitter behind fast and flying cars, lamps round the loop.
 - **Look** (`world/toy.js`): tilt-shift in the last pass (`R.tilt`, only at effect level 2 and up); blocks, hose, planks and pickets as edges; toys lying about.
+- **Surroundings** (owner: whatever one can see from the roof of 14): Ma'anit's 297 houses, roads and silo, fields, groves, and the real skyline, out of the map (`world/around.js`; the
+  look of a house and single trees are invented by rule).
+- **Small things** (owner's wishes, `world/toybits.js`): solar water heaters on the roofs (also on the real roads), a colourful baby swing with a teddy on the beam between houses 10 and 12, two
+  nests with eggs, bicycles, tricycles, washing on a line, dishes in the sinks, cats on the roofs, flower pots, and about 130 toys beside the way. Ground: brownish green, not yellow; paths
+  between the houses: concrete grey.
 - **No traffic**, and no traffic jam (פקק) out of the crates here (`calm`).
 - **Tests:** `node games/kart/race/toy.test.mjs` proves that the way fits through every wall and lies on the roofs, and that all eight cars finish 24 races.
 - **Open:** how it feels on a phone; the speed there; the TV's cameras do not know heights yet; whether the balance of the cars matters here (סילביה and טוסיה win more often).

@@ -5,7 +5,7 @@ import { rgb } from "../engine/gl.js";
 import { cornersOf, placeFrame, planOf, within } from "../race/place.js";
 import { uvOf } from "./givasheet.js";
 import { COLOR, CREAM, STEEL, W, WOOD, ZINC, dice, makeKit } from "./kit.js";
-import { extra, roofs, skinOf } from "./nevohouse.js";
+import { extra, heater, heaters, roofs, skinOf } from "./nevohouse.js";
 
 const DARK = [0.08, 0.09, 0.1];
 const RED = [0.42, 0.17, 0.13];
@@ -203,7 +203,9 @@ export function buildGiva(c, G) {
       Math.sqrt(area) * 0.8,
       (sink) => {
         const walls = wallsOf(b.pts);
-        walls.forEach((F, i) => facade(F, sink, high, col, { look, storey, floors, seed: seed + i * 31 }));
+        walls.forEach((F, i) =>
+          facade(F, sink, high, col, b.plain ? null : { look, storey, floors, seed: seed + i * 31 }),
+        );
         const B = boxOf(b.pts);
         const flat = !(b.roof === "tiles" && !b.gables);
         if (!flat) pitched(B, high, 21, "tiles", col);
@@ -232,7 +234,7 @@ export function buildGiva(c, G) {
             );
         }
         if (b.solar) panels(b.pts, () => high);
-        else if (flat && !b.gables && !b.annex) {
+        else if (flat && !b.gables && !b.annex && !b.plain) {
           // drums and boxes, as on every flat roof here
           for (let k = 0; k < Math.min(3, Math.ceil(area / 260)); k++) {
             const S = spin(
@@ -971,6 +973,7 @@ export function buildGiva(c, G) {
           }
         });
         roofs(K, V, h, F0);
+        for (const [x, y, top, two] of heaters(h)) heater(K, spin(P(x, y), 0, top), two);
         for (const e of h.extras) extra(K, plain(V), e, F0);
       },
       h.floors.map((r) => P(r[0], r[1])).concat(h.floors.map((r) => P(r[2], r[3]))),
@@ -1006,7 +1009,7 @@ export function buildGiva(c, G) {
         [q[0] - t[0] * h, q[1] - t[1] * h],
         [p[0] - s[0] * h, p[1] - s[1] * h],
         hard ? "concrete" : "flat",
-        hard ? [0.94, 0.9, 0.82] : [0.8, 0.68, 0.5],
+        hard ? [0.8, 0.82, 0.83] : [0.74, 0.68, 0.56],
         0.05,
       );
     }

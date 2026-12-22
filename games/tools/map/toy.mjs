@@ -59,7 +59,54 @@ const houses = layout.models.map((m) => {
     ]),
   };
 });
+// ---------- what one sees from the roofs: Ma'anit, the fields, the skyline, out of the map of the track that goes there ----------
+const giva = (await import(path.join(KART, "places/giva.js"))).default;
+const land = (await import(path.join(KART, "maps/maanit.js"))).default.land;
+const here = (x, z) => [-x - giva.shift[0], giva.shift[1] - z];
+const inside = ([x, z], L) => {
+  let c = false;
+  for (let i = 0, j = L.length - 1; i < L.length; j = i++)
+    if (L[i][1] > z !== L[j][1] > z && x < ((L[j][0] - L[i][0]) * (z - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0])
+      c = !c;
+  return c;
+};
+const pairs = (a, o, k) =>
+  Array.from({ length: Math.floor((a.length - o) / 2) }, (_, i) => here(a[o + i * 2] / k, a[o + i * 2 + 1] / k));
+const middle = (L) => [0, 1].map((k) => L.reduce((s, p) => s + p[k], 0) / L.length);
+const REACH = 750;
+const close = ([x, z]) => Math.hypot(x - 288, z - 55) < REACH;
+const around = { houses: [], roads: [], x: -480, z: -720, step: 20, nx: 78, nz: 78, cells: "", sky: land.sky };
+for (const h of land.houses) {
+  const L = pairs(h, 2, 10);
+  if (close(middle(L)) && !inside(middle(L), giva.edge))
+    around.houses.push([h[0], h[1], ...L.flat().map((v) => Math.round(v * 10))]);
+}
+for (const w of land.roads) {
+  const L = pairs(w, 1, 10);
+  if (L.some((p) => close(p) && !inside(p, giva.edge)))
+    around.roads.push([w[0], ...L.flat().map((v) => Math.round(v * 10))]);
+}
+const areas = land.areas.map((a) => [a[0], pairs(a, 1, 1)]);
+const LETTER = {
+  farm: "f",
+  meadow: "m",
+  forest: "w",
+  orchard: "o",
+  town: "t",
+  city: "t",
+  campus: "m",
+  works: "s",
+  lawn: "l",
+  paved: "s",
+  water: "a",
+};
+for (let j = 0; j < around.nz; j++)
+  for (let i = 0; i < around.nx; i++) {
+    const p = [around.x + i * around.step, around.z + j * around.step];
+    around.cells += LETTER[areas.reduce((k, [kind, L]) => (inside(p, L) ? kind : k), "meadow")];
+  }
 const out = {
+  around,
   houses,
   trees: campus.trees.filter(within).map(([x, z, kind, high]) => [r2(x), r2(z), kind, r2(high)]),
   walks: campus.ways

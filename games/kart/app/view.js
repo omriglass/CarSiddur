@@ -467,7 +467,7 @@ export function draw(dt, cam = G.tv) {
     const w = land || world;
     R.cold = 0;
     R.hole = null;
-    R.begin(FLY.camera(dt), { ...env, far: 820 });
+    R.begin(FLY.camera(dt), { ...env, far: T.high ? 5000 : 820 });
     if (R.fx >= 3) {
       R.mirror(true);
       w.drawTall(true);
