@@ -157,6 +157,10 @@ const ROLL = Object.keys(ITEMS),
     water: "כביש רטוב",
     traffic: "רכב ממול!",
     works: "עבודות בכביש",
+    matkot: "כדור בדרך אליך!",
+    fish: "אחת, שתיים, שלוש… לא לזוז!",
+    rope: "חבל בדרך אליך",
+    drums: "גל דרבוקות",
   };
 /** The fuel gauge is the outline of what you collect, a jerrycan or a barrel, and fills with it. */
 const SHAPE = {

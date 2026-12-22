@@ -140,7 +140,8 @@ export function buildWorld(R, T, photos) {
     at = (p, d, y = 0) => [p.x + p.rx * d, y, p.z + p.rz * d],
     free = (x, z, r) => {
       const q = T.locate(x, z);
-      return Math.hypot(q.p.x - x, q.p.z - z) > v + r;
+      const taken = T.sites.some((o) => Math.hypot(o.x - x, o.z - z) < (o.kind === "field" ? 12 : 3) + r * 0.5);
+      return Math.hypot(q.p.x - x, q.p.z - z) > v + r && !taken;
     };
   const solids = []; // what stands beside this road, for useTrack: the track forgets it when another one is driven
   const plant = (kind, x, z, s = 1) => {

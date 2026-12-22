@@ -1,4 +1,5 @@
 import { POWERS } from "../race/powers.js";
+import { RULES } from "../race/rules.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, stage } from "./page.js";
@@ -26,7 +27,18 @@ const WHY = {
   traffic: "תנועה רגילה לא זזה הצידה!",
   works: "עבודות בכביש!",
   herd: "פרה! היא בזכות קדימה",
+  matkot: "פספסת את הכדור!",
+  fish: "זזת! הדג ראה",
+  drums: "סולו דרבוקות העיף אותך!",
 };
+/** What the passenger thinks of it. */
+const RIDER = {
+  bump: ["לאט! יש לי ביצים בתיק", "זה הכביש? בטוח?", "אמא שלי מחכה לי"],
+  boost2: ["וואו! עוד פעם!", "אצלנו נוסעים אחרת"],
+  close: ["אני יורד/ת. לא, ממשיכים!", "ראיתי את הלבן בעיניים שלו"],
+  hop: ["הבטן שלי נשארה למטה"],
+};
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 const MINE = {
   mud: (n) => `בוץ על ${n}!`,
   hole: (n) => `${n} בבור שלך!`,
@@ -43,6 +55,9 @@ const MINE = {
   wet: (n) => `${n} על הרטוב!`,
   sip: (n) => `דלק מ${n}, תודה!`,
   swap: (n) => `התחלפת עם ${n}`,
+  matkot: (n) => `${n} פספס/ה! הנקודה שלך`,
+  fish: (n) => `הדג תפס את ${n}!`,
+  drums: (n) => `הסולו העיף את ${n}!`,
 };
 const TAG = {
   mud: "בוץ",
@@ -59,6 +74,9 @@ const TAG = {
   herd: "פרה",
   wet: "מחליק",
   swap: "החלפה",
+  matkot: "פספוס",
+  fish: "סטירה",
+  drums: "סולו",
 };
 /** A line at the top about something you did to somebody. */
 function feed(t, good = true) {
@@ -72,6 +90,12 @@ function feed(t, good = true) {
 const tagOn = (i, text, good) => {
   G.vis[i].tag = { text, t: 2.4, good };
 };
+/** The hitch-hiker comments, now and then. */
+function remark(race, e, me) {
+  if (!(e.e in RIDER) || G.t - (remark.t || -9) < 4 || !race.tremps.some((h) => h.rider === me)) return;
+  remark.t = G.t;
+  setTimeout(() => say(`"${pickOne(RIDER[e.e])}"`, 1300, true), 350);
+}
 /** Sparks, sounds and words for what has just happened. On a TV nobody in the race is "me". */
 export function react(ev) {
   const R0 = G.race,
@@ -120,6 +144,15 @@ export function react(ev) {
             tint: [0.16, 0.15, 0.15],
           });
     }
+    if (e.e === "pin") burst(e.x, 0.9, e.z, 16, [0.85, 0.68, 0.32]);
+    if (e.e === "drum") burst(e.x, 1, e.z, 12, [1, 0.8, 0.3], true);
+    if (e.e === "solo") burst(c.x, 0.5, c.z, 50, [1, 0.7, 0.3], true);
+    if (e.e === "bouquet") burst(c.x, 1.6, c.z, 40, [1, 0.55, 0.7]);
+    if (e.e === "found" || e.e === "dropoff" || e.e === "pooled") burst(c.x, 1.2, c.z, 40, [0.5, 1, 0.7], true);
+    if (e.e === "washed") burst(c.x, 1.2, c.z, 30, [0.8, 0.9, 1]);
+    if (e.e === "pooled" && e.k === me) say("נסיעה משותפת! מיכל מלא לשניכם", 1300, true);
+    if (e.e === "pickup" && e.by === me && !mine) feed(`${name} לקח/ה לך את הטרמפ!`, false);
+    if (e.e === "hooked" && e.k === me) say("קשרו אליך חבל! שתי קפיצות מנתקות", 1500, true);
     if (e.e === "perfect") burst(c.x, 1, c.z, 44, [0.6, 0.9, 1], true);
     if (e.e === "use" && e.item === "slowmo")
       feed(e.c === me ? "כולם בהילוך איטי!" : `${name} האט/ה את הזמן`, e.c === me);
@@ -186,6 +219,34 @@ export function react(ev) {
     if (e.e === "saved") say("המגן עצר את זה", 1000, true);
     if (e.e === "perfect") say("תזמון מושלם! חזר לשולח", 1200, true);
     if (e.e === "dodge") say("התחמקות יפה!", 800, true);
+    remark(R0, e, me);
+    if (e.e === "volley") say(e.n > 2 ? `${e.n} חבטות! מהר יותר…` : "החזרת!", 700, true);
+    if (e.e === "froze") say("לא זזת. הדג עובר הלאה", 1100, true);
+    if (e.e === "drum") say(["דום!", "טק!", "דום־טק!", "דום־טקה־טק!", "סולו!"][Math.min(4, e.n - 1)], 420, true);
+    if (e.e === "offbeat") say("יצאת מהקצב", 700, true);
+    if (e.e === "pickup") say("עלה/תה טרמפ! צמוד לשלט הירוק בצד השני", 1700, true);
+    if (e.e === "dropoff") say("תודה על הטרמפ! מיכל מלא וכוח זהוב", 1500, true);
+    if (e.e === "bail") say(e.hurt ? "הטרמפ קפץ מהרכב. מובן" : "עברת את התחנה של הטרמפ!", 1300, true);
+    if (e.e === "hooked") say("תפסת! לחיצה נוספת כשהחבל זהוב", 1400, true);
+    if (e.e === "slipped") say("החבל החליק", 800, true);
+    if (e.e === "cut") say("ניתקת את החבל!", 900, true);
+    if (e.e === "fling") say(e.good ? "קלע מושלם!" : "מוקדם מדי", 800, true);
+    if (e.e === "pooled") say("נסיעה משותפת! מיכל מלא לשניכם", 1300, true);
+    if (e.e === "parted") say("נפרדתם. לא נורא", 800, true);
+    if (e.e === "judged")
+      say(
+        e.n >= RULES.judges.great
+          ? `${e.n}! הפנסיונרים קמו על הרגליים`
+          : e.n >= RULES.judges.good
+            ? `${e.n}. "לא רע, לא רע"`
+            : `${e.n}. "בזמננו ידעו להחליק"`,
+        1300,
+        true,
+      );
+    if (e.e === "bowled") say(e.n >= 10 ? "סטרייק!!! מיכל מלא" : `${e.n} בובות קש`, 1200, true);
+    if (e.e === "washed") say("שטיפה חינם!", 900, true);
+    if (e.e === "bouquet") say("תפסת את הזר! מזל טוב", 1500, true);
+    if (e.e === "found") say("מצאת את הרכב שלא הוחזר לסידור!", 2200, true);
     if (e.e === "ticket") {
       G.flash = 1;
       say(`דוח! ${Math.round(e.v * 3.6)} קמ״ש`, 1300, true);

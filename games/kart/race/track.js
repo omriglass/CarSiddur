@@ -13,6 +13,7 @@ import {
   makeSolids,
   fillSolids,
 } from "./ground.js";
+import { findSites } from "./scenes.js";
 
 export const TRACKS = {
   mat1: {
@@ -381,5 +382,7 @@ export function buildTrack(def, step = 2) {
   T.closed = closures(T);
   T.solids = makeSolids();
   fillSolids(T);
+  T.sites = findSites(T);
+  T.extra = null; // set by a race: what its scenes put beside the road
   return T;
 }

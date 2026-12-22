@@ -5,6 +5,7 @@ import { otherWay } from "./ground.js";
 
 import { ahead, clamp, dist, RULES, tollGate } from "./rules.js";
 import { reaches } from "./things.js";
+import { sweet } from "./duels.js";
 
 /** Something is about to happen to car i: its kind, the seconds left and whether a jump helps; or null. */
 export function threat(R, i) {
@@ -26,6 +27,12 @@ export function threat(R, i) {
     if (m.x === undefined || m.by === i) continue;
     const under = Math.abs(ahead(T, m.s, c.s + c.v * m.t)) < 6 && Math.abs(c.d - m.d) < RULES.barrage.hit;
     if (under) put("rocket", m.t, true);
+  }
+  for (const m of R.rallies) if (m.to === i) put("matkot", m.t - 0.12, true);
+  for (const h of R.fishes) if (h.by !== i && !h.seen.includes(i)) put("fish", RULES.fish.chant - h.t, false);
+  for (const h of R.hooks) {
+    const q = ahead(T, h.s, c.s);
+    if (h.by !== i && q > 0 && q < 45 && Math.abs(h.d - c.d) < 2.4) put("rope", q / Math.max(4, h.v - c.v), true);
   }
   for (const m of R.minis) {
     const q = Math.abs(ahead(T, m.s, c.s));
@@ -103,6 +110,23 @@ function lookRound(R, i, skill) {
       goal = -99;
       m.want = { s: p.s + 3, d: p.d };
     }
+  }
+  for (const h of R.drums)
+    for (const p of h.pads) {
+      const q = ahead(T, c.s, p.s);
+      if (p.gone || q < 2 || q > 34 || goal < -50 || (h.by !== i && r() > skill)) continue;
+      goal = -60;
+      m.want = { s: p.s, d: p.d };
+    }
+  for (const h of R.tremps) {
+    const o = h.rider < 0 ? h.at : h.rider === i ? h.to : null;
+    const q = o ? ahead(T, c.s, o.s) : 0;
+    if (q > 1 && q < 60 && (h.rider === i || h.by === i || r() < 0.5)) m.want = { s: o.s, d: o.side * (half - 1) };
+  }
+  const mate = c.pool ? c.pool.k : cars.findIndex((o) => o.pool?.k === i);
+  if (mate >= 0) {
+    const o = cars[mate];
+    if (Math.abs(ahead(T, c.s, o.s)) < 7) m.want = { s: c.s + 25, d: o.d + (c.d > o.d ? 2.4 : -2.4) };
   }
   if (R.calm) return;
   for (const h of R.marks) {
@@ -197,6 +221,18 @@ function worthIt(R, i, skill, bend) {
     case "tractor":
     case "herd":
       return r() < 0.35;
+    case "matkot":
+      return calm && some((q) => q > 4 && q < 60) && r() < 0.6;
+    case "fish":
+      return Math.abs(T.at(c.s + c.v * 2.3).k) > 0.012 || long(14);
+    case "drums":
+      return straight && !c.wet;
+    case "tremp":
+      return r() < 0.5;
+    case "rope":
+      return some((q, o) => q > 9 && q < 48 && Math.abs(o.d - c.d) < 1.6 + (1 - skill) * 2);
+    case "pool":
+      return some((q) => Math.abs(q) < 14) && r() < 0.5;
     case "swap":
       return back && r() < 0.4;
     case "swarm":
@@ -205,7 +241,7 @@ function worthIt(R, i, skill, bend) {
     case "quake":
       return cars.filter((o) => o !== c && Math.abs(gap(o)) < 32).length > 1 || long(14);
     case "vortex":
-      return r() < 0.4;
+      return back && some((q) => q > 25 && q < 140) && r() < 0.5;
     case "skyway":
       return !straight || long(8);
     case "portal":
@@ -213,7 +249,7 @@ function worthIt(R, i, skill, bend) {
     case "train":
       return behind || long(12);
     case "barrage":
-      return calm && (back || behind) && r() < 0.5;
+      return calm && some((q) => q > 15 && q < 130) && r() < 0.5;
   }
   return false;
 }
@@ -368,6 +404,13 @@ export function botInput(R, i, skill = R.cars[i].skill) {
       if (q > 0 && q < c.v * 0.2) jump = true;
     }
   }
+  // the second press: let go of the rope at the right moment, stop the ring where a car is
+  if (c.rope && sweet(c) && r() < 0.03 + skill * 0.15) item = true;
+  if (c.aim && c.aim.m > RULES.aim.from + 8) {
+    const want = c.aim.kind === "vortex" ? 6 : 0;
+    const over = cars.some((o) => o !== c && !o.done && Math.abs(ahead(T, c.s, o.s) + want - c.aim.m) < 3);
+    if (over && r() < 0.1 + skill * 0.3) item = true;
+  }
   if (m.act <= 0 && !c.done && !R.calm) {
     m.act = (0.35 + r() * 0.5) / (c.bot ? R.L.act : 1);
     if (c.item && c.roll <= 0 && !item && worthIt(R, i, skill, bend)) {
@@ -379,5 +422,12 @@ export function botInput(R, i, skill = R.cars[i].skill) {
       fuel = true;
   }
   if (!c.item) m.held = 0;
+  // while the salted fish looks they hold the wheel still, if they have the nerve and the road allows it
+  const fish = R.fishes.find((h) => h.by !== i && h.t > RULES.fish.chant - 0.3);
+  if (!fish) m.still = null;
+  else {
+    m.still ??= { st: clamp(c.st, -1, 1), on: r() < 0.3 + skill * 0.45 && Math.abs(bend) < 0.55 };
+    if (m.still.on) return { steer: m.still.st, drift: false, brake: false, item: false, fuel: false };
+  }
   return { steer, drift: !!m.hold || (jump && !c.held), brake: brake && !m.hold, item, fuel };
 }

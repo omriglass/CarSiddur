@@ -7,6 +7,8 @@ import { newRace, RULES, stepRace } from "./race.js";
 import { onRing, otherWay } from "./ground.js";
 import { cowsOf, ODDS } from "./rules.js";
 import { INFO, ITEMS, SPECIALS } from "./powers.js";
+import { letGo } from "./duels.js";
+import { dealScenes, inScene } from "./scenes.js";
 
 const load = async (id) => buildTrack(roadOf((await import(`../maps/${id}.js`)).default));
 const roads = Object.fromEntries(
@@ -205,6 +207,12 @@ test("every item and power can be used and does something", () => {
     skyway: "toll",
     portal: "warp",
     train: "loose",
+    matkot: "hit",
+    fish: "froze",
+    drums: "drum",
+    tremp: "pickup",
+    rope: "hooked",
+    pool: "pooled",
     barrage: "boom",
   };
   assert.deepEqual(Object.keys(EFFECT).sort(), Object.keys(INFO).sort(), "every item is tried here");
@@ -223,5 +231,102 @@ test("good driving fills the tank", () => {
   R.cars[0].batt = 0.9;
   R.act.style(0, RULES.style.close);
   assert.equal(R.cars[0].fuel, 1);
+});
+test("matkot: a jump at the right moment sends the ball back, faster, and a miss spins", () => {
+  const R = newRace(circuit, { grid: [3, 2], seed: 4, bots: 1 });
+  R.calm = true;
+  R.cars.forEach((c, i) => {
+    R.act.seat(c, 40 + i * 20, 0, 40 + i * 20);
+    Object.assign(c, { v: 28, lap: 1, off: true });
+  });
+  R.cars[0].item = "matkot";
+  R.force = 0;
+  stepRace(R, {});
+  const m = R.rallies[0];
+  m.t = 0.1;
+  R.cars[1].hop = FEEL.hop * 0.8;
+  const ev = [];
+  for (let i = 0; i < 12; i++) ev.push(...stepRace(R, {}));
+  assert(ev.some((e) => e.e === "volley" && e.c === 1) && m.to === 0 && m.T < RULES.matkot.fly);
+  for (let i = 0; i < 90; i++) ev.push(...stepRace(R, {}));
+  assert(ev.some((e) => e.e === "hit" && e.c === 0 && e.why === "matkot"));
+});
+test("the salted fish slaps whoever steers and spares whoever holds still", () => {
+  const { R } = duel("fish", undefined, RULES.fish.chant + RULES.fish.grace + 0.1);
+  const ev = [];
+  R.cars[1].st += 0.6;
+  for (let i = 0; i < 70; i++) ev.push(...stepRace(R, {}));
+  assert(ev.some((e) => e.e === "hit" && e.c === 1 && e.why === "fish"));
+  assert(ev.some((e) => e.e === "froze" && e.c === 2));
+});
+test("the rope lets go into a sling, best close behind the other car", () => {
+  const speed = (gap) => {
+    const { R } = duel("shield", undefined, 0.1);
+    const c = R.cars[0];
+    c.rope = { k: 1, t: 2, gap };
+    letGo(R, 0);
+    return c.bk;
+  };
+  assert(speed(8) > speed(30) + 0.2);
+});
+test("scenes stand on free ground, differ from race to race, and every road has its camp", () => {
+  for (const [id, T] of Object.entries(roads)) {
+    const hands = [1, 2, 3].map((seed) => dealScenes(T, seed).scenes);
+    assert(hands[0].length >= 4, `${id}: only ${hands[0].length} scenes`);
+    assert.deepEqual(hands[0], dealScenes(T, 1).scenes);
+    assert(new Set(hands.map((h) => h.map((q) => q.kind).join())).size > 1);
+    for (const h of hands)
+      assert(
+        h.some((q) => q.kind === "camp"),
+        id,
+      );
+    for (const q of T.sites) {
+      const p = T.locate(q.x, q.z);
+      assert(Math.hypot(p.p.x - q.x, p.p.z - q.z) > T.def.half + 3, `${id}: a scene on the road at ${q.s}`);
+    }
+  }
+});
+/** A calm race with one scene of a kind in it, and a car driving there. */
+function visit(kind, d, seconds, setup = () => {}) {
+  const T = roads.metzer;
+  let seed = 0;
+  while (!dealScenes(T, seed).scenes.some((q) => q.kind === kind)) seed++;
+  const R = newRace(T, { me: 3, grid: [3], seed });
+  R.calm = true;
+  R.boxes = [];
+  R.traffic = [];
+  R.works = null;
+  const q = R.scenes.find((o) => o.kind === kind);
+  const c = R.cars[0];
+  R.act.seat(c, q.s - 45, typeof d === "function" ? d(q, T) : d, q.s - 45 - T.start);
+  Object.assign(c, { v: 27, lap: 1, off: true, item: null, fuel: 0 });
+  setup(q, c, R);
+  const ev = [];
+  for (let i = 0; i < seconds * 60; i++) ev.push(...stepRace(R, { steer: 0 }));
+  return { q, c, R, ev };
+}
+test("straw skittles, the water cannon, the flowers of the bride and the lost car do what they should", () => {
+  const bowl = visit(
+    "bales",
+    (q, T) => q.side * (T.def.half + RULES.bales.d),
+    4,
+    (q, c, R) => {
+      const p = q.pins[0];
+      R.act.seat(c, p.s - 6, p.d, p.s - 6 - R.T.start);
+    },
+  );
+  assert(
+    bowl.ev.some((e) => e.e === "bowled" && e.n === 10),
+    "a strike",
+  );
+  const wash = visit("gun", 0, 8, (q, c) => {
+    c.mud = 9;
+    q.phase = 0.6;
+  });
+  assert(wash.ev.some((e) => e.e === "washed" || e.e === "wet"));
+  const bride = visit("wedding", 0, 4, (q) => (q.bouquet.d = 0));
+  assert(bride.ev.some((e) => e.e === "bouquet") && bride.c.item);
+  const lost = visit("lost", 0, 1, (q, c) => Object.assign(c, inScene(q, 0, RULES.lost.w)));
+  assert(lost.ev.some((e) => e.e === "found"));
 });
 console.log("ok");

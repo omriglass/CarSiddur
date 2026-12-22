@@ -45,8 +45,8 @@ export const CARS = [
     id: "bruno",
     model: "mazda2",
     fuel: "petrol",
-    even: 1.0104,
-    road: 1.0214,
+    even: 1.0078,
+    road: 1.0193,
     size: [3.75, 1.56],
     name: "ברונו",
     color: 0xf4f3ee,
@@ -61,7 +61,7 @@ export const CARS = [
     model: "p2008",
     fuel: "petrol",
     even: 1.0044,
-    road: 1.0022,
+    road: 1.0039,
     size: [3.96, 1.63],
     name: "שרק",
     color: 0xf4f3ee,
@@ -75,8 +75,8 @@ export const CARS = [
     id: "hushi",
     model: "megane",
     fuel: "diesel",
-    even: 1.002,
-    road: 1.0302,
+    even: 0.9905,
+    road: 1.0258,
     size: [4.26, 1.67],
     name: "חושי",
     color: 0xc3c7cb,
@@ -90,8 +90,8 @@ export const CARS = [
     id: "rita",
     model: "focus",
     fuel: "petrol",
-    even: 1.0067,
-    road: 0.966,
+    even: 1.0121,
+    road: 0.982,
     size: [4.3, 1.68],
     name: "ריטה",
     color: 0x868b91,
@@ -105,8 +105,8 @@ export const CARS = [
     id: "silvia",
     model: "arkana",
     fuel: "petrol",
-    even: 0.969,
-    road: 0.9547,
+    even: 0.9638,
+    road: 0.9481,
     size: [4.2, 1.67],
     name: "סילביה",
     color: 0xf4f3ee,
@@ -120,8 +120,8 @@ export const CARS = [
     id: "marisa",
     model: "megane",
     fuel: "diesel",
-    even: 0.9446,
-    road: 0.9709,
+    even: 0.9305,
+    road: 0.958,
     size: [4.26, 1.67],
     name: "מריסה",
     color: 0x4a4e54,
@@ -135,8 +135,8 @@ export const CARS = [
     id: "tosia",
     model: "combo",
     fuel: "diesel",
-    even: 1.0285,
-    road: 1.0304,
+    even: 1.0359,
+    road: 1.0339,
     size: [4.05, 1.7],
     name: "טוסיה",
     color: 0xf4f3ee,
@@ -151,8 +151,8 @@ export const CARS = [
     model: "tiggo8",
     fuel: "petrol",
     battery: true,
-    even: 1.0375,
-    road: 1.0241,
+    even: 1.0551,
+    road: 1.0311,
     size: [4.34, 1.71],
     name: "מישל",
     color: 0xf4f3ee,
@@ -343,6 +343,12 @@ function crash(c, nx, nz, depth, F, ev) {
   } else if (into > 0.8 && c.v > 8) c.scrape = 0.12;
 }
 
+/** What the place itself has standing there, and what this race has put there. */
+function touch(track, x, z, r, hit) {
+  track.solids.touch(x, z, r, hit);
+  track.extra?.touch(x, z, r, hit);
+}
+
 /** Everything that can stop a car where it is now: things that stand there, the island of a roundabout, and the edge of a town road. */
 function obstacles(c, q, track, F, dt, ev) {
   const low = c.hop <= 0 && !(c.alt > 0.8);
@@ -350,7 +356,7 @@ function obstacles(c, q, track, F, dt, ev) {
   const nose = c.spec.size[0] * 0.3;
   if (low || c.alt < 3)
     for (const u of [nose, -nose])
-      track.solids.touch(c.x + Math.sin(c.th) * u, c.z + Math.cos(c.th) * u, body, (nx, nz, depth, soft) => {
+      touch(track, c.x + Math.sin(c.th) * u, c.z + Math.cos(c.th) * u, body, (nx, nz, depth, soft) => {
         if (!soft) return crash(c, nx, nz, depth, F, ev);
         if (!low || c.v < 6) return;
         c.v -= c.v * 1.6 * dt;

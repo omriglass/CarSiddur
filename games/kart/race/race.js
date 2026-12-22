@@ -19,6 +19,19 @@ import {
   stepShots,
   stepWaves,
 } from "./things.js";
+import { dealScenes, hearScene, stepScenes } from "./scenes.js";
+import {
+  board,
+  paid,
+  stepAim,
+  stepDrums,
+  stepFishes,
+  stepHooks,
+  stepPools,
+  stepRallies,
+  stepTremps,
+  volley,
+} from "./duels.js";
 export { RULES, LEVELS, ahead, highY, threat, botInput };
 
 /** Everything a car has in a race besides what it needs to drive (newCar). */
@@ -44,6 +57,10 @@ const inRace = (k, slot, skill, bot) => ({
   toss: 0,
   tempo: 1,
   cling: null,
+  aim: null, // a ring that runs up the road, waiting for the second press
+  rope: null, // hanging on another car …
+  tow: null, // … or pulling one
+  pool: null, // sharing a ride
   ...Object.fromEntries(TIMERS.map((t) => [t, 0])),
 });
 
@@ -72,6 +89,11 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
     minis: [],
     portals: [],
     patrols: [],
+    rallies: [],
+    fishes: [],
+    drums: [],
+    tremps: [],
+    hooks: [],
     calm: false,
     force: null, // the test ground, where nobody acts by himself
     mudT: 0,
@@ -95,6 +117,7 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
   R.traffic = list;
   R.works = works;
   R.rounds = solo ? [] : planRounds(T, seed);
+  Object.assign(R, solo ? { scenes: [], sky: [], solids: null } : dealScenes(T, seed));
   if (works) for (const b of R.cans) if (closed(works, b.s, b.d, 3)) Object.assign(b, T.on(b.s, -b.d));
   moveUrea(R);
   if (solo) {
@@ -140,6 +163,7 @@ function layCans(R) {
 export function stepRace(R, input, F = FEEL) {
   const { cars, act } = R;
   R.F = F;
+  R.T.extra = R.solids; // what this race put beside the road stops a car too
   R.out = [];
   R.t += DT;
   R.mudT = Math.max(0, R.mudT - DT);
@@ -167,6 +191,13 @@ export function stepRace(R, input, F = FEEL) {
   stepBoxes(R);
   stepCans(R);
   stepHazards(R);
+  stepRallies(R);
+  stepFishes(R);
+  stepDrums(R);
+  stepTremps(R);
+  stepHooks(R);
+  stepPools(R);
+  stepScenes(R);
   if (R.road.length) meetTraffic(R);
   if (R.rounds.length) meetRounds(R);
   if (R.works) meetWorks(R);
@@ -193,12 +224,37 @@ function hearOthers(R) {
     R.out.push({ ...e, net: true });
     if (e.e === "perfect" && e.back) act.returnTo(e.by, e.why, e.c);
     if (e.e === "down") stomp(R, e, e.c);
+    hearDuel(R, e);
+    hearScene(R, e);
     if (e.e === "finish" && !R.done.includes(e.c)) {
       c.done = true;
       c.doneAt = e.t;
       R.done.push(e.c);
     }
   }
+}
+/** What became of a rally, a drum, a hitch-hiker, a rope or a shared ride on the phone that decided it. */
+function hearDuel(R, e) {
+  const find = (list) => list.find((o) => o.id === e.id);
+  if (e.e === "volley") {
+    const m = find(R.rallies);
+    if (m && m.n < e.n) volley(m);
+  }
+  if (e.e === "drum") {
+    const p = find(R.drums)?.pads[e.k];
+    if (p) p.gone = true;
+  }
+  if (e.e === "pickup") {
+    const h = find(R.tremps);
+    if (h) board(R, h, e.c);
+  }
+  if (e.e === "dropoff" || e.e === "bail") {
+    const h = find(R.tremps);
+    if (h) h.life = 0;
+  }
+  if (e.e === "cut" && R.act.own(e.by)) R.cars[e.by].rope = null;
+  if (e.e === "pooled") paid(R, e.k);
+  if (e.e === "hit" && e.why === "matkot") R.rallies = R.rallies.filter((m) => m.to !== e.c);
 }
 /** Coming down from the road of light onto somebody. */
 const stomp = (R, at, i) =>
@@ -299,13 +355,16 @@ function stepOwn(R, c, i, input, person) {
   slipstream(R, c, i);
   if (c.mud > 0) c.band *= RULES.mudTop;
   if (c.cling) c.band *= RULES.swarm.slow;
+  if (c.tow && (c.tow.t -= DT) <= 0) c.tow = null;
+  if (c.tow) c.band *= RULES.rope.drag;
+  if (c.bot) c.band *= together(R, c, i);
 
   // the buttons
   if ((q.item && !c.usedItem) || R.force === i) {
     if (R.force === i) R.force = null;
-    if (c.train > 0 && c.train < RULES.train.time - 0.4) act.loose(i);
-    else act.use(i);
+    if (!act.again(i)) act.use(i);
   }
+  stepAim(R, c, i);
   if (q.fuel && !c.usedFuel) act.burn(i);
   c.usedItem = !!q.item;
   c.usedFuel = !!q.fuel;
@@ -338,6 +397,7 @@ function stepOwn(R, c, i, input, person) {
       act.say("shaken", i, { by: c.cling.by });
       c.cling = null;
     }
+    if (e === "hop" && c.tow) c.tow.shook++;
     if (e === "finish") {
       c.doneAt = R.t;
       R.done.push(i);
@@ -357,6 +417,14 @@ function stepOwn(R, c, i, input, person) {
     if (level > c.smoke) act.say("smoke", i, { level });
     c.smoke = level;
   }
+}
+
+/** A computer driver who shares a ride waits for the other one, or hurries after him. */
+function together(R, c, i) {
+  const k = c.pool ? c.pool.k : R.cars.findIndex((o) => o.pool?.k === i);
+  if (k < 0) return 1;
+  const q = ahead(R.T, c.s, R.cars[k].s);
+  return q < -5 ? 0.9 : q > 5 ? 1.05 : 1;
 }
 
 /** Pressing the button right after "go" is a perfect start; holding it down before that gives nothing. */

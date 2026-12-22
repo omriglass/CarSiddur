@@ -566,3 +566,32 @@ version 2 offers the lesson.
 `app/` what the player sees and presses · `race/` the rules, pure code · `engine/` drawing · `world/` the places · `scene/` things that move · `net/` friends and TV ·
 `sound/` · `cars/`, `maps/`, `img/` data · `tools/`. Formatted with prettier (`games/kart/.prettierrc.json`). Tests: `node games/kart/race/rules.test.mjs` (what version 2 promises),
 `race/sim.test.mjs [races] [track]`, `race/sync.test.mjs`.
+
+## 14. Version 2.1 (2026-12-22): powers that want a good driver, and a road worth looking at
+
+**Asked by the owner:** more powers that require skill; the sides of the road are bland, go wild (birds, a youth camp), not repetitive. The ideas were judged by a critic
+first. Dropped as too ordinary: hot potato, balloons, a UFO, a dog, a bouncing pita. Rethought: scenery must take part in the race, and one power must need two rivals together.
+
+### Items (`race/duels.js`, looks in `scene/duelview.js`)
+
+| | The skill |
+|---|---|
+| מטקות | a rally between two cars: jump when the ball arrives; every return is 13% faster |
+| דג מלוח | it counts, turns round and slaps every rival who moves the wheel; call it before a bend |
+| דרבוקות | five drums on the road, a slalom; each a stronger push, four in a row end in a shock wave; rivals can take them |
+| טרמפ | brush the kerb to pick up, brush the other kerb to drop off: full tank, push, golden power; whoever comes first has the passenger |
+| חבל גרירה | aim the hook, be pulled, let go while the rope is gold; the steering chooses the side; the victim shakes it off with two jumps |
+| נסיעה משותפת | two rivals stay within 10 m for 3.2 s and both are paid |
+| ריטה, מישל | a second press now stops a ring that runs up the road (before: automatic) |
+
+About three quarters of what an ordinary crate gives now needs skill (`ODDS`). Second presses go through `act.again`.
+
+### Scenes (`race/scenes.js` = where, which, and the rules; `scene/scenery.js` = life; `world/stage.js` = meshes; `scene/words.js` = texts)
+
+`T.sites` = free places (away from houses, roads, streams, closures), found once per track; nothing is planted there. Each race deals from the seed: one of each kind (only a very long road
+repeats), different places, a camp always, never two crowds in a row; unused places get trees. Every phone deals the same hand.
+
+Taking part: the pensioners' marks for a slide (9–10 = a portion of fuel) · straw people as skittles (all ten = full tank) · the water cannon that wets the road 9 s apart and washes
+mud off · the bride's bouquet (caught = golden power) · the car nobody brought back to the siddur (about one race in three; full tank and golden power).
+Watching: the camp with the leader's name in fire · the film on the lawn, which shows this race · sunflowers that look at the leader · boards that write about the standings · gazelles that race
+along · egrets behind a combine · kites shaped like the fleet · the pool · storks, cranes and starlings.

@@ -198,7 +198,7 @@ export function before(R0, dt) {
     } else v.trail = null;
   });
   G.was.clear();
-  for (const h of [...R0.shots, ...R0.hazards, ...R0.minis, ...R0.patrols])
+  for (const h of [...R0.shots, ...R0.hazards, ...R0.minis, ...R0.patrols, ...R0.hooks])
     G.was.set(h.id, { x: h.x, z: h.z, y: h.y, th: h.th });
 }
 export function step() {

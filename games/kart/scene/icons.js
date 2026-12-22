@@ -4,7 +4,7 @@ import { CARS } from "../race/sim.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { drawTractor } from "../world/tractor.js";
 import { cowKit } from "../world/cow.js";
-export function makeIcons({ R, M, models, tex, skyTex, glow }, size = 176) {
+export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176) {
   const light = (m, o) => R.draw(m, { mat: MAT.glow, add: true, both: true, ...o }),
     thing = (m, o) => R.draw(m, { mat: MAT.built, tex: tex.surf, gloss: 0.5, ...o }),
     car = (id, o) => {
@@ -105,6 +105,71 @@ export function makeIcons({ R, M, models, tex, skyTex, glow }, size = 176) {
             const a = e + 0.4 + (k / 14) * 2.3;
             glow(Math.cos(a) * 3.2, 0.9, Math.sin(a) * 3.2, 0.2 + k * 0.035, [0.4, 0.8, 1], 0.9);
           }
+      },
+    ],
+    matkot: [
+      cam(4.4, 1.1, 0.75, 0.5, 0.1),
+      [0.2, 0.3, 0.36],
+      () => {
+        for (const e of [-1, 1])
+          R.draw(stage("bat"), { x: e * 0.75, y: 0.1, yaw: -e * 0.3, roll: e * 0.35, s: 1.6, both: true, gloss: 0.3 });
+        R.draw(M.ball, { y: 1.45, z: 0.4, s: 0.22, tint: [0.05, 0.05, 0.06], gloss: 0.8 });
+        for (let k = 1; k < 7; k++) glow(k * 0.14, 1.45 - k * 0.09, 0.3, 0.2 - k * 0.02, [1, 0.6, 0.25], 0.6);
+      },
+    ],
+    fish: [
+      cam(13, 0.8, 0.3, 0.62, 0.22),
+      [0.12, 0.2, 0.26],
+      () => R.draw(stage("fish"), { yaw: 0.15, roll: 0.12, y: 0.4, both: true, gloss: 0.9 }),
+    ],
+    drums: [
+      cam(5, 2.2, 0.75, 0.56, 0.3),
+      bg,
+      () => {
+        for (const [x, z, s] of [
+          [-0.95, -0.5, 0.9],
+          [0.85, 0, 1.1],
+        ]) {
+          shade(x, z, 1);
+          R.draw(stage("darbuka"), { x, z, s, yaw: x, roll: -x * 0.12, gloss: 0.5 });
+          light(M.ring, { x, y: 1.6 * s, z, s: 1.05, tint: [1, 0.75, 0.25], alpha: 0.8 });
+        }
+      },
+    ],
+    tremp: [
+      cam(4.4, 1.5, 1, 0.54, -0.25),
+      [0.3, 0.27, 0.2],
+      () => R.draw(stage("hiker0"), { yaw: -0.25, x: -0.2, both: true, gloss: 0 }),
+    ],
+    rope: [
+      cam(4, 1.6, 0.2, 0.5, 0.2),
+      bg,
+      () => {
+        for (let k = 0; k < 90; k++) {
+          const a = k * 0.21;
+          const r = 0.75 + (k % 30) * 0.004;
+          R.draw(M.ball, {
+            x: Math.cos(a) * r,
+            y: -0.2 + k * 0.007,
+            z: Math.sin(a) * r,
+            s: 0.1,
+            tint: [0.95, 0.72, 0.18],
+            gloss: 0.2,
+          });
+        }
+        R.draw(M.ball, { x: 0.95, y: 0.75, z: 0.5, s: 0.2, tint: [0.75, 0.77, 0.8], gloss: 1 });
+      },
+    ],
+    pool: [
+      cam(9.5, 5, 0.4, 0.56, 0.25),
+      bg,
+      () => {
+        car("hushi", { x: -1.4, yaw: 0.2 });
+        car("rita", { x: 1.4, yaw: 0.2 });
+        for (let k = 0; k < 44; k++) {
+          const a = k * 0.1428;
+          glow(Math.cos(a) * 3.3, 0.3, Math.sin(a) * 3, 0.35, k < 33 ? [0.3, 1, 0.75] : [0.5, 0.5, 0.5], 0.9);
+        }
       },
     ],
     tank: [

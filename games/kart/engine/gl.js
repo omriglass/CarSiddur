@@ -273,6 +273,17 @@ export function createRenderer(canvas, photos, post = true) {
   /** A second picture, w × h, for the TV: what is drawn from here to aside() lands in the lower left corner of the canvas, to be copied before the game's own picture covers it. */
   let main = null,
     side = null;
+  let film = null;
+  let reel = 0;
+  /** What the players saw a moment ago, small, as a picture to hang up in the world; upside down like every picture that was drawn. */
+  R.film = () => {
+    R.filming = true;
+    if (film) return film.t;
+    gl.activeTexture(gl.TEXTURE0);
+    film = tex2(256, 128);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, post ? T.f : null);
+    return film.t;
+  };
   R.aside = (w, h) => {
     if (!w) {
       if (post) side = { T, w: R.width, h: R.height };
@@ -604,6 +615,12 @@ export function createRenderer(canvas, photos, post = true) {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, A.f);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]);
+    if (R.filming && reel++ % 2 === 0) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, A.f);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.f);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, film.w, film.h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    }
+    R.filming = false;
     const pass = (q, from, to, set) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null);
       gl.viewport(0, 0, to ? to.w : w, to ? to.h : h);

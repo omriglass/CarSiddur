@@ -4,6 +4,7 @@ import { angDiff } from "./track.js";
 import { DT, hopY } from "./sim.js";
 
 import { ahead, clamp, cowsOf, near, RULES } from "./rules.js";
+import { kerb, layDrums, letGo } from "./duels.js";
 
 /** Height above the road, whatever the reason: a jump, a leap, the road of light, thrown up by a shock wave. */
 export const highY = (c, F) => hopY(c, F) + (c.alt || 0);
@@ -45,7 +46,7 @@ export function makeActions(R) {
     c.hit = RULES.spin;
     c.safe = RULES.spin + RULES.safe;
     c.boost = c.nitro = c.drift = c.charge = c.level = 0;
-    c.cast = null;
+    c.cast = c.aim = null;
     say("hit", i, { why, by });
     return true;
   };
@@ -204,6 +205,43 @@ export function makeActions(R) {
       c.cast = { t: RULES.cast, k };
     },
 
+    // the ones that want a good driver (duels.js)
+    matkot(c, i) {
+      const k = others(i, RULES.matkot.reach)[0] ?? others(i, -50)[0];
+      if (k === undefined) return false;
+      const { fly } = RULES.matkot;
+      R.rallies.push({ id: nextId(), from: i, to: k, t: fly, T: fly, n: 0, life: 1 });
+    },
+    fish(c, i) {
+      if (R.fishes.length) return false;
+      R.fishes.push({ id: nextId(), by: i, t: 0, life: 9, seen: [] });
+    },
+    drums(c, i) {
+      if (T.open && c.s > T.goal - 130) return false;
+      R.drums.push({ id: nextId(), by: i, life: RULES.drums.life, pads: layDrums(R, c) });
+    },
+    tremp(c, i) {
+      const side = r() < 0.5 ? -1 : 1;
+      const at = kerb(T, c.s + RULES.tremp.lead, side);
+      const to = at && kerb(T, at.s + RULES.tremp.way, -side);
+      if (!to) return false;
+      R.tremps.push({ id: nextId(), by: i, at, to, rider: -1, life: 12, look: Math.floor(r() * 1e6) });
+    },
+    rope(c, i) {
+      const { v, life } = RULES.rope;
+      const dv = clamp(-Math.sin(angDiff(c.mv, T.at(c.s).th)) * c.v, -12, 12);
+      const at = { s: c.s + 2.5, d: c.d, ...place(c.s + 2.5, c.d) };
+      R.hooks.push({ id: nextId(), by: i, dv, v: c.v + v, life, ...at });
+    },
+    pool(c, i) {
+      const { reach, life } = RULES.pool;
+      const k = [...others(i, reach), ...others(i, -reach)].sort(
+        (a, b) => Math.abs(cars[a].prog - c.prog) - Math.abs(cars[b].prog - c.prog),
+      )[0];
+      if (k === undefined) return false;
+      c.pool = { k, t: life, fill: 0 };
+    },
+
     // the golden ones
     swarm(c, i) {
       const front = others(i, 200);
@@ -220,12 +258,7 @@ export function makeActions(R) {
       c.slowmo = RULES.slowmo.time;
       wave("slowmo", c, i);
     },
-    vortex(c, i) {
-      const o = cars[others(i, 1e9)[0]];
-      const wide = 0.62 * half;
-      if (o) lay("vortex", i, o.s + RULES.vortex.lead, clamp(o.d, -wide, wide), RULES.vortex.life);
-      else lay("vortex", i, c.s - 14, clamp(c.d, -wide, wide), RULES.vortex.life);
-    },
+    vortex: (c) => (c.aim = { kind: "vortex", m: RULES.aim.from }),
     skyway: (c) => Object.assign(c, { skyway: RULES.skyway.time, drift: 0, level: 0, toll: tollFrom(c) }),
     portal(c, i) {
       const { lead, life, jump } = RULES.portal;
@@ -244,15 +277,47 @@ export function makeActions(R) {
       c.train = RULES.train.time;
       c.cars = Array.from({ length: RULES.train.n }, (_, n) => behind(n));
     },
-    barrage(c, i) {
-      const { reach, n, open, gap, first } = RULES.barrage;
-      const front = others(i, reach);
-      const list = front.length ? front : others(i, -80);
+    barrage: (c) => (c.aim = { kind: "barrage", m: RULES.aim.from }),
+  };
+  /** The second press of the two powers that are aimed. The ring is where things will be if they keep their speed. */
+  const FIRE = {
+    vortex(c, i, m) {
+      const wide = 0.62 * half;
+      lay("vortex", i, T.wrap(c.s + m + RULES.vortex.lead * 0.4), clamp(c.d, -wide, wide), RULES.vortex.life);
+    },
+    barrage(c, i, m) {
+      const { n, open, gap, first, spread } = RULES.barrage;
       for (let k = 0; k < n; k++) {
-        const free = { off: r() * 60 + 25, side: r() * 12 - 6 };
-        R.marks.push({ id: nextId(), by: i, n: k, k: list[k] ?? -1, wait: open + k * gap, t: first, ...free });
+        const [along, side] = spread[k];
+        const s = c.s + m + along + c.v * (open + k * gap + first);
+        const goal = { s0: s, d0: clamp(c.d * 0.5 + side, -half, half) };
+        R.marks.push({ id: nextId(), by: i, n: k, k: -1, wait: open + k * gap, t: first, ...goal });
       }
     },
+  };
+  const fire = (i) => {
+    const c = cars[i];
+    const { kind, m } = c.aim;
+    c.aim = null;
+    FIRE[kind](c, i, m);
+    say("fire", i, { kind });
+  };
+  /** Pressing again while something of one's own is still going on; false = there is nothing. */
+  const again = (i) => {
+    const c = cars[i];
+    if (c.aim) {
+      if (c.aim.m > RULES.aim.from + 6) fire(i);
+      return true;
+    }
+    if (c.rope) {
+      letGo(R, i);
+      return true;
+    }
+    if (c.train > 0 && c.train < RULES.train.time - 0.4) {
+      loose(i);
+      return true;
+    }
+    return false;
   };
   const tollFrom = (c) => c.s + 12;
   const use = (i) => {
@@ -290,6 +355,8 @@ export function makeActions(R) {
     loose,
     burn,
     use,
+    fire,
+    again,
     herd: (h) => cowsOf(T, h),
     gap: (a, b) => ahead(T, a, b),
   };

@@ -26,6 +26,21 @@ export const RULES = {
   cast: 1, // car swap: seconds until it happens …
   castFar: 90, // … and how far ahead it reaches
 
+  matkot: { fly: 1.45, faster: 0.87, least: 0.52, reach: 75, far: 125 }, // a rally: seconds of the first flight, each next one shorter
+  fish: { chant: 1.9, look: 1.25, grace: 0.16, move: 0.3 }, // seconds with its back turned, seconds looking; move = how much steering is seen
+  drums: { n: 5, beat: 0.62, wide: 1.55, solo: 4, v: 62, reach: 34, life: 11 },
+  tremp: { lead: 85, ride: 16, way: 190, close: 2.5 }, // he waits so far ahead, wants to go so much further; close = to the edge of the road
+  rope: { v: 52, life: 0.95, time: 3.4, pull: 1.3, sweet: 10.5, far: 75, fling: 1.55, flingTime: 1.25, drag: 0.88 },
+  pool: { reach: 45, near: 10.5, time: 3.2, leak: 0.3, life: 11, top: 1.07 },
+  aim: { from: 12, v: 58, far: 150 }, // the ring of the two powers that are aimed
+
+  // scenes beside the road that take part (scenes.js)
+  judges: { full: 1.15, good: 6, great: 9 }, // seconds of sliding for a ten
+  bales: { d: 6, row: 2.3, wide: 2.3, sweet: 0.8, fast: 17, back: 9 },
+  gun: { every: 9, wet: 0.72, wide: 8 },
+  bouquet: { see: 62, fly: 1.7 },
+  lost: { w: 5, near: 5.2 },
+
   // the eight golden powers
   swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.72, drag: 2.6, steal: 1.5 }, // steal = seconds for one portion of fuel
   quake: { air: 1.2, top: 1.4, high: 9, v: 62, reach: 48, lift: 1.1 },
@@ -34,7 +49,24 @@ export const RULES = {
   skyway: { time: 5, high: 4, top: 1.3, every: 34, gate: 1.9, paid: 0.75, paidTop: 1.55 }, // toll gates on it: through the middle = a push
   portal: { lead: 38, life: 3, wide: 3.3, jump: 110 },
   train: { time: 8, n: 3, roll: 9, spread: 0.68 },
-  barrage: { open: 0.8, n: 7, reach: 160, first: 1.3, gap: 0.2, hit: 3.3, blast: 7 }, // blast = whoever is this near is pushed aside
+  barrage: {
+    open: 0.8,
+    n: 7,
+    reach: 160,
+    first: 1.3,
+    gap: 0.2,
+    hit: 3.3,
+    blast: 7,
+    spread: [
+      [0, 0],
+      [6, 2.6],
+      [6, -2.6],
+      [-6, 2.6],
+      [-6, -2.6],
+      [13, 0],
+      [-13, 0],
+    ],
+  }, // blast = whoever is this near is pushed aside
 
   // fuel and speed
   tank: 3,
@@ -61,9 +93,12 @@ export const LEVELS = {
 
 /** What a crate holds, by place: the first, the front half, the back half. */
 export const ODDS = [
-  { hole: 4, water: 4, shield: 3 },
-  { hole: 2, water: 2.5, shield: 2.5, mud: 3.5, police: 2.5 },
-  { tank: 3.5, mud: 3, police: 3, tractor: 1.8, herd: 2.2, swap: 2.5, shield: 1 },
+  { hole: 1.5, water: 2, shield: 3, fish: 3, drums: 3, tremp: 2.5 },
+  { hole: 1, water: 1.5, shield: 2, mud: 2.5, police: 1, matkot: 3, fish: 2, drums: 2.5, tremp: 2.5, rope: 3, pool: 2 },
+  {
+    ...{ tank: 2.5, mud: 2, police: 1.5, tractor: 1, herd: 1.2, swap: 1.5, shield: 0.7 },
+    ...{ matkot: 2.5, fish: 1.5, drums: 3, tremp: 2.5, rope: 3.5, pool: 2.5 },
+  },
 ];
 
 /** Things that run out by themselves on a car. */

@@ -6,6 +6,8 @@ import { makeTraffic } from "../scene/trafficview.js";
 import { makeEffects } from "../scene/effects.js";
 import { makeRoadThings } from "../scene/roadthings.js";
 import { makeIcons } from "../scene/icons.js";
+import { makeScenery } from "../scene/scenery.js";
+import { makeDuelView } from "../scene/duelview.js";
 import { makePodium } from "../scene/podium.js";
 import { drawCarModel } from "../engine/carkit.js";
 import { nameOf } from "../net/director.js";
@@ -253,10 +255,22 @@ function aura(p) {
 const sprite = (x, y, z, s, tint, alpha) => R.sprite(x, y, z, s, s, 0, tint, alpha, false);
 /** Light: added to what is behind it. long = stretched along its own height, roll = turned. */
 const glow = (x, y, z, s, tint, alpha, long = 1, roll = 0) => R.sprite(x, y, z, s, s * long, roll, tint, alpha, true);
-export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, glow });
+const SCENERY = makeScenery({ R, M, T, G, models, tex: world.tex, glow, sprite, sound: (k) => A.sfx[k]?.() });
+export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, glow, stage: SCENERY.stage });
 layout(); // the pictures of the items were taken with this renderer, at their own size
 const THINGS = makeRoadThings({ R, M, T, G, models, tex: world.tex, glow, sprite, size: SIZE });
 const FXS = makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, flat: world.tex, size: SIZE });
+const DUELS = makeDuelView({
+  R,
+  M,
+  T,
+  G,
+  F,
+  glow,
+  stage: SCENERY.stage,
+  rod: SCENERY.rod,
+  sound: (k, v) => A.sfx[k]?.(v),
+});
 export const ROADSIDE = makeTraffic({
   R,
   M,
@@ -352,6 +366,13 @@ export function draw(dt, cam = G.tv) {
     ROADSIDE.shadows();
     R.shadows(false);
     ROADSIDE.solids();
+    const tour = FLY.road();
+    const [x, , z] = R.camPos;
+    Object.assign(tour.leader, { x, z, s: T.locate(x, z).s });
+    tour.t = G.t;
+    tour.rank = null;
+    SCENERY.look({ ...tour, cars: [tour.leader] }, tour.leader, dt || 0);
+    SCENERY.draw();
     ROADSIDE.lights();
     R.end();
     return;
@@ -406,6 +427,7 @@ export function draw(dt, cam = G.tv) {
   scene.draw();
   R.draw(skid, { mat: MAT.shade, tex: world.tex.round, alpha: 0.6, both: true });
   ROADSIDE.look(race, race.t - G.dt + G.acc, dt);
+  SCENERY.look(race, me, dt || 0);
   ROADSIDE.blobs();
   for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) });
   R.shadows(true);
@@ -413,13 +435,16 @@ export function draw(dt, cam = G.tv) {
   scene.shadows();
   THINGS.shadows(race, hazards);
   FXS.shadows(cars, hazards);
+  SCENERY.shadows();
   ROADSIDE.shadows();
   R.shadows(false);
+  SCENERY.draw();
   THINGS.lying(race, hazards);
   for (const p of P) drawCarModel(R, p.m, p);
   FXS.solids(cars, hazards, minis);
   ROADSIDE.solids();
   THINGS.moving({ ...race, patrols }, shots);
+  DUELS.solids(cars, me);
   if (G.solo) {
     const g = ghostAt(me.t),
       spec = CARS[G.ghost.car],

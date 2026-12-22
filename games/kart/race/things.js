@@ -57,8 +57,9 @@ export function stepWaves(R) {
       if (i === w.by || c.done || w.seen.includes(i) || dist(c, w) > w.r || !reaches(R, w, c)) return;
       w.seen.push(i);
       if (highY(c, F) > 0.3) return act.dodge(i, w.kind, w.by);
-      if (act.guarded(i, w.kind, w.by, w.kind === "quake")) return;
-      if (w.kind === "quake") {
+      if (act.guarded(i, w.kind, w.by, w.kind !== "slowmo")) return;
+      if (w.kind === "drums") act.spin(i, "drums", w.by);
+      else if (w.kind === "quake") {
         if (act.spin(i, "quake", w.by)) c.toss = RULES.quake.lift;
       } else {
         c.slowed = Math.max(0.5, cars[w.by].slowmo);
@@ -79,12 +80,8 @@ export function stepMarks(R) {
       continue;
     }
     if (m.x === undefined) {
-      const o = cars[m.k];
       const u = cars[m.by];
-      const goal = o
-        ? T.on(o.s + o.v * m.t * o.tempo, clamp(o.d, -T.def.half, T.def.half))
-        : T.on(u.s + m.off + u.v * m.t, m.side);
-      Object.assign(m, goal, { x0: u.x, z0: u.z, th0: u.th }); // from here on the ring stands still
+      Object.assign(m, T.on(m.s0, m.d0), { x0: u.x, z0: u.z, th0: u.th }); // from here on the ring stands still
     }
     if ((m.t -= DT) > 0) continue;
     act.say("boom", m.k >= 0 ? m.k : m.by, { kind: "rocket", x: m.x, z: m.z });

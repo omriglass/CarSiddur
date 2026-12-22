@@ -8,6 +8,7 @@ import { LANDMARK } from "./landmarks.js";
 import { closeRoads, townRailing } from "./closures.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
+import { ROOM, STRIP } from "../race/scenes.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
@@ -471,6 +472,15 @@ export function buildLand(R, T, photos, shared) {
     const a = [0, 1].map((c) => Math.min(...L.map((p) => p[c]))),
       b = [0, 1].map((c) => Math.max(...L.map((p) => p[c])));
     for (let x = a[0] - 1; x <= b[0] + 1; x += 2) for (let z = a[1] - 1; z <= b[1] + 1; z += 2) mark(x, z, 1);
+  }
+  // room for the scenes of a race
+  for (const q of T.sites) {
+    if (q.kind === "field") mark(q.x, q.z, ROOM - 1);
+    if (q.kind === "strip")
+      for (let m = -STRIP.long / 2; m <= STRIP.long / 2; m += 4) {
+        const p = T.on(q.s + m, q.d);
+        mark(p.x, p.z, STRIP.r);
+      }
   }
   // ---------- planting ----------
   const tree = (mb, kind, x, z, s, t) => {
