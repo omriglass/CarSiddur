@@ -1,0 +1,897 @@
+// The world of the toy cars: Nevo from inside and outside, twenty times as large, with an orange track through it (race/toy.js says where it runs). The houses it
+// passes through are built whole, walls with their openings and the furniture of the rooms; the others only from outside.
+import { MB, MAT } from "../engine/gl.js";
+import { TREES } from "../engine/pictures.js";
+import NEVO from "../places/nevo.js";
+import { planOf } from "../race/place.js";
+import { TOY, fromToy, toToy } from "../race/toy.js";
+import { givaSheet } from "./givasheet.js";
+import { COLOR, CREAM, STEEL, W, WOOD, dice, makeKit } from "./kit.js";
+import { extra, roofs, skinOf } from "./nevohouse.js";
+import { ears } from "./land.js";
+import { drawVerge } from "./verge.js";
+
+const CELL = 420; // the world is cut into squares of so many units, and only what is near is drawn
+const UP = [0, 1, 0];
+const hyp = Math.hypot;
+const BRIGHT = [
+  [0.93, 0.26, 0.2],
+  [0.98, 0.76, 0.16],
+  [0.2, 0.55, 0.88],
+  [0.3, 0.72, 0.36],
+  [0.95, 0.95, 0.92],
+  [0.75, 0.4, 0.8],
+];
+const PAINT = {
+  cab_white: [0.96, 0.96, 0.94],
+  wood_light: [0.86, 0.68, 0.46],
+  wood_dark: [0.5, 0.35, 0.23],
+  duvet_blue: [0.36, 0.5, 0.72],
+  duvet_white: [0.95, 0.95, 0.93],
+  duvet_grey: [0.62, 0.63, 0.66],
+  duvet_green: [0.45, 0.6, 0.42],
+  duvet_red: [0.75, 0.32, 0.28],
+  rug_sand: [0.82, 0.7, 0.52],
+  rug_red: [0.68, 0.28, 0.24],
+  rug_blue: [0.32, 0.42, 0.6],
+};
+
+export function buildToy(R, T, photos, shared) {
+  const cells = new Map();
+  const NAMES = ["out", "in", "leaf", "tuft", "field", "flat"];
+  const cellAt = (x, z) => {
+    const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+    if (!cells.has(k))
+      cells.set(k, {
+        x: (Math.floor(x / CELL) + 0.5) * CELL,
+        z: (Math.floor(z / CELL) + 0.5) * CELL,
+        m: Object.fromEntries(NAMES.map((n) => [n, new MB()])),
+      });
+    return cells.get(k).m;
+  };
+  const K = makeKit(toToy, TOY);
+  const { emit, face, tiled, tri, frame, box, on, text, bar, arc, disc } = K;
+  const write = (p, name) => (K.mb = cellAt(...toToy(p))[name]);
+  const H = TOY;
+
+  // ---------- where the track is: [distance in metres, its height there in metres] ----------
+  const track = (p, pad = 0) => {
+    const [x, z] = toToy(p);
+    let best = null;
+    let d = 1e18;
+    for (const q of T.pts) {
+      const e = (q.x - x) ** 2 + (q.z - z) ** 2;
+      if (e < d) [d, best] = [e, q];
+    }
+    return { d: Math.sqrt(d) / H - pad, y: T.high(best.s) / H, p: best };
+  };
+  const HALF = T.def.half / H;
+
+  // ---------- the ground ----------
+  const lay = (pts, y, col, step = 3) => {
+    const area = pts.reduce(
+      (s, p, i) => s + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1],
+      0,
+    );
+    const L = area > 0 ? pts : [...pts].reverse();
+    const cut = (a, b, c) => {
+      const l = [hyp(a[0] - b[0], a[1] - b[1]), hyp(b[0] - c[0], b[1] - c[1]), hyp(c[0] - a[0], c[1] - a[1])];
+      const m = Math.max(...l);
+      if (m > step) {
+        const [p, q, r] = m === l[0] ? [a, b, c] : m === l[1] ? [b, c, a] : [c, a, b];
+        const o = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        cut(p, o, r);
+        cut(o, q, r);
+        return;
+      }
+      write(a, "field");
+      for (const p of [a, b, c]) {
+        const [x, z] = toToy(p);
+        K.mb.v.push({ p: [x, y * H, z], n: UP, c: col, u: [0, 0] });
+      }
+    };
+    const I = ears(L);
+    for (let i = 0; i < I.length; i += 3) cut(L[I[i]], L[I[i + 1]], L[I[i + 2]]);
+  };
+  const EARTH = [0.58, 0.5, 0.34];
+  for (let x = 225; x < 345; x += 8)
+    for (let z = -40; z < 112; z += 8)
+      lay(
+        [
+          [x, z],
+          [x + 8, z],
+          [x + 8, z + 8],
+          [x, z + 8],
+        ],
+        -0.012,
+        EARTH.map((v) => v * (0.92 + dice(x, z) * 0.16)),
+        12,
+      );
+  lay(NEVO.lawn, 0.31, [0.3, 0.52, 0.18]);
+  NEVO.lawn.forEach((p, i) => {
+    const q = NEVO.lawn[(i + 1) % NEVO.lawn.length];
+    write(p, "out");
+    const F = frame(q, p);
+    tiled(
+      F(0, -0.05, 0),
+      F(F.l, -0.05, 0),
+      F(F.l, 0.31, 0),
+      F(0, 0.31, 0),
+      F.n(0, 0, 1),
+      "stone",
+      [0.9, 0.85, 0.76],
+      1.2,
+      0,
+    );
+    const G = frame(p, q);
+    tiled(
+      G(0, -0.05, 0),
+      G(G.l, -0.05, 0),
+      G(G.l, 0.31, 0),
+      G(0, 0.31, 0),
+      G.n(0, 0, 1),
+      "stone",
+      [0.9, 0.85, 0.76],
+      1.2,
+      0,
+    );
+  });
+  for (const [hard, w, ...L] of NEVO.walks)
+    for (let i = 0; i + 3 < L.length; i += 2) {
+      const F = frame([L[i], L[i + 1]], [L[i + 2], L[i + 3]]);
+      write([L[i], L[i + 1]], "flat");
+      const n = Math.max(1, Math.round(F.l / 1.6));
+      for (let k = 0; k < n; k++)
+        face(
+          F((F.l * k) / n, 0.01, w / 2),
+          F((F.l * (k + 1)) / n, 0.01, w / 2),
+          F((F.l * (k + 1)) / n, 0.01, -w / 2),
+          F((F.l * k) / n, 0.01, -w / 2),
+          UP,
+          "concrete",
+          hard ? [0.92, 0.88, 0.8] : [0.82, 0.72, 0.56],
+        );
+    }
+  for (const [i, [x, z]] of NEVO.rocks.entries()) {
+    write([x, z], "out");
+    for (const [r, y, s] of [
+      [0.42, 0, 0.34],
+      [0.3, 0.34, 0.12],
+    ])
+      arc([x, z], r, y, y + s, 7, "stone", [0.95, 0.92, 0.86], i, i + 6.28319, r * 0.72);
+    disc([x, z], 0.22, 0.46, 7, "stone", W, 1, 0, i, i + 6.28319);
+  }
+
+  // ---------- houses ----------
+  const through = new Set(["13-15", "12", "9-10"]);
+  function house(h) {
+    const P = planOf(h);
+    const o = P(0, 0);
+    const V = Object.assign(
+      (x, y, z) => {
+        const [a, b] = P(x, z);
+        return [a, y, b];
+      },
+      {
+        n: (x, y, z) => {
+          const [a, b] = P(x, z);
+          return [a - o[0], y, b - o[1]];
+        },
+      },
+    );
+    const deep = through.has(h.id);
+    const F0 = h.floor;
+    const roomAt = (x, y) => h.floors.some(({ rect: r }) => r[0] <= x && x <= r[2] && r[1] <= y && y <= r[3]);
+    const inside = (f) => {
+      K.tone = 0.74; // indoors the sun reaches little
+      f();
+      K.tone = 1;
+    };
+    for (const f of h.floors) {
+      const [x0, y0, x1, y1] = f.rect;
+      const mid = P((x0 + x1) / 2, (y0 + y1) / 2);
+      if (deep) {
+        inside(() => {
+          for (let x = x0; x < x1; x += 2)
+            for (let y = y0; y < y1; y += 2) {
+              const [X, Y] = [Math.min(x + 2, x1), Math.min(y + 2, y1)];
+              write(P(x, y), "in");
+              tiled(V(x, F0, Y), V(X, F0, Y), V(X, F0, y), V(x, F0, y), UP, "tile", W, 0.9);
+            }
+          if (!f.open) {
+            write(mid, "in");
+            const y = F0 + (f.h || h.high) - 0.07;
+            tiled(
+              V(x0, y, y0),
+              V(x1, y, y0),
+              V(x1, y, y1),
+              V(x0, y, y1),
+              [0, -0.4, 0.9],
+              "plaster",
+              [1.1, 1.08, 1.02],
+              3,
+            );
+          }
+        });
+      }
+      write(mid, "out");
+      box(V, x0 + 0.02, -0.4, y0 + 0.02, x1 - x0 - 0.04, F0 + 0.38, y1 - y0 - 0.04, "concrete", [0.86, 0.84, 0.8], 3);
+    }
+    h.walls.forEach((w, i) => {
+      const l = hyp(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const d = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
+      const across = Math.abs(d[0]) > Math.abs(d[1]) ? 0 : 1;
+      const holes = w.holes
+        .map(([k, at, wide, sill, head, back]) => {
+          const u = w.diag
+            ? [at, at + wide]
+            : [(at - w.a[across]) * d[across], (at + wide - w.a[across]) * d[across]].sort((m, n) => m - n);
+          return { k, a: u[0], b: u[1], sill: k === "w" ? sill : 0, head, back };
+        })
+        .sort((m, n) => m.a - n.a);
+      const side = (s, e) => {
+        const g = w.t / 2 + 0.3;
+        return !roomAt(w.a[0] + d[0] * s - d[1] * g * e, w.a[1] + d[1] * s + d[0] * g * e);
+      };
+      const high = w.h || h.high;
+      const tops = high < 2;
+      const A = P(...w.a);
+      const B = P(...w.b);
+      // one frame for each face of the wall, as one stands before it
+      const faces = [
+        { e: 1, F: frame(A, B, F0), at: (s) => s },
+        { e: -1, F: frame(B, A, F0), at: (s) => l - s },
+      ];
+      const piece = (s0, s1, y0, y1) => {
+        if (s1 - s0 < 0.01 || y1 - y0 < 0.01) return;
+        for (const { e, F, at } of faces) {
+          const out = side((s0 + s1) / 2, e);
+          if (!deep && !out) continue;
+          const [u, v] = [at(s0), at(s1)].sort((m, n) => m - n);
+          const z = w.t / 2;
+          write(P(w.a[0] + d[0] * ((s0 + s1) / 2), w.a[1] + d[1] * ((s0 + s1) / 2)), out ? "out" : "in");
+          const [cell, col] = out
+            ? skinOf(w.out || h.color)
+            : [
+                "plaster",
+                w.in === "plaster_accent"
+                  ? [0.9, 0.7, 0.5]
+                  : w.in === "paint_yellow"
+                    ? [0.98, 0.8, 0.25]
+                    : [0.97, 0.95, 0.9],
+              ];
+          const q = [
+            F(u, y0, z),
+            F(v, y0, z),
+            F(v, y1, z),
+            F(u, y1, z),
+            F.n(0, 0, 1),
+            cell,
+            col,
+            cell === "plaster" ? 3.5 : 2,
+            0,
+          ];
+          if (out) tiled(...q);
+          else inside(() => tiled(...q));
+        }
+      };
+      let from = 0;
+      for (const o of holes) {
+        piece(from, o.a, 0, high);
+        piece(o.a, o.b, o.head, high);
+        piece(o.a, o.b, 0, o.sill);
+        from = o.b;
+        const mid = P(w.a[0] + d[0] * ((o.a + o.b) / 2), w.a[1] + d[1] * ((o.a + o.b) / 2));
+        const q = track(mid);
+        const open = deep && q.d < 0.3 && q.y < F0 + 2;
+        const { F } = faces[0];
+        const wide = o.b - o.a;
+        write(mid, "out");
+        // the thickness of the wall round the opening, white as a window frame
+        const [a, b, z] = [o.a, o.b, w.t / 2 + 0.012];
+        const rim = [0.95, 0.95, 0.93];
+        const t = 0.045;
+        box(F, a, o.sill, -z, t, o.head - o.sill, 2 * z, "plain", rim);
+        box(F, b - t, o.sill, -z, t, o.head - o.sill, 2 * z, "plain", rim);
+        box(F, a, o.head - t, -z, wide, t, 2 * z, "plain", rim);
+        if (o.k === "w")
+          box(F, a - 0.04, o.sill - 0.03, -z - 0.03, wide + 0.08, 0.05, 2 * z + 0.06, "stone", [1.05, 1.02, 0.96]);
+        if (o.k === "p" || (open && o.k !== "s")) continue;
+        const cell = { w: dice(i, a * 9) < 0.35 ? "half" : "win", s: "slider", d: o.back ? "back" : "door" }[o.k];
+        const tint = o.k === "d" && !o.back ? [0.62, 0.45, 0.3] : W;
+        // an open sliding door stands before its other half
+        const [m, n] = open ? [a, a + wide * 0.22] : [a + t, b - t];
+        for (const { F: G, at } of faces) {
+          const [u, v] = [at(m), at(n)].sort((p, q2) => p - q2);
+          face(
+            G(u, o.sill, 0.02),
+            G(v, o.sill, 0.02),
+            G(v, o.head - t, 0.02),
+            G(u, o.head - t, 0.02),
+            G.n(0, 0, 1),
+            cell,
+            tint,
+          );
+        }
+      }
+      piece(from, l, 0, high);
+      if (tops && deep) {
+        write(P(...w.a), "in");
+        box(faces[0].F, 0, high, -w.t / 2, l, 0.03, w.t, "planks", [0.9, 0.8, 0.7], 1);
+      }
+    });
+    write(P((h.floors[0].rect[0] + h.floors[0].rect[2]) / 2, (h.floors[0].rect[1] + h.floors[0].rect[3]) / 2), "out");
+    roofs(K, V, h, F0);
+    for (const e of h.extras) {
+      const r = e.rect || [e.at[0], e.at[1], e.at[0], e.at[1]];
+      if (e.kind === "steps" && track(P(...e.at)).d < 1.1) continue; // the track lies there
+      write(P((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), "out");
+      extra(K, V, e, F0);
+    }
+    if (deep) for (const f of h.things) thing(V, P, f, F0);
+  }
+
+  // ---------- furniture ----------
+  const paint = (m) =>
+    PAINT[m] || PAINT[m?.startsWith("duvet") ? "duvet_blue" : m?.startsWith("rug") ? "rug_sand" : "cab_white"];
+  function thing(V, P, [kind, x, y, fx, fy, w, d, high, z, mat], F0) {
+    const G = Object.assign((u, h, v) => V(x - fy * u + fx * v, F0 + z + h, y + fx * u + fy * v), {
+      n: (u, h, v) => V.n(-fy * u + fx * v, h, fx * u + fy * v),
+    });
+    const at = P(x, y);
+    // does it stand on the way? then it has been carried out. A table stays when the way leads under it.
+    const q = track(at);
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+      [0, 0],
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ].map(([a, b]) => P(x - fy * a * (w / 2) + fx * b * (d / 2), y + fx * a * (w / 2) + fy * b * (d / 2)));
+    const gap = Math.min(...corners.map((p) => track(p).d));
+    const table = /table/i.test(kind) && !/coffee|night/i.test(kind);
+    if (q.y < F0 + 1.6 && gap < HALF + 0.09 && !/rug/.test(kind) && !(table && q.d < 0.6) && z < 1.2) return;
+    write(at, "in");
+    K.tone = 0.8;
+    const B = (u0, y0, v0, a, b, c, cell, col, size = 0) => box(G, u0, y0, v0, a, b, c, cell, col, size);
+    const [U, D] = [w / 2, d / 2];
+    const col = paint(mat);
+    const PORCELAIN = [1, 1, 0.98];
+    if (kind === "counter" || kind === "island") {
+      B(-U, 0, -D, w, 0.86, d - 0.03, "plain", kind === "island" ? PAINT.wood_light : col);
+      B(-U, 0.86, -D, w, 0.04, d + 0.02, "stone", [0.8, 0.78, 0.74], 1);
+      for (let u = -U + 0.5; u < U - 0.1; u += 0.5) B(u, 0.1, D - 0.03, 0.012, 0.7, 0.012, "plain", [0.4, 0.4, 0.4]);
+    } else if (kind === "upper" || kind === "ac_in") B(-U, 0, -D, w, high, d, "plain", col);
+    else if (kind === "fridge") {
+      B(-U, 0, -D, w, high, d, "plain", [0.78, 0.8, 0.82]);
+      B(-U, 1.18, D, w, 0.015, 0.01, "plain", [0.3, 0.3, 0.3]);
+      B(U - 0.1, 0.7, D, 0.03, 0.4, 0.04, "plain", STEEL);
+      for (let k = 0; k < 4; k++)
+        on(G, -U + 0.1 + k * 0.12, 1.35 + dice(k, x) * 0.3, 0.09, 0.09, "plain", BRIGHT[k], D + 0.01); // magnets
+    } else if (kind === "bed") {
+      B(-U, 0.08, -D, w, 0.26, d, "planks", PAINT.wood_light, 1);
+      B(-U, 0, -D - 0.05, w, 1, 0.07, "planks", PAINT.wood_light, 1);
+      B(-U + 0.02, 0.34, -D + 0.03, w - 0.04, 0.18, d - 0.05, "cloth", [0.97, 0.97, 0.95], 0.8);
+      B(-U - 0.02, 0.38, -D + 0.55, w + 0.04, 0.2, d - 0.56, "cloth", col, 0.6);
+      for (const e of w > 1.2 ? [-1, 1] : [0]) B((e * w) / 4 - 0.27, 0.52, -D + 0.1, 0.54, 0.12, 0.36, "cloth", W);
+    } else if (kind === "wardrobe") {
+      B(-U, 0, -D, w, high, d, "planks", mat === "cab_white" ? [1.1, 1.1, 1.1] : [0.95, 0.85, 0.75], 1.2);
+      for (let u = -U + 0.5; u < U - 0.1; u += 0.5) B(u, 0.05, D, 0.012, high - 0.1, 0.01, "plain", [0.35, 0.28, 0.2]);
+    } else if (kind === "toilet") {
+      B(-0.13, 0, -D + 0.12, 0.26, 0.38, d - 0.24, "plain", PORCELAIN);
+      B(-0.19, 0.38, -D + 0.12, 0.38, 0.05, d - 0.14, "plain", PORCELAIN);
+      B(-0.2, 0.38, -D, 0.4, 0.4, 0.17, "plain", PORCELAIN);
+    } else if (kind === "basin") B(-U, 0.7, -D, w, 0.16, d, "plain", PORCELAIN);
+    else if (kind === "shower") B(-U, 0, -D, w, 0.05, d, "plain", PORCELAIN);
+    else if (kind === "washer") {
+      B(-U, 0, -D, w, high, d, "plain", PORCELAIN);
+      on(G, -0.18, 0.22, 0.36, 0.36, "ac", W, D + 0.01);
+    } else if (kind === "tv") {
+      B(-U, 0.1, -0.03, w, high, 0.04, "plain", [0.05, 0.05, 0.06]);
+      on(G, -U + 0.03, 0.13, w - 0.06, high - 0.06, "glass", [0.4, 0.6, 0.95], 0.02);
+      B(-0.15, 0, -0.1, 0.3, 0.1, 0.16, "plain", [0.05, 0.05, 0.06]);
+    } else if (kind === "chair") {
+      for (const u of [-0.19, 0.17])
+        for (const v of [-0.2, 0.17]) B(u, 0, v, 0.036, v < 0 ? 0.92 : 0.44, 0.036, "plain", col);
+      B(-0.21, 0.44, -0.21, 0.42, 0.035, 0.44, "plain", col);
+      for (const e of [0.62, 0.8]) B(-0.19, e, -0.2, 0.38, 0.07, 0.03, "plain", col);
+    } else if (kind === "rug")
+      face(G(-U, 0.012, D), G(U, 0.012, D), G(U, 0.012, -D), G(-U, 0.012, -D), UP, "cloth", col);
+    else if (table) {
+      // the legs keep clear of the way
+      const [a, b] = [Math.max(U, 0.8), Math.max(D, 0.55)];
+      B(-a, 0.71, -b, 2 * a, 0.045, 2 * b, "planks", [0.95, 0.85, 0.75], 1.2);
+      for (const [u, v] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        let k = 1;
+        const leg = (t) => G(u * (a - 0.06) * t, 0, v * (b - 0.06) * t);
+        while (k < 1.6 && track([leg(k)[0], leg(k)[2]]).d < HALF + 0.1) k += 0.05;
+        B(
+          u * (a - 0.06) * k - 0.035,
+          0,
+          v * (b - 0.06) * k - 0.035,
+          0.07,
+          0.72,
+          0.07,
+          "planks",
+          WOOD.map((q2) => q2 * 1.5),
+        );
+      }
+      // what is left of breakfast
+      B(-0.3, 0.755, -0.1, 0.09, 0.1, 0.09, "plain", BRIGHT[0]);
+      B(0.2, 0.755, 0.1, 0.26, 0.02, 0.2, "plain", BRIGHT[2]);
+    } else if (/sofa|couch|armchair|loveseat/i.test(kind)) {
+      const c = /arm/i.test(kind) ? [0.8, 0.5, 0.3] : [0.52, 0.58, 0.62];
+      B(-U, 0.08, -D, w, 0.34, d, "cloth", c, 0.8);
+      B(-U, 0.42, -D, w, 0.4, 0.22, "cloth", c, 0.8);
+      for (const e of [-U, U - 0.16]) B(e, 0.42, -D, 0.16, 0.2, d, "cloth", c, 0.8);
+      B(-U + 0.25, 0.44, -D + 0.24, 0.36, 0.34, 0.12, "cloth", BRIGHT[1]);
+    } else if (/plant|potted|pachira|anthurium/i.test(kind)) {
+      B(-0.14, 0, -0.14, 0.28, 0.3, 0.28, "plain", [0.75, 0.42, 0.28]);
+      for (let k = 0; k < 3; k++) {
+        const [c, s] = [Math.cos(k * 1.05) * 0.35, Math.sin(k * 1.05) * 0.35];
+        face(G(-c, 0.25, -s), G(c, 0.25, s), G(c, 1, s), G(-c, 1, -s), G.n(s, 0.5, -c), "vine");
+      }
+    } else if (/shelf|bookshelf/i.test(kind)) {
+      B(-U, 0, -D, w, high || 1.8, 0.03, "planks", [0.8, 0.7, 0.6], 1);
+      for (let e = 0; e < (high || 1.8); e += 0.36) {
+        B(-U, e, -D, w, 0.03, d, "planks", [0.9, 0.78, 0.66], 1);
+        for (let u = -U + 0.05, k = 0; u < U - 0.12 && e < (high || 1.8) - 0.3; k++) {
+          const t = 0.03 + dice(k, e * 9) * 0.04;
+          B(u, e + 0.03, -D + 0.04, t, 0.2 + dice(k, e * 7) * 0.09, 0.17, "plain", BRIGHT[Math.floor(dice(k, e) * 6)]);
+          u += t + 0.004;
+        }
+      }
+    } else B(-U, 0, -D, w, high || 0.5, d, "planks", [0.92, 0.8, 0.68], 0.8);
+    K.tone = 1;
+  }
+  NEVO.houses.forEach(house);
+
+  // ---------- fences of the place, trees, grass ----------
+  for (const [kind, high, ...L] of NEVO.fences)
+    for (let i = 0; i + 3 < L.length; i += 2) {
+      write([L[i], L[i + 1]], "flat");
+      const F = frame([L[i], L[i + 1]], [L[i + 2], L[i + 3]]);
+      tiled(
+        F(0, 0, 0),
+        F(F.l, 0, 0),
+        F(F.l, high, 0),
+        F(0, high, 0),
+        F.n(0, 0, 1),
+        { mesh: "mesh", picket: "picket", bamboo: "bamboo" }[kind],
+        W,
+        kind === "mesh" ? 2.6 : 1.7,
+        0,
+      );
+    }
+  const PICTURE = {
+    pine: ["pine", 1.03],
+    oak: ["oak", 1.05],
+    olive: ["acacia", 1.7],
+    eucalyptus: ["euca", 1.03],
+    cypress: ["cypress", 1.03],
+    shrub: ["bush", 1.1],
+    jacaranda: ["shady", 1.35],
+    citrus: ["shady", 1.4],
+    palm: ["palm", 1.04],
+  };
+  const upright = (mb, x, y, z, s, [u0, v0, u1, v1], t, foot = 0.5) => {
+    const q = (sx, h, u, v) => ({ p: [x, y, z], n: UP, o: [sx * s, h * s, 0], c: [t, t, t * 0.97], u: [u, v] });
+    const V = [q(-foot, 0, u0, v1), q(1 - foot, 0, u1, v1), q(1 - foot, 1, u1, v0), q(-foot, 1, u0, v0)];
+    for (const k of [0, 1, 2, 0, 2, 3]) mb.v.push(V[k]);
+  };
+  for (const [x, z, kind, high] of NEVO.trees) {
+    if (track([x, z]).d < HALF + 0.12) continue;
+    const [name, s] = PICTURE[kind];
+    const [i, j] = TREES[name];
+    const [X, Z] = toToy([x, z]);
+    upright(
+      cellAt(X, Z).leaf,
+      X,
+      -1,
+      Z,
+      high * s * H,
+      [(i + 0.004) / 4, (j + 0.004) / 4, (i + 0.996) / 4, (j + 0.994) / 4],
+      0.95,
+    );
+  }
+  const inLawn = (p) => {
+    let c = false;
+    const L = NEVO.lawn;
+    for (let i = 0, j = L.length - 1; i < L.length; j = i++)
+      if (
+        L[i][1] > p[1] !== L[j][1] > p[1] &&
+        p[0] < ((L[j][0] - L[i][0]) * (p[1] - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]
+      )
+        c = !c;
+    return c;
+  };
+  const covered = (p) =>
+    NEVO.houses.some((h) => {
+      const [dx, dy] = [p[0] - h.at[0], p[1] - h.at[1]];
+      const r = (h.rot * Math.PI) / 180;
+      const [x, y] = [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
+      return [
+        ...h.floors.map((f) => f.rect),
+        ...h.extras.filter((e) => /deck|lean/.test(e.kind)).map((e) => e.rect),
+      ].some((q) => x > q[0] - 0.1 && x < q[2] + 0.1 && y > q[1] - 0.1 && y < q[3] + 0.1);
+    });
+  // blades as high as a car: on the lawn everywhere, elsewhere in dry bunches
+  for (let i = 0; i < 9000; i++) {
+    const lush = i < 5200;
+    const p = lush ? [294 + dice(i, 1) * 15, 52 + dice(i, 2) * 22] : [262 + dice(i, 3) * 48, 24 + dice(i, 4) * 54];
+    if (lush !== inLawn(p)) continue;
+    if (!lush && (dice(Math.floor(p[0]), Math.floor(p[1])) < 0.6 || covered(p))) continue;
+    const q = track(p);
+    if (q.d < HALF + 0.05 && q.y < 1) continue;
+    const kind = (lush ? 2 : 0) + (dice(i, 5) < 0.4 ? 1 : 0);
+    const [X, Z] = toToy(p);
+    upright(
+      cellAt(X, Z).tuft,
+      X,
+      (lush ? 0.31 : 0) * H - 0.2,
+      Z,
+      1.8 + dice(i, 6) ** 2 * (lush ? 3.4 : 5),
+      [(kind + 0.02) / 4, 0.002, (kind + 0.98) / 4, 0.249],
+      0.9 + dice(i, 7) * 0.3,
+    );
+  }
+
+  // ---------- the track ----------
+  const raw = (mb, q, n, cell, col = W) => {
+    // corners in kart units, already where they are
+    const { uv } = raw;
+    const [u0, v0, u1, v1] = uv(cell);
+    const V = [
+      [q[0], u0, v1],
+      [q[1], u1, v1],
+      [q[2], u1, v0],
+      [q[3], u0, v0],
+    ];
+    for (const k of [0, 1, 2, 0, 2, 3]) mb.v.push({ p: V[k][0], n, c: col, u: [V[k][1], V[k][2]] });
+  };
+  raw.uv = K.uvOf;
+  const h = T.def.half;
+  /** A place on the track: d to the right, y over it. */
+  const at = (p, d, y = 0) =>
+    T.inLoop(p.s)
+      ? (({ x, y: Y, z }) => [x, Y, z])(T.onLoop(p.s, d, y))
+      : [p.x + p.rx * d, T.high(p.s) + y, p.z + p.rz * d];
+  const roofAt = (x, z) => {
+    const [a, b] = fromToy(x, z);
+    return a > 286.5 && b < 49.6 && b > 32.2 && covered([a, b]);
+  };
+  const gapAt = (s) => s > T.edge && s < T.edge + 26;
+  for (let i = 0; i < T.N; i++) {
+    const p = T.pts[i];
+    const q = T.pts[(i + 1) % T.N];
+    const kind = T.kind(p.s + 0.01);
+    if (p.s <= T.edge && q.s > T.edge && !gapAt(p.s)) continue;
+    const loop = T.inLoop(p.s) || T.inLoop(q.s);
+    const out = cellAt(p.x, p.z).out;
+    const flat = cellAt(p.x, p.z).flat;
+    const N = loop ? T.onLoop(Math.min(Math.max(p.s, T.loop.a + 0.01), T.loop.b - 0.01), 0).up : UP;
+    const steps = loop ? 3 : 1; // the loop is bent, so it is cut finer
+    for (let k = 0; k < steps; k++) {
+      const mixed = (t) =>
+        t <= 0 ? p : t >= 1 ? q : { ...T.on(p.s + (q.s - p.s) * t), s: p.s + (q.s - p.s) * t, rx: p.rx, rz: p.rz };
+      const [a, b] = [mixed(k / steps), mixed((k + 1) / steps)];
+      if (kind === "o" || loop) {
+        const w = h + 0.35;
+        const O = [0.95, 0.62, 0.5];
+        raw(out, [at(a, -w, -0.03), at(a, w, -0.03), at(b, w, -0.03), at(b, -w, -0.03)], N, "track", O);
+        raw(
+          out,
+          [at(a, w, -0.7), at(a, -w, -0.7), at(b, -w, -0.7), at(b, w, -0.7)],
+          N.map((v) => -v),
+          "track",
+          [0.6, 0.5, 0.45],
+        );
+        for (const e of [-1, 1]) {
+          const side = [p.rx * e, 0, p.rz * e];
+          raw(
+            out,
+            [at(a, e * w, -0.7), at(b, e * w, -0.7), at(b, e * w, 1.15), at(a, e * w, 1.15)],
+            side,
+            "track",
+            [0.92, 0.85, 0.8],
+          );
+          raw(
+            out,
+            [
+              at(b, e * (w - 0.45), -0.03),
+              at(a, e * (w - 0.45), -0.03),
+              at(a, e * (w - 0.45), 1.15),
+              at(b, e * (w - 0.45), 1.15),
+            ],
+            side.map((v) => -v),
+            "track",
+            [1.05, 1, 1],
+          );
+          raw(
+            out,
+            [at(a, e * w, 1.15), at(b, e * w, 1.15), at(b, e * (w - 0.45), 1.15), at(a, e * (w - 0.45), 1.15)],
+            N,
+            "plain",
+            [1, 0.72, 0.3],
+          );
+        }
+      }
+    }
+    const e2 = [-1, 1];
+    if (loop) continue;
+    if (kind === "o") {
+      // it stands on wooden blocks of all colours, on a roof on short ones
+      const y = T.high(p.s);
+      if (i % 9 === 4 && y > 5 && !gapAt(p.s)) {
+        const foot = roofAt(p.x, p.z) ? y - 14 : 0;
+        for (const e of e2) {
+          const [x, , z] = at(p, e * (h - 0.6));
+          for (let v = foot, k = i; v < y - 0.8; k++) {
+            const t = Math.min(6, y - 0.8 - v);
+            const c = BRIGHT[k % 6];
+            const F = [-1.3, 1.3];
+            const B = (a, b, g) => [x + a, g, z + b];
+            for (const [m, n, g] of [
+              [
+                [F[0], F[1]],
+                [F[1], F[1]],
+                [0, 0, 1],
+              ],
+              [
+                [F[1], F[0]],
+                [F[0], F[0]],
+                [0, 0, -1],
+              ],
+              [
+                [F[1], F[1]],
+                [F[1], F[0]],
+                [1, 0, 0],
+              ],
+              [
+                [F[0], F[0]],
+                [F[0], F[1]],
+                [-1, 0, 0],
+              ],
+            ])
+              raw(out, [B(...m, v), B(...n, v), B(...n, v + t - 0.12), B(...m, v + t - 0.12)], g, "plain", c);
+            v += t;
+          }
+        }
+      }
+    } else
+      for (const e of e2) {
+        const wall = (o, y, cell, col) => {
+          for (const s of [1, -1])
+            raw(
+              kind === "g" ? flat : out,
+              [at(p, e * (h + o), -0.2), at(q, e * (h + o), -0.2), at(q, e * (h + o), y), at(p, e * (h + o), y)],
+              [-p.rx * e * s, 0.3, -p.rz * e * s],
+              cell,
+              col,
+            );
+        };
+        if (kind === "g") wall(0.35, 2.1, "picket", [1.05, 0.95, 0.85]);
+        if (kind === "e" || kind === "d") {
+          // a garden hose / a plank laid on its side
+          const c = kind === "e" ? [0.2, 0.62, 0.3] : [0.85, 0.66, 0.44];
+          wall(0.2, 1.1, kind === "e" ? "plain" : "planks", c);
+          wall(
+            0.75,
+            1.1,
+            kind === "e" ? "plain" : "planks",
+            c.map((v) => v * 0.8),
+          );
+          raw(
+            out,
+            [
+              at(p, e * (h + 0.2), 1.1),
+              at(q, e * (h + 0.2), 1.1),
+              at(q, e * (h + 0.75), 1.1),
+              at(p, e * (h + 0.75), 1.1),
+            ],
+            UP,
+            "plain",
+            c,
+          );
+        }
+        if (kind === "f") {
+          // building blocks side by side
+          const c = BRIGHT[(i + (e > 0 ? 3 : 0)) % 6].map((v) => v * 0.85);
+          const m = 1.3 + (i % 3 === 0 ? 0.7 : 0);
+          wall(0.15, m, "plain", c);
+          wall(
+            1.1,
+            m,
+            "plain",
+            c.map((v) => v * 0.8),
+          );
+          raw(
+            out,
+            [at(p, e * (h + 0.15), m), at(q, e * (h + 0.15), m), at(q, e * (h + 1.1), m), at(p, e * (h + 1.1), m)],
+            UP,
+            "plain",
+            c.map((v) => v * 1.1),
+          );
+          raw(
+            out,
+            [
+              at(p, e * (h + 0.15), -0.2),
+              at(p, e * (h + 1.1), -0.2),
+              at(p, e * (h + 1.1), m),
+              at(p, e * (h + 0.15), m),
+            ],
+            [-p.tx, 0, -p.tz],
+            "plain",
+            c.map((v) => v * 0.7),
+          );
+        }
+      }
+    // where it runs on a floor or in the grass: a strip of white tape along the middle
+    if (kind !== "o" && i % 4 < 2)
+      raw(
+        flat,
+        [at(p, -0.22, 0.06), at(p, 0.22, 0.06), at(q, 0.22, 0.06), at(q, -0.22, 0.06)],
+        UP,
+        "plain",
+        [0.95, 0.93, 0.85],
+      );
+    if (kind === "g")
+      raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.66, 0.56, 0.36]);
+    if (kind === "e")
+      raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.84, 0.76, 0.62]);
+  }
+  // strips that push, the line, and the gate of two crayons
+  for (const o of T.pads)
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [T.on(o.s + (o.long * k) / 3), T.on(o.s + (o.long * (k + 1)) / 3)].map((q) => ({
+        ...q,
+        rx: -Math.cos(q.th),
+        rz: Math.sin(q.th),
+      }));
+      raw(
+        cellAt(a.x, a.z).flat,
+        [at(a, -3.6, 0.09), at(a, 3.6, 0.09), at(b, 3.6, 0.09), at(b, -3.6, 0.09)],
+        UP,
+        "arrow",
+        [1.2, 1.2, 1.2],
+      );
+    }
+  const S0 = { ...T.on(0), rx: -Math.cos(T.on(0).th), rz: Math.sin(T.on(0).th), s: 0 };
+  {
+    const n = 10;
+    for (let a = 0; a < n; a++)
+      for (let b = 0; b < 3; b++) {
+        const X = (u) => -h + (u * 2 * h) / n;
+        const g = (u, l) => {
+          const q = T.on(l * 1.1);
+          return at({ ...q, rx: S0.rx, rz: S0.rz }, X(u), 0.1);
+        };
+        raw(
+          cellAt(S0.x, S0.z).flat,
+          [g(a, b), g(a + 1, b), g(a + 1, b + 1), g(a, b + 1)],
+          UP,
+          "plain",
+          (a + b) % 2 ? [0.12, 0.12, 0.13] : [0.96, 0.95, 0.92],
+        );
+      }
+    const m = cellAt(S0.x, S0.z).out;
+    const c = fromToy(...((q) => [q[0], q[2]])(at(S0, h + 1.6)));
+    const d = fromToy(...((q) => [q[0], q[2]])(at(S0, -h - 1.6)));
+    K.mb = m;
+    [c, d].forEach((p, i) => {
+      const col = BRIGHT[i ? 2 : 0];
+      arc(p, 0.055, 0.25, 1.05, 8, "plain", col);
+      arc(p, 0.055, 1.05, 1.17, 8, "plain", [0.93, 0.78, 0.56], 0, 6.28319, 0.018);
+      arc(p, 0.018, 1.17, 1.21, 8, "plain", col, 0, 6.28319, 0.002);
+    });
+    const y = [0.78, 1.02];
+    for (const [a, b] of [
+      [c, d],
+      [d, c],
+    ]) {
+      const F = frame(a, b);
+      const V = F.n(0, 0, 1);
+      const z = 0.012;
+      face(F(0, y[0], z), F(F.l, y[0], z), F(F.l, y[1], z), F(0, y[1], z), V, "plain", [0.86, 0.22, 0.36]);
+      text(F, "toy", F.l / 2, 0.9, 0.12, z + 0.004, 0.6);
+    }
+  }
+  // things left lying about: building bricks, a ball, crayons, a mug. Beside the way, never on it
+  for (let i = 0, n = 0; i < 220 && n < 46; i++) {
+    const p = T.pts[Math.floor(dice(i, 31) * T.N)];
+    const kind = T.kind(p.s);
+    if (kind === "o") continue;
+    const e = dice(i, 32) < 0.5 ? -1 : 1;
+    const q = at(p, e * (h + 4 + dice(i, 33) * 9));
+    const o = fromToy(q[0], q[2]);
+    if (track(o).d < HALF + 0.13) continue;
+    n++;
+    const y = T.high(p.s) / H;
+    K.mb = cellAt(q[0], q[2]).out;
+    const c = BRIGHT[i % 6];
+    const F = Object.assign((a, b, g) => [o[0] + a, y + b, o[1] + g], { n: (a, b, g) => [a, b, g] });
+    if (i % 4 === 0) {
+      arc(o, 0.06, 0, 0.06, 10, "plain", c, 0, 6.28319, 0.1);
+      arc(o, 0.1, y, y + 0.05, 10, "plain", c, 0, 6.28319, 0.12);
+      arc(o, 0.12, y + 0.05, y + 0.13, 10, "plain", BRIGHT[4], 0, 6.28319, 0.12);
+      arc(o, 0.12, y + 0.13, y + 0.2, 10, "plain", c, 0, 6.28319, 0.08);
+      disc(o, 0.08, y + 0.2, 10, "plain", c);
+    } else if (i % 4 === 1) {
+      for (let k = 0; k < 1 + (i % 3); k++) {
+        box(F, -0.08, k * 0.1, -0.05, 0.16, 0.096, 0.1, "plain", BRIGHT[(i + k) % 6]);
+        for (const a of [-0.04, 0.04])
+          for (const b of [-0.025, 0.025])
+            box(F, a - 0.014, k * 0.1 + 0.096, b - 0.014, 0.028, 0.016, 0.028, "plain", BRIGHT[(i + k) % 6]);
+      }
+    } else if (i % 4 === 2) bar(F(-0.09, 0.012, -0.04), F(0.09, 0.012, 0.05), 0.022, c);
+    else {
+      arc(o, 0.045, y, y + 0.1, 10, "plain", c);
+      disc(o, 0.045, y + 0.09, 10, "plain", [0.35, 0.2, 0.12]);
+      bar(F(0.045, 0.03, 0), F(0.075, 0.05, 0), 0.012, c);
+      bar(F(0.075, 0.05, 0), F(0.045, 0.08, 0), 0.012, c);
+    }
+  }
+
+  // ---------- upload ----------
+  const tex = R.texture(givaSheet(photos), true);
+  let count = 0;
+  for (const c of cells.values())
+    for (const n of NAMES) {
+      count += c.m[n].v.length;
+      const b = R.upload(c.m[n]);
+      c.m[n].v = null;
+      c.m[n] = b;
+    }
+  R.lift = T.lift;
+  const box2 = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+  for (const p of T.pts) {
+    box2.x0 = Math.min(box2.x0, p.x);
+    box2.x1 = Math.max(box2.x1, p.x);
+    box2.z0 = Math.min(box2.z0, p.z);
+    box2.z1 = Math.max(box2.z1, p.z);
+  }
+  const far = (c) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]);
+  const seen = (c, r) => R.sees(c.x, c.z, CELL * 0.75) && far(c) < r;
+  const each = (n, o, r = 1500) => {
+    for (const c of cells.values()) if (seen(c, r)) R.draw(c.m[n], o);
+  };
+  const wall = { mat: MAT.built, tex, gloss: 0, both: true };
+  return {
+    toy: true,
+    stand: (() => {
+      const [x, z] = toToy([300.4, 61]);
+      return { x, z, th: Math.atan2(T.at(20).tx, T.at(20).tz) + Math.PI };
+    })(),
+    box: box2,
+    stats: { vertices: count, chunks: cells.size, trees: NEVO.trees.length, byName: {} },
+    drawTall(mirrored = false) {
+      if (mirrored) return;
+      each("out", wall);
+      each("in", wall, 640);
+      each("leaf", { mat: MAT.leaf, tex: shared.tree }, 2400);
+    },
+    draw() {
+      each("field", { mat: MAT.field, gloss: 0, both: true });
+      each("flat", wall, 900);
+      this.drawTall();
+      for (const c of cells.values()) if (seen(c, 520)) drawVerge(R, c.m.tuft, shared.grass);
+    },
+    shadows() {
+      for (const c of cells.values()) if (seen(c, 460)) R.draw(c.m.out, { mat: MAT.cast, alpha: 0.42, both: true });
+    },
+    free() {
+      for (const c of cells.values()) for (const n of NAMES) R.free(c.m[n]);
+      R.gl.deleteTexture(tex);
+      R.lift = null;
+    },
+  };
+}

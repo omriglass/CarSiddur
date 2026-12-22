@@ -1,0 +1,222 @@
+// The level with toy cars: the way through the houses, over the roofs and across the lawn of Nevo. Everything is twenty times as large as it is, so that a car of
+// four metres is a toy of twenty centimetres. The way is written in metres of the place, or in the plan of a house ("12": x, y), with the height of the road.
+// What the ordinary tracks do not have, and this one tells the rules by T.high (height of the road), T.loop, T.pads (strips that push), T.stars.
+import NEVO from "../places/nevo.js";
+import { planOf } from "./place.js";
+
+export const TOY = 20; // kart units in a metre
+const MIDDLE = [288, 55];
+export const toToy = ([x, z]) => [-(x - MIDDLE[0]) * TOY, -(z - MIDDLE[1]) * TOY];
+export const fromToy = (x, z) => [MIDDLE[0] - x / TOY, MIDDLE[1] - z / TOY];
+
+const plan = Object.fromEntries(NEVO.houses.map((h) => [h.id, planOf(h)]));
+const FLOOR = 0.37; // of the houses here, over the ground
+// [house or "", x, y, height, what the road is from here on, mark]: g = grass, e = earth and walks, f = a floor, d = a deck, o = the orange track
+const WAY = [
+  ["", 298.85, 66.2, 0.32, "g", "start"],
+  ["", 298.2, 63.4, 0.32, "g"],
+  ["", 297.6, 60.5, 0.32, "g"],
+  ["", 296.9, 57, 0.32, "g"],
+  ["", 296.1, 53.8, 0.36, "o"],
+  ["", 295, 51.2, 0.24, "o"],
+  ["", 293.5, 49.2, 0.34, "d"],
+  ["", 292.1, 47.7, 0.34, "d"],
+  ["13-15", 2.84, -5.86, FLOOR, "f"],
+  ["13-15", 2.8, -7.3, FLOOR, "f"],
+  ["13-15", 2.7, -8.7, FLOOR, "f"],
+  ["13-15", 2.35, -10, FLOOR, "f"],
+  ["13-15", 1.19, -10.58, FLOOR, "o"],
+  ["13-15", 0, -10.6, 0.2, "o"],
+  ["", 286.35, 42.7, 0.08, "e"],
+  ["", 285.9, 44.2, 0.08, "o"],
+  ["", 285.2, 46.3, 0.55, "o"],
+  ["", 284.85, 48.2, 1.12, "o"],
+  ["12", -0.1, 1.45, 1.33, "o"],
+  ["12", 0.95, 1.55, 1.12, "o"],
+  ["12", 1.9, 2.15, 0.7, "o"],
+  ["12", 2.7, 2.62, FLOOR + 0.02, "f"],
+  ["12", 3.45, 2.7, FLOOR, "f"],
+  ["12", 4.1, 2.95, FLOOR, "f"],
+  ["12", 4.42, 3.6, FLOOR, "f"],
+  ["12", 4.75, 4.6, FLOOR, "f"],
+  ["12", 5.35, 5.7, FLOOR, "f"],
+  ["12", 5.62, 6.85, FLOOR, "f"],
+  ["12", 5.64, 7.7, 0.24, "o", "loop"],
+  ["12", 5.64, 10.4, 0.24, "o", "loopEnd"],
+  ["12", 5.6, 11.3, 0.22, "o"],
+  ["", 276.55, 57.5, 0.2, "d"],
+  ["", 275.85, 56.3, 0.2, "d"],
+  ["", 275.68, 54.6, 0.22, "d"],
+  ["9-10", 11.7, -9.96, FLOOR, "f"],
+  ["9-10", 11.75, -11.2, FLOOR, "f"],
+  ["9-10", 12.25, -12.35, FLOOR, "f"],
+  ["9-10", 13.5, -13.05, FLOOR, "f"],
+  ["9-10", 15, -13.2, FLOOR, "f"],
+  ["9-10", 16.39, -13.2, FLOOR, "o"],
+  ["9-10", 17.7, -13.05, 0.12, "o"],
+  ["", 281.7, 46.9, 0.12, "o", "climb"],
+  ["", 283, 45, 0.5, "o"],
+  ["", 284.15, 42.7, 1.08, "o"],
+  ["", 285.2, 40.4, 1.68, "o"],
+  ["", 285.65, 38, 2.28, "o"],
+  ["", 285.55, 35.6, 2.86, "o"],
+  ["", 285.9, 33.4, 3.35, "o"],
+  ["", 287.4, 31.9, 3.66, "o"],
+  ["", 289.6, 31.7, 3.84, "o"],
+  ["", 291.5, 33.4, 3.86, "o"],
+  ["", 292.4, 35.4, 4.16, "o"],
+  ["", 293.3, 37.9, 4.22, "o"],
+  ["", 294.4, 40.4, 4.32, "o"],
+  ["", 296.4, 43.3, 4.26, "o"],
+  ["", 297.65, 45.3, 3.8, "o"],
+  ["", 298.8, 47.4, 3.68, "o", "launch"],
+  ["", 299.6, 49.4, 4.1, "o", "edge"],
+  ["", 300.45, 51.7, 2.1, "o"],
+  ["", 301.1, 53.6, 1.9, "o"],
+  ["", 301.9, 56.4, 1.05, "o"],
+  ["", 302.4, 59.4, 0.36, "o"],
+  ["", 302.5, 62, 0.32, "g"],
+  ["", 302.7, 65, 0.32, "g"],
+  ["", 302.9, 67.8, 0.32, "g"],
+  ["", 302.4, 70, 0.32, "g"],
+  ["", 301.1, 71, 0.32, "g"],
+  ["", 299.8, 69.9, 0.32, "g"],
+];
+const place = ([house, x, y]) => toToy(house ? plan[house](x, y) : [x, y]);
+const markAt = (name) => WAY.findIndex((w) => w[5] === name);
+
+export const TOYTRACK = {
+  id: "toy",
+  toy: true,
+  calm: true, // no traffic (owner, 2026-12-22)
+  name: "נבו – מכוניות צעצוע",
+  laps: 2,
+  half: 5.4,
+  verge: 1.4,
+  pts: WAY.map(place),
+  way: WAY,
+};
+
+/** Monotone curve through [s, y] knots: it never swings over them. */
+function smooth(K) {
+  const n = K.length;
+  const d = K.slice(1).map((k, i) => (k[1] - K[i][1]) / Math.max(1e-6, k[0] - K[i][0]));
+  const m = K.map((_, i) =>
+    i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]),
+  );
+  return (s) => {
+    let i = 0;
+    while (i < n - 2 && s > K[i + 1][0]) i++;
+    const h = K[i + 1][0] - K[i][0];
+    const t = Math.max(0, Math.min(1, (s - K[i][0]) / h));
+    const [t2, t3] = [t * t, t * t * t];
+    return (
+      K[i][1] * (2 * t3 - 3 * t2 + 1) +
+      m[i] * h * (t3 - 2 * t2 + t) +
+      K[i + 1][1] * (3 * t2 - 2 * t3) +
+      m[i + 1] * h * (t3 - t2)
+    );
+  };
+}
+
+/** What makes a track of buildTrack a toy track. cum = metres of the way at every 24th part between two points. */
+export function makeToy(T, cum) {
+  const at = (k) => cum[k * 24];
+  const S = (name) => at(markAt(name));
+  // one smooth height all the way round, broken only where the road ends in the air
+  const e = markAt("edge");
+  const knots = WAY.map((w, k) => [at(k), w[3] * TOY]);
+  const L = T.len;
+  const before = smooth([...knots.slice(-3).map(([s, y]) => [s - L, y]), ...knots.slice(0, e + 1)]);
+  const after = smooth([...knots.slice(e + 1), ...knots.slice(0, 3).map(([s, y]) => [s + L, y])]);
+  const edge = at(e) + 0.5;
+  const landing = at(e + 1);
+  /** Height of the road at s. Between its end in the air and the landing there is the height of the landing: whoever is too slow falls onto it. */
+  T.high = (s) => {
+    const q = T.wrap(s);
+    return q <= edge ? before(q) : after(Math.max(q, landing));
+  };
+  T.edge = edge;
+  T.kind = (s) => {
+    const q = T.wrap(s);
+    let k = 0;
+    while (k < WAY.length - 1 && at(k + 1) <= q) k++;
+    return WAY[k][4];
+  };
+  T.slope = (s) => Math.atan((T.high(s + 1.5) - T.high(s - 1.5)) / 3);
+
+  // the loop: inside it a car is held by the track, and goes round while it drives on along the straight
+  const [a, b] = [S("loop"), S("loopEnd")];
+  T.loop = { a, b, r: 17, side: 7.2 };
+  T.inLoop = (s) => s > a && s < b;
+  /** s, d metres to the right, h over the road → place, the way forward and up. */
+  T.onLoop = (s, d, h = 0) => {
+    const C = (q) => {
+      const u = (q - a) / (b - a);
+      const w = u * Math.PI * 2;
+      const p = T.on(a + (b - a) * u);
+      const f = Math.sin(w) * T.loop.r;
+      const out = -Math.sin(w) * T.loop.side * Math.sin(u * Math.PI); // the way down passes beside the way up
+      return {
+        p,
+        w,
+        x: p.x + Math.sin(p.th) * f - Math.cos(p.th) * out,
+        y: T.high(q) + (1 - Math.cos(w)) * T.loop.r,
+        z: p.z + Math.cos(p.th) * f + Math.sin(p.th) * out,
+      };
+    };
+    const o = C(s);
+    const up = [-Math.sin(o.w) * Math.sin(o.p.th), Math.cos(o.w), -Math.sin(o.w) * Math.cos(o.p.th)];
+    return {
+      x: o.x - Math.cos(o.p.th) * d + up[0] * h,
+      y: o.y + up[1] * h,
+      z: o.z + Math.sin(o.p.th) * d + up[2] * h,
+      turn: o.w,
+      th: o.p.th,
+      up,
+    };
+  };
+
+  // orange strips with arrows: whoever drives over one is thrown on
+  T.pads = [
+    { s: S("loop") - 17, long: 9 },
+    { s: S("climb") + 6, long: 9 },
+    { s: S("climb") + 120, long: 9 },
+    { s: S("launch") - 6, long: 10 },
+    { s: at(3) - 10, long: 9 },
+  ];
+  // stars in the air: over the jump, through the loop's shadow, along the roofs. [s, d, over the road]
+  T.stars = [];
+  const row = (s, n, step, d, h) => {
+    for (let i = 0; i < n; i++)
+      T.stars.push({ s: s + i * step, d: typeof d === "function" ? d(i) : d, h: typeof h === "function" ? h(i) : h });
+  };
+  row(at(1), 5, 11, (i) => Math.sin(i * 1.2) * 3.2, 1.3);
+  row(S("climb") + 40, 6, 14, (i) => (i % 2 ? 3 : -3), 1.3);
+  row(edge + 6, 5, 8.5, 0, (i) => 38 - i * 2.4 - i * i * 1.5);
+  row(at(e + 6), 5, 11, (i) => Math.cos(i * 1.1) * 3.4, 1.3);
+  row(b + 14, 3, 9, 0, 1.3);
+  T.stars = T.stars.map((o) => ({ ...T.on(o.s, o.d), h: o.h }));
+
+  // the height of the road under any place near it, for whatever is drawn with a place only
+  const CELL = 12;
+  const near = new Map();
+  const key = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
+  for (let i = 0; i < T.N; i++)
+    for (let dx = -2; dx <= 2; dx++)
+      for (let dz = -2; dz <= 2; dz++) {
+        const k = key(T.pts[i].x + dx * CELL, T.pts[i].z + dz * CELL);
+        if (!near.has(k)) near.set(k, []);
+        near.get(k).push(i);
+      }
+  T.lift = (x, z) => {
+    let best = null;
+    let d = 30 * 30;
+    for (const i of near.get(key(x, z)) || []) {
+      const p = T.pts[i];
+      const q = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (q < d) [d, best] = [q, p];
+    }
+    return best ? T.high(best.s + (x - best.x) * best.tx + (z - best.z) * best.tz) : 0;
+  };
+}

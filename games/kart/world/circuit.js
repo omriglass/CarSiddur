@@ -612,6 +612,27 @@ export function buildBits(R) {
     };
   return {
     crate: mk((m) => block(m, 0, 0, 0, 0.72, 1.44, 0.72, 0, "crate", "crate")),
+    star: mk((m) => {
+      // a fat gold star with five points
+      const P = (k, z) => {
+        const a = (k / 10) * 6.2832 + Math.PI / 2;
+        const r = k % 2 ? 0.42 : 0.95;
+        return [Math.cos(a) * r, Math.sin(a) * r, z];
+      };
+      for (let k = 0; k < 10; k++)
+        for (const z of [0.3, -0.3]) {
+          const V = [P(k, 0), P(k + 1, 0), [0, 0, z]];
+          const [u0, v0, w, h] = SURF.gold;
+          V.forEach((p, i) =>
+            m.v.push({
+              p,
+              n: [p[0] * 0.5, p[1] * 0.5 + 0.2, Math.sign(z)],
+              c: [1.25, 1.1, 0.6],
+              u: [(u0 + w * [0.1, 0.9, 0.5][i]) / 1024, (v0 + h * [0.9, 0.9, 0.1][i]) / 1024],
+            }),
+          );
+        }
+    }),
     gold: mk((m) => block(m, 0, 0, 0, 0.78, 1.56, 0.78, 0, "gold", "gold")),
     // petrol = a jerrycan with a handle and a spout; diesel = a steel barrel; urea = a blue drum with a neck
     petrol: mk((m) => {

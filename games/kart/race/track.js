@@ -15,6 +15,7 @@ import {
 } from "./ground.js";
 import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
+import { TOYTRACK, makeToy } from "./toy.js";
 
 export const TRACKS = {
   mat1: {
@@ -49,6 +50,7 @@ export const TRACKS = {
       [-128, -92],
     ],
   },
+  toy: TOYTRACK,
 };
 
 const wrap = (v, n) => ((v % n) + n) % n;
@@ -376,6 +378,8 @@ export function buildTrack(def, step = 2) {
     return q;
   };
   T.rings = [];
+  Object.assign(T, { high: null, loop: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
+  if (def.toy) makeToy(T, cum);
   openCountry(T);
   T.rings = findRings(T);
   speedProfile(T);

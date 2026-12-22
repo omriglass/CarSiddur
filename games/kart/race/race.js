@@ -143,6 +143,9 @@ function layCrates(R) {
   R.row = across.length;
   R.boxes = rows.flatMap((s, row) => across.map((d, col) => ({ ...T.on(s, d), row, col, back: 0 })));
   R.gold = rows.map(() => Math.floor(r() * across.length));
+  if (T.loop)
+    for (const b of R.boxes)
+      if (T.inLoop(b.s) || T.inLoop(b.s + 12) || T.inLoop(b.s - 12)) Object.assign(b, T.on(T.loop.b + 34, b.d));
   return rows;
 }
 
@@ -158,6 +161,10 @@ function layCans(R) {
     R.cans.push({ ...T.on(s, d), kind: "petrol", back: 0 });
     if (i % 2 === 0) R.cans.push({ ...T.on(s + 3, -d), kind: "diesel", back: 0 });
   }
+  if (T.loop)
+    R.cans = R.cans.filter(
+      (b) => !(b.s > T.loop.a - 24 && b.s < T.loop.b + 12) && !(b.s > T.edge - 10 && b.s < T.edge + 60),
+    );
 }
 
 /** One step. input is the person's: { steer, drift, brake, fuel, item } (fuel and item count once per press). Returns [{ e, c, … }], c = index in R.cars. */
@@ -202,7 +209,30 @@ export function stepRace(R, input, F = FEEL) {
   if (R.road.length) meetTraffic(R);
   if (R.rounds.length) meetRounds(R);
   if (R.works) meetWorks(R);
+  if (R.T.high) playToys(R);
   return R.out;
+}
+
+/** The toy track: strips that throw a car on, and stars to collect, each a little fuel. */
+function playToys(R) {
+  const { T, cars, act, F } = R;
+  R.stars ||= T.stars.map(() => 0);
+  R.stars.forEach((t, k) => t > 0 && (R.stars[k] = Math.max(0, t - DT)));
+  cars.forEach((c, i) => {
+    if (!act.own(i) || c.done) return;
+    for (const p of T.pads) {
+      const u = c.s - p.s;
+      if (u < -2 || u > p.long || c.air > 0.5) continue;
+      if (c.boost < 0.6) act.say("pad", i);
+      push(c, 1.42, 0.85);
+    }
+    T.stars.forEach((o, k) => {
+      if (R.stars[k] || Math.abs(o.s - c.s) > 6 || !near(c, o, 2.6) || Math.abs(highY(c, F) + 0.7 - o.h) > 4) return;
+      R.stars[k] = 9;
+      act.style(i, 0.12);
+      act.say("star", i, { k });
+    });
+  });
 }
 
 /** What happened on the other phones. */

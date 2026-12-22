@@ -6,7 +6,7 @@ import { $, stage, store } from "./page.js";
 import { T, G } from "./game.js";
 import { FILM } from "./services.js";
 import { finish, glide } from "./rounds.js";
-import { burst, puff } from "./particles.js";
+import { burst, glitter, puff } from "./particles.js";
 import { splat } from "./windscreen.js";
 
 export function say(t, ms = 900, small = false) {
@@ -129,6 +129,24 @@ export function react(ev) {
       kind = e.e === "hit" ? e.why : e.e;
     if (e.e.startsWith("boost") || e.e === "nitro")
       for (let i = 0; i < 8; i++) puff(c, 0.8, [1, 0.6, 0.24], 0.35, false, true);
+    if (e.e === "star" && T.stars[e.k]) {
+      const o = T.stars[e.k];
+      glitter({ x: o.x, y: o.h, z: o.z }, mine ? 26 : 8, 2.6);
+      if (mine) A.sfx.star();
+    }
+    if (e.e === "pad") {
+      glitter(c, mine ? 14 : 4, 1.6);
+      if (mine) A.sfx.boost1?.();
+    }
+    if (e.e === "touch") {
+      burst(c.x, 0.4, c.z, 14, [1, 0.85, 0.4], true);
+      glitter(c, mine ? 40 : 10, 3.4);
+      if (mine) {
+        G.shake = 0.28;
+        A.sfx.land();
+      }
+    }
+    if (e.e === "looped") glitter(c, mine ? 26 : 6, 3);
     if (e.e === "wrong") for (let i = 0; i < 8; i++) puff(c, 1.3, [0.2, 0.2, 0.2], 0.9);
     if (e.e === "box") burst(e.x, 0.9, e.z, e.gold ? 40 : 9, e.gold ? [1, 0.8, 0.3] : [0.55, 0.4, 0.24], e.gold);
     if (e.e === "knock" && e.x !== undefined) burst(e.x, 0.6, e.z, Math.min(40, 8 + e.f * 2), [1, 0.75, 0.35], true);

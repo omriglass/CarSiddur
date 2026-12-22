@@ -4,172 +4,28 @@
 import { rgb } from "../engine/gl.js";
 import { cornersOf, placeFrame, planOf, within } from "../race/place.js";
 import { uvOf } from "./givasheet.js";
+import { COLOR, CREAM, STEEL, W, WOOD, ZINC, dice, makeKit } from "./kit.js";
+import { extra, roofs, skinOf } from "./nevohouse.js";
 
-const W = [1, 1, 1];
-const CREAM = [0.97, 0.9, 0.76];
-const COLOR = {
-  plaster_cream: CREAM,
-  plaster_yellow: [0.97, 0.87, 0.58],
-  plaster_pink: [0.9, 0.61, 0.55],
-  plaster_green: [0.63, 0.68, 0.35],
-  plaster_tan: [0.92, 0.76, 0.56],
-  plaster_ext: [0.95, 0.9, 0.8],
-};
 const DARK = [0.08, 0.09, 0.1];
-const STEEL = [0.62, 0.65, 0.66];
-const WOOD = [0.5, 0.36, 0.23];
-const SUNLIT = 0.9; // the evening sun is strong: white paint is not to burn out
-const ZINC = [0.7, 0.73, 0.75];
 const RED = [0.42, 0.17, 0.13];
 const hyp = Math.hypot;
-const dice = (i, k = 0) => {
-  const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 export function buildGiva(c, G) {
   const { R, T, home, nearest, grow, level, shade } = c;
   const { to } = placeFrame(G);
-  let mb = null; // the mesh that is being written
 
-  // ---------- drawing ----------
-  const emit = (p, n, col, u, v) => {
-    const [x, z] = to([p[0], p[2]]);
-    mb.v.push({ p: [x, p[1], z], n: [-n[0], n[1], -n[2]], c: col === W ? W : col.map((q) => q * SUNLIT), u: [u, v] });
-  };
-  /** A face with corners a (low left), b (low right), c (high right), d (high left) as one looks at it, wearing a cell of the sheet. */
-  const face = (a, b, e, d, n, cell, col = W) => {
-    const [u0, v0, u1, v1] = uvOf(cell);
-    const V = [
-      [a, u0, v1],
-      [b, u1, v1],
-      [e, u1, v0],
-      [a, u0, v1],
-      [e, u1, v0],
-      [d, u0, v0],
-    ];
-    for (const [p, u, v] of V) emit(p, n, col, u, v);
-  };
-  /** The same, repeated so that one picture is about `size` metres wide and high (0 = never repeated that way). */
-  const tiled = (a, b, e, d, n, cell, col, size, high = size) => {
-    const l = hyp(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const h = hyp(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
-    const [nu, nv] = [size ? Math.max(1, Math.round(l / size)) : 1, high ? Math.max(1, Math.round(h / high)) : 1];
-    const at = (u, v) => a.map((_, k) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + e[k] * u) * v);
-    for (let i = 0; i < nu; i++)
-      for (let j = 0; j < nv; j++)
-        face(
-          at(i / nu, j / nv),
-          at((i + 1) / nu, j / nv),
-          at((i + 1) / nu, (j + 1) / nv),
-          at(i / nu, (j + 1) / nv),
-          n,
-          cell,
-          col,
-        );
-  };
-  const tri = (a, b, e, n, cell, col = W) => {
-    const [u0, v0, u1, v1] = uvOf(cell);
-    emit(a, n, col, u0, v1);
-    emit(b, n, col, u1, v1);
-    emit(e, n, col, (u0 + u1) / 2, v0);
-  };
-  /** A frame of its own: x along a wall from its left end, y up, z out of it. */
-  const frame = (p, q, y = 0) => {
-    const l = hyp(q[0] - p[0], q[1] - p[1]) || 1;
-    const d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-    const F = (x, h, z) => [p[0] + d[0] * x - d[1] * z, y + h, p[1] + d[1] * x + d[0] * z];
-    F.l = l;
-    F.n = (x, h, z) => [d[0] * x - d[1] * z, h, d[1] * x + d[0] * z];
-    return F;
-  };
-  /** A frame at a middle, turned: x and z along its sides. */
-  const spin = (at, rot = 0, y = 0) => {
-    const P = planOf({ at, rot });
-    const F = (x, h, z) => {
-      const [a, b] = P(x, z);
-      return [a, y + h, b];
-    };
-    const o = P(0, 0);
-    F.n = (x, h, z) => {
-      const [a, b] = P(x, z);
-      return [a - o[0], h, b - o[1]];
-    };
-    return F;
-  };
-  /** A box from its least corner. Its underside only where one can see it. */
-  const box = (F, x, y, z, w, h, d, cell = "plain", col = W, size = 0, top = cell) => {
-    const [X, Y, Z] = [x + w, y + h, z + d];
-    tiled(F(x, y, Z), F(X, y, Z), F(X, Y, Z), F(x, Y, Z), F.n(0, 0, 1), cell, col, size);
-    tiled(F(X, y, z), F(x, y, z), F(x, Y, z), F(X, Y, z), F.n(0, 0, -1), cell, col, size);
-    tiled(F(X, y, Z), F(X, y, z), F(X, Y, z), F(X, Y, Z), F.n(1, 0, 0), cell, col, size);
-    tiled(F(x, y, z), F(x, y, Z), F(x, Y, Z), F(x, Y, z), F.n(-1, 0, 0), cell, col, size);
-    tiled(F(x, Y, Z), F(X, Y, Z), F(X, Y, z), F(x, Y, z), [0, 1, 0], top, col, size);
-    if (y > 1.4)
-      face(
-        F(x, y, z),
-        F(X, y, z),
-        F(X, y, Z),
-        F(x, y, Z),
-        [0, -1, 0],
-        cell,
-        col.map((v) => v * 0.8),
-      );
-  };
-  /** A flat thing on a wall. */
-  const on = (F, x, y, w, h, cell, col = W, z = 0.04) =>
-    face(F(x, y, z), F(x + w, y, z), F(x + w, y + h, z), F(x, y + h, z), F.n(0, 0, 1), cell, col);
-  const text = (F, name, x, y, high, z = 0.06, wide = high * 6) =>
-    on(F, x - wide / 2, y - high * 0.7, wide, high * 1.4, "name:" + name, W, z);
-  /** A thin bar between two points. */
-  const bar = (a, b, w, col, cell = "plain") => {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const l = hyp(...d) || 1;
-    const flat = hyp(d[0], d[2]);
-    const s = flat > 0.01 * l ? [-d[2] / flat, 0, d[0] / flat] : [1, 0, 0];
-    const u = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
-    const P = (p, i, j) => p.map((v, k) => v + (s[k] * i + u[k] * j) * (w / 2));
-    for (const [i, j, I, J, n] of [
-      [-1, -1, 1, -1, u.map((v) => -v)],
-      [1, 1, -1, 1, u],
-      [1, -1, 1, 1, s],
-      [-1, 1, -1, -1, s.map((v) => -v)],
-    ])
-      face(P(a, i, j), P(b, i, j), P(b, I, J), P(a, I, J), n, cell, col);
-  };
-  /** A round wall: from angle a0 to a1, r outside. */
-  const arc = (at, r, y0, y1, n, cell, col = W, a0 = 0, a1 = 6.28319, r1 = r) => {
-    for (let i = 0; i < n; i++) {
-      const [A, B] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
-      const P = (a, y, q) => [at[0] + Math.cos(a) * q, y, at[1] + Math.sin(a) * q];
-      const m = (A + B) / 2;
-      face(
-        P(B, y0, r),
-        P(A, y0, r),
-        P(A, y1, r1),
-        P(B, y1, r1),
-        [Math.cos(m), (r - r1) / Math.max(0.1, y1 - y0) / 2, Math.sin(m)],
-        cell,
-        col,
-      );
-    }
-  };
-  const disc = (at, r, y, n, cell, col = W, up = 1, r0 = 0, a0 = 0, a1 = 6.28319) => {
-    for (let i = 0; i < n; i++) {
-      const [A, B] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
-      const P = (a, q) => [at[0] + Math.cos(a) * q, y, at[1] + Math.sin(a) * q];
-      face(P(A, r), P(B, r), P(B, r0), P(A, r0), [0, up, 0], cell, col);
-    }
-  };
+  const K = makeKit(to);
+  const { emit, face, tiled, tri, frame, spin, box, on, text, bar, arc, disc } = K;
   const mean = (L) => [0, 1].map((k) => L.reduce((s, p) => s + p[k], 0) / L.length);
   /** What f draws stands level on the ground of one place; sink = how far the ground falls away under it. */
   const stand = (at, r, f, pts = []) => {
     const [x, z] = to(at);
     const m = home(x, z);
-    mb = m.giva;
+    K.mb = m.giva;
     const here = R.groundAt(x, z);
     const low = Math.min(here, ...pts.map((p) => R.groundAt(...to(p))));
-    level(mb, x, z, () => f(here - low + 0.35));
+    level(K.mb, x, z, () => f(here - low + 0.35));
     if (r && nearest(x, z).d < 200) shade(m.dark, x, z, r * 1.5, r * 1.25, r * 0.7);
   };
 
@@ -1039,14 +895,6 @@ export function buildGiva(c, G) {
     };
     const F0 = h.floor;
     const id = [...h.id].reduce((s, q) => s * 31 + q.charCodeAt(0), 7);
-    const skinOf = (m) =>
-      m === "timber_clad"
-        ? ["planks", W]
-        : m === "sandlime_block"
-          ? ["brick", W]
-          : m === "roof_sheet"
-            ? ["sheet", W]
-            : ["plaster", COLOR[m] || CREAM];
     const plain = (V0) => Object.assign((x, y, z) => V0(x, y, z), { n: V0.n });
     stand(
       h.mid,
@@ -1123,291 +971,11 @@ export function buildGiva(c, G) {
             if (k === "w" && r > 0.8 && v + 1 < F.l) box(F, v + 0.12, sill, 0, 0.8, 0.55, 0.3, "ac");
           }
         });
-        const T0 = (r) => F0 + (r.h || h.high);
-        for (const r of h.roofs) {
-          const [x0, y0, x1, y1] = r.rect;
-          const zt = T0(r);
-          const over = r.overhang ?? 0.45;
-          const [cell, col] = skinOf(r.outside || h.color);
-          if (r.type === "flat") {
-            box(
-              V,
-              x0 - over,
-              zt,
-              y0 - over,
-              x1 - x0 + 2 * over,
-              0.22,
-              y1 - y0 + 2 * over,
-              "plain",
-              [0.93, 0.92, 0.88],
-              0,
-              "flat",
-            );
-            continue;
-          }
-          // Q(along, height, down the slope): the frame of a roof, whichever way it runs
-          const down = r.type === "mono" ? r.down : null;
-          const alongX = down ? !!down[1] : r.ridge === "x";
-          const Q = alongX ? (a, y, q) => V(a, y, q) : (a, y, q) => V(q, y, a);
-          const N = alongX ? (a, y, q) => V.n(a, y, q) : (a, y, q) => V.n(q, y, a);
-          const [a0, a1, c0, c1] = alongX ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
-          const [A0, A1] = [a0 - over, a1 + over];
-          const edge = [0.9, 0.89, 0.85];
-          if (down) {
-            const sg = down[0] + down[1];
-            const [cu, cd] = sg > 0 ? [c0, c1] : [c1, c0];
-            const low = F0 + r.low;
-            const y = (q) => low + r.rise + (-r.rise * (q - cu)) / (cd - cu);
-            const [U, D] = [cu - sg * (r.ov_up ?? over), cd + sg * (r.ov_down ?? over)];
-            tiled(
-              Q(A0, y(D) + 0.12, D),
-              Q(A1, y(D) + 0.12, D),
-              Q(A1, y(U) + 0.12, U),
-              Q(A0, y(U) + 0.12, U),
-              N(0, 1, sg * 0.12),
-              "sheet",
-              ZINC,
-              2.4,
-              0,
-            );
-            face(
-              Q(A0, y(D), D),
-              Q(A1, y(D), D),
-              Q(A1, y(U), U),
-              Q(A0, y(U), U),
-              [0, -1, 0],
-              "planks",
-              [0.7, 0.68, 0.64],
-            );
-            for (const [q, s] of [
-              [D, sg],
-              [U, -sg],
-            ])
-              face(
-                Q(A0, y(q), q),
-                Q(A1, y(q), q),
-                Q(A1, y(q) + 0.12, q),
-                Q(A0, y(q) + 0.12, q),
-                N(0, 0, s),
-                "plain",
-                edge,
-              );
-            for (const [a, s] of [
-              [A0, -1],
-              [A1, 1],
-            ])
-              face(Q(a, y(U), U), Q(a, y(D), D), Q(a, y(D) + 0.12, D), Q(a, y(U) + 0.12, U), N(s, 0, 0), "plain", edge);
-            const [k, t] = r.clad ? skinOf(r.clad) : [cell, col];
-            for (const [q, s] of [
-              [cu, -sg],
-              [cd, sg],
-            ])
-              if (y(q) > zt + 0.02)
-                tiled(
-                  Q(a0, zt, q),
-                  Q(a1, zt, q),
-                  Q(a1, y(q), q),
-                  Q(a0, y(q), q),
-                  N(0, 0, s),
-                  k,
-                  t,
-                  k === "planks" ? 2.4 : 0,
-                  0,
-                );
-            for (const [a, s] of [
-              [a0, -1],
-              [a1, 1],
-            ]) {
-              const [m, n] = !alongX && a === a0 && r.end_n ? skinOf(r.end_n) : [k, t];
-              const top = (q) => Math.max(zt, y(q));
-              if (top(cu) > zt + 0.02)
-                face(Q(a, zt, cu), Q(a, zt, cd), Q(a, top(cd), cd), Q(a, top(cu), cu), N(s, 0, 0), m, n);
-            }
-          } else {
-            const mid = (c0 + c1) / 2;
-            const half = (c1 - c0) / 2;
-            const t = r.type === "arc" ? 0 : Math.tan((r.pitch * Math.PI) / 180);
-            const R0 = r.type === "arc" ? (half * half + r.rise * r.rise) / (2 * r.rise) : 0;
-            const y = (q) =>
-              R0
-                ? zt + r.rise - R0 + Math.sqrt(Math.max(0, R0 * R0 - (q - mid) ** 2))
-                : zt + (half - Math.abs(q - mid)) * t;
-            const cuts = R0
-              ? Array.from({ length: 9 }, (_, i) => c0 - over + ((c1 - c0 + 2 * over) * i) / 8)
-              : [c0 - over, mid, c1 + over];
-            for (let i = 1; i < cuts.length; i++) {
-              const [m, n] = [cuts[i - 1], cuts[i]];
-              const lean = (m + n) / 2 - mid;
-              tiled(
-                Q(A0, y(m) + 0.13, m),
-                Q(A1, y(m) + 0.13, m),
-                Q(A1, y(n) + 0.13, n),
-                Q(A0, y(n) + 0.13, n),
-                N(0, 1, (lean / half) * (R0 ? 0.6 : t)),
-                "sheet",
-                ZINC,
-                2.4,
-                0,
-              );
-              for (const [a, s] of [
-                [A0, -1],
-                [A1, 1],
-              ])
-                face(
-                  Q(a, y(m), m),
-                  Q(a, y(n), n),
-                  Q(a, y(n) + 0.13, n),
-                  Q(a, y(m) + 0.13, m),
-                  N(s, 0, 0),
-                  "plain",
-                  edge,
-                );
-              const [p, q] = [Math.max(c0, m), Math.min(c1, n)];
-              for (const [a, s] of [
-                [a0, -1],
-                [a1, 1],
-              ])
-                face(Q(a, zt, p), Q(a, zt, q), Q(a, y(q), q), Q(a, y(p), p), N(s, 0, 0), cell, col);
-            }
-            for (const [q, s] of [
-              [c0 - over, -1],
-              [c1 + over, 1],
-            ])
-              face(
-                Q(A0, y(q), q),
-                Q(A1, y(q), q),
-                Q(A1, y(q) + 0.13, q),
-                Q(A0, y(q) + 0.13, q),
-                N(0, 0, s),
-                "plain",
-                edge,
-              );
-          }
-        }
-        for (const e of h.extras) extra(plain(V), e, F0);
+        roofs(K, V, h, F0);
+        for (const e of h.extras) extra(K, plain(V), e, F0);
       },
       h.floors.map((r) => P(r[0], r[1])).concat(h.floors.map((r) => P(r[2], r[3]))),
     );
-  }
-  function extra(V, e, F0) {
-    const [x0, y0, x1, y1] = e.rect || [];
-    const [w, d] = [x1 - x0, y1 - y0];
-    if (e.kind === "deck") box(V, x0, -0.5, y0, w, e.height + 0.5, d, "deck", W, 2.4);
-    if (e.kind === "frame" || e.kind === "pergola") {
-      const H = e.height;
-      for (const x of [x0 + 0.07, x1 - 0.07])
-        for (const z of e.kind === "frame" ? [y0 + 0.07, y1 - 0.07] : [y1 - 0.15])
-          box(V, x - 0.07, -0.1, z - 0.07, 0.14, H + 0.1, 0.14, "planks", WOOD);
-      if (e.kind === "pergola")
-        for (let i = 1; i < (e.posts || 4) - 1; i++)
-          box(V, x0 + (w * i) / (e.posts - 1) - 0.06, 0, y1 - 0.21, 0.12, H, 0.12, "planks", WOOD);
-      for (const z of [y0 + 0.03, y1 - 0.12]) box(V, x0 - 0.15, H, z, w + 0.3, 0.2, 0.09, "planks", WOOD);
-      if (!e.rim) {
-        const n = Math.max(2, Math.min(14, Math.round(w / Math.max(0.4, e.gap || e.beams || 0.6))));
-        for (let i = 0; i <= n; i++)
-          box(V, x0 + (w * i) / n - 0.03, H + 0.2, y0 - 0.2, 0.06, 0.12, d + 0.4, "planks", WOOD);
-      }
-      if (e.vines) {
-        tiled(
-          V(x0 - 0.2, H + 0.38, y1 + 0.2),
-          V(x1 + 0.2, H + 0.38, y1 + 0.2),
-          V(x1 + 0.2, H + 0.38, y0 - 0.2),
-          V(x0 - 0.2, H + 0.38, y0 - 0.2),
-          [0, 1, 0],
-          "vine",
-          W,
-          2,
-        );
-        for (const [z, s] of [
-          [y0 - 0.2, -1],
-          [y1 + 0.2, 1],
-        ])
-          tiled(
-            V(x0 - 0.2, H - 0.2, z),
-            V(x1 + 0.2, H - 0.2, z),
-            V(x1 + 0.2, H + 0.4, z),
-            V(x0 - 0.2, H + 0.4, z),
-            V.n(0, 0, s),
-            "vine",
-            W,
-            2,
-            0,
-          );
-      }
-    }
-    if (e.kind === "awning") {
-      const [dx, dy] = e.dir;
-      const near = dy ? (dy > 0 ? y0 : y1) : dx > 0 ? x0 : x1;
-      const far = dy ? (dy > 0 ? y1 : y0) : dx > 0 ? x1 : x0;
-      const q = dy
-        ? [V(x0 + 0.4, 2.74, far), V(x1 - 0.4, 2.74, far), V(x1, 2.86, near), V(x0, 2.86, near)]
-        : [V(far, 2.74, y0 + 0.4), V(far, 2.74, y1 - 0.4), V(near, 2.86, y1), V(near, 2.86, y0)];
-      tiled(...q, [0, 1, 0], "sheet", [1.05, 1.04, 0.98], 1.6, 0);
-    }
-    if (e.kind === "lean_to") {
-      const east = e.high === "e";
-      const [hl, hr] = east ? [e.h_low, e.h_high] : [e.h_high, e.h_low];
-      box(V, x0, -0.3, y0, w, 0.35, d, "concrete");
-      const col = e.post ? WOOD : [0.3, 0.56, 0.68];
-      const px = east ? x0 + 0.15 : x1 - 0.15;
-      for (let i = 0; i < e.posts; i++)
-        box(
-          V,
-          px - 0.04,
-          0,
-          y0 + 0.1 + ((d - 0.2) * i) / (e.posts - 1) - 0.04,
-          0.08,
-          Math.min(hl, hr),
-          0.08,
-          "plain",
-          col,
-        );
-      tiled(
-        V(x0 - 0.15, hl + 0.03, y1 + 0.15),
-        V(x1 + 0.1, hr + 0.03, y1 + 0.15),
-        V(x1 + 0.1, hr + 0.03, y0 - 0.15),
-        V(x0 - 0.15, hl + 0.03, y0 - 0.15),
-        [0, 1, 0],
-        "sheet",
-        W,
-        2.4,
-      );
-    }
-    if (e.kind === "shed") {
-      box(V, x0, -0.35, y0, w, e.h + 0.35, d, "shut", [0.78, 0.74, 0.7]);
-      const m = (x0 + x1) / 2;
-      for (const [x, s] of [
-        [x0 - 0.08, -1],
-        [x1 + 0.08, 1],
-      ])
-        face(
-          V(x, e.h, y0 - 0.08),
-          V(x, e.h, y1 + 0.08),
-          V(m, e.h + 0.36, y1 + 0.08),
-          V(m, e.h + 0.36, y0 - 0.08),
-          V.n(s * 0.3, 1, 0),
-          "plain",
-          [0.4, 0.4, 0.42],
-        );
-    }
-    if (e.kind === "ladder") {
-      const [ax, ay] = e.at;
-      const [ox, oy] = e.out;
-      const L = (u, y) => V(ax - oy * u + ox * 0.05, y, ay + ox * u + oy * 0.05);
-      for (const u of [-0.22, 0.22]) bar(L(u, 0), L(u, e.h), 0.05, STEEL);
-      for (let y = 0.28; y < e.h - 0.1; y += 0.28) bar(L(-0.2, y), L(0.2, y), 0.035, STEEL);
-    }
-    if (e.kind === "steps") {
-      const [ax, ay] = e.at;
-      const [dx, dy] = e.dir;
-      const n = Math.max(1, Math.round(F0 / 0.17));
-      for (let i = 0; i < n; i++) {
-        const q = e.d * (1 - i / n);
-        const y = (F0 * (i + 1)) / n;
-        if (dx) box(V, Math.min(ax, ax + dx * q), -0.3, ay - e.w / 2, q, y + 0.3, e.w, "concrete");
-        else box(V, ax - e.w / 2, -0.3, Math.min(ay, ay + dy * q), e.w, y + 0.3, q, "concrete");
-      }
-    }
   }
   G.nevo.forEach(house);
 
@@ -1415,7 +983,7 @@ export function buildGiva(c, G) {
   /** A strip or a polygon that lies on the ground, cut small enough to bend with it. */
   const lie = (a, b, e, d, cell, col, y) => {
     const [x, z] = to([a[0], a[1]]);
-    mb = home(x, z).wire; // what lies flat throws no shadow
+    K.mb = home(x, z).wire; // what lies flat throws no shadow
     const at = ([p, q]) => [p, y, q];
     face(at(a), at(b), at(e), at(d), [0, 1, 0], cell, col);
   };
@@ -1458,7 +1026,7 @@ export function buildGiva(c, G) {
         return;
       }
       const [x, z] = to(a);
-      mb = home(x, z).wire;
+      K.mb = home(x, z).wire;
       const [u0, v0, u1, v1] = uvOf(cell);
       const uv = (p) => [
         u0 + (u1 - u0) * Math.abs(((((p[0] / step) % 2) + 2) % 2) - 1),
@@ -1537,7 +1105,7 @@ export function buildGiva(c, G) {
       ];
       const [x, z] = to(p);
       const m = home(x, z);
-      mb = m.wire; // no shadow: it would be that of a solid wall
+      K.mb = m.wire; // no shadow: it would be that of a solid wall
       const F = frame(p, q);
       const cell = { mesh: "mesh", picket: "picket", bamboo: "bamboo" }[kind];
       tiled(

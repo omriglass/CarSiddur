@@ -7,7 +7,7 @@ import { ahead, clamp, cowsOf, near, RULES } from "./rules.js";
 import { kerb, layDrums, letGo } from "./duels.js";
 
 /** Height above the road, whatever the reason: a jump, a leap, the road of light, thrown up by a shock wave. */
-export const highY = (c, F) => hopY(c, F) + (c.alt || 0);
+export const highY = (c, F) => hopY(c, F) + (c.alt || 0) + (c.air || 0);
 
 /** R.act: made once for a race; R.out collects what happened in the present step. */
 export function makeActions(R) {

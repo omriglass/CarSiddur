@@ -255,7 +255,8 @@ export function stepBoxes(R) {
       c.roll = 0.35;
       continue;
     }
-    const odds = ODDS[c.place === 1 ? 0 : c.place <= cars.length / 2 ? 1 : 2];
+    const all = ODDS[c.place === 1 ? 0 : c.place <= cars.length / 2 ? 1 : 2];
+    const odds = R.T.def.calm ? { ...all, tractor: 0 } : all; // where there is no traffic, nobody makes a jam either
     c.item = draw(r, n > 0 && odds.tank ? { ...odds, tank: odds.tank * (1 + RULES.help.tank * n) } : odds);
     c.roll = RULES.roll;
   }

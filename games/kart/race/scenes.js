@@ -58,6 +58,7 @@ function obstacles(T) {
 
 /** Where a track has room: { kind: "field" | "strip" | "bend", s, side, d, x, z, th }; th looks at the road. */
 export function findSites(T) {
+  if (T.def.toy) return []; // the rooms are full enough
   const free = obstacles(T);
   const edge = T.def.half + T.verge;
   const out = [];

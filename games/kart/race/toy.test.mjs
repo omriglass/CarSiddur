@@ -1,0 +1,135 @@
+// node games/kart/race/toy.test.mjs — the toy track: it fits through every door and window, the road has no steps, everyone finishes, the jump lands on the ramp.
+import assert from "node:assert/strict";
+import NEVO from "../places/nevo.js";
+import { planOf } from "./place.js";
+import { newRace, stepRace } from "./race.js";
+import { newCar } from "./sim.js";
+import { TOY, toToy } from "./toy.js";
+import { buildTrack, TRACKS } from "./track.js";
+
+const T = buildTrack(TRACKS.toy);
+const ok = (what) => console.log("  ok", what);
+const near = (p, low, high) => {
+  const [x, z] = toToy(p);
+  return (
+    Math.min(
+      ...T.pts
+        .filter((q) => T.high(q.s) / TOY > low && T.high(q.s) / TOY < high)
+        .map((q) => Math.hypot(q.x - x, q.z - z)),
+    ) / TOY
+  );
+};
+
+// walls: no solid part of one stands on the way at the height of the car
+const HALF = T.def.half / TOY;
+const bad = [];
+for (const h of NEVO.houses) {
+  const P = planOf(h);
+  for (const w of h.walls) {
+    const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    const d = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
+    const across = Math.abs(d[0]) > Math.abs(d[1]) ? 0 : 1;
+    for (let s = 0; s <= l; s += 0.05) {
+      const p = P(w.a[0] + d[0] * s, w.a[1] + d[1] * s);
+      const [x, z] = toToy(p);
+      for (const q of T.pts) {
+        if (Math.hypot(q.x - x, q.z - z) > (HALF - 0.02) * TOY) continue;
+        const y = T.high(q.s) / TOY - h.floor;
+        if (y > (w.h || h.high) - 0.1 || y < -0.36) continue;
+        const o = w.holes.find((o) => {
+          const u = w.diag ? s : w.a[across] + d[across] * s;
+          return u >= o[1] - 0.02 && u <= o[1] + o[2] + 0.02;
+        });
+        if (o && y >= o[3] - 0.03 && y + 0.12 < o[4]) continue;
+        bad.push(
+          `${h.id} wall ${w.a}-${w.b} at ${s.toFixed(2)}, road ${y.toFixed(2)} over the floor, s ${q.s.toFixed(0)}${o ? " hole " + o : ""}`,
+        );
+        break;
+      }
+    }
+  }
+}
+assert.equal(
+  new Set(bad.map((b) => b.split(" at ")[0])).size,
+  0,
+  "walls on the way:\n" + [...new Map(bad.map((b) => [b.split(" at ")[0], b])).values()].join("\n"),
+);
+ok("the way fits through every door, window and passage");
+
+// roofs: where the way leads over a house it lies on the roof, not in it
+const under = [];
+for (const h of NEVO.houses) {
+  const P = planOf(h);
+  for (const r of h.roofs) {
+    const [x0, y0, x1, y1] = r.rect;
+    const over = r.overhang ?? 0.45;
+    for (let x = x0 - over; x <= x1 + over; x += 0.1)
+      for (let y = y0 - over; y <= y1 + over; y += 0.1) {
+        const up = r.down
+          ? r.down[0]
+            ? (r.down[0] > 0 ? x1 - x : x - x0) / (x1 - x0)
+            : (r.down[1] > 0 ? y1 - y : y - y0) / (y1 - y0)
+          : 0;
+        const top = h.floor + (r.down ? r.low + r.rise * up + 0.12 : (r.h || h.high) + 0.22);
+        const [X, Z] = toToy(P(x, y));
+        for (const q of T.pts) {
+          const road = T.high(q.s) / TOY;
+          if (road > 2.4 && road < top + 0.03 && Math.hypot(q.x - X, q.z - Z) < HALF * TOY)
+            under.push(`${h.id} ${r.rect}: road ${road.toFixed(2)}, roof ${top.toFixed(2)}, s ${q.s.toFixed(0)}`);
+        }
+      }
+  }
+}
+assert.equal(
+  under.length,
+  0,
+  `in a roof:\n${[...new Map(under.map((u) => [u.split(":")[0], u])).values()].join("\n")}`,
+);
+ok("over the roofs, never in them");
+
+for (const t of NEVO.trees)
+  assert(near([t[0], t[1]], -1, 1.5) > HALF + 0.05 || near([t[0], t[1]], 1.5, 9) > HALF, `a tree on the way: ${t}`);
+let steep = 0;
+for (let s = 0; s < T.len; s += 1)
+  if (!(s > T.edge - 2 && s < T.edge + 2)) steep = Math.max(steep, Math.abs(T.high(s + 1) - T.high(s)));
+assert(steep < 0.75, `the steepest place: ${steep.toFixed(2)}`);
+ok(`no steps in the road, the steepest place is ${Math.round(steep * 100)}%`);
+
+let seen = 0;
+const air = [];
+for (let seed = 1; seed <= 24; seed++) {
+  const R = newRace(T, { seed });
+  const flight = R.cars.map(() => null);
+  assert(!R.traffic.length && !R.works && !R.rounds.length, "no traffic here");
+  while (R.done.length < 8 && R.t < 420) {
+    for (const e of stepRace(R, { steer: 0 })) if (e.e === "star") seen++;
+    assert(!R.hazards.some((h) => h.kind === "tractor"), "and no tractor");
+    R.cars.forEach((c, i) => {
+      assert(Number.isFinite(c.x + c.z + c.v + (c.air || 0)));
+      if (c.air > 0 && !flight[i] && Math.abs(c.s - T.edge) < 10) flight[i] = { s: c.s, v: c.v, top: 0, t: 0 };
+      if (flight[i]) {
+        flight[i].t += 1 / 60;
+        if (!(c.air > 0)) {
+          if (flight[i].t > 0.2) air.push({ v: flight[i].v, far: c.s - flight[i].s, t: flight[i].t });
+          flight[i] = null;
+        }
+      }
+    });
+  }
+  assert.equal(
+    R.done.length,
+    8,
+    `everyone finishes (seed ${seed}): ${R.cars.filter((c) => !c.done).map((c) => `${c.spec.id} at ${c.s.toFixed(0)}, ${c.d.toFixed(1)}`)}`,
+  );
+  if (seed === 1)
+    console.log("  winner after", R.cars[R.done[0]].doneAt.toFixed(1), "s, last", R.cars[R.done[7]].doneAt.toFixed(1));
+}
+const mean = (k) => air.reduce((a, o) => a + o[k], 0) / air.length;
+console.log(
+  `  jump: ${mean("v").toFixed(0)} m/s, ${mean("t").toFixed(2)} s in the air, ${mean("far").toFixed(0)} far; stars ${(seen / 24).toFixed(0)} a race`,
+);
+assert(mean("t") > 0.6, "a jump worth the name");
+ok("24 races, everyone finishes");
+const c = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
+assert(T.onLoop(T.loop.a + 0.01, 0).y - T.high(T.loop.a) < 0.1 && c.v === 0);
+console.log("ok");

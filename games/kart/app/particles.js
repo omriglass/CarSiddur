@@ -29,6 +29,7 @@ export function after() {
     else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
     if (c.smoke && n % (c.smoke === 2 ? 4 : 12) === 0)
       puff(c, c.smoke === 2 ? 2.4 : 1.1, [0.13, 0.13, 0.14], c.smoke === 2 ? 1.7 : 0.9, true);
+    if (T.high && !T.inLoop(c.s) && (c.boost > 0 || c.air > 1) && n % (i === me ? 1 : 3) === 0) glitter(c);
     marks(c, i, slide && !c.rug && !T.at(c.s).dirt && highY(c, F) <= 0);
   });
   for (const h of R0.shots)
@@ -66,7 +67,7 @@ function marks(c, i, on) {
       vx = Math.sin(c.mv),
       vz = Math.cos(c.mv),
       q = (p, e) => ({
-        p: [p[0] + vz * e * 0.11, 0.032, p[1] - vx * e * 0.11],
+        p: [p[0] + vz * e * 0.11, 0.032 + (T.high ? T.lift(p[0], p[1]) : 0), p[1] - vx * e * 0.11],
         n: [0, 1, 0],
         c: [1, 1, 1],
         u: [0.5, 0.5],
@@ -80,6 +81,36 @@ function marks(c, i, on) {
     skid.count = Math.max(skid.count, Math.min(SKIDS, skidAt || SKIDS) * 6);
   }
   v.mark = now;
+}
+const GLITTER = [
+  [1, 0.4, 0.35],
+  [1, 0.85, 0.3],
+  [0.45, 1, 0.6],
+  [0.45, 0.75, 1],
+  [1, 0.55, 1],
+  [1, 1, 0.9],
+];
+/** A tail of coloured glitter. */
+export function glitter(c, n = 1, wide = 1) {
+  for (let i = 0; i < n; i++) {
+    const back = c.spec ? c.spec.size[0] / 2 : 0,
+      a = Math.random() * 6.283;
+    G.parts.push({
+      x: c.x - Math.sin(c.th || 0) * back + Math.cos(a) * 0.7 * wide,
+      y: (c.y ?? highY(c, F)) + 0.3 + Math.random() * 0.9,
+      z: c.z - Math.cos(c.th || 0) * back + Math.sin(a) * 0.7 * wide,
+      vx: Math.cos(a) * 1.6 * wide,
+      vy: 1.5 + Math.random() * 3 * wide,
+      vz: Math.sin(a) * 1.6 * wide,
+      t: 0.5 + Math.random() * 0.6,
+      life: 1.1,
+      s: 0.08 + Math.random() * 0.13,
+      tint: GLITTER[Math.floor(Math.random() * GLITTER.length)],
+      glow: true,
+      fall: 5,
+      roll: Math.random() * 3,
+    });
+  }
 }
 /** Sparks (glow) or splinters flying from one point. */
 export function burst(x, y, z, n, tint, glow = false) {

@@ -20,6 +20,7 @@ export function openCountry(T) {
   for (const C of T.cuts) for (const p of C.pts) p.lim = p.wall;
   for (const p of T.pts) {
     p.lim = p.wall;
+    if (T.def.toy) continue; // a toy track has an edge all the way
     p.town = inTown(p.s);
     p.bridge = bridges.some((s) => Math.abs(s - p.s) < 16);
     if (p.town || p.bridge) continue;

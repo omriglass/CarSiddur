@@ -70,6 +70,7 @@ function camera(dt, c) {
       fov: K.fov,
     };
   } // at the end of a road: up and back, to see where we have come to
+  if (T.high) return toyCamera(dt, c, K, back, sh);
   if (LAB.on && LAB.view !== "chase") {
     const t = LAB.view === "front" ? { d: -15, h: 5.2, a: 2 } : { d: 17, h: 19, a: 13 };
     return {
@@ -85,6 +86,29 @@ function camera(dt, c) {
   return {
     pos: [x + (Math.random() - 0.5) * sh, CAM.height + K.tow * 3.4 + K.up * 0.85 + (Math.random() - 0.5) * sh, z],
     target: [c.x + Math.sin(K.a) * CAM.ahead, 1.2 + K.up * 0.7, c.z + Math.cos(K.a) * CAM.ahead],
+    fov: K.fov,
+  };
+}
+/** Where the road climbs and falls the camera has a height of its own, which follows softly; from the loop it stays away, to see the car go round. */
+function toyCamera(dt, c, K, back, sh) {
+  const soft = (k, goal, stiff) =>
+    (K[k] = K[k] === undefined || Math.abs(K[k] - goal) > 60 ? goal : K[k] + (goal - K[k]) * Math.min(1, dt * stiff));
+  const air = highY(c, F) - hopY(c, F);
+  const road = T.high(c.s) + air;
+  const loop = T.inLoop(c.s) ? 1 : 0;
+  soft("loop", loop, 3.5);
+  const at = soft("yAt", Math.max(road, T.high(c.s - back) + air * 0.8), 9);
+  const to = soft("yTo", T.high(c.s + 9) * 0.5 + T.high(c.s + 3) * 0.5 + air, 8);
+  const far = back + K.loop * 13;
+  const shake = () => (Math.random() - 0.5) * sh;
+  return {
+    free: true,
+    pos: [
+      c.x - Math.sin(K.a) * far + shake(),
+      at + CAM.height * 0.95 + K.loop * 7 + shake(),
+      c.z - Math.cos(K.a) * far,
+    ],
+    target: [c.x + Math.sin(K.a) * CAM.ahead, to + 1.2 + K.loop * 9, c.z + Math.cos(K.a) * CAM.ahead],
     fov: K.fov,
   };
 }
@@ -124,6 +148,22 @@ function pose(c, i, dt) {
   vis.pose = null;
   springs(vis, c, dt);
   vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832;
+  let place = { x: c.x, y: highY(c, F), z: c.z },
+    tilt = 0;
+  if (T.high) {
+    const q = T.locate(c.x, c.z, c.i);
+    if (T.inLoop(q.s)) {
+      const o = T.onLoop(q.s, q.d, place.y);
+      place = { x: o.x, y: o.y - T.lift(o.x, o.z), z: o.z };
+      tilt = -o.turn;
+      vis.tilt = 0;
+    } else {
+      // on the road it lies on the slope; in the air the nose follows the way it flies
+      const goal = c.air > 0 ? clamp(Math.atan2(c.up, Math.max(20, c.v)) * 0.6, -0.5, 0.5) : T.slope(q.s);
+      vis.tilt = (vis.tilt || 0) + (goal - (vis.tilt || 0)) * Math.min(1, dt * (c.air > 0 ? 3 : 14));
+      tilt = -vis.tilt;
+    }
+  }
   if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
   const turn = c.hit > 0 ? (1 - c.hit / RULES.spin) ** 0.6 * 6.2832 : 0;
   return (
@@ -132,9 +172,9 @@ function pose(c, i, dt) {
       c,
       m: models[spec.id],
       dist: far,
-      x: c.x,
-      y: highY(c, F),
-      z: c.z,
+      ...place,
+      tilt,
+      ref: T.high ? [place.x, place.z] : undefined,
       yaw: c.th - (vis.slide || 0) + turn,
       roll: c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0,
       lean: vis.lean,
@@ -170,6 +210,61 @@ function emerge(p) {
   p.dist = Math.hypot(p.x - R.camPos[0], p.z - R.camPos[2]);
   p.far = p.dist > 34;
   return R.sees(p.x, p.z) && p.dist < 200 && p.dist > 2.6 ? p : (G.vis[p.i].pose = null);
+}
+/** Stars to collect, lamps that run round the loop, strings of coloured lights, dust in the sun: what makes a room a fairground. */
+const RAINBOW = [
+  [1, 0.35, 0.3],
+  [1, 0.75, 0.2],
+  [0.35, 1, 0.5],
+  [0.35, 0.7, 1],
+  [0.95, 0.45, 1],
+];
+function toyLights(race, me) {
+  const t = G.t;
+  const close = (x, z, r) => R.sees(x, z) && Math.hypot(x - R.camPos[0], z - R.camPos[2]) < r;
+  T.stars.forEach((o, k) => {
+    if (race.stars?.[k] || !close(o.x, o.z, 260)) return;
+    const y = o.h + Math.sin(t * 2.6 + k) * 0.25;
+    R.draw(M.star, { x: o.x, y, z: o.z, yaw: t * 2.4 + k, s: 1, gloss: 1 });
+    glow(o.x, y, o.z, 1.9, [1, 0.8, 0.3], 0.3);
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2 + i * 2.1 + k;
+      const w = Math.max(0, Math.sin(t * 6 + i * 2.6 + k * 1.7));
+      glow(
+        o.x + Math.cos(a) * 1.3,
+        y + Math.sin(a * 1.3) * 1.1,
+        o.z + Math.sin(a) * 1.3,
+        0.09 + 0.2 * w,
+        [1, 0.97, 0.8],
+        w,
+        1,
+      );
+    }
+  });
+  const { a, b } = T.loop;
+  const L = T.on((a + b) / 2);
+  if (close(L.x, L.z, 420))
+    for (let i = 0; i < 64; i++) {
+      const u = (i >> 1) / 32;
+      const o = T.onLoop(a + (b - a) * (0.004 + u * 0.992), (i % 2 ? 1 : -1) * (T.def.half + 0.4), 1.5);
+      const on = Math.max(0, Math.sin(u * 25 - t * 9)) ** 3;
+      glow(o.x, o.y - R.groundAt(o.x, o.z), o.z, 0.35 + on * 0.8, RAINBOW[(i >> 1) % 5], 0.35 + on * 0.65);
+    }
+  for (const p of T.pads) {
+    const q = T.on(p.s + ((t * 26) % p.long));
+    if (close(q.x, q.z, 200))
+      for (const e of [-1, 1])
+        glow(q.x - Math.cos(q.th) * e * 3.8, 0.5, q.z + Math.sin(q.th) * e * 3.8, 0.7, [1, 0.9, 0.35], 0.9);
+  }
+  // motes of glitter in the air round the camera; each has its own place in the world and comes round again
+  const E = 46;
+  for (let i = 0; i < 46; i++) {
+    const wrap = (v, c) => c + ((((v - c) % E) + E * 1.5) % E) - E / 2;
+    const x = wrap(i * 17.3 + Math.sin(t * 0.4 + i) * 2, me.x + Math.sin(me.th) * 16);
+    const z = wrap(i * 29.7 + Math.cos(t * 0.3 + i * 2) * 2, me.z + Math.cos(me.th) * 16);
+    const w = Math.max(0, Math.sin(t * 3 + i * 1.9)) ** 6;
+    if (w > 0.05) glow(x, 1 + ((i * 7.1) % 9), z, 0.06 + 0.16 * w, i % 3 ? [1, 0.93, 0.7] : RAINBOW[i % 5], w * 0.9);
+  }
 }
 /** A point of the car: sideways, up and along, in its own metres. */
 const spot = (p, x, y, z) => [
@@ -336,6 +431,8 @@ function drawPicker(dt) {
 export function draw(dt, cam = G.tv) {
   R.time = G.t;
   R.rush = 0;
+  R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.6 : 1) : 0;
+  R.focus = 0.36;
   env.land = false;
   if (G.mode === "menu") {
     R.cold = 0;
@@ -432,9 +529,18 @@ export function draw(dt, cam = G.tv) {
   ROADSIDE.look(race, race.t - G.dt + G.acc, dt);
   SCENERY.look(race, me, dt || 0);
   ROADSIDE.blobs();
-  for (const p of P) blob(p.m, { x: p.x, z: p.z, yaw: p.yaw, alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8) });
+  for (const p of P)
+    if (p.y < 12)
+      blob(p.m, {
+        x: p.x,
+        z: p.z,
+        yaw: p.yaw,
+        pitch: p.c.air > 0 ? 0 : p.tilt,
+        alpha: clamp(0.8 - p.y * 0.5, 0.12, 0.8),
+      });
   R.shadows(true);
-  for (const p of P) if (p.dist < 120) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.6, both: true });
+  for (const p of P)
+    if (p.dist < 120 && Math.abs(p.tilt) < 0.12) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.6, both: true });
   scene.shadows();
   THINGS.shadows(race, hazards);
   FXS.shadows(cars, hazards);
@@ -442,6 +548,7 @@ export function draw(dt, cam = G.tv) {
   ROADSIDE.shadows();
   R.shadows(false);
   SCENERY.draw();
+  if (T.high) toyLights(race, me);
   THINGS.lying(race, hazards);
   for (const p of P) drawCarModel(R, p.m, p);
   FXS.solids(cars, hazards, minis);

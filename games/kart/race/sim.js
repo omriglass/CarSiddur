@@ -199,7 +199,7 @@ export function statsOf(spec, track, F) {
 /** The one button: a press is a jump; kept down in a turn it becomes a drift, which ends on release, with a push if it was long enough. */
 function button(c, input, F, dt, ev) {
   const down = !!input.drift;
-  if (down && !c.held && c.hop <= 0 && c.hit <= 0) {
+  if (down && !c.held && c.hop <= 0 && c.hit <= 0 && !(c.air > 0.3)) {
     c.hop = F.hop;
     ev.push("hop");
   }
@@ -284,7 +284,7 @@ function touch(track, x, z, r, hit) {
 
 /** Everything that can stop a car where it is now: things that stand there, the island of a roundabout, and the edge of a town road. */
 function obstacles(c, q, track, F, dt, ev) {
-  const low = c.hop <= 0 && !(c.alt > 0.8);
+  const low = c.hop <= 0 && !(c.alt > 0.8) && !(c.air > 1.5);
   const body = c.spec.size[1] / 2 + 0.25;
   const nose = c.spec.size[0] * 0.3;
   if (low || c.alt < 3)
@@ -331,9 +331,48 @@ function goBack(c, track, ev) {
     i: track.idx(at.s),
     soft: 0,
   });
+  Object.assign(c, { air: 0, up: 0, road: undefined });
   Object.assign(c, { drift: 0, level: 0, charge: 0, boost: 0, kx: 0, kz: 0, stuck: 0, still: 0, lost: 0, rug: false });
   c.safe = Math.max(c.safe, 1.6);
   ev.push("back");
+}
+
+const WEIGHT = 75; // how fast a toy falls
+/** On a track that goes up and down: a car leaves the road where the road falls away faster than it does, and in the loop the track holds it. */
+function fly(c, track, F, dt, ev) {
+  const road = track.high(c.s);
+  const was = c.road ?? road;
+  c.road = road;
+  if (track.inLoop(c.s)) {
+    const p = track.at(c.s);
+    c.v = Math.max(c.v, 33);
+    c.th += angDiff(p.th, c.th) * Math.min(1, dt * 14);
+    c.mv = c.th;
+    Object.assign(c, { air: 0, up: 0, drift: 0, hop: 0, looped: true });
+    return;
+  }
+  if (c.looped) {
+    c.looped = false;
+    ev.push("looped");
+  }
+  const rise = (road - was) / dt;
+  if (Math.abs(road - was) > 4 && road > was) return; // put somewhere else, not driven there
+  if (!(c.air > 0)) {
+    // still on the road, unless it drops away under the wheels
+    c.up = Math.min(c.up ?? 0, 60) - WEIGHT * dt;
+    if (rise >= c.up - 1.5) {
+      c.up = Math.max(rise, 0);
+      return;
+    }
+    c.air = 0.001;
+    c.flown = 0;
+  } else c.up -= WEIGHT * dt;
+  c.flown += dt;
+  c.air += c.up * dt - (road - was);
+  if (c.air > 0) return;
+  c.air = 0;
+  c.up = 0;
+  if (c.flown > 0.35) ev.push("touch");
 }
 
 /** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool }. Returns event names for sound and effects. */
@@ -347,6 +386,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
   drive(c, input, K, F, dt);
+  if (track.high) fly(c, track, F, dt, ev);
 
   c.x += (Math.sin(c.mv) * c.v + c.kx) * dt;
   c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading

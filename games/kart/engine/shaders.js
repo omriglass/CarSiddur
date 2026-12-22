@@ -170,10 +170,13 @@ export const RAYS =
 export const GRADE =
   PRE +
   `
-varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold; uniform vec3 uHole;
+varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold; uniform vec3 uHole; uniform vec2 uTilt;
 void main(){
   vec2 u = vP * 0.5 + 0.5; if (uHole.z > 0.0) { vec2 w = (u - uHole.xy) * vec2(uAsp, 1.0); float e = length(w) / uHole.z, k = smoothstep(5.0, 1.0, e) * 0.55 / max(e, 0.7), a = k * 1.1; w = mat2(cos(a), sin(a), -sin(a), cos(a)) * w * (1.0 - k); u = clamp(uHole.xy + w / vec2(uAsp, 1.0), 0.002, 0.998); } // a black hole bends the picture round it
   vec2 q = u - vec2(0.5, 0.46); float r = length(q * vec2(uAsp, 1.0)); vec3 c = texture2D(uS, u).rgb;
+  if (uTilt.x > 0.0) { float far = abs(u.y - uTilt.y), k = smoothstep(0.13, 0.62, far) * uTilt.x; // tilt-shift: only a band across the picture is sharp, as when one looks at something tiny from close by
+    if (k > 0.01) { vec3 m = c; float a = 0.0, w = 1.0; for (int i = 1; i < 14; i++) { a += 2.39996; float d = sqrt(float(i) / 13.0); vec3 t = texture2D(uS, clamp(u + vec2(cos(a) / uAsp, sin(a)) * d * k * 0.02, 0.001, 0.999)).rgb; float g = 1.0 + dot(t, vec3(1.2)); m += t * g; w += g; } c = mix(c, m / w, smoothstep(0.0, 0.12, k)); }
+    c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + 0.2 * min(1.0, uTilt.x)); }
   if (uRush > 0.01) { float k = uRush * 0.75 * smoothstep(0.34, 1.0, r); vec3 m = c; float j = fract(sin(dot(u, vec2(12.9898, 78.233)) + uT) * 43758.5); for (int i = 0; i < 7; i++) m += texture2D(uS, u - q * k * 0.15 * (float(i) + j) / 7.0).rgb; c = mix(c, m / 8.0, smoothstep(0.0, 0.05, k)); }
   if (uBloom > 0.5) { c += texture2D(uB, u).rgb * 0.26; c += texture2D(uL, u).rgb * vec3(1.0, 0.78, 0.5) * uRay; }
   vec3 high = max(c - 0.78, 0.0); c = min(c, 0.78) + high / (1.0 + 2.6 * high); // bright places keep their colour instead of burning out

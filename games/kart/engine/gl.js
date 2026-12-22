@@ -444,7 +444,8 @@ export function createRenderer(canvas, photos, post = true) {
     };
   };
   /** How high the ground is at a place, as the shader sees it. */
-  R.groundAt = (x, z) => (L ? baseAt(x, z) + bankAt(x, z) : 0);
+  R.groundAt = (x, z) => (R.lift ? R.lift(x, z) : L ? baseAt(x, z) + bankAt(x, z) : 0);
+  R.lift = null; // on a toy track: the height of the road at a place, asked for everything that has a place of its own
   const bankAt = (x, z) => {
     const { bank: k, bankBox: q } = L,
       u = (x - q[0]) * q[2] * k.nx - 0.5,
@@ -471,7 +472,7 @@ export function createRenderer(canvas, photos, post = true) {
       o = j * g.nx + i;
     return (g.h[o] * (1 - a) + g.h[o + 1] * a) * (1 - b) + (g.h[o + g.nx] * (1 - a) + g.h[o + g.nx + 1] * a) * b;
   };
-  const rise = (x, z) => (V.land ? R.groundAt(x, z) : 0);
+  const rise = (x, z) => (V.land || R.lift ? R.groundAt(x, z) : 0);
   /** textured quad mesh facing +z (uv 0..1) */
   R.quadMesh = (w, h) => {
     const mb = new MB();
@@ -516,8 +517,8 @@ export function createRenderer(canvas, photos, post = true) {
     V.land = !!(L && e.land);
     const { fov } = cam,
       lift = (p) => [p[0], p[1] + rise(p[0], p[2]), p[2]],
-      pos = lift(cam.pos),
-      target = lift(cam.target),
+      pos = cam.free ? cam.pos : lift(cam.pos), // free: its height is already the height above everything
+      target = cam.free ? cam.target : lift(cam.target),
       asp = R.width / R.height,
       f = norm(sub(target, pos)),
       x = norm(cross(f, [0, 1, 0])),
@@ -548,7 +549,7 @@ export function createRenderer(canvas, photos, post = true) {
       -dot(z, pos),
       1,
     ]);
-    V.proj = persp(fov, asp, 0.5, 1100);
+    V.proj = persp(fov, asp, 0.5, e.deep || 1100);
     V.frame++;
     V.flip = 1;
     cur = null;
@@ -592,6 +593,8 @@ export function createRenderer(canvas, photos, post = true) {
     if (!on) gl.clear(gl.DEPTH_BUFFER_BIT);
   };
   /** Flat shadows drawn between the two calls never darken the same spot twice. */
+  R.tilt = 0; // how strongly everything above and below R.focus (0 = bottom … 1) goes out of focus: the look of a miniature
+  R.focus = 0.4;
   R.shadows = (on) => {
     if (on) {
       gl.enable(gl.STENCIL_TEST);
@@ -660,6 +663,7 @@ export function createRenderer(canvas, photos, post = true) {
       gl.uniform1f(U.uAsp, R.asp);
       gl.uniform1f(U.uCold, R.cold);
       gl.uniform3fv(U.uHole, R.hole || [0, 0, 0]);
+      gl.uniform2f(U.uTilt, big ? R.tilt : 0, R.focus);
     });
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -806,7 +810,9 @@ export function createRenderer(canvas, photos, post = true) {
         gl.vertexAttribPointer(i, size, type, normalized, BYTES, offset);
       });
     }
-    gl.uniform3f(U.uOff, o.x || 0, o.y || 0, o.z || 0);
+    // ref = the place whose height counts, for a thing made of several parts
+    const up = R.lift && !o.loose && o.x !== undefined ? (o.ref ? R.lift(o.ref[0], o.ref[1]) : R.lift(o.x, o.z)) : 0;
+    gl.uniform3f(U.uOff, o.x || 0, (o.y || 0) + up, o.z || 0);
     gl.uniform3f(U.uScale, o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
     gl.uniform1f(U.uYaw, o.yaw || 0);
     gl.uniform1f(U.uRoll, o.roll || 0);
@@ -815,7 +821,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform3f(U.uTint, t[0], t[1], t[2]);
     gl.uniform1f(U.uAlpha, o.alpha ?? 1);
     gl.uniform1f(U.uDirt, o.dirt || 0);
-    gl.uniform1f(U.uGround, o.ground || 0);
+    gl.uniform1f(U.uGround, (o.ground || 0) + up);
     gl.uniform1f(U.uFogF, o.haze || env.far);
     gl.uniform1f(U.uHalf, o.half || env.half || 8);
     gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);

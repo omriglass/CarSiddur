@@ -520,14 +520,29 @@ export function drawCarModel(R, M, o) {
     c = Math.cos(yaw),
     n = Math.sin(yaw),
     cr = Math.cos(roll),
-    sr = Math.sin(roll);
-  const at = (x, y, z) => {
+    sr = Math.sin(roll),
+    tilt = o.tilt || 0, // the slope it stands on: nose down
+    ct = Math.cos(tilt),
+    st = Math.sin(tilt),
+    ref = o.ref;
+  const at = (x, y0, z0) => {
+    const y = y0 * ct - z0 * st,
+      z = y0 * st + z0 * ct;
     const u = x * cr - y * sr,
       v = x * sr + y * cr;
     return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s };
   };
   // the body leans and dives on its springs, the wheels stay on the road
-  const base = { x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw, roll: roll + (o.lean || 0), pitch: o.dive || 0, s },
+  const base = {
+      x: o.x || 0,
+      y: o.y || 0,
+      z: o.z || 0,
+      yaw,
+      roll: roll + (o.lean || 0),
+      pitch: tilt + (o.dive || 0),
+      s,
+      ref,
+    },
     tint = rgb(o.color);
   if (o.door > 0 && M.door) {
     // the tailgate swings up; the glass roof lifts a little and slides back
@@ -539,7 +554,7 @@ export function drawCarModel(R, M, o) {
       l = {
         ...base,
         ...at(x, y + up * 0.075, z - go * D.slide),
-        pitch: D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035,
+        pitch: tilt + (D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035),
       };
     R.draw(D.body, { ...base, paint: M.paint, tint, gloss: 1, dirt: o.dirt });
     R.draw(D.inner, { ...base, gloss: 0 });
@@ -556,18 +571,27 @@ export function drawCarModel(R, M, o) {
         ...at(e * (M.spec.track / 2), w.r, z),
         s,
         yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45),
-        pitch: o.spin || 0,
+        pitch: tilt + (o.spin || 0),
+        ref,
         paint: M.paint,
         gloss: 0.4,
       });
   });
   if (!o.plain)
     for (const [y, z, turn] of M.plates)
-      R.draw(M.plate, { ...at(0, y, z), s, yaw: yaw + turn, paint: M.name, gloss: 0.2 });
+      R.draw(M.plate, {
+        ...at(0, y, z),
+        s,
+        ref,
+        pitch: Math.cos(turn) * tilt,
+        yaw: yaw + turn,
+        paint: M.name,
+        gloss: 0.2,
+      });
   if (o.flag) {
     // on the left rear window, blown a little outwards so that it shows from behind
     const p = at(...M.flagAt),
-      f = { ...p, s: s * 1.45, roll: roll - 0.12 },
+      f = { ...p, s: s * 1.45, roll: roll - 0.12, pitch: tilt, ref },
       c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
     R.draw(M.pole, { ...f, yaw });
     R.draw(M.cloth, { ...c, paint: o.flag.tex, tint: rgb(o.flag.color) });

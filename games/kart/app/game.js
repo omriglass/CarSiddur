@@ -3,6 +3,7 @@ import { createRenderer, loadPhotos, rgb } from "../engine/gl.js";
 import { TRACKS, buildTrack, roadOf } from "../race/track.js";
 import { ROADS } from "../maps/index.js";
 import { buildLand } from "../world/land.js";
+import { buildToy } from "../world/toy.js";
 import { CARS, FEEL, DT } from "../race/sim.js";
 import { buildWorld, buildBits } from "../world/circuit.js";
 import { buildCarModel } from "../engine/carkit.js";
@@ -29,6 +30,13 @@ export const T = buildTrack(TRACKS.mat1),
       laps: TRACKS.mat1.laps,
       length: Math.round(T.len),
       line: TRACKS.mat1.pts.flat(),
+    },
+    {
+      id: "toy",
+      name: TRACKS.toy.name,
+      laps: TRACKS.toy.laps,
+      length: 2700,
+      line: TRACKS.toy.pts.flat().map(Math.round),
     },
     ...ROADS,
   ];
@@ -109,16 +117,17 @@ export async function useTrack(id) {
   let done;
   loading = new Promise((r) => (done = r));
   try {
-    const def = id === "mat1" ? TRACKS.mat1 : roadOf((await import(`../maps/${id}.js`)).default);
+    const def = TRACKS[id] || roadOf((await import(`../maps/${id}.js`)).default);
     await new Promise((r) => setTimeout(r, 30));
     land?.free();
     land = null;
-    const laps = { home: undefined };
-    Object.assign(T, laps, buildTrack(def));
+    Object.assign(T, { home: undefined }, buildTrack(def));
     if (id === "mat1") world.stand();
+    else if (def.toy) land = buildToy(R, T, photos, world.tex);
     else land = buildLand(R, T, photos, world.tex);
     trackId = id;
     env.half = def.half;
+    Object.assign(env, def.toy ? { far: 1500, deep: 3200 } : { far: 560, deep: 1100 });
     G.onTrack?.(); // the little map measures itself again
   } finally {
     loading = null;

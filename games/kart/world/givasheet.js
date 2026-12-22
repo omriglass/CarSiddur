@@ -28,6 +28,10 @@ export const CELL = {
   ac: [768, 512, 128, 128],
   shut: [896, 512, 128, 128],
   brick: [256, 640, 256, 128],
+  tile: [512, 640, 128, 128],
+  cloth: [640, 640, 128, 128],
+  track: [768, 640, 128, 128],
+  arrow: [896, 640, 128, 128],
   clay: [1280, 512, 384, 256],
   court: [1664, 512, 384, 256],
 };
@@ -45,6 +49,7 @@ export const NAMES = {
   kovner: ["מרכז אבא קובנר", "#333a4d"],
   yaari: ["יד יערי", "#f0ebe0"],
   mechina: ["מכינת חביבה רייק", "#2a4f8f"],
+  toy: ["המרוץ הקטן של נבו", "#ffffff"],
 };
 Object.keys(NAMES).forEach((k, i) => (CELL["name:" + k] = [(i % 4) * 512, 768 + (i >> 2) * 64, 512, 64]));
 
@@ -333,6 +338,54 @@ export function givaSheet(photos) {
         g.fillStyle = `rgb(${v},${v * 0.93},${v * 0.76})`;
         g.fillRect(x + 1, y + 1, 30, 14);
       }
+  });
+  // inside the houses, and the orange track of the toy cars
+  on("tile", (w, h) => {
+    base("#ddd2bd", w, h, 160, 0.05);
+    g.strokeStyle = "rgba(120,105,85,.5)";
+    g.lineWidth = 2;
+    for (const k of [0, w / 2, w]) {
+      g.beginPath();
+      g.moveTo(k, 0);
+      g.lineTo(k, h);
+      g.moveTo(0, k);
+      g.lineTo(w, k);
+      g.stroke();
+    }
+    g.fillStyle = "rgba(255,255,255,.16)";
+    g.fillRect(4, 4, w / 2 - 8, h / 2 - 8);
+  });
+  on("cloth", (w, h) => {
+    base("#f4f2ee", w, h, 300, 0.05);
+    for (let i = 0; i < w; i += 4) {
+      g.fillStyle = "rgba(0,0,0,.05)";
+      g.fillRect(i, 0, 1.5, h);
+      g.fillRect(0, i, w, 1.5);
+    }
+  });
+  on("track", (w, h) => {
+    g.fillStyle = fall(0, 0, w, 0, "#e86a10", "#ff8a22", "#ff9430", "#ff8a22", "#e86a10");
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "rgba(255,255,255,.22)";
+    g.fillRect(w * 0.3, 0, 3, h);
+    g.fillRect(w * 0.68, 0, 3, h);
+    g.fillStyle = "rgba(120,40,0,.35)";
+    g.fillRect(0, h - 3, w, 3);
+  });
+  on("arrow", (w, h) => {
+    g.fillStyle = "#1d2a6b";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#ffe14a";
+    for (const y of [0, h / 2]) {
+      g.beginPath();
+      g.moveTo(w * 0.12, y + h * 0.44);
+      g.lineTo(w / 2, y + h * 0.08);
+      g.lineTo(w * 0.88, y + h * 0.44);
+      g.lineTo(w * 0.88, y + h * 0.26);
+      g.lineTo(w / 2, y - h * 0.1);
+      g.lineTo(w * 0.12, y + h * 0.26);
+      g.fill();
+    }
   });
   // the reliefs on the front of the Golan hall: people of clay shoulder to shoulder, and plates of red and black clay
   on("clay", (w, h) => {

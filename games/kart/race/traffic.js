@@ -61,7 +61,7 @@ export function straights(T, least = 230) {
 /** The traffic of one race. rows = where the crates stand, so that roadworks do not bury them. */
 export function planTraffic(T, seed, rows = []) {
   const plan = { list: [], works: null, rounds: [] };
-  if (!T.open) return plan;
+  if (!T.open || T.def.calm) return plan;
   const r = rng(seed ^ 0x51ed),
     S = straights(T),
     K = TRAFFIC,

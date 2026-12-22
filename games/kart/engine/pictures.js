@@ -12,7 +12,16 @@ const canvas = (w, h) => {
 const FONT = '"Noto Sans Hebrew","Arial Hebrew","Heebo",Arial,sans-serif';
 
 /** Where each tree stands in img/trees.webp, in quarters: [column, row of the front-lit picture]; the back-lit one is a quarter lower. */
-export const TREES = { euca: [0, 0], acacia: [1, 0], cypress: [2, 0], oak: [3, 0], bush: [0, 2], shady: [1, 2], pine: [2, 2], palm: [3, 2] };
+export const TREES = {
+  euca: [0, 0],
+  acacia: [1, 0],
+  cypress: [2, 0],
+  oak: [3, 0],
+  bush: [0, 2],
+  shady: [1, 2],
+  pine: [2, 2],
+  palm: [3, 2],
+};
 
 /** Walls, roofs and other surfaces on one 1024² sheet. Regions are [x, y, w, h] in pixels. */
 export const SURF = {
