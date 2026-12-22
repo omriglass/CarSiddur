@@ -34,6 +34,7 @@ for (const [id, def] of Object.entries(ALL)) {
     for (const q of T.pts) {
       const a = Math.abs(p.s - q.s),
         along = T.open ? a : Math.min(a, T.len - a);
+      if (T.high && Math.abs(T.high(p.s) - T.high(q.s)) > 14) continue; // a bridge over itself
       if (along > room * 4) minGap = Math.min(minGap, Math.hypot(p.x - q.x, p.z - q.z));
     }
   }

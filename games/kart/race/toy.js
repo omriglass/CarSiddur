@@ -12,6 +12,16 @@ export const fromToy = (x, z) => [MIDDLE[0] - x / TOY, MIDDLE[1] - z / TOY];
 const plan = Object.fromEntries(NEVO.houses.map((h) => [h.id, planOf(h)]));
 const FLOOR = 0.37; // of the houses here, over the ground
 // [house or "", x, y, height, what the road is from here on, mark]: g = grass, e = earth and walks, f = a floor, d = a deck, o = the orange track
+/** One turn and a half to the right, from heading north on the western side to heading south on the eastern one, inwards and up. */
+function spiral([x, z], r0, r1, y0, y1) {
+  const n = 12;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = i / n;
+    const a = Math.PI + u * Math.PI * 3;
+    const r = r0 + (r1 - r0) * u;
+    return ["", x + Math.cos(a) * r, z + Math.sin(a) * r, y0 + (y1 - y0) * u, "v", ...(i ? [] : ["glass"])];
+  });
+}
 const WAY = [
   ["", 298.85, 66.2, 0.32, "g", "start"],
   ["", 298.2, 63.4, 0.32, "g"],
@@ -59,15 +69,13 @@ const WAY = [
   ["", 284.15, 42.7, 1.08, "o"],
   ["", 285.2, 40.4, 1.68, "o"],
   ["", 285.65, 38, 2.28, "o"],
-  ["", 285.55, 35.6, 2.86, "o"],
-  ["", 285.9, 33.4, 3.35, "o"],
-  ["", 287.4, 31.9, 3.66, "o"],
-  ["", 289.6, 31.7, 3.84, "o"],
-  ["", 291.5, 33.4, 3.86, "o"],
-  ["", 292.4, 35.4, 4.16, "o"],
-  ["", 293.3, 37.9, 4.22, "o"],
-  ["", 294.4, 40.4, 4.32, "o"],
-  ["", 296.4, 43.3, 4.26, "o"],
+  ["", 285.4, 35.6, 2.86, "o"],
+  // a spiral of glass over the roofs: all the way round, with the whole of Givat Haviva below
+  ...spiral([288.15, 33.2], 2.75, 1.6, 3.4, 8.5),
+  ["", 290.2, 35, 8.25, "v"],
+  ["", 291.2, 37.2, 7.3, "o", "slide"],
+  ["", 293.2, 40, 5.85, "o"],
+  ["", 296.3, 43.2, 4.45, "o"],
   ["", 297.65, 45.3, 3.8, "o"],
   ["", 298.8, 47.4, 3.68, "o", "launch"],
   ["", 299.6, 49.4, 4.1, "o", "edge"],
@@ -177,11 +185,15 @@ export function makeToy(T, cum) {
     };
   };
 
+  T.glass = { a: S("glass"), b: S("slide") };
+  T.leap = { a: edge - 4, b: landing + 14 }; // the jump that is filmed from the side
+
   // orange strips with arrows: whoever drives over one is thrown on
   T.pads = [
     { s: S("loop") - 17, long: 9 },
     { s: S("climb") + 6, long: 9 },
     { s: S("climb") + 120, long: 9 },
+    { s: S("slide") + 8, long: 9 },
     { s: S("launch") - 6, long: 10 },
     { s: at(3) - 10, long: 9 },
   ];
@@ -209,12 +221,15 @@ export function makeToy(T, cum) {
         if (!near.has(k)) near.set(k, []);
         near.get(k).push(i);
       }
+  for (const p of T.pts) p.y = T.high(p.s);
+  T.eye = 0;
   T.lift = (x, z) => {
     let best = null;
     let d = 30 * 30;
     for (const i of near.get(key(x, z)) || []) {
       const p = T.pts[i];
-      const q = (p.x - x) ** 2 + (p.z - z) ** 2;
+      // where the spiral passes over itself: the storey on which the camera is
+      const q = (p.x - x) ** 2 + (p.z - z) ** 2 + (Math.abs(p.y - T.eye) > 14 ? 150 : 0);
       if (q < d) [d, best] = [q, p];
     }
     return best ? T.high(best.s + (x - best.x) * best.tx + (z - best.z) * best.tz) : 0;

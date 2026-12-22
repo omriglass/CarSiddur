@@ -634,12 +634,17 @@ too many words; the roundabout sign confuses. This overrules the "weightier" dec
 13–15; a tilt-shift look; sparkles; no traffic. **Decided:** the insides are the real ones, everywhere; mixed track look (orange plastic for ramps, loop and roofs, real floors and
 household fences elsewhere).
 
-- **One lap** (2.7 km of the game = 135 m of the place, about 68 s, two laps): the lawn → the deck of 13 → its living room → out of the side door → up a ramp and through the bedroom
-  window of 12 → under its dining table → the loop in the courtyard → the living room of 9 → a long climb past the old building → over the roofs of 14 and 15 → a jump down to the lawn.
+- **One lap** (3 km of the game = 150 m of the place, about 78 s, two laps): the lawn → the deck of 13 → its living room → out of the side door → up a ramp and through the bedroom
+  window of 12 → under its dining table → the loop in the courtyard → the living room of 9 → a long climb past the old building → **a spiral of glass** above the roofs → a dive onto
+  the roofs of 14 and 15 → the great jump down to the lawn.
 - **Scale 1:20** (`TOY` in `race/toy.js`): a car is 21 cm long, the track 54 cm wide; real doors (80–90 cm) and windows are wide enough. The way is written there in metres of the
   place or of a house's plan. Data: `games/tools/map/toy.mjs` → `places/nevo.js` (whole plans, furniture). Furniture on the way is left out by rule.
 - **Up and down** (new for the rules): `T.high(s)` = height of the road; a car leaves the road where it falls away faster than the car does (`fly` in `sim.js`). In the loop the track
-  holds the car, steering rests. The way never crosses over itself in the plan, so a place on the ground has one height (`T.lift`), which the renderer adds to everything (`R.lift`).
+  holds the car, steering rests. A place on the ground has one height (`T.lift`), which the renderer adds to everything
+  (`R.lift`); where the spiral passes over itself it is the storey the camera is on, and cars on two storeys do not touch.
+- **The vista** (owner: somewhere one should see the Giva, perhaps through glass, all the way round): one turn and a half, up to 8.5 m, with the whole of Givat Haviva at its real distance
+  around it (`buildGiva` at scale 20, drawn only from up high). No crates or cans there, less tilt-shift, more distance to the camera.
+- **The great jump** (owner: scripted, with the camera changing its angle): the camera swings round to the side in the air and comes back behind the car on landing. Nobody has to steer in it.
 - **Fun:** strips that push (`pads`), stars worth a little fuel, glitter behind fast and flying cars, lamps round the loop.
 - **Look** (`world/toy.js`): tilt-shift in the last pass (`R.tilt`, only at effect level 2 and up); blocks, hose, planks and pickets as edges; toys lying about.
 - **No traffic**, and no traffic jam (פקק) out of the crates here (`calm`).

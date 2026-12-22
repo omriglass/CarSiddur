@@ -146,6 +146,9 @@ function layCrates(R) {
   if (T.loop)
     for (const b of R.boxes)
       if (T.inLoop(b.s) || T.inLoop(b.s + 12) || T.inLoop(b.s - 12)) Object.assign(b, T.on(T.loop.b + 34, b.d));
+  if (T.glass)
+    for (const b of R.boxes)
+      if (b.s > T.glass.a - 20 && b.s < T.glass.b + 40) Object.assign(b, T.on(T.glass.a - 60, b.d)); // on the glass one looks at the view
   return rows;
 }
 
@@ -163,7 +166,10 @@ function layCans(R) {
   }
   if (T.loop)
     R.cans = R.cans.filter(
-      (b) => !(b.s > T.loop.a - 24 && b.s < T.loop.b + 12) && !(b.s > T.edge - 10 && b.s < T.edge + 60),
+      (b) =>
+        !(b.s > T.loop.a - 24 && b.s < T.loop.b + 12) &&
+        !(b.s > T.edge - 10 && b.s < T.edge + 60) &&
+        !(b.s > T.glass.a && b.s < T.glass.b + 20),
     );
 }
 
@@ -563,6 +569,7 @@ function pushApart(R) {
       const B = cars[b];
       if (A.inside || B.inside || Math.abs(A.x - B.x) > 5 || Math.abs(A.z - B.z) > 5) continue;
       if (Math.abs(highY(A, F) - highY(B, F)) > 0.8) continue;
+      if (R.T.high && Math.abs(R.T.high(A.s) - R.T.high(B.s)) > 4) continue; // one drives above the other
       const [la, wa] = A.spec.size;
       const [lb, wb] = B.spec.size;
       const ra = wa / 2;

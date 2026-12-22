@@ -97,18 +97,31 @@ function toyCamera(dt, c, K, back, sh) {
   const road = T.high(c.s) + air;
   const loop = T.inLoop(c.s) ? 1 : 0;
   soft("loop", loop, 3.5);
-  const at = soft("yAt", Math.max(road, T.high(c.s - back) + air * 0.8), 9);
-  const to = soft("yTo", T.high(c.s + 9) * 0.5 + T.high(c.s + 3) * 0.5 + air, 8);
-  const far = back + K.loop * 13;
+  // the road ends in the air: before that the camera must not look down to the landing, nor after it back up to the roof
+  const cut = (s) => (c.s <= T.edge ? Math.min(s, T.edge) : Math.max(s, T.edge + 1));
+  const at = soft("yAt", Math.max(road, T.high(cut(c.s - back)) + air * 0.8), 9);
+  const to = soft("yTo", T.high(cut(c.s + 9)) * 0.5 + T.high(cut(c.s + 3)) * 0.5 + air, 8);
+  const onGlass = c.s > T.glass.a && c.s < T.glass.b;
+  soft("view", onGlass ? 1 : 0, 1.6);
+  // the great jump: the camera swings round to the side while the car is in the air, and comes back behind it on the way down
+  soft("film", c.air > 2 && c.s > T.leap.a && c.s < T.leap.b ? 1 : 0, c.air > 2 ? 5 : 3.2);
+  T.eye = T.high(c.s);
+  env.far = lerp(1500, 7000, soft("haze", clamp((T.eye - 45) / 60, 0, 1), 1.5));
+  const swing = K.film * 1.75;
+  const far = back + K.loop * 13 + K.view * 5 + K.film * 9;
   const shake = () => (Math.random() - 0.5) * sh;
   return {
     free: true,
     pos: [
-      c.x - Math.sin(K.a) * far + shake(),
-      at + CAM.height * 0.95 + K.loop * 7 + shake(),
-      c.z - Math.cos(K.a) * far,
+      c.x - Math.sin(K.a + swing) * far + shake(),
+      at + CAM.height * 0.95 + K.loop * 7 + K.view * 6 - K.film * 5 + shake(),
+      c.z - Math.cos(K.a + swing) * far,
     ],
-    target: [c.x + Math.sin(K.a) * CAM.ahead, to + 1.2 + K.loop * 9, c.z + Math.cos(K.a) * CAM.ahead],
+    target: [
+      c.x + Math.sin(K.a) * CAM.ahead * (1 - K.film * 0.8),
+      lerp(to, road, K.film) + 1.2 + K.loop * 9 + K.view * 3,
+      c.z + Math.cos(K.a) * CAM.ahead * (1 - K.film * 0.8),
+    ],
     fov: K.fov,
   };
 }
@@ -162,6 +175,8 @@ function pose(c, i, dt) {
       const goal = c.air > 0 ? clamp(Math.atan2(c.up, Math.max(20, c.v)) * 0.6, -0.5, 0.5) : T.slope(q.s);
       vis.tilt = (vis.tilt || 0) + (goal - (vis.tilt || 0)) * Math.min(1, dt * (c.air > 0 ? 3 : 14));
       tilt = -vis.tilt;
+      const [h, now] = [T.high(q.s), T.high(c.s)]; // between two steps, but never on the other side of the edge
+      place.y += (Math.abs(h - now) > 6 ? now : h) - T.lift(c.x, c.z); // exact also where the road passes over itself
     }
   }
   if (!c.inside && (!R.sees(c.x, c.z) || far > 420 || (far < 4.6 && c !== G.me && i !== G.race.me))) return null; // a car right at the camera would only block the view
@@ -431,7 +446,7 @@ function drawPicker(dt) {
 export function draw(dt, cam = G.tv) {
   R.time = G.t;
   R.rush = 0;
-  R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.6 : 1) : 0;
+  R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.4 : 1 - 0.8 * (G.cam.view || 0)) : 0; // from the glass one is to see far
   R.focus = 0.36;
   env.land = false;
   if (G.mode === "menu") {
@@ -530,9 +545,10 @@ export function draw(dt, cam = G.tv) {
   SCENERY.look(race, me, dt || 0);
   ROADSIDE.blobs();
   for (const p of P)
-    if (p.y < 12)
+    if (!(p.c.air > 0) || p.y < 12)
       blob(p.m, {
         x: p.x,
+        y: T.high && !(p.c.air > 0) && !T.inLoop(p.c.s) ? p.y + 0.045 : 0.045,
         z: p.z,
         yaw: p.yaw,
         pitch: p.c.air > 0 ? 0 : p.tilt,
@@ -548,7 +564,10 @@ export function draw(dt, cam = G.tv) {
   ROADSIDE.shadows();
   R.shadows(false);
   SCENERY.draw();
-  if (T.high) toyLights(race, me);
+  if (T.high) {
+    land.drawGlass();
+    toyLights(race, me);
+  }
   THINGS.lying(race, hazards);
   for (const p of P) drawCarModel(R, p.m, p);
   FXS.solids(cars, hazards, minis);

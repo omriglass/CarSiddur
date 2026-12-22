@@ -13,9 +13,8 @@ const hyp = Math.hypot;
 
 export function buildGiva(c, G) {
   const { R, T, home, nearest, grow, level, shade } = c;
-  const { to } = placeFrame(G);
-
-  const K = makeKit(to);
+  const { to, scale } = c.view || { ...placeFrame(G), scale: 1 }; // c.view: the same place as a model of another size (the toy track sees it from the roofs)
+  const K = makeKit(to, scale);
   const { emit, face, tiled, tri, frame, spin, box, on, text, bar, arc, disc } = K;
   const mean = (L) => [0, 1].map((k) => L.reduce((s, p) => s + p[k], 0) / L.length);
   /** What f draws stands level on the ground of one place; sink = how far the ground falls away under it. */
@@ -1288,48 +1287,49 @@ export function buildGiva(c, G) {
     }
   }
   // the bicycle shed on the wall of house 2
-  stand(G.bikes.at, 0, () => {
-    const [ox, oz] = G.bikes.out;
-    const [w, d] = G.bikes.size;
-    const p = [G.bikes.at[0] + (oz * w) / 2, G.bikes.at[1] - (ox * w) / 2];
-    const q = [G.bikes.at[0] - (oz * w) / 2, G.bikes.at[1] + (ox * w) / 2];
-    let F = frame(p, q);
-    const n = F.n(0, 0, 1);
-    if (n[0] * ox + n[2] * oz < 0) F = frame(q, p);
-    for (const x of [0.05, w - 0.13]) box(F, x, -0.1, d - 0.1, 0.08, 2.05, 0.08, "plain", WOOD);
-    tiled(
-      F(-0.1, 2, d + 0.1),
-      F(w + 0.1, 2, d + 0.1),
-      F(w + 0.1, 2.35, 0),
-      F(-0.1, 2.35, 0),
-      F.n(0, 1, 0.1),
-      "sheet",
-      ZINC,
-      2.4,
-      0,
-    );
-    for (let k = 0; k < 4; k++) {
-      const x = 0.45 + k * 0.62;
-      const col = [
-        [0.75, 0.2, 0.16],
-        [0.16, 0.4, 0.62],
-        [0.2, 0.5, 0.3],
-        [0.85, 0.6, 0.15],
-      ][k];
-      for (const z of [0.45, 1.5])
-        for (let i = 0; i < 8; i++)
-          bar(
-            F(x, 0.34 + Math.sin(i * 0.785) * 0.32, z + Math.cos(i * 0.785) * 0.32),
-            F(x, 0.34 + Math.sin(i * 0.785 + 0.785) * 0.32, z + Math.cos(i * 0.785 + 0.785) * 0.32),
-            0.04,
-            DARK,
-          );
-      bar(F(x, 0.34, 0.45), F(x, 0.85, 0.75), 0.05, col);
-      bar(F(x, 0.85, 0.75), F(x, 0.8, 1.35), 0.05, col);
-      bar(F(x, 0.34, 1.5), F(x, 1, 1.32), 0.05, col);
-      bar(F(x - 0.25, 1, 1.3), F(x + 0.25, 1, 1.3), 0.04, DARK);
-    }
-  });
+  if (G.bikes)
+    stand(G.bikes.at, 0, () => {
+      const [ox, oz] = G.bikes.out;
+      const [w, d] = G.bikes.size;
+      const p = [G.bikes.at[0] + (oz * w) / 2, G.bikes.at[1] - (ox * w) / 2];
+      const q = [G.bikes.at[0] - (oz * w) / 2, G.bikes.at[1] + (ox * w) / 2];
+      let F = frame(p, q);
+      const n = F.n(0, 0, 1);
+      if (n[0] * ox + n[2] * oz < 0) F = frame(q, p);
+      for (const x of [0.05, w - 0.13]) box(F, x, -0.1, d - 0.1, 0.08, 2.05, 0.08, "plain", WOOD);
+      tiled(
+        F(-0.1, 2, d + 0.1),
+        F(w + 0.1, 2, d + 0.1),
+        F(w + 0.1, 2.35, 0),
+        F(-0.1, 2.35, 0),
+        F.n(0, 1, 0.1),
+        "sheet",
+        ZINC,
+        2.4,
+        0,
+      );
+      for (let k = 0; k < 4; k++) {
+        const x = 0.45 + k * 0.62;
+        const col = [
+          [0.75, 0.2, 0.16],
+          [0.16, 0.4, 0.62],
+          [0.2, 0.5, 0.3],
+          [0.85, 0.6, 0.15],
+        ][k];
+        for (const z of [0.45, 1.5])
+          for (let i = 0; i < 8; i++)
+            bar(
+              F(x, 0.34 + Math.sin(i * 0.785) * 0.32, z + Math.cos(i * 0.785) * 0.32),
+              F(x, 0.34 + Math.sin(i * 0.785 + 0.785) * 0.32, z + Math.cos(i * 0.785 + 0.785) * 0.32),
+              0.04,
+              DARK,
+            );
+        bar(F(x, 0.34, 0.45), F(x, 0.85, 0.75), 0.05, col);
+        bar(F(x, 0.85, 0.75), F(x, 0.8, 1.35), 0.05, col);
+        bar(F(x, 0.34, 1.5), F(x, 1, 1.32), 0.05, col);
+        bar(F(x - 0.25, 1, 1.3), F(x + 0.25, 1, 1.3), 0.04, DARK);
+      }
+    });
 
   // ---------- trees: each where it stands, as high as it is ----------
   // which picture: [name, how much larger than the tree itself the picture is, thickness]

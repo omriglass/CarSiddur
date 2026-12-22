@@ -2,9 +2,11 @@
 // passes through are built whole, walls with their openings and the furniture of the rooms; the others only from outside.
 import { MB, MAT } from "../engine/gl.js";
 import { TREES } from "../engine/pictures.js";
+import GIVA from "../places/giva.js";
 import NEVO from "../places/nevo.js";
 import { planOf } from "../race/place.js";
 import { TOY, fromToy, toToy } from "../race/toy.js";
+import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { COLOR, CREAM, STEEL, W, WOOD, dice, makeKit } from "./kit.js";
 import { extra, roofs, skinOf } from "./nevohouse.js";
@@ -38,7 +40,7 @@ const PAINT = {
 
 export function buildToy(R, T, photos, shared) {
   const cells = new Map();
-  const NAMES = ["out", "in", "leaf", "tuft", "field", "flat"];
+  const NAMES = ["out", "in", "leaf", "tuft", "field", "flat", "glass"];
   const cellAt = (x, z) => {
     const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
     if (!cells.has(k))
@@ -584,6 +586,42 @@ export function buildToy(R, T, photos, shared) {
       const mixed = (t) =>
         t <= 0 ? p : t >= 1 ? q : { ...T.on(p.s + (q.s - p.s) * t), s: p.s + (q.s - p.s) * t, rx: p.rx, rz: p.rz };
       const [a, b] = [mixed(k / steps), mixed((k + 1) / steps)];
+      if (kind === "v") {
+        // glass: one sees through it; its edge is a bar of light
+        const w = h + 0.35;
+        const g = cellAt(p.x, p.z).glass;
+        raw(
+          g,
+          [at(a, -w, -0.03), at(a, w, -0.03), at(b, w, -0.03), at(b, -w, -0.03)],
+          N,
+          "glass",
+          i % 4 < 2 ? [0.75, 1.05, 1.2] : [0.6, 0.92, 1.1],
+        );
+        for (const e of [-1, 1]) {
+          const side = [p.rx * e, 0, p.rz * e];
+          raw(
+            g,
+            [at(a, e * w, 0), at(b, e * w, 0), at(b, e * w, 1.6), at(a, e * w, 1.6)],
+            side,
+            "glass",
+            [0.8, 1.1, 1.25],
+          );
+          raw(
+            out,
+            [at(a, e * w, 1.6), at(b, e * w, 1.6), at(b, e * (w - 0.3), 1.6), at(a, e * (w - 0.3), 1.6)],
+            N,
+            "plain",
+            [0.75, 1.1, 1.25],
+          );
+          raw(
+            out,
+            [at(a, e * w, -0.5), at(b, e * w, -0.5), at(b, e * w, 0), at(a, e * w, 0)],
+            side,
+            "plain",
+            [0.75, 1.05, 1.2],
+          );
+        }
+      }
       if (kind === "o" || loop) {
         const w = h + 0.35;
         const O = [0.95, 0.62, 0.5];
@@ -667,6 +705,15 @@ export function buildToy(R, T, photos, shared) {
           }
         }
       }
+    } else if (kind === "v") {
+      // it stands on thin rods of steel
+      if (i % 20 === 5)
+        for (const e of [-1]) {
+          const [x, , z] = at(p, e * (h - 0.2));
+          const [m, n] = fromToy(x, z);
+          K.mb = out;
+          bar([m, covered([m, n]) ? 2.6 : 0, n], [m, T.high(p.s) / H - 0.03, n], 0.035, [0.85, 0.95, 1]);
+        }
     } else
       for (const e of e2) {
         const wall = (o, y, cell, col) => {
@@ -736,7 +783,7 @@ export function buildToy(R, T, photos, shared) {
         }
       }
     // where it runs on a floor or in the grass: a strip of white tape along the middle
-    if (kind !== "o" && i % 4 < 2)
+    if (kind !== "o" && kind !== "v" && i % 4 < 2)
       raw(
         flat,
         [at(p, -0.22, 0.06), at(p, 0.22, 0.06), at(q, 0.22, 0.06), at(q, -0.22, 0.06)],
@@ -809,7 +856,7 @@ export function buildToy(R, T, photos, shared) {
   for (let i = 0, n = 0; i < 220 && n < 46; i++) {
     const p = T.pts[Math.floor(dice(i, 31) * T.N)];
     const kind = T.kind(p.s);
-    if (kind === "o") continue;
+    if (kind === "o" || kind === "v") continue;
     const e = dice(i, 32) < 0.5 ? -1 : 1;
     const q = at(p, e * (h + 4 + dice(i, 33) * 9));
     const o = fromToy(q[0], q[2]);
@@ -841,11 +888,125 @@ export function buildToy(R, T, photos, shared) {
     }
   }
 
+  // ---------- the view from the roofs: the whole of Givat Haviva, at its real distance ----------
+  const WIDE = 2400;
+  const views = new Map();
+  const viewAt = (x, z) => {
+    const k = `${Math.floor(x / WIDE)},${Math.floor(z / WIDE)}`;
+    if (!views.has(k)) {
+      const m = { giva: new MB(), leaf: new MB(), field: new MB() };
+      views.set(k, { x: (Math.floor(x / WIDE) + 0.5) * WIDE, z: (Math.floor(z / WIDE) + 0.5) * WIDE, m });
+    }
+    const { m } = views.get(k);
+    return { ...m, wire: m.giva };
+  };
+  {
+    const ours = ([x, z]) => x > 238 && x < 325 && z > -40 && z < 108; // built above, better
+    const list = (L, n) => Array.from({ length: L.length / n }, (_, i) => L.slice(i * n, i * n + n));
+    const trees = Object.fromEntries(
+      Object.entries(GIVA.trees).map(([k, L]) => [
+        k,
+        list(L, 3)
+          .filter((t) => !ours([t[0] / 10, t[1] / 10]))
+          .flat(),
+      ]),
+    );
+    const walks = GIVA.walks.filter((w) => !ours([w[2], w[3]]));
+    const rest = { ...GIVA, trees, walks, nevo: [], fences: [], lamps: [], utility: [], bikes: null };
+    const grow = (name, x, z, s) => {
+      const [i, j] = TREES[name];
+      const uv = [(i + 0.004) / 4, (j + 0.004) / 4, (i + 0.996) / 4, (j + 0.994) / 4];
+      upright(viewAt(x, z).leaf, x, -1, z, s * H, uv, 0.95);
+    };
+    buildGiva(
+      {
+        R: { groundAt: () => 0 },
+        T,
+        home: viewAt,
+        nearest: () => ({ d: 1e9 }),
+        grow,
+        level: (mb, x, z, f) => f(mb),
+        shade: () => {},
+        ears,
+        sites: [],
+        view: { to: toToy, scale: TOY },
+      },
+      rest,
+    );
+    // the ground out there: dry, green where the lawns are
+    const { x: gx, z: gz, nx, nz, bits } = GIVA.lawns;
+    const B = Uint8Array.from(atob(bits), (q) => q.charCodeAt(0));
+    const green = (x, z) => {
+      let s = 0;
+      for (let a = -2; a <= 2; a++)
+        for (let b = -2; b <= 2; b++) {
+          const [i, j] = [Math.floor((x - gx) / 2) + a, Math.floor((z - gz) / 2) + b];
+          const k = j * nx + i;
+          if (i >= 0 && j >= 0 && i < nx && j < nz && B[k >> 3] & (1 << (k & 7))) s++;
+        }
+      return s / 25;
+    };
+    const patch = (x, z, s) => {
+      const V = [
+        [x, z],
+        [x + s, z],
+        [x + s, z + s],
+        [x, z + s],
+      ].map((p) => {
+        const [X, Z] = toToy(p);
+        const g = green(...p);
+        const t = 0.9 + dice(...p) * 0.2;
+        return {
+          p: [X, -1.4, Z],
+          n: UP,
+          c: [0.58 - 0.24 * g, 0.5 + 0.02 * g, 0.34 - 0.14 * g].map((v) => v * t),
+          u: [0, 0],
+        };
+      });
+      const { field } = viewAt(...toToy([x, z]));
+      for (const k of [0, 1, 2, 0, 2, 3]) field.v.push(V[k]);
+    };
+    const inner = (x, z) => x >= -120 && x < 420 && z >= -300 && z < 240;
+    for (let x = -120; x < 420; x += 10) for (let z = -300; z < 240; z += 10) patch(x, z, 10);
+    for (let x = -780; x < 1080; x += 60) for (let z = -900; z < 840; z += 60) if (!inner(x, z)) patch(x, z, 60);
+    const ROAD = [
+      [246, 12],
+      [180, 28],
+      [96, 44],
+      [81, 32],
+      [70, -6],
+      [61, -45],
+      [43, -77],
+      [4, -71],
+      [-50, -60],
+    ];
+    for (let i = 1; i < ROAD.length; i++) {
+      const F = frame(ROAD[i - 1], ROAD[i]);
+      K.mb = viewAt(...toToy(ROAD[i])).giva;
+      face(
+        F(-1, 0.02, 2.8),
+        F(F.l + 1, 0.02, 2.8),
+        F(F.l + 1, 0.02, -2.8),
+        F(-1, 0.02, -2.8),
+        UP,
+        "concrete",
+        [0.55, 0.55, 0.56],
+      );
+    }
+  }
+
   // ---------- upload ----------
   const tex = R.texture(givaSheet(photos), true);
   let count = 0;
   for (const c of cells.values())
     for (const n of NAMES) {
+      count += c.m[n].v.length;
+      const b = R.upload(c.m[n]);
+      c.m[n].v = null;
+      c.m[n] = b;
+    }
+  for (const c of views.values())
+    for (const n of Object.keys(c.m)) {
       count += c.m[n].v.length;
       const b = R.upload(c.m[n]);
       c.m[n].v = null;
@@ -880,16 +1041,29 @@ export function buildToy(R, T, photos, shared) {
       each("leaf", { mat: MAT.leaf, tex: shared.tree }, 2400);
     },
     draw() {
+      // from the ground the mist hides what is far away, so it is not drawn either
+      const high = R.camPos[1] > 38;
+      for (const c of views.values())
+        if (R.sees(c.x, c.z, WIDE * 0.75) && (high || far(c) < WIDE * 1.3)) {
+          R.draw(c.m.field, { mat: MAT.field, gloss: 0, both: true });
+          if (!high) continue;
+          R.draw(c.m.giva, wall);
+          R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
+        }
       each("field", { mat: MAT.field, gloss: 0, both: true });
       each("flat", wall, 900);
       this.drawTall();
       for (const c of cells.values()) if (seen(c, 520)) drawVerge(R, c.m.tuft, shared.grass);
+    },
+    drawGlass() {
+      each("glass", { ...wall, alpha: 0.34, clear: true }, 900);
     },
     shadows() {
       for (const c of cells.values()) if (seen(c, 460)) R.draw(c.m.out, { mat: MAT.cast, alpha: 0.42, both: true });
     },
     free() {
       for (const c of cells.values()) for (const n of NAMES) R.free(c.m[n]);
+      for (const c of views.values()) for (const n of Object.keys(c.m)) R.free(c.m[n]);
       R.gl.deleteTexture(tex);
       R.lift = null;
     },

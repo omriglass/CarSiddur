@@ -355,6 +355,11 @@ function fly(c, track, F, dt, ev) {
     c.looped = false;
     ev.push("looped");
   }
+  if (c.air > 2 && c.s > track.leap.a && c.s < track.leap.b) {
+    // the great jump is filmed from the side: nobody has to steer in it
+    c.th += angDiff(track.at(c.s).th, c.th) * Math.min(1, dt * 4);
+    c.mv = c.th;
+  }
   const rise = (road - was) / dt;
   if (Math.abs(road - was) > 4 && road > was) return; // put somewhere else, not driven there
   if (!(c.air > 0)) {
@@ -386,7 +391,6 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
   drive(c, input, K, F, dt);
-  if (track.high) fly(c, track, F, dt, ev);
 
   c.x += (Math.sin(c.mv) * c.v + c.kx) * dt;
   c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading
@@ -402,6 +406,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   const move = track.open ? track.flat(q.s) - track.flat(c.s) : wrapped(q.s - c.s, track.len);
   c.s = q.s;
   c.prog += move;
+  if (track.high) fly(c, track, F, dt, ev); // after the car has its new place, so that place and height always belong together
   const outside = q.off !== undefined ? Math.abs(q.off) - q.p.half : Math.abs(q.d) - q.p.half - q.p.ex[q.d > 0 ? 1 : 0];
   c.rug = outside > 0.6 && !(c.alt > 1);
   c.soft = c.alt > 1 ? 0 : clamp((outside - 0.4) / 5, 0, 1); // the verge is firm at first, a field is not

@@ -827,7 +827,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);
     if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
-    if (flat) gl.depthMask(false);
+    if (flat || o.clear) gl.depthMask(false);
     if (o.both || leaf) gl.disable(gl.CULL_FACE);
     if (o.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     if (leaf && post) {
@@ -837,7 +837,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
     R.calls++;
     R.tris += m.count / 3;
-    if (flat) gl.depthMask(true);
+    if (flat || o.clear) gl.depthMask(true);
     if (o.both || leaf) gl.enable(gl.CULL_FACE);
     if (o.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     if (leaf && post) {
