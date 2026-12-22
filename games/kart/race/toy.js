@@ -22,6 +22,7 @@ function spiral([x, z], r0, r1, y0, y1) {
     return ["", x + Math.cos(a) * r, z + Math.sin(a) * r, y0 + (y1 - y0) * u, "v", ...(i ? [] : ["glass"])];
   });
 }
+const TOWER = [288.15, 33.2]; // the middle of the spiral
 const WAY = [
   ["", 298.85, 66.2, 0.32, "g", "start"],
   ["", 298.2, 63.4, 0.32, "g"],
@@ -71,14 +72,15 @@ const WAY = [
   ["", 285.65, 38, 2.28, "o"],
   ["", 285.4, 35.6, 2.86, "o"],
   // a spiral of glass over the roofs: all the way round, with the whole of Givat Haviva below
-  ...spiral([288.15, 33.2], 2.75, 1.6, 3.4, 8.5),
+  ...spiral(TOWER, 2.75, 1.6, 3.4, 8.5),
   ["", 290.2, 35, 8.25, "v"],
   ["", 291.2, 37.2, 7.3, "o", "slide"],
   ["", 293.2, 40, 5.85, "o"],
   ["", 296.3, 43.2, 4.45, "o"],
   ["", 297.65, 45.3, 3.8, "o"],
   ["", 298.8, 47.4, 3.68, "o", "launch"],
-  ["", 299.6, 49.4, 4.1, "o", "edge"],
+  ["", 299.2, 48.4, 3.88, "o"],
+  ["", 299.6, 49.4, 4.42, "o", "edge"], // the ramp of the jump: it bends upwards
   ["", 300.45, 51.7, 2.1, "o"],
   ["", 301.1, 53.6, 1.9, "o"],
   ["", 301.9, 56.4, 1.05, "o"],
@@ -89,6 +91,20 @@ const WAY = [
   ["", 302.4, 70, 0.32, "g"],
   ["", 301.1, 71, 0.32, "g"],
   ["", 299.8, 69.9, 0.32, "g"],
+];
+// The short cut: from the deck of 13 past the house instead of through it, narrow, up a ramp and through a cardboard box, onto the road to the window of 12.
+const SHORT = [
+  [294.55, 50.4],
+  [293.95, 49.65],
+  [293.2, 48.95],
+  [292.1, 48.3],
+  [290.6, 47.75],
+  [289, 47.2],
+  [287.6, 46.85],
+  [286.4, 46.95],
+  [285.55, 47.55],
+  [285.1, 48.4],
+  [284.9, 49.2],
 ];
 const place = ([house, x, y]) => toToy(house ? plan[house](x, y) : [x, y]);
 const markAt = (name) => WAY.findIndex((w) => w[5] === name);
@@ -102,8 +118,54 @@ export const TOYTRACK = {
   half: 5.4,
   verge: 1.4,
   pts: WAY.map(place),
+  cuts: [{ half: 3.9, verge: 0.4, from: 332, to: 738, line: SHORT.flatMap(toToy) }],
   way: WAY,
 };
+
+const hyp = Math.hypot;
+const CROWN = {
+  pine: 0.36,
+  oak: 0.5,
+  olive: 0.55,
+  eucalyptus: 0.36,
+  cypress: 0.16,
+  shrub: 0.5,
+  jacaranda: 0.5,
+  citrus: 0.5,
+  palm: 0.35,
+}; // half as wide, for each metre of height
+/** The trees of the place. One whose crown would hang into the way, or before the camera over it, stands a little aside or is a little smaller. */
+export function toyTrees(T) {
+  const way = [...T.pts, ...T.cuts.flatMap((C) => C.pts)].map((p) => [...fromToy(p.x, p.z), p.y / TOY]);
+  const half = T.def.half / TOY;
+  const inHouse = (x, z) =>
+    NEVO.houses.some((h) => {
+      const r = (h.rot * Math.PI) / 180;
+      const [dx, dz] = [x - h.at[0], z - h.at[1]];
+      const [a, b] = [dx * Math.cos(r) - dz * Math.sin(r), dx * Math.sin(r) + dz * Math.cos(r)];
+      return h.floors.some(({ rect: f }) => a > f[0] - 0.2 && a < f[2] + 0.2 && b > f[1] - 0.2 && b < f[3] + 0.2);
+    });
+  const clear = (x, z, kind, high) =>
+    way.every(([a, b, y]) => {
+      const d = hyp(a - x, b - z);
+      if (d < half + 0.12 && y < high * 1.05 + 0.1) return false; // the trunk
+      return d > CROWN[kind] * high + half * 0.6 || y > high * 1.05 + 0.05 || y + 0.9 < high * 0.2;
+    });
+  return NEVO.trees.map(([x, z, kind, tall]) => {
+    const high = hyp(x - TOWER[0], z - TOWER[1]) < 3.4 ? Math.min(tall, 2) : tall; // inside the spiral nothing stands before the view
+    if (clear(x, z, kind, high)) return [x, z, kind, high];
+    const best = { cost: 1e9, tree: null };
+    for (let size = 1; size > 0.3; size -= 0.05)
+      for (let off = 0; off <= 3; off += 0.2)
+        for (let a = 0; a < 16; a++) {
+          const cost = off + (1 - size) * 6;
+          const [u, v] = [x + Math.cos((a * Math.PI) / 8) * off, z + Math.sin((a * Math.PI) / 8) * off];
+          if (cost < best.cost && clear(u, v, kind, high * size) && !inHouse(u, v))
+            Object.assign(best, { cost, tree: [u, v, kind, high * size] });
+        }
+    return best.tree;
+  });
+}
 
 /** Monotone curve through [s, y] knots: it never swings over them. */
 function smooth(K) {
@@ -142,11 +204,25 @@ export function makeToy(T, cum) {
   /** Height of the road at s. Between its end in the air and the landing there is the height of the landing: whoever is too slow falls onto it. */
   T.high = (s) => {
     const q = T.wrap(s);
+    if (q > L) return T.cuts[0].high(q);
     return q <= edge ? before(q) : after(Math.max(q, landing));
   };
   T.edge = edge;
+  // the short cut: as high as the road where it leaves it and comes back, and an even slope between
+  for (const C of T.cuts) {
+    const main = (p) =>
+      T.high(T.pts.reduce((a, q) => (hyp(q.x - p.x, q.z - p.z) < hyp(a.x - p.x, a.z - p.z) ? q : a)).s);
+    const free = C.pts.filter((p) => !p.gate);
+    const [u, v] = [free[0].s, free.at(-1).s];
+    const deck = u + (v - u) * 0.3; // level as long as it lies on the deck
+    const K = C.pts.filter((p) => p.gate || p.s === u || p.s === v).map((p) => [p.s, main(p)]);
+    K.push([deck, main(free[0])]);
+    C.high = smooth(K.sort((a, b) => a[0] - b[0]));
+    C.box = { a: deck + 6, b: deck + 34 }; // the cardboard box
+  }
   T.kind = (s) => {
     const q = T.wrap(s);
+    if (q > L) return "o";
     let k = 0;
     while (k < WAY.length - 1 && at(k + 1) <= q) k++;
     return WAY[k][4];
@@ -186,10 +262,13 @@ export function makeToy(T, cum) {
   };
 
   T.glass = { a: S("glass"), b: S("slide") };
-  T.leap = { a: edge - 4, b: landing + 14 }; // the jump that is filmed from the side
+  T.leap = { a: edge - 4, b: landing + 32 }; // the jump that is filmed from the side
 
   // orange strips with arrows: whoever drives over one is thrown on
   T.pads = [
+    // the long way through 13 is the fast one, so that the short cut does not win every race
+    { s: at(markAt("start") + 8) - 4, long: 9 },
+    { s: at(markAt("start") + 14) + 4, long: 9 },
     { s: S("loop") - 17, long: 9 },
     { s: S("climb") + 6, long: 9 },
     { s: S("climb") + 120, long: 9 },
@@ -214,20 +293,20 @@ export function makeToy(T, cum) {
   const CELL = 12;
   const near = new Map();
   const key = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
-  for (let i = 0; i < T.N; i++)
+  const all = [...T.pts, ...T.cuts.flatMap((C) => C.pts)];
+  for (const p of all)
     for (let dx = -2; dx <= 2; dx++)
       for (let dz = -2; dz <= 2; dz++) {
-        const k = key(T.pts[i].x + dx * CELL, T.pts[i].z + dz * CELL);
+        const k = key(p.x + dx * CELL, p.z + dz * CELL);
         if (!near.has(k)) near.set(k, []);
-        near.get(k).push(i);
+        near.get(k).push(p);
       }
-  for (const p of T.pts) p.y = T.high(p.s);
+  for (const p of all) p.y = T.high(p.s);
   T.eye = 0;
   T.lift = (x, z) => {
     let best = null;
     let d = 30 * 30;
-    for (const i of near.get(key(x, z)) || []) {
-      const p = T.pts[i];
+    for (const p of near.get(key(x, z)) || []) {
       // where the spiral passes over itself: the storey on which the camera is
       const q = (p.x - x) ** 2 + (p.z - z) ** 2 + (Math.abs(p.y - T.eye) > 14 ? 150 : 0);
       if (q < d) [d, best] = [q, p];

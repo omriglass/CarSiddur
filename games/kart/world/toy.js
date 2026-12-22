@@ -5,7 +5,7 @@ import { TREES } from "../engine/pictures.js";
 import GIVA from "../places/giva.js";
 import NEVO from "../places/nevo.js";
 import { planOf, within } from "../race/place.js";
-import { TOY, fromToy, toToy } from "../race/toy.js";
+import { TOY, fromToy, toToy, toyTrees } from "../race/toy.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { COLOR, CREAM, STEEL, W, WOOD, dice, makeKit } from "./kit.js";
@@ -51,11 +51,12 @@ export function buildToy(R, T, photos, shared) {
   const H = TOY;
 
   // ---------- where the track is: [distance in metres, its height there in metres] ----------
+  const WAYS = [...T.pts, ...T.cuts.flatMap((C) => C.pts)];
   const track = (p, pad = 0) => {
     const [x, z] = toToy(p);
     let best = null;
     let d = 1e18;
-    for (const q of T.pts) {
+    for (const q of WAYS) {
       const e = (q.x - x) ** 2 + (q.z - z) ** 2;
       if (e < d) [d, best] = [e, q];
     }
@@ -492,8 +493,9 @@ export function buildToy(R, T, photos, shared) {
     const V = [q(-foot, 0, u0, v1), q(1 - foot, 0, u1, v1), q(1 - foot, 1, u1, v0), q(-foot, 1, u0, v0)];
     for (const k of [0, 1, 2, 0, 2, 3]) mb.v.push(V[k]);
   };
-  for (const [x, z, kind, high] of NEVO.trees) {
-    if (track([x, z]).d < HALF + 0.12) continue;
+  for (const tree of toyTrees(T)) {
+    if (!tree) continue;
+    const [x, z, kind, high] = tree;
     const [name, s] = PICTURE[kind];
     const [i, j] = TREES[name];
     const [X, Z] = toToy([x, z]);
@@ -582,20 +584,39 @@ export function buildToy(R, T, photos, shared) {
     for (const k of [0, 1, 2, 0, 2, 3]) mb.v.push({ p: V[k][0], n, c: col, u: [V[k][1], V[k][2]] });
   };
   raw.uv = K.uvOf;
-  const h = T.def.half;
   /** A place on the track: d to the right, y over it. */
   const at = (p, d, y = 0) =>
     T.inLoop(p.s)
       ? (({ x, y: Y, z }) => [x, Y, z])(T.onLoop(p.s, d, y))
       : [p.x + p.rx * d, T.high(p.s) + y, p.z + p.rz * d];
-  const roofAt = (x, z) => {
-    const [a, b] = fromToy(x, z);
-    return a > 286.5 && b < 49.6 && b > 32.2 && covered([a, b]);
+  /** What a support of the track at this place stands on, in metres: the highest roof under the road there, or the ground. */
+  const footAt = ([a, b], road) => {
+    let top = 0;
+    for (const q of NEVO.houses) {
+      const r = (q.rot * Math.PI) / 180;
+      const [dx, dz] = [a - q.at[0], b - q.at[1]];
+      const [x, y] = [dx * Math.cos(r) - dz * Math.sin(r), dx * Math.sin(r) + dz * Math.cos(r)];
+      for (const f of q.roofs) {
+        const [x0, y0, x1, y1] = f.rect;
+        const o = f.overhang ?? 0.45;
+        if (x < x0 - o || x > x1 + o || y < y0 - o || y > y1 + o) continue;
+        const t = roofTop(q, f, x, y);
+        if (t < road) top = Math.max(top, t);
+      }
+    }
+    return top;
   };
   const gapAt = (s) => s > T.edge && s < T.edge + 26;
-  for (let i = 0; i < T.N; i++) {
-    const p = T.pts[i];
-    const q = T.pts[(i + 1) % T.N];
+  const parts = [
+    ...T.pts.map((p, i) => [p, T.pts[(i + 1) % T.N], T.def.half, i]),
+    ...T.cuts.flatMap((C) => C.pts.slice(1).map((q, i) => [C.pts[i], q, C.half, i])),
+  ];
+  const h = T.def.half;
+  for (const [p, q, h, i] of parts) {
+    if (p.within) continue; // the short cut is still a part of the road there
+    /** Where the road and the short cut meet there is no edge between them. */
+    const open = (e) => p.ex[e > 0 ? 1 : 0] > 0;
+    const low = p.cut ? -0.05 : 0;
     const kind = T.kind(p.s + 0.01);
     if (p.s <= T.edge && q.s > T.edge && !gapAt(p.s)) continue;
     const loop = T.inLoop(p.s) || T.inLoop(q.s);
@@ -646,7 +667,13 @@ export function buildToy(R, T, photos, shared) {
       if (kind === "o" || loop) {
         const w = h + 0.35;
         const O = [0.95, 0.62, 0.5];
-        raw(out, [at(a, -w, -0.03), at(a, w, -0.03), at(b, w, -0.03), at(b, -w, -0.03)], N, "track", O);
+        raw(
+          out,
+          [at(a, -w, low - 0.03), at(a, w, low - 0.03), at(b, w, low - 0.03), at(b, -w, low - 0.03)],
+          N,
+          "track",
+          O,
+        );
         raw(
           out,
           [at(a, w, -0.7), at(a, -w, -0.7), at(b, -w, -0.7), at(b, w, -0.7)],
@@ -655,6 +682,7 @@ export function buildToy(R, T, photos, shared) {
           [0.6, 0.5, 0.45],
         );
         for (const e of [-1, 1]) {
+          if (open(e)) continue;
           const side = [p.rx * e, 0, p.rz * e];
           raw(
             out,
@@ -691,9 +719,9 @@ export function buildToy(R, T, photos, shared) {
       // it stands on wooden blocks of all colours, on a roof on short ones
       const y = T.high(p.s);
       if (i % 9 === 4 && y > 5 && !gapAt(p.s)) {
-        const foot = roofAt(p.x, p.z) ? y - 14 : 0;
         for (const e of e2) {
           const [x, , z] = at(p, e * (h - 0.6));
+          const foot = Math.max(0, footAt(fromToy(x, z), y / H) * H - 0.6); // a little into the sheets of the roof
           for (let v = foot, k = i; v < y - 0.8; k++) {
             const t = Math.min(6, y - 0.8 - v);
             const c = BRIGHT[k % 6];
@@ -733,10 +761,16 @@ export function buildToy(R, T, photos, shared) {
           const [x, , z] = at(p, e * (h - 0.2));
           const [m, n] = fromToy(x, z);
           K.mb = out;
-          bar([m, covered([m, n]) ? 2.6 : 0, n], [m, T.high(p.s) / H - 0.03, n], 0.035, [0.85, 0.95, 1]);
+          bar(
+            [m, Math.max(0, footAt([m, n], T.high(p.s) / H) - 0.03), n],
+            [m, T.high(p.s) / H - 0.03, n],
+            0.035,
+            [0.85, 0.95, 1],
+          );
         }
     } else
       for (const e of e2) {
+        if (open(e)) continue;
         const wall = (o, y, cell, col) => {
           for (const s of [1, -1])
             raw(
@@ -816,6 +850,55 @@ export function buildToy(R, T, photos, shared) {
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.5, 0.42, 0.31]);
     if (kind === "e")
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.8, 0.82, 0.84]);
+  }
+  // over the short cut stands a cardboard box without ends, and where it begins an arrow
+  for (const C of T.cuts) {
+    const m = (s) => {
+      const q = T.on(s);
+      return { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th) };
+    };
+    const [w, tall, n] = [C.half + 1.1, 9.5, 8];
+    const CARD = [0.78, 0.58, 0.38];
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [k, k + 1].map((u) => m(C.box.a + ((C.box.b - C.box.a) * u) / n));
+      const mb = cellAt(a.x, a.z).out;
+      const dark = CARD.map((v) => v * 0.7);
+      for (const e of [-1, 1]) {
+        const out = [a.rx * e, 0, a.rz * e];
+        for (const [o, dir, c] of [
+          [w + 0.15, 1, CARD],
+          [w, -1, dark],
+        ])
+          raw(
+            mb,
+            [at(a, e * o, -0.8), at(b, e * o, -0.8), at(b, e * o, tall), at(a, e * o, tall)],
+            out.map((v) => v * dir),
+            "plain",
+            c,
+          );
+        // the flaps stand open at both ends
+        for (const [end, q] of [
+          [0, a],
+          [n - 1, b],
+        ])
+          if (k === end) {
+            const z = end ? 3.4 : -3.4;
+            const far = { ...q, x: q.x + Math.sin(q.th) * z, z: q.z + Math.cos(q.th) * z };
+            raw(
+              mb,
+              [at(q, e * w, 1.4), at(far, e * (w + 2), 1.4), at(far, e * (w + 2), tall), at(q, e * w, tall)],
+              [-Math.sin(q.th) * Math.sign(-z), 0, -Math.cos(q.th) * Math.sign(-z)],
+              "plain",
+              CARD.map((v) => v * 1.08),
+            );
+          }
+      }
+      raw(mb, [at(a, -w, tall + 0.1), at(a, w, tall + 0.1), at(b, w, tall + 0.1), at(b, -w, tall + 0.1)], UP, "plain", CARD.map((v) => v * 1.1)); // prettier-ignore
+      raw(mb, [at(a, -w, tall), at(a, w, tall), at(b, w, tall), at(b, -w, tall)], [0, -1, 0], "plain", dark);
+      raw(mb, [at(a, -0.9, tall + 0.18), at(a, 0.9, tall + 0.18), at(b, 0.9, tall + 0.18), at(b, -0.9, tall + 0.18)], UP, "plain", [0.88, 0.78, 0.55]); // prettier-ignore
+    }
+    const [a, b] = [m(C.gate1 - 14), m(C.gate1 - 5)];
+    raw(cellAt(a.x, a.z).flat, [at(a, -2.6, 0.12), at(a, 2.6, 0.12), at(b, 2.6, 0.12), at(b, -2.6, 0.12)], UP, "arrow", [1.2, 1.2, 1.2]); // prettier-ignore
   }
   // strips that push, the line, and the gate of two crayons
   for (const o of T.pads)
@@ -1127,8 +1210,11 @@ export function buildToy(R, T, photos, shared) {
   return {
     toy: true,
     stand: (() => {
-      const [x, z] = toToy([300.4, 61]);
-      return { x, z, th: Math.atan2(T.at(20).tx, T.at(20).tz) + Math.PI };
+      // on the deck of 14, at its edge over the grass, between two posts of the pergola
+      const P = plans["13-15"];
+      const [x, z] = toToy(P(7.1, -1.1));
+      const [u, v] = toToy(P(7.1, 0));
+      return { x, z, y: 0.3 * TOY, th: Math.atan2(u - x, v - z) + Math.PI }; // the lawn is behind it
     })(),
     box: box2,
     stats: { vertices: count, chunks: cells.size, trees: NEVO.trees.length, byName: {} },

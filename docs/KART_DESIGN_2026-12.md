@@ -639,7 +639,7 @@ household fences elsewhere).
   the roofs of 14 and 15 → the great jump down to the lawn.
 - **Scale 1:20** (`TOY` in `race/toy.js`): a car is 21 cm long, the track 54 cm wide; real doors (80–90 cm) and windows are wide enough. The way is written there in metres of the
   place or of a house's plan. Data: `games/tools/map/toy.mjs` → `places/nevo.js` (whole plans, furniture). Furniture on the way is left out by rule.
-- **Up and down** (new for the rules): `T.high(s)` = height of the road; a car leaves the road where it falls away faster than the car does (`fly` in `sim.js`). In the loop the track
+- **Up and down** (new for the rules): `T.high(s)` = height of the road; a car leaves the road only where it ends in the air (`fly` in `sim.js`). In the loop the track
   holds the car, steering rests. A place on the ground has one height (`T.lift`), which the renderer adds to everything
   (`R.lift`); where the spiral passes over itself it is the storey the camera is on, and cars on two storeys do not touch.
 - **The vista** (owner: somewhere one should see the Giva, perhaps through glass, all the way round): one turn and a half, up to 8.5 m, with the whole of Givat Haviva at its real distance
@@ -654,4 +654,9 @@ household fences elsewhere).
   between the houses: concrete grey.
 - **No traffic**, and no traffic jam (פקק) out of the crates here (`calm`).
 - **Tests:** `node games/kart/race/toy.test.mjs` proves that the way fits through every wall and lies on the roofs, and that all eight cars finish 24 races.
+- **3.3, after the owner's first drive:** the wheels stay on the road down every slope (it was like stairs: the car left the road and landed again at each step); only the great jump lets
+  go, and its ramp bends upwards. On the glass the camera looks across the inside of the bend and leans to that side. The loop is filmed from the side. Trees whose crown hung into the way
+  or before the camera stand aside or are smaller (`toyTrees`; on the climb after house 9 one filled the whole screen). **A short cut:** off the deck of 13 to the left, narrow, through a
+  cardboard box and up to the window of 12 instead of through 13's living room (about 2.7 s a lap; `cuts` now also work on a closed lap and have a height). The podium stands on the deck,
+  at its edge, with the lawn behind it.
 - **Open:** how it feels on a phone; the speed there; the TV's cameras do not know heights yet; whether the balance of the cars matters here (סילביה and טוסיה win more often).

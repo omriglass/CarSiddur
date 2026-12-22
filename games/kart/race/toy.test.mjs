@@ -4,18 +4,19 @@ import NEVO from "../places/nevo.js";
 import { planOf } from "./place.js";
 import { newRace, stepRace } from "./race.js";
 import { newCar } from "./sim.js";
-import { TOY, toToy } from "./toy.js";
+import { TOY, toToy, toyTrees } from "./toy.js";
 import { buildTrack, TRACKS } from "./track.js";
 
 const T = buildTrack(TRACKS.toy);
 const ok = (what) => console.log("  ok", what);
+const WAYS = [...T.pts.map((p) => ({ ...p, half: T.def.half })), ...T.cuts.flatMap((C) => C.pts)];
 const near = (p, low, high) => {
   const [x, z] = toToy(p);
   return (
     Math.min(
-      ...T.pts
-        .filter((q) => T.high(q.s) / TOY > low && T.high(q.s) / TOY < high)
-        .map((q) => Math.hypot(q.x - x, q.z - z)),
+      ...WAYS.filter((q) => T.high(q.s) / TOY > low && T.high(q.s) / TOY < high).map((q) =>
+        Math.hypot(q.x - x, q.z - z),
+      ),
     ) / TOY
   );
 };
@@ -32,8 +33,8 @@ for (const h of NEVO.houses) {
     for (let s = 0; s <= l; s += 0.05) {
       const p = P(w.a[0] + d[0] * s, w.a[1] + d[1] * s);
       const [x, z] = toToy(p);
-      for (const q of T.pts) {
-        if (Math.hypot(q.x - x, q.z - z) > (HALF - 0.02) * TOY) continue;
+      for (const q of WAYS) {
+        if (Math.hypot(q.x - x, q.z - z) > q.half - 0.02 * TOY) continue;
         const y = T.high(q.s) / TOY - h.floor;
         if (y > (w.h || h.high) - 0.1 || y < -0.36) continue;
         const o = w.holes.find((o) => {
@@ -87,7 +88,9 @@ assert.equal(
 );
 ok("over the roofs, never in them");
 
-for (const t of NEVO.trees)
+const trees = toyTrees(T);
+assert(trees.every(Boolean), "a tree found no place");
+for (const t of trees)
   assert(near([t[0], t[1]], -1, 1.5) > HALF + 0.05 || near([t[0], t[1]], 1.5, 9) > HALF, `a tree on the way: ${t}`);
 let steep = 0;
 for (let s = 0; s < T.len; s += 1)
@@ -96,6 +99,8 @@ assert(steep < 0.75, `the steepest place: ${steep.toFixed(2)}`);
 ok(`no steps in the road, the steepest place is ${Math.round(steep * 100)}%`);
 
 let seen = 0;
+let short = 0;
+let hops = 0; // times that a wheel was off the road where the road does not end
 const air = [];
 for (let seed = 1; seed <= 24; seed++) {
   const R = newRace(T, { seed });
@@ -106,6 +111,8 @@ for (let seed = 1; seed <= 24; seed++) {
     assert(!R.hazards.some((h) => h.kind === "tractor"), "and no tractor");
     R.cars.forEach((c, i) => {
       assert(Number.isFinite(c.x + c.z + c.v + (c.air || 0)));
+      if (c.s > T.len) short++;
+      if (c.air > 1 && !(c.s > T.edge && c.s < T.leap.b)) hops++;
       if (c.air > 0 && !flight[i] && Math.abs(c.s - T.edge) < 10) flight[i] = { s: c.s, v: c.v, top: 0, t: 0 };
       if (flight[i]) {
         flight[i].t += 1 / 60;
@@ -129,6 +136,9 @@ console.log(
   `  jump: ${mean("v").toFixed(0)} m/s, ${mean("t").toFixed(2)} s in the air, ${mean("far").toFixed(0)} far; stars ${(seen / 24).toFixed(0)} a race`,
 );
 assert(mean("t") > 0.6, "a jump worth the name");
+assert(hops < 20, `down a slope the cars stay on the road: ${hops}`);
+ok("down every slope the wheels stay on the road");
+assert(short > 1000, "nobody takes the short cut");
 ok("24 races, everyone finishes");
 const c = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
 assert(T.onLoop(T.loop.a + 0.01, 0).y - T.high(T.loop.a) < 0.1 && c.v === 0);

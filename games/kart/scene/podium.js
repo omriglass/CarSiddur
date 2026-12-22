@@ -62,6 +62,8 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
           const p = spot([x, y, z]);
           glow(p[0], p[1], p[2], ...r);
         };
+      const lift = R.lift;
+      if (w?.y) R.lift = () => w.y; // it stands on something: everything of it is so much higher
       S.t += dt;
       const t = S.t,
         ease = 1 - Math.exp(-t * 0.8),
@@ -228,6 +230,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land }) {
       S.pos = cars.map((c) =>
         c.show ? (([x, y, z]) => R.project(x, y, z))(spot([c.x, c.y + c.m.high * size + 0.35, 0])) : null,
       );
+      R.lift = lift;
       return down;
     },
   });

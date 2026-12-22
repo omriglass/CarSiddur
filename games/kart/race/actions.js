@@ -114,7 +114,7 @@ export function makeActions(R) {
     Object.assign(c, { yr: 0, kx: 0, kz: 0, drift: 0, level: 0, charge: 0, cling: null });
   };
   /** The same, m metres on from where it is. */
-  const shift = (c, m, d) => seat(c, c.s + m, d, c.prog + (T.open ? T.gap(c.s, T.wrap(c.s + m)) : m));
+  const shift = (c, m, d) => seat(c, c.s + m, d, c.prog + (T.open || T.cuts.length ? T.gap(c.s, T.wrap(c.s + m)) : m));
   const SPOT = ["x", "z", "th", "mv", "v", "i", "s", "d", "prog", "lap", "lapStart"];
   const spot = (c) => Object.fromEntries(SPOT.map((f) => [f, c[f]]));
   // a car swap in two halves, because the other car may belong to another phone: it answers with the place it leaves, or not at all

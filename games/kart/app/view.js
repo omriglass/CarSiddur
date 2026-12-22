@@ -95,8 +95,7 @@ function toyCamera(dt, c, K, back, sh) {
     (K[k] = K[k] === undefined || Math.abs(K[k] - goal) > 60 ? goal : K[k] + (goal - K[k]) * Math.min(1, dt * stiff));
   const air = highY(c, F) - hopY(c, F);
   const road = T.high(c.s) + air;
-  const loop = T.inLoop(c.s) ? 1 : 0;
-  soft("loop", loop, 3.5);
+  soft("loop", T.inLoop(c.s) ? 1 : 0, 6);
   // the road ends in the air: before that the camera must not look down to the landing, nor after it back up to the roof
   const cut = (s) => (c.s <= T.edge ? Math.min(s, T.edge) : Math.max(s, T.edge + 1));
   const at = soft("yAt", Math.max(road, T.high(cut(c.s - back)) + air * 0.8), 9);
@@ -108,21 +107,39 @@ function toyCamera(dt, c, K, back, sh) {
   T.eye = T.high(c.s);
   env.far = lerp(1500, 7000, soft("haze", clamp((T.eye - 45) / 60, 0, 1), 1.5));
   const swing = K.film * 1.75;
-  const far = back + K.loop * 13 + K.view * 5 + K.film * 9;
+  const far = back + K.view * 5 + K.film * 9;
   const shake = () => (Math.random() - 0.5) * sh;
-  return {
-    free: true,
+  // on the glass one looks across the inside of the bend, over the roofs, with the head a little on that side
+  const look = K.a - K.view * 0.42;
+  const chase = {
     pos: [
       c.x - Math.sin(K.a + swing) * far + shake(),
-      at + CAM.height * 0.95 + K.loop * 7 + K.view * 6 - K.film * 5 + shake(),
+      at + CAM.height * 0.95 + K.view * 6 - K.film * 5 + shake(),
       c.z - Math.cos(K.a + swing) * far,
     ],
     target: [
-      c.x + Math.sin(K.a) * CAM.ahead * (1 - K.film * 0.8),
-      lerp(to, road, K.film) + 1.2 + K.loop * 9 + K.view * 3,
-      c.z + Math.cos(K.a) * CAM.ahead * (1 - K.film * 0.8),
+      c.x + Math.sin(look) * CAM.ahead * (1 - K.film * 0.8),
+      lerp(to, road, K.film) + 1.2 + K.view * 3,
+      c.z + Math.cos(look) * CAM.ahead * (1 - K.film * 0.8),
     ],
+  };
+  // the loop is seen from the side, all of it, while the car goes round
+  const { a, b, r } = T.loop;
+  const mid = T.on((a + b) / 2);
+  const w = K.loop * K.loop * (3 - 2 * K.loop);
+  const mix = (p, q) => p.map((v, i) => lerp(v, q[i], w));
+  const [sx, sz] = [Math.cos(mid.th), -Math.sin(mid.th)];
+  const high = T.high(mid.s) + r;
+  const beside = {
+    pos: [mid.x + sx * 37 - Math.sin(mid.th) * 10, high - 3, mid.z + sz * 37 - Math.cos(mid.th) * 10],
+    target: [mid.x, high - 1, mid.z],
+  };
+  return {
+    free: true,
+    pos: mix(chase.pos, beside.pos),
+    target: mix(chase.target, beside.target),
     fov: K.fov,
+    roll: K.view * -0.1,
   };
 }
 const SIN = Math.sin,

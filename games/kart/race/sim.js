@@ -341,8 +341,10 @@ const WEIGHT = 75; // how fast a toy falls
 /** On a track that goes up and down: a car leaves the road where the road falls away faster than it does, and in the loop the track holds it. */
 function fly(c, track, F, dt, ev) {
   const road = track.high(c.s);
-  const was = c.road ?? road;
+  const moved = Math.abs(c.s - (c.roadAt ?? c.s)) > 4; // by a power, or put back: not driven there, so its old height means nothing
+  const was = moved ? road : (c.road ?? road);
   c.road = road;
+  c.roadAt = c.s;
   if (track.inLoop(c.s)) {
     const p = track.at(c.s);
     c.v = Math.max(c.v, 33);
@@ -361,12 +363,12 @@ function fly(c, track, F, dt, ev) {
     c.mv = c.th;
   }
   const rise = (road - was) / dt;
-  if (Math.abs(road - was) > 4 && road > was) return; // put somewhere else, not driven there
+  if (Math.abs(road - was) > 4 && !(c.s > track.edge && c.s < track.leap.b)) return; // put somewhere else, not driven there
   if (!(c.air > 0)) {
-    // still on the road, unless it drops away under the wheels
-    c.up = Math.min(c.up ?? 0, 60) - WEIGHT * dt;
-    if (rise >= c.up - 1.5) {
-      c.up = Math.max(rise, 0);
+    // the wheels stay on the road, down a slope too; only where it ends in the air does the car fly on, as steeply as the road rose
+    c.up = c.up || 0;
+    if (was + c.up * dt - road < 0.6) {
+      c.up += (clamp(rise, -60, 60) - c.up) * 0.5;
       return;
     }
     c.air = 0.001;
@@ -403,7 +405,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   obstacles(c, q, track, F, dt, ev);
   c.i = q.i;
   c.d = q.d;
-  const move = track.open ? track.flat(q.s) - track.flat(c.s) : wrapped(q.s - c.s, track.len);
+  const move = track.open ? track.flat(q.s) - track.flat(c.s) : wrapped(track.flat(q.s) - track.flat(c.s), track.len);
   c.s = q.s;
   c.prog += move;
   if (track.high) fly(c, track, F, dt, ev); // after the car has its new place, so that place and height always belong together

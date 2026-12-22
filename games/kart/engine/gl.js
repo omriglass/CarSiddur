@@ -521,7 +521,10 @@ export function createRenderer(canvas, photos, post = true) {
       target = cam.free ? cam.target : lift(cam.target),
       asp = R.width / R.height,
       f = norm(sub(target, pos)),
-      x = norm(cross(f, [0, 1, 0])),
+      side = cam.roll || 0, // the head laid on one side
+      x0 = norm(cross(f, [0, 1, 0])),
+      y0 = cross(x0, f),
+      x = x0.map((v, i) => v * Math.cos(side) + y0[i] * Math.sin(side)),
       y = cross(x, f),
       z = [-f[0], -f[1], -f[2]];
     env = { fogSun: e.fog, ...e };

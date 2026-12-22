@@ -221,10 +221,11 @@ export function buildTrack(def, step = 2) {
             l = 1 - r;
           if (D < open2 && !(way > 0 ? C.gate1 : C.gate2)) {
             p.ex[l] = 99;
-            p.wall[l] = 99;
+            p.wall[l] = def.toy ? D + def.half + 0.4 : 99; // on a toy track there is an edge everywhere
+            p.within = D + c.half < def.half; // still all of it on the road itself
             for (const u of [i - 1, i, i + 1])
               if (pts[u]) {
-                pts[u].wall[r] = 99;
+                pts[u].wall[r] = def.toy ? Math.max(pts[u].wall[r], D + c.half + 0.4) : 99;
                 pts[u].ex[r] = Math.max(pts[u].ex[r], D + c.half - def.half);
               }
             p.gate = true;
@@ -282,8 +283,9 @@ export function buildTrack(def, step = 2) {
   T.gap = (a, b) => {
     const A = cutAt(a),
       B = cutAt(b);
-    if (A === B) return b - a;
-    const q = T.flat(b) - T.flat(a),
+    const round = (m) => (open ? m : m - len * Math.round(m / len));
+    if (A === B) return A ? b - a : round(b - a);
+    const q = round(T.flat(b) - T.flat(a)),
       C = A || B,
       s = A ? a : b;
     return s < (C.gate1 || 0) || s > (C.gate2 || 0) ? q : q < 0 ? Math.min(q, -60) : Math.max(q, 60);

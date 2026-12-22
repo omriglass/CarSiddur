@@ -131,7 +131,7 @@ export const near = (c, o, q) =>
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** How far b is ahead of a along the track; on a closed one -len/2 … len/2. */
 export const ahead = (T, a, b) => {
-  if (T.open) return T.gap(a, b);
+  if (T.open || T.cuts.length) return T.gap(a, b);
   const d = (((b - a) % T.len) + T.len) % T.len;
   return d > T.len / 2 ? d - T.len : d;
 };
