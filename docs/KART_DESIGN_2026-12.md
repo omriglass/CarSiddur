@@ -764,3 +764,8 @@ part lit; the car carries over to races with friends, where two may bring the sa
 ## 25. Version 4.4 (2026-12-23): money with friends
 
 Races in a room paid from 4.0 on, but by each phone's own level, so that the last could get more than the one before. Now by the level of the room, twice as much as alone and at least 60 (`FRIENDS` in `app/career.js`).
+
+## 26. Version 4.5 (2026-12-23): bumps no longer close the way
+
+**Owner:** bumps are inevitable among toy cars. Dr. Safra's race (`safra`) needed at most ten bumps to go on, about what the computer driver has on average. Now beating her is enough; up to ten bumps is the
+second star, instead of the first place. A goal that stands in second (`second` in `story/data.js`) is counted in the strip while driving, also with Maxim, everybody and the Sadran.

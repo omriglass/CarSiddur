@@ -221,7 +221,7 @@ export function taleStep(events) {
     taunt(who, pickOne(lines), gap > 0 ? "happy" : pickOne(["angry", "shock"]));
   }
   if (G.n % 12) return;
-  const parts = [q.goal, q.extra].map((k) => standing(k, n, me.t)).filter(Boolean);
+  const parts = [q.goal, q.second, q.extra].map((k) => k && standing(k, n, me.t)).filter(Boolean);
   if (q.goal.kind !== "win" && q.goal.kind !== "time" && q.goal.kind !== "top") {
     const lead = Object.values(o.lead).filter(Boolean).length;
     parts.unshift(q.who.length > 1 ? [`לפניכם ${lead} מתוך ${q.who.length}`, !lead] : [`${lead ? "לפניכם" : "מאחוריכם"}: ${PEOPLE[q.who[0]].name}`, !lead]); // prettier-ignore

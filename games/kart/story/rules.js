@@ -85,8 +85,6 @@ export function met({ kind, n }, f) {
       return f.time <= n;
     case "clean":
       return f.bumps <= n;
-    case "quiet":
-      return f.beaten && f.bumps <= n;
     case "drift":
       return f.drift >= n;
     case "show":
@@ -117,7 +115,7 @@ export const goalsOf = (q) => [goalText(q), q.second?.text || FIRST, q.extra.tex
 /** How the counting stands, for the strip at the top: [text, good, lost] of what can be counted at all, or null. */
 export function standing({ kind, n }, f, clock) {
   const left = (v) => Math.max(0, v);
-  if (kind === "clean" || kind === "quiet") return [`מכות ${f.bumps}/${n}`, f.bumps <= n];
+  if (kind === "clean") return [`מכות ${f.bumps}/${n}`, f.bumps <= n];
   if (kind === "drift" || kind === "show") return [`החלקות ${Math.floor(f.drift)}/${n} שנ׳`, f.drift >= n];
   if (kind === "stars") return [`כוכבים ${f.stars}/${n}`, f.stars >= n];
   if (kind === "nofuel") return [f.fuel ? "נשרף דלק" : "בלי דלק", !f.fuel];

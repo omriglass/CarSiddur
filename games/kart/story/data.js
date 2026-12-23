@@ -1,7 +1,7 @@
 // The story: who races against you, where, for what, and what they have to say about it. Five chapters of three challenges, each a little harder than the one before; app/story.js, story/rules.js
 // plays them. Nobody here is a real person.
 // A challenge: who = the rival (or several), track, night, bots = how many others drive along, level = of the others, rival = { skill, top, wait, rush } of the rival (race.js),
-// goal = { kind, n } for the first star; the second star is always the first place; extra = { kind, n, text } for the third.
+// goal = { kind, n } for the first star; second = the same for the second star, where that is not the first place; extra = { kind, n, text } for the third.
 const G = (kind, n, text) => ({ kind, n, text });
 
 export const PEOPLE = {
@@ -222,7 +222,8 @@ export const CHAPTERS = [
         bots: 5,
         level: "hard",
         rival: { skill: 0.82, top: 1, wait: 0.05, rush: 0.05 }, // prettier-ignore
-        goal: G("quiet", 10, "לנצח אותה, עם עד עשר מכות. ששש."),
+        goal: G("beat"),
+        second: G("clean", 10, "עד עשר מכות בדרך. ששש."),
         extra: G("time", 236, "לסיים תוך 3:56"),
         pay: 1500,
         gift: ["d", "wheat"],
@@ -233,7 +234,7 @@ export const CHAPTERS = [
         ],
         ahead: ["עמוד ראשון. אתם עוד בהקדמה.", "ששש!"],
         behind: ["סימנייה! איבדתי את הסימנייה!", "זה לא היה בתקציר!"],
-        win: "שקט מופתי. הקנס נמחק. ויש פה ספר רכב אחד, משנת הקמת הקיבוץ, שאף אחד עוד לא בא לקחת.",
+        win: "הגעתם לפניי. הקנס נמחק. ויש פה ספר רכב אחד, משנת הקמת הקיבוץ, שאף אחד עוד לא בא לקחת.",
         lose: "רעש. אי־סדר. וגם אוזן של חמור בעמוד שלושים.",
       },
     ],
