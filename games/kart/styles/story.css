@@ -154,6 +154,19 @@
   gap: 2px;
   text-align: center;
 }
+.gList h4 {
+  flex: none;
+  margin: 0;
+  align-self: stretch;
+  writing-mode: vertical-rl;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd48a;
+  border-inline-start: 0;
+  border-right: 2px solid #ffae2b80;
+  padding-right: 3px;
+}
 .gList b {
   font-size: 15px;
   white-space: nowrap;

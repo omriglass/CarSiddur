@@ -682,13 +682,14 @@ function wearing(R, M, mods, color) {
   }
   out.finish = FINISH[mods.f || ""] || 0;
   out.pane = PANES[mods.t || ""];
-  for (const k of ["s", "b", "r", "k", "o"]) if (mods[k]) out.parts.push(M.addons.get(k, mods[k]));
+  for (const k of ["s", "b", "r", "k", "o"]) if (mods[k]) out.parts.push({ k, ...M.addons.get(k, mods[k]) });
   out.rim = mods.w ? rimOf(R, mods.w) : null;
   out.rimTint = rgb(hexOf("n", mods.n) ?? 0xd4d9dd);
   return out;
 }
 /** o: x, y, z, yaw, roll, color, flag (from flags.js, or null), steer, spin, t (seconds), wind (0..1), s (size), far (light copy), dirt (0…1 mud on it), door (0…1 how far its door or roof is open),
- *  mods (what the garage did to it), bay = { groups, tint(name) } draws an engine to look into */
+ *  wipe = { z, from, soft }: it is just being painted: behind the place z along the car it still looks as in the mods "from"; fit = { k, at: [x, y, z], wide }: the part k is on its way,
+ *  so far from its place; wheelsOut = metres the wheels stand beside the car; mods (what the garage did to it), bay = { groups, tint(name) } draws an engine to look into */
 export function drawCarModel(R, M, o) {
   const s = o.s ?? 1,
     yaw = o.yaw || 0,
@@ -725,6 +726,15 @@ export function drawCarModel(R, M, o) {
   const near = !o.far && R.fx >= 2; // through the windows one sees the cabin
   const coat = { mat: MAT.car, tex, skin: M.skin, tint, dirt: o.dirt, dmg, finish, pane };
   const inside = near && { mat: MAT.car, tex, skin: M.skin, tint, dmg, pass: 1, clear: true, finish, pane };
+  // half sprayed: the new coat before the edge, the old one behind it
+  const past = o.wipe && wearing(R, M, o.wipe.from, o.color);
+  const old = past && { tex: past.tex, tint: past.tint, finish: past.finish, pane: past.pane };
+  const [fresh, stale] = o.wipe ? [1, -1].map((e) => [o.wipe.z, e, o.wipe.soft || 0]) : [];
+  const coatAt = (z) => (past && z < o.wipe.z ? past : look);
+  const both = (m, q) => {
+    R.draw(m, o.wipe ? { ...q, cut: fresh } : q);
+    if (o.wipe) R.draw(m, { ...q, ...old, cut: stale });
+  };
   const shell = near ? { ...coat, both: true } : { ...coat, pass: 2, both: !!dmg };
   const panes = [];
   const door = Math.max(o.door || 0, dmg?.boot?.open || 0);
@@ -747,23 +757,40 @@ export function drawCarModel(R, M, o) {
     R.draw(D.lining, { ...l, gloss: 0 });
     if (near) panes.push([D.body, base], [D.lid, { ...l, dmg: dmg && { W: dmg.W } }]);
   } else {
-    R.draw(o.far ? M.far : M.body, { ...base, ...shell });
+    both(o.far ? M.far : M.body, { ...base, ...shell });
     if (near) panes.push([M.glass, base]);
   }
   R.draw(M.under, { ...base, gloss: 0 });
   if (near) R.draw(M.cabin, { ...base, gloss: 0.15 });
   if (o.bay)
     for (const [n, m] of Object.entries(o.bay.groups))
-      R.draw(m, { ...base, paint: bare(R), gloss: 0.6, both: true, tint: o.bay.tint?.(n) });
+      R.draw(m, {
+        ...base,
+        ...(o.bay.lift?.name === n ? at(0, o.bay.lift.y, 0) : {}),
+        paint: bare(R),
+        gloss: 0.6,
+        both: true,
+        tint: o.bay.tint?.(n),
+      });
   else if (dmg?.open) R.draw(M.bones, { ...base, gloss: 0.3 });
   for (const p of look.parts) {
-    if (p.T) R.draw(p.T, { ...base, paint: bare(R), tint, gloss: finish === 1 ? 0.1 : 1, both: true });
-    if (p.D) R.draw(p.D, { ...base, paint: bare(R), gloss: 0.45, both: true });
-    if (p.G) R.draw(p.G, { ...base, gloss: 0, both: true });
+    const fit = o.fit?.k === p.k ? o.fit : null;
+    const where = fit ? { ...base, ...at(...fit.at), sx: s * (fit.wide || 1), sy: s, sz: s } : base;
+    const lacquer = coatAt({ b: 1.9, s: -1.9, r: -2.1 }[p.k] || 0);
+    if (p.T) R.draw(p.T, { ...where, paint: bare(R), tint: lacquer.tint, gloss: lacquer.finish === 1 ? 0.1 : 1, both: true }); // prettier-ignore
+    if (p.D) R.draw(p.D, { ...where, paint: bare(R), gloss: 0.45, both: true });
+    if (p.G) R.draw(p.G, { ...where, gloss: 0, both: true });
   }
   M.mirrors.forEach((m, i) => {
     const [x, y, z] = M.mirrorAt;
-    if (!dmg?.mirrors[i]) R.draw(m, { ...base, ...at((i ? -1 : 1) * (x - 0.1), y, z), ...coat, dmg: null });
+    if (!dmg?.mirrors[i])
+      R.draw(m, {
+        ...base,
+        ...at((i ? -1 : 1) * (x - 0.1), y, z),
+        ...coat,
+        ...(coatAt(z) === look ? {} : old),
+        dmg: null,
+      });
   });
   // parts that hang on by one end
   for (const h of dmg?.hang || []) {
@@ -775,12 +802,12 @@ export function drawCarModel(R, M, o) {
     R.draw(p.mesh, { ...place, ...coat, only: p.id, both: true, pass: near ? 0 : 2 });
     if (near) panes.push([p.mesh, { ...place, only: p.id }]);
   }
-  for (const [m, l] of panes) R.draw(m, { ...inside, ...l });
+  for (const [m, l] of panes) both(m, { ...inside, ...l });
   const w = M.spec.wheel;
   M.zs.forEach((z, i) => {
     for (const e of [-1, 1]) {
       const l = {
-        ...at(e * (M.spec.track / 2 + (FAT[o.mods?.k] || 0)), w.r, z),
+        ...at(e * (M.spec.track / 2 + (FAT[o.mods?.k] || 0) + (o.wheelsOut || 0)), w.r, z),
         yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45),
         pitch: tilt + (o.spin || 0),
         ref,
@@ -791,7 +818,15 @@ export function drawCarModel(R, M, o) {
         const lit = o.mods.l ? glowOf(o.mods, o.t).map((v) => v + 0.12) : null; // light in the rim follows the light under the car
         if (look.rim.G) R.draw(look.rim.G, { ...l, ...size, gloss: 0, both: true, tint: lit?.map((v, k) => (v * 2.6) / [0.5, 2.1, 2.9][k]) }); // prettier-ignore
         if (look.rim.D) R.draw(look.rim.D, { ...l, ...size, paint: bare(R), gloss: 0.2, both: true });
-        if (look.rim.T) R.draw(look.rim.T, { ...l, ...size, paint: bare(R), tint: look.rimTint, gloss: 1, both: true });
+        if (look.rim.T)
+          R.draw(look.rim.T, {
+            ...l,
+            ...size,
+            paint: bare(R),
+            tint: coatAt(z).rimTint || look.rimTint,
+            gloss: 1,
+            both: true,
+          });
         continue;
       }
       R.draw(near ? M.wheel : M.wheelFar, { ...l, s, ...(near ? { mat: MAT.car, tex: M.paint, skin: M.skin } : { paint: M.paint, gloss: 0.4 }) }); // prettier-ignore
@@ -833,17 +868,29 @@ function underglow(R, M, o, at, yaw, s, ref) {
     return { pool, bar: R.upload(bar) };
   })();
   const c = glowOf(o.mods, o.t);
-  const flat = {
-    ...at(0, 0.03, 0),
-    yaw,
-    pitch: -Math.PI / 2 - (o.tilt || 0),
-    ref,
-    mat: MAT.glow,
-    add: true,
-    both: true,
-    tint: c,
-  };
-  R.draw(POOL.pool, { ...flat, sx: (M.spec.halfW + 0.75) * s, sy: (M.len / 2 + 0.6) * s, sz: 1, alpha: 0.95 });
+  // the pool lies on the road however high the car flies: it grows paler and wider until the light is lost
+  const air = o.air || 0;
+  const near = 1 / (1 + (air * 1.4) ** 2);
+  const wide = 1 + Math.min(1, air * 0.45);
+  if (near > 0.06) {
+    const flat = {
+      x: o.x || 0,
+      y: (o.y || 0) - air + 0.058, // over the shadows, which lie at 5 cm
+      z: o.z || 0,
+      yaw,
+      pitch: -Math.PI / 2 - (air > 0.3 ? 0 : o.tilt || 0),
+      ref,
+      mat: MAT.glow,
+      both: true,
+      sx: (M.spec.halfW + 0.75) * s * wide,
+      sy: (M.len / 2 + 0.6) * s * wide,
+      sz: 1,
+    };
+    // by day first a coat of colour, so that the edge of the car's own shadow does not cut through the light
+    const day = R.day[0];
+    if (day > 0.1) for (const v of [0.72, 0.9]) R.draw(POOL.pool, { ...flat, tint: c.map((q) => q * v), alpha: 0.95 * near * day }); // prettier-ignore
+    R.draw(POOL.pool, { ...flat, add: true, tint: c, alpha: (0.95 - 0.75 * day) * near });
+  }
   const y = M.addons.low - 0.02;
   for (const e of [-1, 1]) R.draw(POOL.bar, { ...at(e * M.spec.halfW * 0.93, y, 0), yaw, ref, sx: 0.025 * s, sy: 0.025 * s, sz: M.len * 0.5 * s, tint: c.map((v) => 2 + v * 2), gloss: 0 }); // prettier-ignore
 }

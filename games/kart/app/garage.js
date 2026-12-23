@@ -1,9 +1,10 @@
 // The garage: five upgrades under an open bonnet, and everything that makes a car look like yours. The camera goes to whatever is chosen; what one only looks at is put on the
 // car to try, and comes off again when it is not bought. Money and parts: career.js. The room: scene/workshop.js. What there is to buy: race/mods.js.
 import { CARS, FEEL, statsOf } from "../race/sim.js";
-import { DECAL_COLOURS, LOOKS, TUNE, clean, power } from "../race/mods.js";
+import { DECAL_COLOURS, LOOKS, STYLES, TUNE, clean, power } from "../race/mods.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { makeWorkshop } from "../scene/workshop.js";
+import { makeFitting } from "../scene/fitting.js";
 import * as A from "../sound/audio.js";
 import { $, S, clamp, hex, lerp, toStage, ui } from "./page.js";
 import { G, R, env, models } from "./game.js";
@@ -11,6 +12,7 @@ import { CAREER, has, modsOf, nextPrice, optionOf, tone, tune, wear } from "./ca
 import { setMode } from "./rounds.js";
 
 export const SHOP = makeWorkshop(R);
+const fitting = makeFitting(R, (name) => A.sfx[name]?.());
 /** The tabs, in the order one builds a car: first what makes it fast, then paint, body, light. */
 const TABS = ["engine", "p", "f", "d", "s", "b", "r", "k", "w", "n", "t", "l", "x", "o"];
 /** From where each is best seen: [spot of the car, degrees from the nose to its left, metres away, how high]. */
@@ -35,6 +37,7 @@ const Z = {
   tab: "engine",
   zone: 0,
   trial: null,
+  job: null, // the work that is being done just now (scene/fitting.js)
   open: 0,
   a: 0.6,
   cam: null,
@@ -114,10 +117,11 @@ function paintList() {
     const at = Z.trial ?? (worn()[Z.tab] || "");
     list.innerHTML =
       LOOKS[Z.tab].list
-        .map((o) => {
+        .map((o, i, all) => {
+          const style = o.style && o.style !== all[i - 1]?.style ? `<h4>${STYLES[o.style]}</h4>` : "";
           const locked = (o.from || 0) > CAREER.chapter && !has(id, Z.tab, o.id);
           const mine = has(id, Z.tab, o.id);
-          return `<button data-look="${o.id}" class="look ${o.id === at ? "sel" : ""} ${locked ? "locked" : ""}">${swatch(o)}<b>${o.he}</b><small>${locked ? (o.from > 4 ? "בסוף הסיפור" : `נפתח בפרק ${o.from + 1}`) : mine ? ((worn()[Z.tab] || "") === o.id ? "מורכב" : "שלך") : `${shekel(o.price)} ₪`}</small></button>`;
+          return `${style}<button data-look="${o.id}" class="look ${o.id === at ? "sel" : ""} ${locked ? "locked" : ""}">${swatch(o)}<b>${o.he}</b><small>${locked ? (o.from > 4 ? "בסוף הסיפור" : `נפתח בפרק ${o.from + 1}`) : mine ? ((worn()[Z.tab] || "") === o.id ? "מורכב" : "שלך") : `${shekel(o.price)} ₪`}</small></button>`;
         })
         .join("") +
       (Z.tab === "d" && at
@@ -153,6 +157,7 @@ function paintAct() {
       note = off ? `חסרים ${shekel(o.price - CAREER.money)} ₪` : o.he;
     }
   }
+  if (Z.job) [text, off, note] = ["עובדים…", true, ""];
   act.innerHTML = `<small>${note}</small><button class="go" data-act="buy" ${off ? "disabled" : ""}>${text}</button>`;
 }
 const paint = () => {
@@ -162,14 +167,20 @@ const paint = () => {
   paintList();
   paintAct();
 };
-/** Something was put on: sparks, a sound, and the car sinks into its springs. */
-function installed() {
-  Z.burst = 1;
+/** Something was put on: it is sprayed, stuck, bolted or welded before one's eyes. from = the mods before. */
+function installed(from) {
+  Z.job = fitting(Z.tab, from, clean(worn()), models[car().id], TUNE[Z.zone].zone);
+  Object.assign(Z, { turn: 0, up: 0 });
   Z.trial = null;
-  A.sfx.clank?.(1.2);
-  A.sfx.score?.();
   paint();
   ui.pick?.(0); // the car in the menu, and what friends see
+}
+/** … and it is done: sparks, and a sound. */
+function finished() {
+  Z.job = null;
+  Z.burst = 1;
+  A.sfx.score?.();
+  paint();
 }
 el.addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -177,6 +188,11 @@ el.addEventListener("click", (e) => {
   A.unlock();
   const d = b.dataset;
   const id = car().id;
+  if (Z.job) {
+    Z.job = null; // whoever is in a hurry does not have to watch
+    paint();
+    if (d.act === "buy") return;
+  }
   if (d.tab) {
     Object.assign(Z, { tab: d.tab, trial: null, turn: 0, up: 0 });
     list.scrollLeft = 0;
@@ -196,13 +212,14 @@ el.addEventListener("click", (e) => {
     paintList();
     ui.pick?.(0);
   } else if (d.act === "buy") {
+    const from = clean(worn());
     const ok = Z.tab === "engine" ? tune(id, Z.zone) : wear(id, Z.tab, Z.trial ?? "");
-    if (ok) installed();
+    if (ok) installed(from);
     else A.sfx.no?.();
   } else if (d.act === "back") close();
   else if (d.act === "prev" || d.act === "next") {
     ui.pick(d.act === "next" ? 1 : -1);
-    Object.assign(Z, { car: G.car, trial: null });
+    Object.assign(Z, { car: G.car, trial: null, job: null });
     paint();
   }
 });
@@ -222,12 +239,13 @@ for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => (hold 
 
 /** back = where to go afterwards; tab = what to show first. */
 export function openGarage(back = null, tab = "engine") {
-  Object.assign(Z, { on: true, tab, trial: null, back, car: G.car, turn: 0, up: 0, cam: null, open: 0 });
+  Object.assign(Z, { on: true, tab, trial: null, job: null, back, car: G.car, turn: 0, up: 0, cam: null, open: 0 });
   setMode("garage");
   paint();
 }
 export function close() {
   Z.on = false;
+  Z.job = null;
   A.motor(0, false);
   (Z.back || ui.menu)();
 }
@@ -243,13 +261,19 @@ const NOTHING = [0, 0, 0, 0];
 export function drawGarage(dt) {
   Z.t += dt;
   const M = models[car().id];
-  const mods = look();
+  if (Z.job) {
+    Z.job.step(dt);
+    if (Z.job.done) finished();
+  }
+  const work = Z.job?.car();
+  const mods = clean(work?.mods || look());
   const spots = { mid: [0, 0.62, 0], ...M.addons.spots };
   const engine = Z.tab === "engine";
   Z.open += ((engine ? 1 : 0) - Z.open) * Math.min(1, dt * 4.5);
   Z.burst = Math.max(0, Z.burst - dt * 1.6);
   const bay = M.addons.bay(mods.e);
-  let [spot, deg, far, high] = VIEW[Z.tab];
+  let [spot, deg, far, high] = Z.job?.kind === "film" ? VIEW.d : Z.job?.kind === "wheels" ? VIEW.k : VIEW[Z.tab];
+  if (Z.job?.kind === "mount") far += 0.7; // room for what flies in
   let at = spots[spot];
   if (engine) {
     const zone = TUNE[Z.zone].zone;
@@ -292,7 +316,7 @@ export function drawGarage(dt) {
     (mirrored) =>
       drawCarModel(R, M, {
         x: 0,
-        y: 0.15 - Math.abs(bounce),
+        y: 0.15 - Math.abs(bounce) + (work?.lift || 0) - (Z.job?.sink() || 0),
         z: 0,
         yaw: 0,
         color: car().color,
@@ -302,7 +326,11 @@ export function drawGarage(dt) {
         steer: Z.tab === "w" || Z.tab === "n" || lit === "tyres" ? -0.7 : 0,
         mods,
         dmg,
-        bay: up ? { groups: bay.groups, tint } : null,
+        bay: up ? { groups: bay.groups, tint, lift: work?.bay } : null,
+        wipe: work?.wipe,
+        fit: work?.fit,
+        wheelsOut: work?.wheelsOut,
+        spin: work?.spin,
       }),
     glow || [1, 0.68, 0.17],
   );
@@ -313,6 +341,7 @@ export function drawGarage(dt) {
     spr(p, 0.55 + pulse * 0.12, [1, 0.72, 0.25], 0.16 + pulse * 0.12);
     if (lit === "tyres") for (const z of M.zs) spr([M.addons.wide, M.spec.wheel.r, z], 0.5, [1, 0.72, 0.25], 0.18 + pulse * 0.15); // prettier-ignore
   }
+  Z.job?.draw();
   if (Z.burst > 0)
     for (let i = 0; i < 46; i++) {
       const u = 1 - Z.burst;
@@ -326,9 +355,10 @@ export function drawGarage(dt) {
     }
   if (Z.tab === "x") {
     const c = glowFlame(mods.x);
+    const roar = Z.job ? 2.4 : 1;
     const [, y, z] = spots.back;
     for (const e of [-1, 1])
-      for (let i = 0; i < 7; i++) spr([e * M.addons.wide * 0.55, y - 0.18, z - 0.08 - i * 0.13 * (0.8 + Math.random() * 0.4)], 0.2 - i * 0.02, i < 2 ? c.map((v) => 0.45 + v * 0.55) : c, 0.75 - i * 0.09); // prettier-ignore
+      for (let i = 0; i < 7; i++) spr([e * M.addons.wide * 0.55, y - 0.18, z - 0.08 - i * 0.13 * roar * (0.8 + Math.random() * 0.4)], (0.2 - i * 0.02) * roar ** 0.5, i < 2 ? c.map((v) => 0.45 + v * 0.55) : c, 0.75 - i * 0.09); // prettier-ignore
   }
   R.end();
   R.day = [1, 1, 1];

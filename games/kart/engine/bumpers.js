@@ -209,21 +209,47 @@ export const FRONTS = {
   },
   // ---- the end of the world
   plow({ D, M }) {
+    // the blade of a snow plough: two curved wings that meet in a keel, worn bright below, warning stripes above, held by arms
     const r = seeded(5);
-    const y = M.low(12) - 0.07;
-    const [z, w] = [M.z(0) + 0.42, M.wide * 1.06];
+    const y = Math.max(0.07, M.low(12) - 0.1);
+    const [z, w] = [M.z(0) + 0.42, M.wide * 1.08];
+    const PROFILE = [
+      [0, 0.03],
+      [0.05, -0.005],
+      [0.14, -0.045],
+      [0.25, -0.06],
+      [0.35, -0.035],
+      [0.42, 0.02],
+      [0.45, 0.06],
+    ]; // [height, forward]
+    const n = 12;
+    const at = (e, u, k, back = 0) => {
+      const [h, f] = PROFILE[k];
+      return [e * u * w, y + h * (0.88 + 0.22 * u), z - u * 0.42 + f - back];
+    };
+    const steel = [rgb(0x7d5a44), rgb(0x5c5a58), rgb(0x50555a), rgb(0x565b61)]; // rust creeps up from below
     for (const e of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        const p = (u, h) => [e * (0.0 + u * w), y + h, z - u * 0.52 - (h > 0.2 ? 0.07 : 0)];
-        const [a, b] = [i / 3, (i + 1) / 3 + 0.02];
-        scrap(D, r, [p(a, 0), p(b, 0), p(b, 0.4), p(a, 0.46 - i * 0.02)], 0.018);
-        spike(D, p(a + 0.17, 0.04), [e * 0.3, -0.1, 1], 0.16, 0.022, STEEL);
+      for (let i = 0; i < n; i++) {
+        const [u, v] = [i / n, (i + 1) / n];
+        for (let k = 0; k < PROFILE.length - 1; k++) {
+          const stripe = i % 2 ? rgb(0xd9a520) : rgb(0x1c1d1f);
+          const worn = k === 0 ? STEEL : k === 5 ? stripe : steel[k - 1];
+          const [p, q, s, t] = [at(e, u, k), at(e, v, k), at(e, v, k + 1), at(e, u, k + 1)];
+          D.quad(p, q, s, t, worn, null, [e * 0.35, (k - 2.5) * -0.22, 1]);
+          D.quad(at(e, u, k, 0.03), at(e, v, k, 0.03), at(e, v, k + 1, 0.03), at(e, u, k + 1, 0.03), RUST[2], null, [0, 0, -1]); // prettier-ignore
+        }
+        D.quad(at(e, u, 6), at(e, v, 6), at(e, v, 6, 0.03), at(e, u, 6, 0.03), DARKSTEEL, null, [0, 1, 0]);
       }
-      tube(D, [e * 0.3, y + 0.2, z - 0.2], [e * 0.4, y + 0.22, M.z(20)], 0.024, RUST[2]);
-      tube(D, [e * w * 0.85, y + 0.24, z - 0.46], [e * w * 0.8, y + 0.24, M.z(26)], 0.024, RUST[0]);
+      for (let k = 0; k < PROFILE.length - 1; k++) D.quad(at(e, 1, k), at(e, 1, k + 1), at(e, 1, k + 1, 0.03), at(e, 1, k, 0.03), DARKSTEEL, null, [e, 0, 0]); // prettier-ignore
+      // two patches where it was mended
+      for (const [u, v] of e > 0 ? [[0.08, 0.26], [0.74, 0.9]] : [[0.42, 0.6]]) scrap(D, r, [at(e, u, 2, -0.012), at(e, v, 2, -0.012), at(e, v, 4, -0.012), at(e, u, 4, -0.012)], 0.012); // prettier-ignore
+      // ribs welded on the front, bolts along the edge, arms to the car
+      for (const u of [0.34, 0.67, 0.985]) for (let k = 1; k < 5; k++) tube(D, at(e, u, k, -0.006), at(e, u, k + 1, -0.006), 0.014, DARKSTEEL, 6); // prettier-ignore
+      for (let i = 0; i < 6; i++) D.sphere(...at(e, (i + 0.5) / 6, 1, -0.008), 0.013, 0.013, 0.01, rgb(0x2a2c30), 6, 4);
+      tube(D, at(e, 0.42, 2, 0.02), [e * 0.42, y + 0.2, M.z(24)], 0.032, SOFT, 9);
+      tube(D, at(e, 0.8, 4, 0.02), [e * w * 0.7, y + 0.3, M.z(26)], 0.024, SOFT, 8);
     }
-    tube(D, [0, y - 0.01, z + 0.012], [0, y + 0.46, z - 0.06], 0.02, STEEL);
-    spike(D, [0, y + 0.44, z - 0.05], [0, 0.9, 0.6], 0.2, 0.026, STEEL);
+    for (let k = 0; k < PROFILE.length - 1; k++) tube(D, at(1, 0, k, -0.01), at(1, 0, k + 1, -0.01), 0.022, STEEL, 8);
   },
   spikes({ D, G, M }) {
     // tyres and rebar, tied on with a chain

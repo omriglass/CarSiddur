@@ -229,6 +229,7 @@ function pose(c, i, dt) {
       m: models[spec.id],
       dist: far,
       ...place,
+      air: highY(c, F),
       tilt,
       ref: T.high ? [place.x, place.z] : undefined,
       yaw: c.th - (vis.slide || 0) + turn,
@@ -295,7 +296,8 @@ function dark(scene, me) {
       if (c !== me && d > 6)
         more.push({ x: c.x + n[0] * 7, y: h + 1.6, z: c.z + n[1] * 7, r: 17, c: [0.9, 0.84, 0.68] });
       const l = glowOf(c.mods, G.t);
-      if (l) more.push({ x: c.x, y: h + 0.5, z: c.z, r: 9, c: l.map((v) => v * 1.7) });
+      const air = highY(c, F);
+      if (l && air < 2.5) more.push({ x: c.x, y: h - (c.alt || 0) + 0.5, z: c.z, r: 9, c: l.map((v) => (v * 1.7) / (1 + (air * 1.4) ** 2)) }); // prettier-ignore
     }
   scene.light(me, y, G.deep, more);
 }

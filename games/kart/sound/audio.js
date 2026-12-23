@@ -365,6 +365,22 @@ export const sfx = {
     play("swish", 0.4);
     rush(900, 2400, 0.22, 0.6);
   },
+  /** The garage: a spray gun, film that is smoothed down, a nut runner, a welding torch. */
+  spray: () => [0, 0.34, 0.68, 1.02, 1.36, 1.7].forEach((d, i) => rush(3200, 4200 - (i % 2) * 900, 0.4, 0.55, d, 0.8)),
+  film: () => {
+    [0, 0.5, 1.0, 1.5].forEach((d) => rush(700, 2100, 0.42, 0.4, d));
+    play("swish2", 0.5, 0.8, 1.9);
+  },
+  ratchet: () => {
+    for (let i = 0; i < 9; i++) play("click", 0.4, 1.7 + (i % 2) * 0.2, i * 0.045);
+    rush(900, 1500, 0.4, 0.3);
+    play("can", 0.3, 1.6, 0.42);
+  },
+  weld: () => {
+    for (let i = 0; i < 12; i++)
+      rush(2400 + Math.random() * 3000, 1800, 0.05, 0.7, i * 0.055 + Math.random() * 0.02, 1.5);
+  },
+  whoosh: () => play("swish", 0.5, 0.8),
   /** Somebody talks: a short hum, high or low. */
   voice: (f) => {
     if (!ac) return;

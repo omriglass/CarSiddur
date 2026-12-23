@@ -735,3 +735,14 @@ part lit; the car carries over to races with friends, where two may bring the sa
   **Keep this meaning in anything added later.**
 - **Friends:** a phone sends its `mods`; places on the grid count, not cars, so a car may be there twice (`net/mp.js`, `cast.js`, `tv.js`).
 - **Cost:** on effect level 1 on average 103–346 thousand triangles a picture, the ring of Harish the most. Not yet measured on a phone.
+
+## 22. Version 4.1 (2026-12-23): styles, work one can watch, light under the car
+
+- **Seven styles** (owner: many, distinct): clean, sport, rally, track, heavy, future, end of the world (`STYLES` in `race/mods.js`). 14 spoilers, 12 front and 13 rear bumpers, 11 skirts, 14 rims,
+  one to three of each style; 18 things for the roof. `engine/spoilers.js`, `bumpers.js`, `rims.js`, `roof.js`, built from `shapes.js` and the measured curves of every body. A part that stands before the
+  number plate moves it (`PLATE` in `addons.js`).
+- **Decals** (`engine/decals.js`) are a pattern in space: every point of the car asks for its colour by where it is in metres, so nothing breaks where the side meets the bonnet. New: tiger, honeycomb, rust.
+- **Work** (`scene/fitting.js`), without people: paint and finish are sprayed, decals and window film rolled on, parts fly in and are bolted (heavy and scrap ones welded), wheels change places on a lift,
+  engine parts sink in. The half-finished car: `wipe` in `drawCarModel`, `uCut` in the shader. A tap on any button skips it.
+- **Light under the car** (owner: weird while jumping, and round shadows): it lies on the road however high the car flies and grows paler; by day it covers the edge of the car's own shadow.
+- **Waiting for the owner:** stickers for the back window. A sheet of 24 was shown on 2026-12-23; nothing of it is in the game. They will be free.

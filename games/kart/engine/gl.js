@@ -873,6 +873,7 @@ export function createRenderer(canvas, photos, post = true) {
     };
   /** o: x, y, z, yaw, roll, pitch, s or sx/sy/sz, tint, alpha, gloss, mat (from MAT), tex, wave, dirt, add (glows: light is added), half (of a road), haze (its own distance of mist), loose (not lifted by the ground). paint = short for a painted car body. */
   const WHOLE = [0, 0, 0, 0];
+  const NOWHERE = [0, 0, 0];
   const NO_DENTS = new Float32Array(20);
   /** What a car wears: its pictures (skin = { matl, part }), pass (see the shader), only (one part), and dmg = { L, R, M, W, dents } of what is broken. */
   const wear = (U, skin, o) => {
@@ -889,6 +890,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform1f(U.uOnly, o.only || 0);
     gl.uniform1f(U.uFinish, o.finish || 0);
     gl.uniform4fv(U.uPane, o.pane || WHOLE);
+    gl.uniform3fv(U.uCut, o.cut || NOWHERE);
     gl.uniform4fv(U.uGoneL, d?.L || WHOLE);
     gl.uniform4fv(U.uGoneR, d?.R || WHOLE);
     gl.uniform4fv(U.uGoneM, d?.M || WHOLE);

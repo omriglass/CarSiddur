@@ -70,7 +70,7 @@ uniform vec3 uLight, uTint, uCam; uniform vec2 uLane; uniform float uGloss, uAlp
 uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
 #if M == 12
 varying vec3 vT, vB, vObj; varying float vDent;
-uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly, uFinish; uniform vec4 uPane;
+uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly, uFinish; uniform vec4 uPane; uniform vec3 uCut; // uCut: only the part before (y = 1) or behind (-1) the place x along the car, z = how ragged the edge is
 #endif
 const vec3 SUNK = vec3(3.05, 2.42, 1.68), SKYK = vec3(0.50, 0.62, 0.86), EARTHK = vec3(0.30, 0.26, 0.21);
 // Night, and the dark under the ground. uDay = how much there is of the sun, of the sky, of what shines in lacquer, and whether lamps burn; uDeep = below y = 0 no daylight comes in
@@ -105,6 +105,7 @@ vec3 landAt(vec3 big, vec3 mid, vec3 dry, vec3 lush, out float rowed){
 #if M == 12
 // uPass: 0 = everything but the glass, 1 = only the glass, 2 = all of it, the windows dark (far away, and on slow phones)
 void car(){
+  if (uCut.y != 0.0) { float e = vObj.z - uCut.x + (texture2D(uNoise, vObj.xy * 1.7 + vObj.z * 0.6).r - 0.5) * uCut.z; if (e * uCut.y < 0.0) discard; }
   vec4 t = texture2D(uTex, vUV), m = texture2D(uMatl, vUV); bool glassy = m.r > 0.5, wheel = vUV.y > 0.588 && vUV.x > 0.58, side = vUV.y < 0.386;
   float id = floor(texture2D(uPart, vUV).r * 6.375 + 0.5), gone = 0.0; vec4 D = vObj.x > 0.0 ? uGoneL : uGoneR;
   if (side && id > 0.5 && id < 1.5) gone = D.x; else if (side && id > 1.5 && id < 2.5) gone = D.y; else if (id > 2.5 && id < 3.5) gone = uGoneM.x; else if (id > 3.5 && id < 4.5) gone = uGoneM.y; else if (id > 4.5) gone = uGoneM.z;
