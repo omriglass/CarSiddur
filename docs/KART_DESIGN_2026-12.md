@@ -760,3 +760,7 @@ part lit; the car carries over to races with friends, where two may bring the sa
   road no longer reaches its yard.
 - **Cards after a race** always fit the screen: wider first, then smaller (`fit` in `app/story.js`). The list of what a chapter opens in the garage had grown to 25 names; now it says how many, and three of them.
 - **Zvika's car** looks as it left the factory (owner: one of the rivals should); all of it is under the bonnet, and he says so.
+
+## 25. Version 4.4 (2026-12-23): money with friends
+
+Races in a room paid from 4.0 on, but by each phone's own level, so that the last could get more than the one before. Now by the level of the room, twice as much as alone and at least 60 (`FRIENDS` in `app/career.js`).

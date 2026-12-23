@@ -7,7 +7,7 @@ import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, stage, clamp, lerp, store, fmt, ui } from "./page.js";
 import { F, T, trackId, dark, G, canNight, useTrack, flagBy } from "./game.js";
-import { LEVEL_PAY, earn, modsOf, prize } from "./career.js";
+import { FRIENDS, LEVEL_PAY, earn, modsOf, prize } from "./career.js";
 import { dressUp } from "../race/mods.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
 import { clearMarks, after } from "./particles.js";
@@ -92,7 +92,7 @@ export function start(solo = false, m = null, slot = 0) {
           seed: m.seed,
           level: m.level,
         }),
-        { seed: m.seed },
+        { seed: m.seed, level: m.level },
       )
     : newRace(
         T,
@@ -194,7 +194,9 @@ export function podium(list) {
     `<span class="table">${L.map((q, i) => `<span class="${q === me ? "me" : ""}"><b>${i + 1}</b><em>${nameOf(q)}</em><bdi dir="ltr">${q.doneAt ? fmt(q.doneAt) : ""}</bdi></span>`).join("")}</span>`;
   if (G.tale) ui.taleEnd(L);
   else if (!LAB.on && !G.auto) {
-    const won = prize(L.indexOf(me) + 1, L.length, T.run * (T.open ? 1 : T.laps), LEVEL_PAY[R0.level || G.level]);
+    // with friends: by the level of the room, the same on every phone, and twice as much
+    const pay = prize(L.indexOf(me) + 1, L.length, T.run * (T.open ? 1 : T.laps), LEVEL_PAY[R0.level || G.level]);
+    const won = G.net ? Math.max(FRIENDS.least, pay * FRIENDS.times) : pay;
     earn(won);
     $("eP").innerHTML += `<span class="won">הרווחת ${won.toLocaleString("he-IL")} ₪ למוסך</span>`;
   }

@@ -73,4 +73,6 @@ export function prize(place, of, run, level = 1) {
   const share = [1, 0.7, 0.5, 0.35, 0.25, 0.2, 0.15, 0.12][place - 1] ?? 0.1;
   return Math.round((base * share * level * Math.min(1, 0.4 + of * 0.09)) / 10) * 10;
 }
+/** A race with friends pays so many times as much as one alone, and never less than this. */
+export const FRIENDS = { times: 2, least: 60 };
 export const LEVEL_PAY = { easy: 0.7, mid: 1, hard: 1.35, wild: 1.8 };
