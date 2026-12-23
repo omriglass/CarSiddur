@@ -51,9 +51,12 @@ export function buildBack(R, MB, v, bits, matter, size, hinge) {
   if (!glass.length) return null;
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const [W, H] = [x1 - x0, y1 - y0];
-  // a window that leans is longer than it is high: pictures are measured along the glass
+  // A window that leans looks flatter than it is, so a round sticker would look like an egg. R.eye = from how high above it one looks at it here, in radians: pictures are drawn longer by
+  // just as much as that view shortens them.
   const zAt = (y) => near0(glass, y);
-  const slant = Math.hypot(1, (zAt(y0 + H * 0.85) - zAt(y0 + H * 0.15)) / (H * 0.7)) ** 0.6; // a little less than it is: one mostly looks from behind
+  const lean = Math.abs(zAt(y0 + H * 0.85) - zAt(y0 + H * 0.15)) / (H * 0.7);
+  const slant = Math.hypot(1, lean);
+  const longer = () => Math.cos(R.eye || 0) + lean * Math.sin(R.eye || 0);
   const grid = new Uint8Array(NX * NY);
   const cell = (x, y) => [Math.floor(((x1 - x) / W) * NX), Math.floor(((y1 - y) / H) * NY)];
   for (const [x, y] of glass) {
@@ -79,7 +82,7 @@ export function buildBack(R, MB, v, bits, matter, size, hinge) {
   };
   /** The largest place round the middle cx, between top and bottom, for a picture w : h = shape. low = as far down as it goes. */
   const fit = (shape, cx, most, top, bottom) => {
-    const k = (shape * H * slant) / W; // width as a part of the window for a height of the whole window
+    const k = (shape * H * longer()) / W; // width as a part of the window for a height of the whole window
     for (let h = bottom - top; h > 0.05; h -= 0.02) {
       const w = h * k;
       if (w > most) continue;
@@ -104,14 +107,14 @@ export function buildBack(R, MB, v, bits, matter, size, hinge) {
     return [fit(s[0], 0.285, 0.38, 0.54, 0.93), fit(s[1], 0.715, 0.38, 0.54, 0.93), fit(s[2], 0.5, 0.42, 0.1, 0.5)];
   };
   const made = new Map();
-  const deep = Math.round((768 * H * slant) / W);
+  const deep = Math.round((768 * H * 1.4) / W);
   return {
     whole: mesh([0, 0, 0]),
     lid: hinge && mesh(hinge),
     /** The picture of the whole window with these stickers on it; null until the sheet has come. */
     texture(ids) {
       if (!load()) return null;
-      const key = ids.join();
+      const key = `${ids} ${Math.round((R.eye || 0) * 100)}`;
       if (!made.has(key)) {
         if (made.size > 5) {
           const [old, tex] = made.entries().next().value;
@@ -133,7 +136,7 @@ export function buildBack(R, MB, v, bits, matter, size, hinge) {
       const [px, py] = [x1 - (x + w / 2) * W, y1 - (y + h / 2) * H];
       const near = (yy) => glass.reduce((a, b) => (Math.hypot(b[0] - px, b[1] - yy) < Math.hypot(a[0] - px, a[1] - yy) ? b : a)); // prettier-ignore
       const [up, down] = [near(py + h * H * 0.4), near(py - h * H * 0.4)];
-      return { x: px, y: py, z: near(py)[2], w: (w * W) / 2, h: (h * H * slant) / 2, lean: Math.atan2(up[2] - down[2], Math.max(0.02, up[1] - down[1])) }; // prettier-ignore
+      return { x: px, y: py, z: near(py)[2], w: (w * W) / 2, h: (h * H * slant) / 2, flat: ((w * W) / 2 / shapeOf(ids[i])), lean: Math.atan2(up[2] - down[2], Math.max(0.02, up[1] - down[1])) }; // prettier-ignore
     },
     middle: [0, (y0 + y1) / 2, near0(glass, (y0 + y1) / 2)],
   };

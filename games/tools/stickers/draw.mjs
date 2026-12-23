@@ -1,6 +1,6 @@
 // The stickers for the back window (kart garage): drawn as small web pages, so that they get real lettering, and put on one sheet. node draw.mjs, in this folder.
 // The letters: SecularOne, SuezOne, Karantina, AmaticSC, VarelaRound, Rubik, Heebo, GveretLevin, RubikDirt, BonaNova (all OFL, from github.com/google/fonts/ofl) as f/<name>.ttf; not kept here.
-// The emblems belong to their owners: golani.png (Wikimedia, CC BY-SA 3.0), shomer2.png (Wikipedia), n2.jpg (bateynoar.com), merkazim.svg (merkazim.org).
+// The emblems belong to their owners: golani.png (Wikimedia, CC BY-SA 3.0), shomer2.png (Wikipedia), nahal.png (Wikipedia, CC BY-SA 3.0), n2.jpg (bateynoar.com), merkazim.svg (merkazim.org).
 import { createRequire } from "module"; import fs from "fs"; const { chromium } = createRequire(import.meta.url)("playwright");
 const T = (text, font, size, x, y, extra = "") => `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" text-anchor="middle" direction="rtl" ${extra}>${text}</text>`;
 const img = (f, x, y, w, h) => `<image href="${f}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
@@ -12,8 +12,9 @@ export const S = {
   toda: strip(560, 190, "#ffffff", T("אבא תודה", "Suez", 128, 280, 132, 'fill="#1647a0"'), 14, "#1647a0"),
   pagum: strip(560, 190, "#111", T("אבא פגום", "Dirt", 122, 280, 132, 'fill="#fff"'), 8),
   achalti: strip(600, 200, "#4d5b32", T("למה אכלתי, אמא?", "Secular", 70, 300, 102, 'fill="#fff6dc"') + `<g stroke="#fff6dc" stroke-width="7" stroke-linecap="round" fill="none"><path d="M196 152h208"/><path d="M262 152a38 26 0 0 0 76 0"/><path d="M170 130v44M158 130v14q0 8 12 8t12-8v-14M430 174v-44q16 10 0 26"/></g>`, 12, "#fff6dc"),
-  golani: [300, 416, `<rect width="300" height="416" rx="22" fill="#fff"/><g clip-path="inset(9px round 16px)">${img("golani.png", 9, 9, 282, 392)}</g>`],
-  shomer: [420, 440, `<circle cx="210" cy="220" r="208" fill="#fff"/>${img("shomer2.png", 40, 32, 340, 361)}`],
+  golani: [400, 400, `<rect width="400" height="400" rx="24" fill="#fff"/><rect x="12" y="12" width="376" height="376" rx="15" fill="#ec910e"/><g clip-path="inset(12px round 15px)">${img("golani.png", 72, 20, 256, 355.5)}</g>`],
+  nahal: [440, 532, img("nahal.png", 0, 0, 440, 532)],
+  shomer: [420, 420, `<circle cx="210" cy="210" r="209" fill="#fff"/>${img("shomer2.png", 38, 24, 344, 365)}`],
   nachshon: [560, 330, `<rect width="560" height="330" rx="20" fill="#fff"/><g clip-path="inset(8px round 14px)">${img("n2.jpg", -10, -11, 580, 364)}</g>`],
   merkazim: [340, 450, `<rect width="340" height="450" rx="20" fill="#fff"/>${img("merkazim.svg", 25, 20, 290, 410)}`],
   nanach: strip(760, 170, "#fff", T("נ נח נחמ נחמן מאומן", "Bona", 82, 380, 112, 'fill="#1b2f8f"'), 10, "#1b2f8f"),

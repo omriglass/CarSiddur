@@ -527,6 +527,7 @@ export function draw(dt, cam = G.tv) {
   R.day = [1, 1, 1];
   R.head = null;
   R.lampCount = 0;
+  R.eye = { race: 0.36, end: 0.36, garage: 0.24 }[G.mode] ?? 0.12; // from how high one looks at a back window (engine/stickers.js)
   R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.4 : 1 - 0.8 * (G.cam.view || 0)) : 0; // from the glass one is to see far
   R.focus = 0.36;
   env.land = false;

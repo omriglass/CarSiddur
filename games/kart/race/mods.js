@@ -288,6 +288,7 @@ export const STICKERS = [
   ["pagum", "אבא פגום"],
   ["achalti", "למה אכלתי אמא"],
   ["golani", "גולני"],
+  ["nahal", "נח״ל"],
   ["shomer", "השומר הצעיר"],
   ["nachshon", "נחשונים"],
   ["merkazim", "מרכזים לצדק חברתי"],

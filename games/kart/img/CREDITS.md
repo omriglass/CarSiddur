@@ -16,4 +16,4 @@ All CC0, from opengameart.org: "Car sound effects pack (low quality)", "100 CC0 
 ## Stickers (`stickers.webp`)
 
 Drawn by `games/tools/stickers/draw.mjs`. Lettering: Secular One, Suez One, Karantina, Amatic SC, Varela Round, Rubik, Heebo, Gveret Levin, Rubik Dirt, Bona Nova (Google Fonts, OFL). The emblems belong to their owners: the
-Golani tree (Wikimedia Commons, CC BY-SA 3.0), השומר הצעיר, בתי נוער נחשונים, מרכזים לצדק חברתי.
+Golani tree and the emblem of the Nahal (Wikipedia, CC BY-SA 3.0), השומר הצעיר, בתי נוער נחשונים, מרכזים לצדק חברתי.

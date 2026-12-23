@@ -202,10 +202,10 @@ export function makeFitting(R, sound) {
           // it comes from behind, turning; or lets go at one corner and sails away
           const q = fresh ? 1 - ease(part(v, 0.0, 0.44)) : ease(part(v, 0.05, 0.9));
           const fly = { x: at.x + q * (fresh ? 0.5 : 0.9), y: at.y + 0.15 + q * 0.35 - (fresh ? 0 : q * q * 1.3), z: at.z - 0.02 - q * 1.3, pitch: at.lean + q * (fresh ? 0.6 : 2.4), roll: q * (fresh ? -0.7 : 1.6), yaw: Math.PI + q * 0.5 }; // prettier-ignore
-          if ((fresh && v < 0.46) || (!fresh && v < 0.95)) R.draw(kit.leaf, { ...fly, sx: at.w, sy: at.h, sz: 1, tex: J.tex, mat: MAT.built, gloss: 0.2, tint: [0.74, 0.74, 0.74], both: true }); // prettier-ignore
+          if ((fresh && v < 0.46) || (!fresh && v < 0.95)) R.draw(kit.leaf, { ...fly, sx: at.w, sy: at.h + (at.flat - at.h) * Math.min(1, q * 3), sz: 1, tex: J.tex, mat: MAT.built, gloss: 0.2, tint: [0.74, 0.74, 0.74], both: true }); // prettier-ignore
           // the paper from its back falls to the ground
           const drop = part(v, 0.2, 0.75);
-          if (fresh && drop > 0 && drop < 1) R.draw(kit.leaf, { x: at.x + 0.5 + Math.sin(drop * 9) * 0.12, y: at.y + 0.4 - drop * 1.5, z: at.z - 0.8 - drop * 0.4, yaw: 2.6 + drop * 3, pitch: drop * 5, roll: drop * 2, sx: at.w, sy: at.h, sz: 1, tint: PAPER, gloss: 0.1, both: true }); // prettier-ignore
+          if (fresh && drop > 0 && drop < 1) R.draw(kit.leaf, { x: at.x + 0.5 + Math.sin(drop * 9) * 0.12, y: at.y + 0.4 - drop * 1.5, z: at.z - 0.8 - drop * 0.4, yaw: 2.6 + drop * 3, pitch: drop * 5, roll: drop * 2, sx: at.w, sy: at.flat, sz: 1, tint: PAPER, gloss: 0.1, both: true }); // prettier-ignore
           // smoothed down: twice across
           if (fresh && v > 0.48 && v < 0.92) {
             const s = Math.sin(part(v, 0.48, 0.92) * Math.PI * 3 - Math.PI / 2);
