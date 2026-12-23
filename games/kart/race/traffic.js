@@ -130,17 +130,31 @@ export function planTraffic(T, seed, rows = []) {
       add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v, side);
     }
   }
-  // the other side of a divided street: here they all come towards you, in both lanes
   T.cuts.forEach((C) => {
     if (!C.avenue) return;
-    const [a, b] = [C.s0 + 26, C.s0 + C.len - 26];
     const t = (s) => (T.flat(s) - T.start) / K.pace;
-    for (let at = t(a) - K.before - (b - a) / 15; at < t(b) + K.after; at += (2.6 + r() * 2.6) / some) {
-      const kind = draw(4, true);
-      const [from, to] = [b - r() * (b - a) * 0.25, a + r() * (b - a) * 0.25];
-      if (at <= 0.5) continue;
-      add(-1, kind, from, to, at, KINDS[kind][2], C.half + 1.1);
-      plan.list.at(-1).lane = (r() < 0.55 ? -0.52 : 0.52) * C.half;
+    const n = Math.max(1, Math.round(C.len / 520));
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [C.s0 + (C.len * k) / n + 26, C.s0 + (C.len * (k + 1)) / n - 26];
+      const city = T.at((a + b) / 2).town;
+      const side = C.half + (city ? 1.1 : 2.7);
+      if (C.fork) {
+        // a road of its own: they go the same way as the race, some in the left lane
+        for (let s = a + 20 + r() * 60; s < b - 90; s += (K.slow * (0.75 + r() * 0.5)) / some) {
+          const kind = draw(5, true);
+          const v = KINDS[kind][3];
+          add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v, side);
+        }
+        continue;
+      }
+      // the other half of a divided road: here they all come towards you, in both lanes
+      for (let at = t(a) - K.before - (b - a) / 15; at < t(b) + K.after; at += (2.6 + r() * 2.6) / some) {
+        const kind = draw(4, city);
+        const [from, to] = [b - r() * (b - a) * 0.25, a + r() * (b - a) * 0.25];
+        if (at <= 0.5) continue;
+        add(-1, kind, from, to, at, KINDS[kind][2], side);
+        plan.list.at(-1).lane = (r() < 0.55 ? -0.52 : 0.52) * C.half;
+      }
     }
   });
   return plan;

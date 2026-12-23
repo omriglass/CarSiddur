@@ -17,7 +17,11 @@ const townOf = (T) => {
 export function openCountry(T) {
   const inTown = townOf(T);
   const bridges = bridgesOf(T);
-  for (const C of T.cuts) for (const p of C.pts) p.lim = p.wall;
+  for (const C of T.cuts)
+    for (const p of C.pts) {
+      p.lim = p.wall;
+      if (C.avenue && !p.town) p.lim = [REACH, REACH].map((m) => Math.min(m, awayFrom(T, C, p)));
+    }
   for (const p of T.pts) {
     p.lim = p.wall;
     if (T.def.toy) continue; // a toy track has an edge all the way
@@ -28,6 +32,14 @@ export function openCountry(T) {
     const room = clearance(T, p);
     p.lim = [room, room];
   }
+}
+
+/** Half the way from a road of its own to the race road, unless they are the two halves of one road. */
+function awayFrom(T, C, p) {
+  if (C.base === -1) return REACH;
+  let far = REACH * 2;
+  for (let i = 0; i < T.N; i += 3) far = Math.min(far, hyp(T.pts[i].x - p.x, T.pts[i].z - p.z));
+  return Math.max(T.def.half + 3, far / 2 - 1);
 }
 
 /** Where a stream passes under the road: there the road has parapets. */
@@ -96,7 +108,7 @@ export function findRings(T) {
   );
   for (const g of kept) {
     // where a planted strip begins right behind the roundabout one cannot cut across it
-    const strip = (s) => T.cuts.some((C) => C.avenue && s > C.from + 11 && s < C.to - 9);
+    const strip = (s) => T.cuts.some((C) => C.base === -1 && s > C.from + 15 && s < C.to - 14);
     for (const p of T.pts) if (p.s > g.a - 14 && p.s < g.b + 14 && !strip(p.s)) p.lim = [99, p.lim[1]];
   }
   return kept;
@@ -258,7 +270,7 @@ function mapped(T, blocks = T.def.land?.blocks || [], exact = false) {
     // from the middle outwards, as wide as the mouth but never into the way of the race
     const end = (way) => {
       let u = 0;
-      while (u < r + 1.8 && beside(T, x + Math.cos(yaw) * way * (u + 0.3), z - Math.sin(yaw) * way * (u + 0.3)) > 0.9)
+      while (u < r + 1.8 && beside(T, x + Math.cos(yaw) * way * (u + 0.3), z - Math.sin(yaw) * way * (u + 0.3)) > 2.2)
         u += 0.3;
       return u;
     };
@@ -284,7 +296,13 @@ function mapped(T, blocks = T.def.land?.blocks || [], exact = false) {
 function beside(T, x, z) {
   const q = T.locate(x, z);
   let far = hyp(q.p.x - x, q.p.z - z) - q.p.half - Math.min(8, q.p.ex[q.d > 0 ? 1 : 0]);
-  for (const C of T.cuts) for (const p of C.pts) far = Math.min(far, hyp(p.x - x, p.z - z) - C.half);
+  // from one point to the next it cannot change by more than the way between them: whatever is too far to matter is skipped
+  for (const C of T.cuts)
+    for (let i = 0; i < C.N;) {
+      const d = hyp(C.pts[i].x - x, C.pts[i].z - z) - C.half;
+      far = Math.min(far, d);
+      i += Math.max(1, Math.floor((d - far) / (C.ds * 1.02)));
+    }
   return far;
 }
 
@@ -294,6 +312,12 @@ export function fillSolids(T) {
   if (!L) return;
   for (const b of T.closed) T.solids.line(...b.ends);
   for (const r of L.rails || []) if (beside(T, r[0], r[1]) < REACH && beside(T, r[2], r[3]) > 0.9) T.solids.line(...r); // fences of a known place
+  // the island of a roundabout that only a fork passes
+  for (const [x, z, r0] of L.rounds || []) {
+    if (T.rings.some((g) => hyp(g.x - x, g.z - z) < 12)) continue;
+    const at = (k) => [x + Math.cos((k / 20) * TAU) * r0, z + Math.sin((k / 20) * TAU) * r0];
+    for (let k = 0; k < 20; k++) T.solids.line(...at(k), ...at(k + 1));
+  }
   for (const h of L.houses) {
     const x = h[2] / 10;
     const z = h[3] / 10;

@@ -698,3 +698,19 @@ out, only right after it breaks; empty child seats in some cars.
   as the real ones do, and one changes over inside it, on either side of the island. An avenue has no paving in common with the race road (`C.rings`, no gates); the tip of the strip is solid,
   with a red and white wall and arrows (`C.noses`). `race/avenue.test.mjs` drives all eight ways through a roundabout and finds hidden edges. Computer drivers who come from the other side go
   on past the island on that side (`roundIsland` in `bots.js`); one that rolls backwards for 2 s is put back on the road.
+
+## 20. Version 3.9 (2026-12-23): one road with two halves, and straight on in Harish
+
+**Asked by the owner:** the other side of the road looked like a service road beside a main road, "while truthfully it is about different lanes"; every road from the gate of the Giva to any destination.
+And straight on at the big roundabout of Harish, right after the short cut through the mall.
+
+- **What the map says is now told apart** (`tools/map/build.mjs`, `PAIR`): two directions closer than 10 m (13 m with one lane each) are one strip of asphalt and become one road on the line in the
+  middle (outside the Giva, Karkur junction, Metzer). Further apart they are a divided road, and both move outwards until there is room for two whole roads and a strip. The race also drove the wrong
+  roadway of road 574 before צומת חריש; a wrong way now costs four times as much in the search for the route.
+- **One maker for every roadway** (`ways` in `world/land.js`): race road, other half, fork and its other half get surface, paint, kerb, bank, verge, pavement, shops, hedge, lamps from the same
+  functions, mirrored. Nothing about the other half is a special case any more. In town a planted strip with railing and double lamps, in the country a kerbed strip paved in sand colour. All 6 m half.
+- **In open country the strip may be crossed anywhere** (`p.soft`), progress stays the same (`flats`); in town one changes sides at the roundabouts.
+- **Straight on** (`forks` in `places/haviva.json`): road 6353 through the forest and past the olive groves, 1,892 m instead of 2,012, through a small roundabout, back at the end of דרך ארץ. The real
+  course from the map, the look from aerial pictures. It is divided too. Computer drivers: 53.7 s against 56.2 s on the main street.
+- Loading the world of Harish: 2.1 s instead of 3.8 (`taken` looks only at near roads). Tests: `avenue.test.mjs`.
+

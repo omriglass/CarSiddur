@@ -177,7 +177,7 @@ export function buildTrack(def, step = 2) {
     };
   // Short cuts: def.cuts = [{ half, verge, from, to, line }]. A car in one has a progress s beyond the end of the road (from s0 on) and a point index from i0 on, so
   // whatever is thrown, laid or aimed in there stays in there; T.flat turns such an s into the same amount of progress on the road itself.
-  const FAR = 2000, // a way of its own may be up to half as long
+  const FAR = 8000, // a way of its own may be up to half as long
     cuts = (T.cuts = (def.cuts || []).map((c, k) => {
       const q = curve(
           Array.from({ length: c.line.length / 2 }, (_, i) => [c.line[i * 2], c.line[i * 2 + 1]]),
@@ -187,10 +187,11 @@ export function buildTrack(def, step = 2) {
         ),
         s0 = len + FAR * (k + 1),
         V2 = c.half + c.verge,
-        C = { ...c, ...q, s0, i0: 0, way: [0, 0] };
+        C = { ...c, ...q, s0, i0: 0, way: [0, 0], k };
       if (c.avenue) {
         // it has no paving in common with the road: the roundabouts at both ends are where one changes over
-        for (const p of q.pts) Object.assign(p, { s: p.s + s0, ex: [0, 0], wall: [V2, V2], cut: k + 1, town: true });
+        // in a town it stops where the race road does: 2.3 m beyond the kerb, 2 m on the strip between them
+        for (const p of q.pts) Object.assign(p, { s: p.s + s0, ex: [0, 0], wall: [V2, c.half + 2], cut: k + 1 });
         return Object.assign(C, { gate1: s0, gate2: s0 + q.len, way: [c.from, c.to], hand: -1, late: c.from + 8 }); // late: until there one can still turn off
       }
       const dist = (i, p) => Math.hypot(pts[i].x - p.x, pts[i].z - p.z);
@@ -257,17 +258,34 @@ export function buildTrack(def, step = 2) {
       i += C.N;
     }
   }
+  marry(T, def);
   const cutAt = (s) =>
       s > len + FAR / 2 ? cuts[Math.min(cuts.length - 1, Math.floor((s - len - FAR / 2) / FAR))] : null,
     SAME = 40; // SAME: so many metres at both ends count one for one
   T.flat = (s) => {
     const C = cutAt(s);
     if (!C) return s;
+    if (C.flats) {
+      // the other half of a road in open country: as far as the place beside it, so that crossing over changes nothing
+      const u = Math.max(0, Math.min(C.N - 1.001, (s - C.s0) / C.ds)),
+        i = Math.floor(u);
+      return C.flats[i] + (C.flats[i + 1] - C.flats[i]) * (u - i);
+    }
     const u = s - C.s0,
       M = C.len,
       L = C.to - C.from;
     return C.from + (u < SAME ? u : u > M - SAME ? L - (M - u) : SAME + ((u - SAME) * (L - 2 * SAME)) / (M - 2 * SAME));
   };
+  for (const C of cuts) {
+    if (!C.mate || !C.pts.some((p) => p.soft)) continue;
+    const base = C.base < 0 ? pts : cuts[C.base].pts;
+    const as = C.pts.map((p, i) => {
+      const m = base[C.mate[i]];
+      return Math.max(C.from, Math.min(C.to, T.flat(m.s + (p.x - m.x) * m.tx + (p.z - m.z) * m.tz)));
+    });
+    for (let i = 1; i < C.N; i++) as[i] = Math.max(as[i], as[i - 1]); // never backwards
+    C.flats = as;
+  }
   T.wrap = (s) => {
     const C = cutAt(s);
     if (C) {
@@ -366,8 +384,19 @@ export function buildTrack(def, step = 2) {
       if (C.avenue) {
         const near = u < C.len / 2;
         const g = C.rings[near ? 0 : 1];
-        if (u > 0.5 && u < C.len - 0.5 && Math.hypot(x - g.x, z - g.z) > g.r - 0.5) return q;
-        return round(x, z, road(x, z, Math.round((near ? C.from : C.to) / ds)));
+        const over = u > 0.5 && u < C.len - 0.5 && (!g || Math.hypot(x - g.x, z - g.z) > g.r - 0.5);
+        if (!over) return round(x, z, road(x, z, Math.round((near ? C.from : C.to) / ds)));
+        // over the strip to the other half, wherever there is no town
+        if (q.p.soft) {
+          const o = C.base < 0 ? road(x, z, C.mate[q.i - C.i0]) : inCut(cuts[C.base], x, z, C.mate[q.i - C.i0]);
+          if (deep(o) < deep(q) - 0.3) return o;
+        }
+        for (const D of cuts) {
+          if (D.base !== C.k || D.mates[q.i - C.i0] < 0) continue;
+          const o = inCut(D, x, z, D.mates[q.i - C.i0]);
+          if (o.p.soft && deep(o) < deep(q) - 0.3) return o;
+        }
+        return q;
       }
       if (u <= 0.5 || u >= C.len - 0.5) return road(x, z, Math.round((u <= 0.5 ? C.from : C.to) / ds));
       if (q.p.gate) {
@@ -381,8 +410,15 @@ export function buildTrack(def, step = 2) {
       for (const C of cuts) {
         if (C.avenue) {
           // out of a roundabout through the mouth of the other roadway
-          const end = C.rings.findIndex((g) => q.s > g.a - 30 && q.s < g.b + 30);
-          if (end < 0) continue;
+          const end = C.rings.findIndex((g) => g && q.s > g.a - 30 && q.s < g.b + 30);
+          if (end < 0) {
+            // or over the strip
+            const j = C.base === -1 ? C.mates[q.i] : -1;
+            if (j < 0) continue;
+            const o = inCut(C, x, z, j);
+            if (o.p.soft && deep(o) < deep(q) - 0.3) return o;
+            continue;
+          }
           const g = C.rings[end];
           if (Math.hypot(x - g.x, z - g.z) < g.r - 0.5) continue;
           const o = inCut(C, x, z, end ? C.N - 1 : 0);
@@ -407,7 +443,7 @@ export function buildTrack(def, step = 2) {
       if (spot.dist > g.r1 + (g.town ? 10 : 1)) continue;
       const onRoad = Math.abs(q.d) < q.p.half + 1.5 && (spot.dist > g.r1 - 1.5 || !spot.left);
       // in front of the strip that divides a street the paving of the roundabout goes over into both roadways
-      if (spot.dist > g.r1 - 1 && Math.abs(q.d) < q.p.half + 6 && cuts.some((c) => c.avenue && Math.min(Math.abs(q.s - c.from), Math.abs(q.s - c.to)) < 26)) return q; // prettier-ignore
+      if (spot.dist > g.r1 - 1 && Math.abs(q.d) < q.p.half + 6 && cuts.some((c) => c.avenue && c.base === -1 && Math.min(Math.abs(q.s - c.from), Math.abs(q.s - c.to)) < 26)) return q; // prettier-ignore
       const o = spot.left && !onRoad ? ringSpot(T, g, spot) : q;
       o.ring = g;
       o.dist = spot.dist;
@@ -422,20 +458,88 @@ export function buildTrack(def, step = 2) {
   T.rings = findRings(T);
   speedProfile(T);
   T.bends = findBends(T);
-  T.closed = closures(T);
+  // nothing is closed off on the strip between the two halves of a road
+  T.closed = closures(T).filter((b) => {
+    const q = road(b.x, b.z);
+    return !cuts.some((C) => C.base === -1 && C.mates[q.i] >= 0 && q.d < 0 && -q.d < C.off[q.i]);
+  });
   T.solids = makeSolids();
   fillSolids(T);
-  // where the planted strip of a divided street begins stands something that stops a car: [x, z, x, z] across it
-  for (const C of cuts)
-    if (C.avenue)
-      C.noses = [C.from + 12, C.to - 12].map((s) => {
-        const a = T.on(s, -def.half - 1.3);
+  // where the strip of a divided road begins at a roundabout stands something that stops a car: { line: [x, z, x, z] across it, end, base point }
+  for (const C of cuts) {
+    if (!C.avenue || C.fork) continue;
+    const D = cuts[C.base];
+    C.noses = [0, 1]
+      .filter((e) => C.rings[e])
+      .map((end) => {
+        const a = T.on(D ? (end ? D.s0 + D.len - 26 : D.s0 + 26) : end ? C.to - 16 : C.from + 16, -def.half - 1.3);
         const p = C.pts.reduce((m, q) => (Math.hypot(q.x - a.x, q.z - a.z) < Math.hypot(m.x - a.x, m.z - a.z) ? q : m));
         const line = [a.x, a.z, p.x + p.rx * (C.half + 0.7), p.z + p.rz * (C.half + 0.7)];
         T.solids.line(...line);
-        return line;
+        return { line, end, s: a.s };
       });
+  }
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
   return T;
+}
+
+/** The other halves of divided roads and the roads they run beside know each other: mate[i] = the point of the base beside point i of the cut, mates[i] = the other way round (−1 = none),
+ *  off[i] = how far away the middle of the other half is beside point i of the base. p.soft = open country: one may cross over here. */
+function marry(T, def) {
+  const list = def.land?.town;
+  const town = (s) => !!list && +list[Math.max(0, Math.min(list.length - 1, Math.round((s / T.len) * (list.length - 1))))] > 0; // prettier-ignore
+  for (const C of T.cuts) {
+    if (!C.avenue) continue;
+    if (C.fork) {
+      for (const p of C.pts) p.town = false;
+      continue;
+    }
+    const D = T.cuts[C.base];
+    const base = D ? D.pts : T.pts;
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    // the nearest point of a line, never backwards; it looks a little ahead, because round an island the nearest is not always the next
+    const onwards = (line, from, p) => {
+      let best = from;
+      for (let k = from + 1; k < line.length && k < best + 16; k++)
+        if (dist(line[k], p) <= dist(line[best], p)) best = k;
+      return best;
+    };
+    let j = D ? 0 : Math.max(0, Math.round((C.from - 40) / T.ds));
+    C.mate = [];
+    C.mates = new Int32Array(base.length).fill(-1);
+    C.off = new Float32Array(base.length);
+    C.pts.forEach((p, i) => {
+      j = onwards(base, j, p);
+      C.mate.push(j);
+    });
+    for (let i = 0, k = C.mate[0]; k <= C.mate.at(-1); k++) {
+      i = onwards(C.pts, i, base[k]);
+      C.mates[k] = i;
+      const [p, q] = [base[k], C.pts[i]];
+      // where the line straight to the left of the base meets the other middle
+      const side = -((q.x - p.x) * p.rx + (q.z - p.z) * p.rz);
+      const on = (q.x - p.x) * p.tx + (q.z - p.z) * p.tz;
+      C.off[k] = side + (on * Math.sin(p.th - q.th)) / Math.max(0.3, Math.cos(p.th - q.th));
+    }
+    // where they part, or come together again, without a roundabout both are still one strip of asphalt
+    const apart = C.mate.map((k) => C.off[k] > 2 * C.half - 1);
+    if (!C.rings[0]) C.gate1 = C.pts[Math.max(0, apart.indexOf(true))].s;
+    if (!C.rings[1]) C.gate2 = C.pts[apart.lastIndexOf(true)].s;
+    C.pts.forEach((p, i) => {
+      p.town = D ? false : town(base[C.mate[i]].s);
+      const ring = C.rings.some((g) => g && Math.hypot(p.x - g.x, p.z - g.z) < g.r + 3);
+      const island = (def.land?.rounds || []).some(([x, z, , r]) => Math.hypot(p.x - x, p.z - z) < r + 3);
+      p.soft = !p.town && !ring && !island;
+      // the kerb of the strip runs straight on past the corners of a junction
+      const m = base[C.mate[i]];
+      const free = !C.rings.some((g) => g && Math.hypot(p.x - g.x, p.z - g.z) < g.r + 26);
+      if (free && C.off[C.mate[i]] > 2 * C.half + 1) m.ex[0] = 0;
+      if (!p.town) return;
+      // one railing stands on the strip, or one on each side of a wide one
+      const room = Math.max(0.8, Math.min(2, (C.off[C.mate[i]] - 2 * C.half) / 2 - 1));
+      p.wall[1] = C.half + room;
+      if (m.wall[0] < 90) m.wall[0] = Math.min(m.wall[0], C.half + room);
+    });
+  }
 }

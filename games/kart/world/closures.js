@@ -134,17 +134,18 @@ export function closeRoads({ T, home }, level, shade) {
 }
 
 /** Along a town road: a steel railing where the pavement ends for cars. */
-export function townRailing({ T, P, h, at, piece, taken }, face) {
+export function townRailing({ T, P, h, at, piece, taken, way }, face) {
   for (let i = 0; i < P.length - 1; i++)
     for (const e of [-1, 1]) {
       const k = e > 0 ? 1 : 0;
       const p = P[i];
       const q = P[i + 1];
-      if (!p.town || !q.town || p.s < T.start + 2 || p.s > T.goal - 30) continue;
+      if (!p.town || !q.town || p.s < T.start + 2 || (p.s > T.goal - 30 && p.s <= T.len)) continue;
       if (p.lim[k] > 16 || q.lim[k] > 16 || p.lim[k] < h + p.ex[k] + 0.4) continue;
       const a = at(p, e * (p.lim[k] + 1));
       const b = at(q, e * (q.lim[k] + 1));
-      if (taken(a[0], a[2], 0.4) || taken(b[0], b[2], 0.4)) continue;
+      if (taken(a[0], a[2], 0.4, way.road) || taken(b[0], b[2], 0.4, way.road)) continue;
+      if (way.C && e === way.e && way.inn[i] < 2 * p.lim[k] + 2.4) continue; // on a narrow strip one railing does for both halves
       if (T.rings.some((g) => Math.hypot(a[0] - g.x, a[2] - g.z) < g.r1 + 1)) continue;
       const n = [-p.rx * e, 0, -p.rz * e];
       const mb = piece(p).built;

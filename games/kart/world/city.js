@@ -1,7 +1,7 @@
 // A city street on the map of a real place: pavements, the planted strip between the two roadways of an avenue, arcades with shops, lamps,
 // terraced blocks of flats in pale stone, and a school yard where a race can end. What stands where follows the map; how it looks is made by rule.
 // c = the workshop of land.js (buildLand): its helpers, the points P of the road, town[i] (0 country, 1 street, 2 street with a planted strip,
-// 3 main street) and gap[i] (metres to the middle of the roadway on the other side of the strip). Every mesh is made on flat ground, as in land.js.
+// 3 main street) and ways (the race road and the other halves of the divided street, see land.js). Every mesh is made on flat ground, as in land.js.
 import { face, block, level, ears } from "./land.js";
 const UP = [0, 1, 0],
   hyp = Math.hypot,
@@ -26,54 +26,87 @@ const COLUMN = 5,
   HIGH = 4.2;
 
 export function cityStreet(c, parked) {
-  const { T, M, P, N, h, at, town, gap, taken, onPad, nearRing, piece, rnd, shade, plant, tree, KIND, polys, lit } = c,
+  const { T, M, P, N, h, at, town, ways, taken, onPad, nearRing, piece, rnd, shade, plant, tree, KIND, polys, lit } = c,
     pave = { r: 0 };
-  // on which metres does a big house stand close behind the right-hand pavement? there the main street has its arcade
-  const built = new Uint8Array(N);
-  M.houses.forEach((a, n) => {
-    const L = polys[n];
-    if (!/flats|public/.test(a[0])) return;
-    for (const [x, z] of L) {
-      const q = T.locate(x, z);
-      if (q.d > 0 && q.d < 34 && town[q.i] === 3 && hyp(q.p.x - x, q.p.z - z) < 40)
-        for (let k = -11; k <= 11; k++) if (P[q.i + k]) built[q.i + k] = 1;
-    }
-  });
-  const bay = (p, e, r) => M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < r),
-    free = (p, d, more = 1) => {
-      const [x, , z] = at(p, d);
-      return !taken(x, z, more) && !onPad({ x, z });
-    };
-  const shops = P.map(
+  // A street has two outer sides: beside the race road on the right, and on the left beside its other half (or beside the race road itself where it has none). Both are made by the
+  // same rules. side = { L: points, e: which way is outwards, town, road: its own number in M.roads, on(i): does this side exist there }
+  const sides = ways.filter((w) => w.town.some(Boolean)).map((w) => (w === ways[0] ? { ...w, e: 1, on: () => true } : { ...w, e: -1, on: () => true })); // prettier-ignore
+  sides.push({ ...ways[0], e: -1, on: (i) => !ways[0].inn[i] && !ways.some((w) => w.C?.base === -1 && P[i].s > w.C.from - 4 && P[i].s < w.C.to + 4) }); // prettier-ignore
+  const boxes = polys.map((L) => [0, 1].map((k) => [Math.min(...L.map((p) => p[k])), Math.max(...L.map((p) => p[k]))]));
+  const inHouse = (x, z) =>
+    boxes.some(([[a, b], [c, d]], n) => {
+      if (x < a || x > b || z < c || z > d) return false;
+      let hit = false;
+      const L = polys[n];
+      for (let i = 0, j = L.length - 1; i < L.length; j = i++)
+        if (L[i][1] > z !== L[j][1] > z && x < ((L[j][0] - L[i][0]) * (z - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) hit = !hit; // prettier-ignore
+      return hit;
+    });
+  const bay = (S, p, r) => S.L === P && M.bays.some(([s, o]) => o === S.e && Math.abs(s - p.s) < r),
+    exOf = (S, p) => p.ex[S.e > 0 ? 1 : 0],
+    free = (S, p, d, more = 1) => {
+      const [x, , z] = at(p, S.e * d);
+      return !taken(x, z, more, S.road) && !onPad({ x, z });
+    },
+    done = (S, p, m) => S.L === P && p.s > T.goal - m;
+  for (const S of sides) {
+    // on which metres does a big house stand close behind the pavement? there the main street has its arcade
+    const { L, e } = S,
+      n = L.length,
+      built = new Uint8Array(n);
+    const every = [];
+    for (let i = 0; i < n; i += 4) if (S.town[i] === 3) every.push(i);
+    M.houses.forEach((a, k) => {
+      if (!/flats|public/.test(a[0])) return;
+      for (const [x, z] of polys[k]) {
+        let b = -1,
+          far = 40;
+        for (const i of every) {
+          const d = hyp(L[i].x - x, L[i].z - z);
+          if (d < far) [b, far] = [i, d];
+        }
+        if (b < 0) continue;
+        const d = ((x - L[b].x) * L[b].rx + (z - L[b].z) * L[b].rz) * e;
+        if (d > 0 && d < 34) for (let m = -11; m <= 11; m++) if (L[b + m]) built[b + m] = 1;
+      }
+    });
+    const shops = L.map(
       (p, i) =>
         !!(
           built[i] &&
-          town[i] === 3 &&
+          S.on(i) &&
+          S.town[i] === 3 &&
           !nearRing(p) &&
-          p.s < T.goal - 60 &&
-          p.ex[1] < 0.2 &&
-          !bay(p, 1, 23) &&
-          [7, 11, 16].every((d) => free(p, h + d - 6, 1.5))
+          !done(S, p, 60) &&
+          exOf(S, p) < 0.2 &&
+          !bay(S, p, 23) &&
+          [7, 11, 16].every((d) => free(S, p, h + d - 6, 1.5)) &&
+          [6, 9, 13].every((d) => {
+            const [x, , z] = at(p, e * (h + d));
+            return !inHouse(x, z);
+          })
         ),
-    ),
-    seg = [];
-  for (let i = 0; i < N; i++)
-    if (shops[i]) {
-      let j = i;
-      while (j + 1 < N && shops[j + 1]) j++;
-      if (P[j].s - P[i].s > 12) seg.push([i, j]);
-      i = j + 1;
-    }
-  const arcade = new Uint8Array(N);
-  for (const [a, b] of seg) arcade.fill(1, a, b + 1);
-  const strip = (i, d0, d1, y, skin, col, y1 = y) => {
-      const p = P[i],
-        q = P[i + 1];
-      face(piece(p).built, at(p, d0, y), at(q, d0, y), at(q, d1, y1), at(p, d1, y1), UP, skin, col);
+    );
+    S.seg = [];
+    for (let i = 0; i < n; i++)
+      if (shops[i]) {
+        let j = i;
+        while (j + 1 < n && shops[j + 1]) j++;
+        if (L[j].s - L[i].s > 12) S.seg.push([i, j]);
+        i = j + 1;
+      }
+    S.arcade = new Uint8Array(n);
+    for (const [a, b] of S.seg) S.arcade.fill(1, a, b + 1);
+  }
+  // a band along points i, i + 1 of a line: lying (strip) or standing (up); d = metres to the right
+  const strip = (L, i, d0, d1, y, skin, col, y1 = y) => {
+      const p = L[i],
+        q = L[i + 1];
+      face(piece(p).flat, at(p, d0, y), at(q, d0, y), at(q, d1, y1), at(p, d1, y1), UP, skin, col);
     },
-    up = (i, d0, d1, y0, y1, skin, n, col, mesh = "built") => {
-      const p = P[i],
-        q = P[i + 1];
+    up = (L, i, d0, d1, y0, y1, skin, n, col, mesh = "built") => {
+      const p = L[i],
+        q = L[i + 1];
       face(
         piece(p)[mesh],
         at(p, d0, y0),
@@ -137,276 +170,252 @@ export function cityStreet(c, parked) {
     if (y) lift(m.leaf, i, y);
     else shade(m.dark, x, z, S * 0.16, S * 0.34, S * 0.14);
   };
-  // where the other roadway is driven on it is wider, and the strip between them reaches up to the roundabout
-  const avenue = P.map((p) => T.cuts.find((C) => C.avenue && p.s > C.from && p.s < C.to));
-  const other = (i) => (avenue[i] ? avenue[i].half + 0.5 : 3.3);
-  const close = (i) => avenue[i]?.rings.some((g) => hyp(P[i].x - g.x, P[i].z - g.z) < g.r + 12);
-  const wide = (i) => (gap[i] ? gap[i] - other(i) - h - 0.3 : 0); // of the planted strip
-  for (let i = 0; i < N - 1; i++) {
-    const p = P[i],
-      q = P[i + 1],
-      k = town[i];
-    if (!k || p.s > T.goal - 4) continue;
-    const ring = nearRing(p),
-      pad = onPad(p),
-      n = Math.round(p.s / T.ds);
-    // ---- the right-hand side: pavement, then shops, or a hedge and a lawn
-    if (!ring && !pad && free(p, h + p.ex[1] + 3, 1) && free(q, h + q.ex[1] + 3, 1)) {
-      const a = h + p.ex[1] + (bay(p, 1, 20.5) ? 3.6 : 0.5),
-        end = arcade[i] ? h + GLASS : h + 6.4;
-      if (a < end) strip(i, a, end, 0.18, "paving", TILE);
-      if (!arcade[i]) {
-        up(i, end, end, -0.6, 0.18, "concrete", 1);
-        if (free(p, h + 7.5) && p.ex[1] < 0.2) {
-          up(i, end, end, 0.18, 0.85, "hedge", -1);
-          strip(i, end, end + 0.7, 0.85, "hedge");
-          up(i, end + 0.7, end + 0.7, -0.3, 0.85, "hedge", 1);
+  // ---- the outer sides: pavement, then shops, or a hedge and a lawn
+  for (const S of sides) {
+    const { L, e } = S;
+    for (let i = 0; i < L.length - 1; i++) {
+      const p = L[i],
+        q = L[i + 1],
+        k = S.town[i];
+      if (!k || !S.on(i) || done(S, p, 4) || nearRing(p) || onPad(p)) continue;
+      const n = i,
+        [x0, x1] = [exOf(S, p), exOf(S, q)];
+      if (!free(S, p, h + x0 + 3, 1) || !free(S, q, h + x1 + 3, 1)) continue;
+      const a = h + x0 + (bay(S, p, 20.5) ? 3.6 : 0.5),
+        end = S.arcade[i] ? h + GLASS : h + 6.4;
+      if (a < end) strip(L, i, e * a, e * end, 0.18, "paving", TILE);
+      if (!S.arcade[i]) {
+        up(L, i, e * end, e * end, -0.6, 0.18, "concrete", e);
+        const [hx, , hz] = at(p, e * (end + 1));
+        if (free(S, p, h + 7.5) && x0 < 0.2 && !inHouse(hx, hz)) {
+          up(L, i, e * end, e * end, 0.18, 0.85, "hedge", -e);
+          strip(L, i, e * end, e * (end + 0.7), 0.85, "hedge");
+          up(L, i, e * (end + 0.7), e * (end + 0.7), -0.3, 0.85, "hedge", e);
         }
       }
-      if (n % 3 === 0 && p.ex[1] < 0.2) {
-        const [x, , z] = at(p, h + 2.75);
+      if (n % 3 === 0 && x0 < 0.2) {
+        const [x, , z] = at(p, e * (h + 2.75));
         level(piece(p).close, x, z, (mb) => {
           block(mb, x, 0.18, z, 0.07, 0.8, 0.07, p.th, "plain", STEEL);
           block(mb, x, 0.82, z, 0.075, 0.08, 0.075, p.th, "plain", [0.85, 0.85, 0.82]);
         });
       }
-      if (n % 14 === 3) lamp(p, h + 3.5, -1);
-      if (n % 7 === 0 && n % 14 !== 0 && !bay(p, 1, 24))
-        grow(p, h + 3.7, k === 3 ? "oak" : "shady", 0.42 + rnd(i, 3) * 0.1);
-      if (n % 28 === 10 && !bay(p, 1, 24)) bench(p, h + 4.4, -1);
+      if (n % 14 === 3) lamp(p, e * (h + 3.5), -e);
+      if (n % 7 === 0 && n % 14 !== 0 && !bay(S, p, 24))
+        grow(p, e * (h + 3.7), k === 3 ? "oak" : "shady", 0.42 + rnd(i, 3) * 0.1);
+      if (n % 28 === 10 && !bay(S, p, 24)) bench(p, e * (h + 4.4), -e);
     }
-    // ---- the left-hand side: the planted strip of an avenue, or a pavement
-    const w = wide(i),
-      w2 = wide(i + 1);
-    if (w > 3 && w2 > 3 && !(avenue[i] ? close(i) || close(i + 1) : ring) && !pad) {
-      const mid = h + 0.3 + w / 2;
-      if (!free(p, -mid, 0.6) || !free(q, -mid, 0.6)) continue;
-      const D = (u, z = w) => -(h + 0.3 + u * z),
-        S = (u0, u1, y, skin, col) => {
-          const b = piece(p).built;
-          face(b, at(p, D(u0), y), at(q, D(u0, w2), y), at(q, D(u1, w2), y), at(p, D(u1), y), UP, skin, col);
-        },
-        main = k === 3 && w > 8,
-        walk = 1.8 / w;
-      if (main) {
+  }
+  // ---- the planted strip between the two halves, the same on both sides of its middle
+  for (const w of ways) {
+    if (w.e > 0) continue;
+    const { L } = w;
+    for (let i = 0; i < L.length - 1; i++) {
+      const [p, q] = [L[i], L[i + 1]],
+        k = w.town[i],
+        [g, g2] = [w.inn[i], w.inn[i + 1]];
+      if (!k || !g || !g2 || !w.kerbed[i][0] || !w.kerbed[i + 1][0]) continue;
+      const edge = h + 0.29,
+        [wide, wide2] = [g - 2 * edge, g2 - 2 * edge],
+        mid = g / 2,
+        D = (u) => -(edge + u * wide),
+        S = (u0, u1, y, skin, col) =>
+          face(piece(p).flat, at(p, D(u0), y), at(q, -(edge + u0 * wide2), y), at(q, -(edge + u1 * wide2), y), at(p, D(u1), y), UP, skin, col); // prettier-ignore
+      if (k === 3 && wide > 8) {
+        const walk = 1.8 / wide;
         S(0, 0.5 - walk, 0.2, "grass", LAWN);
         S(0.5 - walk, 0.5 + walk, 0.21, "paving", [0.9, 0.86, 0.79]);
         S(0.5 + walk, 1, 0.2, "grass", LAWN);
+        if (i % 14 === 5) bench(p, -(mid - 2.2), -1);
+        if (i % 14 === 12) bench(p, -(mid + 2.2), 1);
       } else S(0, 1, 0.2, "grass", LAWN);
-      up(i, D(1), D(1, w2), -0.2, 0.2, "concrete", -1);
-      // the low fence behind the kerb, and one at the other roadway
-      if (main)
-        for (const u of [2.1, w - 0.9]) {
-          const a = -(h + 0.3 + u),
-            b = u < 3 ? a : -(h + 0.3 + w2 - 0.9);
-          const G = [0.2, 0.27, 0.22];
-          for (const [y0, y1] of [
-            [0.34, 0.39],
-            [0.68, 0.72],
-            [1.04, 1.12],
-          ])
-            up(i, a, b, y0, y1, "plain", 1, G, y0 > 1 ? "built" : "close");
-          const [x, , z] = at(p, a);
-          level(piece(p).close, x, z, (mb) => {
-            const r = [p.rx * 0.03, p.rz * 0.03];
-            for (const t of [0, 0.5, 1, 1.5])
-              face(
-                mb,
-                [x + p.tx * t, 0.2, z + p.tz * t],
-                [x + p.tx * (t + (t ? 0.04 : 0.09)), 0.2, z + p.tz * (t + (t ? 0.04 : 0.09))],
-                [x + p.tx * (t + (t ? 0.04 : 0.09)), 1.08, z + p.tz * (t + (t ? 0.04 : 0.09))],
-                [x + p.tx * t, 1.08, z + p.tz * t],
-                [p.rx, 0, p.rz],
-                "plain",
-                G,
-              );
-          });
-        }
-      else if (n % 2 === 0) {
-        const [x, , z] = at(p, -(h + 2.4));
-        level(piece(p).close, x, z, (mb) => block(mb, x, 0.2, z, 0.06, 0.7, 0.06, p.th, "plain", [0.9, 0.9, 0.87]));
-      }
-      if (main) {
+      const red = Math.floor(i / 7) % 3 === 0;
+      for (const f of [-1, 1]) {
         for (const [u, s] of [
-          [1.2, 0.2],
-          [2.9, 0.27],
-          [w - 1.9, 0.26],
+          [1.1, 0.2],
+          [2.6, 0.26],
         ])
-          if (rnd(i, u) < 0.62) bush(p, -(h + 0.3 + u), s + rnd(i, u + 7) * 0.09, Math.floor(p.s / 14 + u) % 3 === 0);
-        if (n % 14 === 5) bench(p, -(mid - 2.2), -1);
-        if (n % 14 === 12) bench(p, -(mid + 2.2), 1);
-      } else if (rnd(i, 8) < 0.3) bush(p, -(h + 1.4 + rnd(i, 9) * (w - 2)), 0.24 + rnd(i, 10) * 0.14, false);
-      if (n % 5 === 2)
-        grow(
-          p,
-          -(mid + (n % 10 === 2 ? 3 : -3) * Math.min(1, w / 11)),
-          ["oak", "shady", "oak", "acacia"][Math.floor(rnd(i, 4) * 4)],
-          0.42 + rnd(i, 5) * 0.16,
-        );
-      if (n % 16 === 8) lamp(p, -(h + 1.4), 1, false);
-      if (n % 16 === 0) lamp(p, -(h + w - 0.5), -1, false);
-      // cars parked along the far side, and the pavement there
-      const o = -(gap[i] + other(i));
-      if (free(p, o - 3, 0.2) && free(q, o - 3, 0.2)) {
-        strip(i, o, o - 3.4, 0.14, "paving", TILE);
-        up(i, o, o, -0.05, 0.14, "concrete", 1);
-        if (k === 3 && !avenue[i] && n % 3 === 0 && rnd(i, 21) < 0.55) {
-          const [x, , z] = at(p, o + 1.15);
-          parked(piece(p), x, z, p.th + Math.PI, n);
-        }
-        if (n % 8 === 6) grow(p, o - 2.6, "oak", 0.44);
+          if (u < wide / 2 - 0.4 && rnd(i, u * f) < 0.55)
+            bush(p, -(mid + f * (wide / 2 - u)), s + rnd(i, u + 7 * f) * 0.08, red);
+        // trees in two rows where there is room, else in one
+        if (wide > 6.5 && i % 10 === (f > 0 ? 2 : 7))
+          grow(p, -(mid + f * Math.min(3, wide / 2 - 1.6)), ["oak", "shady", "oak", "acacia"][Math.floor(rnd(i, 4) * 4)], 0.42 + rnd(i, 5) * 0.16); // prettier-ignore
       }
-    } else if (!gap[i] && !ring && !pad && free(p, -(h + p.ex[0] + 3), 1) && free(q, -(h + q.ex[0] + 3), 1)) {
-      const a = h + p.ex[0] + (bay(p, -1, 20.5) ? 3.6 : 0.5),
-        end = h + 6;
-      if (a < end) strip(i, -a, -end, 0.18, "paving", TILE);
-      up(i, -end, -end, -0.6, 0.18, "concrete", -1);
-      if (n % 14 === 10) lamp(p, -(h + 3.4), 1);
-      if (n % 7 === 3) grow(p, -(h + 3.8), "shady", 0.4);
+      if (wide <= 6.5 && i % 7 === 2) grow(p, -mid, i % 14 === 2 ? "oak" : "shady", 0.42 + rnd(i, 5) * 0.12);
+      if (i % 16 === 8) lamp(p, -mid, 1, true); // one mast with an arm over each half
     }
   }
-  // zebra crossings: before and after every roundabout, where the pavements meet
-  const spots = [];
-  for (let i = 8; i < N - 8; i++)
-    if (town[i] && nearRing(P[i]) !== nearRing(P[i + 1])) {
-      const q = P[nearRing(P[i]) ? i + 4 : i - 3];
-      if (town[q ? i : 0] && !spots.some((s) => Math.abs(s - q.s) < 30)) spots.push(q.s);
+  // zebra crossings: before and after every roundabout, where the pavements meet; the same on both halves
+  for (const w of ways) {
+    const { L } = w,
+      race = L === P,
+      spots = [];
+    for (let i = 8; i < L.length - 8; i++)
+      if (w.town[i] && nearRing(L[i]) !== nearRing(L[i + 1])) {
+        const q = L[nearRing(L[i]) ? i + 4 : i - 3];
+        if (!spots.some((s) => Math.abs(s - q.s) < 30)) spots.push(q.s);
+      }
+    if (race) for (const [a, b] of sides[0].seg) if (P[b].s - P[a].s > 120) spots.push((P[a].s + P[b].s) / 2);
+    for (const s of spots) {
+      if (race && (s > T.goal - 40 || lit.some((o) => Math.abs(o - s) < 40))) continue;
+      const p = T.on(s),
+        cs = Math.cos(p.th),
+        sn = Math.sin(p.th),
+        mb = piece(T.at(p.s)).solid;
+      for (let u = -h + 0.7; u < h - 0.8; u += 1.15)
+        mb.quad(
+          ...[
+            [u, -1.8],
+            [u + 0.6, -1.8],
+            [u + 0.6, 1.8],
+            [u, 1.8],
+          ].map(([a, t]) => [p.x - a * cs + t * sn, 0.05, p.z + a * sn + t * cs]),
+          [0.83, 0.82, 0.77],
+          null,
+          UP,
+        );
     }
-  for (const [a, b] of seg) if (P[b].s - P[a].s > 120) spots.push((P[a].s + P[b].s) / 2);
-  for (const s of spots) {
-    if (s > T.goal - 40 || lit.some((o) => Math.abs(o - s) < 40)) continue;
-    const p = T.on(s),
-      cs = Math.cos(p.th),
-      sn = Math.sin(p.th),
-      mb = piece(T.at(p.s)).solid;
-    for (let u = -h + 0.7; u < h - 0.8; u += 1.15)
-      mb.quad(
-        ...[
-          [u, -1.8],
-          [u + 0.6, -1.8],
-          [u + 0.6, 1.8],
-          [u, 1.8],
-        ].map(([a, t]) => [p.x - a * cs + t * sn, 0.05, p.z + a * sn + t * cs]),
-        [0.83, 0.82, 0.77],
-        null,
-        UP,
-      );
   }
   // ---- arcades: stone columns, a band with the names of the shops, lit windows behind, and a planted terrace on the roof
-  T.arcade = seg.reduce((s, [a, b]) => s + P[b].s - P[a].s, 0);
+  T.arcade = sides.reduce((sum, S) => S.seg.reduce((s, [a, b]) => s + S.L[b].s - S.L[a].s, sum), 0);
   let shop = 0;
-  for (const [a, b] of seg)
-    for (let i = a; i < b; i += 2) {
-      const j = Math.min(b, i + 2),
-        p = P[i],
-        q = P[j],
-        m = piece(p),
-        mb = m.built,
-        Q = (o, d, y) => at(o, h + d, y),
-        n = [-p.rx, 0, -p.rz],
-        tone = STONE[Math.floor(a / 9) % 5];
-      if (i % 4 === a % 4) shop++;
-      const k = Math.floor(rnd(shop, a) * 3),
-        name = "name" + ((shop + a) % 8);
-      face(mb, Q(p, GLASS, 0.18), Q(q, GLASS, 0.18), Q(q, GLASS, 3.5), Q(p, GLASS, 3.5), n, "shop" + "ABC"[k]);
-      face(mb, Q(p, GLASS, 3.5), Q(q, GLASS, 3.5), Q(q, GLASS, HIGH), Q(p, GLASS, HIGH), n, "ashlar", tone);
-      face(
-        mb,
-        Q(p, COLUMN, 3.2),
-        Q(q, COLUMN, 3.2),
-        Q(q, COLUMN, HIGH + 0.75),
-        Q(p, COLUMN, HIGH + 0.75),
-        n,
-        "ashlar",
-        tone,
-      );
-      face(
-        mb,
-        Q(p, COLUMN, 3.2),
-        Q(q, COLUMN, 3.2),
-        Q(q, GLASS, 3.5),
-        Q(p, GLASS, 3.5),
-        [0, -1, 0],
-        "blank",
-        [0.8, 0.78, 0.74],
-      );
-      face(
-        mb,
-        Q(p, COLUMN + 0.35, HIGH + 0.75),
-        Q(q, COLUMN + 0.35, HIGH + 0.75),
-        Q(q, COLUMN, HIGH + 0.75),
-        Q(p, COLUMN, HIGH + 0.75),
-        UP,
-        "ashlar",
-        tone,
-      );
-      face(mb, Q(p, COLUMN + 0.35, HIGH), Q(q, COLUMN + 0.35, HIGH), Q(q, BACK, HIGH), Q(p, BACK, HIGH), UP, "paving");
-      face(
-        mb,
-        Q(p, COLUMN + 0.4, HIGH + 0.6),
-        Q(q, COLUMN + 0.4, HIGH + 0.6),
-        Q(q, COLUMN + 1.3, HIGH + 1.15),
-        Q(p, COLUMN + 1.3, HIGH + 1.15),
-        [n[0] * 0.6, 0.8, n[2] * 0.6],
-        "hedge",
-      );
-      face(
-        mb,
-        Q(p, COLUMN + 1.3, HIGH + 1.15),
-        Q(q, COLUMN + 1.3, HIGH + 1.15),
-        Q(q, COLUMN + 1.35, HIGH),
-        Q(p, COLUMN + 1.35, HIGH),
-        [-n[0], 0, -n[2]],
-        "hedge",
-      );
-      if (i % 4 === a % 4) {
-        const f = (u, y) => {
-          const x = at(p, h + COLUMN - 0.05, y);
-          return [x[0] + p.tx * u, y, x[2] + p.tz * u];
-        };
-        face(mb, f(3.7, 3.35), f(0.5, 3.35), f(0.5, 4.15), f(3.7, 4.15), n, name);
-        const [x, , z] = at(p, h + COLUMN + 0.25);
-        block(mb, x, 0.18, z, 0.3, 3.1, 0.3, p.th, "ashlar", tone);
-        if (rnd(i, 31) < 0.5)
-          grow(p, h + COLUMN + 2.6, rnd(i, 32) < 0.5 ? "bush" : "cypress", rnd(i, 32) < 0.5 ? 0.45 : 0.16, HIGH);
-        if (rnd(i, 33) < 0.3) {
-          const [X, , Z] = at(p, h + COLUMN + 1.6);
-          level(m.solid, X, Z, (s) => {
-            s.cyl(X, 0.9, Z, 0.42, 0.05, [0.5, 0.36, 0.22], "y", 0.42, 10).cyl(
-              X,
-              0.55,
-              Z,
-              0.04,
-              0.7,
-              STEEL,
-              "y",
-              0.04,
-              5,
+  for (const { L: P, e, seg } of sides)
+    for (const [a, b] of seg)
+      for (let i = a; i < b; i += 2) {
+        const j = Math.min(b, i + 2),
+          p = P[i],
+          q = P[j],
+          m = piece(p),
+          mb = m.built,
+          Q = (o, d, y) => at(o, e * (h + d), y),
+          n = [-p.rx * e, 0, -p.rz * e],
+          tone = STONE[Math.floor(a / 9) % 5];
+        if (i % 4 === a % 4) shop++;
+        const k = Math.floor(rnd(shop, a) * 3),
+          name = "name" + ((shop + a) % 8);
+        face(mb, Q(p, GLASS, 0.18), Q(q, GLASS, 0.18), Q(q, GLASS, 3.5), Q(p, GLASS, 3.5), n, "shop" + "ABC"[k]);
+        face(mb, Q(p, GLASS, 3.5), Q(q, GLASS, 3.5), Q(q, GLASS, HIGH), Q(p, GLASS, HIGH), n, "ashlar", tone);
+        face(
+          mb,
+          Q(p, COLUMN, 3.2),
+          Q(q, COLUMN, 3.2),
+          Q(q, COLUMN, HIGH + 0.75),
+          Q(p, COLUMN, HIGH + 0.75),
+          n,
+          "ashlar",
+          tone,
+        );
+        face(
+          mb,
+          Q(p, COLUMN, 3.2),
+          Q(q, COLUMN, 3.2),
+          Q(q, GLASS, 3.5),
+          Q(p, GLASS, 3.5),
+          [0, -1, 0],
+          "blank",
+          [0.8, 0.78, 0.74],
+        );
+        face(
+          mb,
+          Q(p, COLUMN + 0.35, HIGH + 0.75),
+          Q(q, COLUMN + 0.35, HIGH + 0.75),
+          Q(q, COLUMN, HIGH + 0.75),
+          Q(p, COLUMN, HIGH + 0.75),
+          UP,
+          "ashlar",
+          tone,
+        );
+        face(
+          mb,
+          Q(p, COLUMN + 0.35, HIGH),
+          Q(q, COLUMN + 0.35, HIGH),
+          Q(q, BACK, HIGH),
+          Q(p, BACK, HIGH),
+          UP,
+          "paving",
+        );
+        face(
+          mb,
+          Q(p, COLUMN + 0.4, HIGH + 0.6),
+          Q(q, COLUMN + 0.4, HIGH + 0.6),
+          Q(q, COLUMN + 1.3, HIGH + 1.15),
+          Q(p, COLUMN + 1.3, HIGH + 1.15),
+          [n[0] * 0.6, 0.8, n[2] * 0.6],
+          "hedge",
+        );
+        face(
+          mb,
+          Q(p, COLUMN + 1.3, HIGH + 1.15),
+          Q(q, COLUMN + 1.3, HIGH + 1.15),
+          Q(q, COLUMN + 1.35, HIGH),
+          Q(p, COLUMN + 1.35, HIGH),
+          [-n[0], 0, -n[2]],
+          "hedge",
+        );
+        if (i % 4 === a % 4) {
+          const f = (u, y) => {
+            const x = at(p, e * (h + COLUMN - 0.05), y),
+              t = e > 0 ? u : 4.2 - u; // the name is read from left to right on both sides
+            return [x[0] + p.tx * t, y, x[2] + p.tz * t];
+          };
+          face(mb, f(3.7, 3.35), f(0.5, 3.35), f(0.5, 4.15), f(3.7, 4.15), n, name);
+          const [x, , z] = at(p, e * (h + COLUMN + 0.25));
+          block(mb, x, 0.18, z, 0.3, 3.1, 0.3, p.th, "ashlar", tone);
+          if (rnd(i, 31) < 0.5)
+            grow(
+              p,
+              e * (h + COLUMN + 2.6),
+              rnd(i, 32) < 0.5 ? "bush" : "cypress",
+              rnd(i, 32) < 0.5 ? 0.45 : 0.16,
+              HIGH,
             );
-            for (const t of [-0.75, 0.75]) s.box(X + p.tx * t, 0.18, Z + p.tz * t, 0.2, 0.45, 0.2, [0.62, 0.2, 0.14]);
-          });
+          if (rnd(i, 33) < 0.3) {
+            const [X, , Z] = at(p, e * (h + COLUMN + 1.6));
+            level(m.solid, X, Z, (s) => {
+              s.cyl(X, 0.9, Z, 0.42, 0.05, [0.5, 0.36, 0.22], "y", 0.42, 10).cyl(
+                X,
+                0.55,
+                Z,
+                0.04,
+                0.7,
+                STEEL,
+                "y",
+                0.04,
+                5,
+              );
+              for (const t of [-0.75, 0.75]) s.box(X + p.tx * t, 0.18, Z + p.tz * t, 0.2, 0.45, 0.2, [0.62, 0.2, 0.14]);
+            });
+          }
         }
+        for (const [o, s] of [
+          [i === a ? p : null, -1],
+          [j === b ? q : null, 1],
+        ])
+          if (o) {
+            const N2 = [o.tx * s, 0, o.tz * s];
+            face(mb, Q(o, GLASS, 0), Q(o, BACK, 0), Q(o, BACK, HIGH), Q(o, GLASS, HIGH), N2, "ashlar", tone);
+            face(
+              mb,
+              Q(o, COLUMN, 3.2),
+              Q(o, BACK, 3.2),
+              Q(o, BACK, HIGH + 0.75),
+              Q(o, COLUMN, HIGH + 0.75),
+              N2,
+              "ashlar",
+              tone,
+            );
+          }
+        face(
+          mb,
+          Q(p, BACK, 0),
+          Q(q, BACK, 0),
+          Q(q, BACK, HIGH),
+          Q(p, BACK, HIGH),
+          [p.rx * e, 0, p.rz * e],
+          "ashlar",
+          tone,
+        );
       }
-      for (const [o, s] of [
-        [i === a ? p : null, -1],
-        [j === b ? q : null, 1],
-      ])
-        if (o) {
-          const N2 = [o.tx * s, 0, o.tz * s];
-          face(mb, Q(o, GLASS, 0), Q(o, BACK, 0), Q(o, BACK, HIGH), Q(o, GLASS, HIGH), N2, "ashlar", tone);
-          face(
-            mb,
-            Q(o, COLUMN, 3.2),
-            Q(o, BACK, 3.2),
-            Q(o, BACK, HIGH + 0.75),
-            Q(o, COLUMN, HIGH + 0.75),
-            N2,
-            "ashlar",
-            tone,
-          );
-        }
-      face(mb, Q(p, BACK, 0), Q(q, BACK, 0), Q(q, BACK, HIGH), Q(p, BACK, HIGH), [p.rx, 0, p.rz], "ashlar", tone);
-    }
 }
 
 /** A block of flats (its upper floors step back from the street, one terrace above the other) or a part of the school. */

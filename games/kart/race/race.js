@@ -142,7 +142,13 @@ function layCrates(R) {
   const across = T.def.half < 7 ? [-4, 0, 4] : [-5.4, -1.8, 1.8, 5.4];
   R.row = across.length;
   // on the other side of a divided street too: whoever goes there gives up nothing
-  const all = [...rows, ...T.cuts.flatMap((C) => (C.avenue && C.len > 300 ? [C.s0 + C.len * 0.52] : []))];
+  const all = [
+    ...rows,
+    ...T.cuts.flatMap((C) => {
+      const n = C.avenue && C.len > 300 ? Math.max(1, Math.round(C.len / 420)) : 0;
+      return Array.from({ length: n }, (_, i) => C.s0 + (C.len * (i + 0.52)) / n);
+    }),
+  ];
   const fit = (s) => (s > T.len ? T.at(s).half / T.def.half : 1);
   R.boxes = all.flatMap((s, row) => across.map((d, col) => ({ ...T.on(s, d * fit(s)), row, col, back: 0 })));
   R.gold = all.map(() => Math.floor(r() * across.length));
@@ -163,6 +169,17 @@ function layCans(R) {
     const d = [4.6, -4.2, 2, -5, 5, -2][i % 6] * wide;
     R.cans.push({ ...T.on(s, d), kind: "petrol", back: 0 });
     if (i % 2 === 0) R.cans.push({ ...T.on(s + 3, -d), kind: "diesel", back: 0 });
+  }
+  // and on every long road of its own
+  for (const C of T.cuts) {
+    if (!C.avenue || C.len < 700) continue;
+    const n = Math.round(C.len / (C.fork ? 170 : 300));
+    for (let i = 0; i < n; i++) {
+      const s = C.s0 + ((i + 0.6) / n) * C.len;
+      const d = [4.6, -4.2, 2, -5, 5, -2][i % 6] * wide;
+      R.cans.push({ ...T.on(s, d), kind: "petrol", back: 0 });
+      if (i % 2 === 0) R.cans.push({ ...T.on(s + 3, -d), kind: "diesel", back: 0 });
+    }
   }
   if (T.glass)
     R.cans = R.cans.filter(

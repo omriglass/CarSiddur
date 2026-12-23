@@ -58,12 +58,13 @@ export function grassPicture() {
 }
 
 /** Plant them between the shoulder and the field: denser near the road. open(x, z) = nothing is paved there. */
-export function plantVerge({ T, P, h, rnd, town }, meshOf, open) {
+export function plantVerge({ T, P, h, rnd, town, bare = () => false }, meshOf, open) {
   let n = 0;
   for (let i = 1; i < P.length - 1; i++) {
     const p = P[i];
-    if (town[i] || p.s > T.goal - 8) continue;
-    for (const e of [-1, 1])
+    if (town[i] || (p.s > T.goal - 8 && p.s <= T.len)) continue;
+    for (const e of [-1, 1]) {
+      if (bare(i, e)) continue;
       for (let j = 0; j < 7; j++) {
         const a = rnd(i * 7 + j, e + 211);
         if (a < 0.25) continue;
@@ -93,6 +94,7 @@ export function plantVerge({ T, P, h, rnd, town }, meshOf, open) {
         for (const k of [0, 1, 2, 0, 2, 3]) meshOf(p).v.push(q[k]);
         n++;
       }
+    }
   }
   return n;
 }

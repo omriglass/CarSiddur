@@ -318,6 +318,22 @@ export function buildLand(R, T, photos, shared) {
     [x0, x1, z0, z1] = M.box;
   TALL = urban ? 2048 : 1024;
   const at = (p, d, y = 0) => [p.x + p.rx * d, y, p.z + p.rz * d];
+  // Everything as wide as the race road is made by the same rules: the race road itself, the other half of a divided road, and a fork with its other half. way = { L: its points,
+  // town, inn: metres to the middle of the other half beside each point (0 = none), e: on which side that is (−1 left, 1 right), C: its cut, road: its number in M.roads }
+  const AV = T.cuts.filter((C) => C.avenue),
+    halfOf = (C) => AV.find((o) => o.mate && T.cuts[o.base] === C),
+    ways = [{ L: P, town, inn: P.map((_, i) => Math.max(0, ...AV.map((C) => (C.base === -1 ? C.off[i] : 0)))), e: -1 }];
+  AV.forEach((C, j) => {
+    const base = C.base === -1 ? P : T.cuts[C.base]?.pts;
+    ways.push({
+      L: C.pts,
+      C,
+      town: C.pts.map((_, i) => (base === P ? town[C.mate[i]] : 0)),
+      inn: base ? C.mate.map((k) => C.off[k]) : Array.from(halfOf(C)?.off || C.pts.map(() => 0)),
+      e: base ? 1 : -1,
+      road: M.roads.length - AV.length + j,
+    });
+  });
   const bounds = (a) => {
       let X0 = 1e9,
         X1 = -1e9,
@@ -398,13 +414,21 @@ export function buildLand(R, T, photos, shared) {
         raise(p.x + p.rx * e * 8, p.z + p.rz * e * 8, 6.4);
       }
   }
+  for (const w of ways.slice(1)) {
+    let k = 0;
+    w.L.forEach((p, i) => {
+      k += Math.max(-0.07, Math.min(0.07, (w.town[i] ? 0 : 1) - k));
+      if (k > 0.02) raise(p.x, p.z, h + SH, k);
+      if (k > 0.02 && w.inn[i]) raise(p.x + (p.rx * w.e * w.inn[i]) / 2, p.z + (p.rz * w.e * w.inn[i]) / 2, h + SH, k); // the strip lies as high as both
+    });
+  }
   for (const [x, z, , r] of M.rounds) raise(x, z, r + SH);
   for (const L of pads) {
     const c = [0, 1].map((i) => L.reduce((s, p) => s + p[i], 0) / L.length);
     raise(c[0], c[1], Math.max(...L.map((p) => hyp(p[0] - c[0], p[1] - c[1]))));
   }
   M.roads.forEach((w, n) => {
-    if (w[0] < 0) return;
+    if (w[0] < 0 || M.bits[n] & 16) return;
     const L = [];
     walk(w, 1, 10, 2, (x, z) => L.push([x, z]));
     for (const K of [M.bits[n] & 4 ? L : null, M.bits[n] & 8 ? [...L].reverse() : null])
@@ -429,12 +453,44 @@ export function buildLand(R, T, photos, shared) {
   });
   // ---------- chunks ----------
   const NEAR = 330,
-    NAMES = ["close", "afar", "road", "side", "land", "built", "leaf", "dark", "cast", "solid", "tuft", "giva", "wire"],
-    chunks = Array.from({ length: Math.ceil(T.len / CH) }, (_, i) => {
-      const p = T.at((i + 0.5) * CH);
+    NAMES = [
+      "close",
+      "afar",
+      "road",
+      "side",
+      "land",
+      "built",
+      "flat",
+      "leaf",
+      "dark",
+      "cast",
+      "solid",
+      "tuft",
+      "giva",
+      "wire",
+    ],
+    chunkAt = (s) => {
+      const p = T.at(s);
       return { x: p.x, z: p.z, r: 0, m: Object.fromEntries(NAMES.map((n) => [n, new MB()])) };
-    });
-  const coarse = P.filter((_, i) => i % 8 === 0),
+    },
+    chunks = Array.from({ length: Math.ceil(T.len / CH) }, (_, i) => chunkAt((i + 0.5) * CH)),
+    own0 = new Map();
+  const lane0 = chunks.length - 1; // a fork has chunks of its own; the other half of a road shares those of the road
+  for (const C of AV)
+    if (C.fork) {
+      own0.set(C, chunks.length);
+      for (let i = 0; i < Math.ceil(C.len / CH); i++) chunks.push(chunkAt(C.s0 + Math.min(C.len - 1, (i + 0.5) * CH)));
+    }
+  const chunkOf = (s) => {
+    if (s <= T.len) return Math.max(0, Math.min(lane0, Math.floor(s / CH)));
+    const p = T.at(s),
+      C = T.cuts[(p.cut || 1) - 1];
+    if (own0.has(C)) return own0.get(C) + Math.min(Math.ceil(C.len / CH) - 1, Math.max(0, Math.floor((s - C.s0) / CH)));
+    if (!C.mate) return chunkOf(T.flat(s));
+    const k = C.mate[Math.max(0, Math.min(C.N - 1, Math.round((s - C.s0) / C.ds)))];
+    return chunkOf((C.base === -1 ? P : T.cuts[C.base].pts)[k].s);
+  };
+  const coarse = [P, ...AV.filter((C) => C.fork).map((C) => C.pts)].flatMap((L) => L.filter((_, i) => i % 8 === 0)),
     nearest = (x, z) => {
       let b = null,
         d = 1e18;
@@ -447,8 +503,8 @@ export function buildLand(R, T, photos, shared) {
       }
       return { p: b, d: Math.sqrt(d) };
     },
-    home = (x, z) => chunks[Math.min(chunks.length - 1, Math.floor(nearest(x, z).p.s / CH))].m;
-  const piece = (p) => chunks[Math.min(chunks.length - 1, Math.floor(p.s / CH))].m;
+    home = (x, z) => piece(nearest(x, z).p);
+  const piece = (p) => chunks[chunkOf(p.s)].m;
   // on which side of the race road does another road join at p?
   const joins = [];
   M.roads.forEach((w, n) => {
@@ -458,7 +514,7 @@ export function buildLand(R, T, photos, shared) {
     ])
       if (w[0] > 0 && M.bits[n] & b) {
         const q = T.locate(w[i] / 10, w[i + 1] / 10);
-        joins.push([q.s, Math.sign(q.d), w[0]]);
+        if (hyp(q.p.x - w[i] / 10, q.p.z - w[i + 1] / 10) < 26) joins.push([q.s, Math.sign(q.d), w[0]]);
       }
   });
   const sideOf = (p, e) => joins.some(([s, k, r]) => k === e && Math.abs(s - p.s) < r + 2.5);
@@ -478,7 +534,7 @@ export function buildLand(R, T, photos, shared) {
       j = Math.floor((z - z0) / 2);
     return i >= 0 && j >= 0 && i < gw && j < gh && !busy[j * gw + i];
   };
-  for (const p of P) mark(p.x, p.z, v + 0.5);
+  for (const w of ways) for (const p of w.L) mark(p.x, p.z, v + 0.5);
   const E = T.nth(N - 1),
     yard = M.yard && ((f, r, y = 0) => [E.x + E.tx * f + E.rx * r, y, E.z + E.tz * f + E.rz * r]);
   if (yard)
@@ -553,7 +609,7 @@ export function buildLand(R, T, photos, shared) {
   const grow = (kind, x, z, S, r = 1.6) => {
     const q = nearest(x, z);
     if (q.d > 400) return false;
-    const m = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m;
+    const m = piece(q.p);
     tree(m.leaf, kind, x, z, S, 0.84 + rnd(x, z + 3) * 0.26);
     if (q.d < 70 && S > 3) {
       const [i, j] = TREES[kind];
@@ -569,13 +625,13 @@ export function buildLand(R, T, photos, shared) {
   // ---------- the road, the roads that meet it, and the land ----------
   // where the paving is wider (corners of junctions, roundabouts) the edge line, gravel and grass move outwards with it
   const noLine = (p) => M.cross.some((c) => Math.abs(c - p.s) < 5.5),
-    quad = (mb, p, q, a0, a1, b0, b1, ea, eb, col) => {
+    quad = (mb, p, q, a0, a1, b0, b1, ea, eb, col, y = 0) => {
       const V = [
         [p, a0, ea],
         [p, a1, ea],
         [q, b1, eb],
         [q, b0, eb],
-      ].map(([o, d, e]) => ({ p: at(o, d), n: UP, c: col, u: [d - e, o.s] }));
+      ].map(([o, d, e]) => ({ p: at(o, d, y), n: UP, c: col, u: [d - e, o.s] }));
       for (const k of a1 > a0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) mb.v.push(V[k]);
     };
   const lit = [];
@@ -586,48 +642,66 @@ export function buildLand(R, T, photos, shared) {
   // a kerb runs along the road inside the campus, round a roundabout and at a junction with lights; not where another road comes in
   const nearRing = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 26),
     onPad = (p) => pads.some((L) => inside(p.x, p.z, [0, ...L.flat()])),
-    kerbed = P.map((p, i) =>
-      [-1, 1].map((e) => {
-        const k = e > 0 ? 1 : 0;
-        if (p.s > T.goal - 4) return 0;
-        if (town[i] && !nearRing(p))
-          return taken(p.x + p.rx * e * (h + p.ex[k] + 0.9), p.z + p.rz * e * (h + p.ex[k] + 0.9), 1.2)
-            ? 0
-            : e < 0 && gap[i]
-              ? 4
-              : M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 20.5)
-                ? 3
-                : 4;
-        if (M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 20.5)) return 3;
-        if (
-          k === 0 &&
-          p.wall[0] < v - 1.1 &&
-          (!town[i] || M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 8))
-        )
-          return 0;
-        const kind = nearRing(p) ? 2 : lit.some((s) => Math.abs(s - p.s) < 62) ? 2 : 0;
-        if (!kind) return 0;
-        const X = p.x + p.rx * e * (h + p.ex[k] + 0.9),
-          Z = p.z + p.rz * e * (h + p.ex[k] + 0.9);
-        return taken(X, Z, 2.4) || onPad({ x: X, z: Z }) ? 0 : kind;
-      }),
-    );
-  function taken(X, Z, more = 2.4) {
-    for (const w of M.roads) {
-      if (w[0] < 0) continue;
-      const last = w.length - 2;
-      for (let i = 1; i < last; i += 2) {
-        const ax = w[i] / 10,
-          az = w[i + 1] / 10,
-          dx = w[i + 2] / 10 - ax,
-          dz = w[i + 3] / 10 - az,
-          l2 = dx * dx + dz * dz;
-        if (!l2) continue;
-        const u = Math.max(0, Math.min(1, ((X - ax) * dx + (Z - az) * dz) / l2));
-        if (hyp(ax + dx * u - X, az + dz * u - Z) < w[0] + more) return true;
-      }
+    nearMouth = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 9);
+  /** What kind of kerb there is beside point i of a way on side e: 0 none, 2 and 3 red and white (yellow at a bus stop), 4 grey. */
+  const kerbOf = (w, i, e) => {
+    const p = w.L[i],
+      race = w === ways[0],
+      k = e > 0 ? 1 : 0,
+      near = (d, more) => taken(p.x + p.rx * e * d, p.z + p.rz * e * d, more, w.road),
+      bay = race && M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 20.5),
+      s = race ? p.s : w.C.base === -1 ? T.flat(p.s) : -999,
+      edge = h + p.ex[k] + 0.9;
+    if (race && p.s > T.goal - 4) return 0;
+    if (e === w.e && w.inn[i] && !(race && nearRing(p) && p.ex[0] > 0.05)) {
+      // along the strip between the two halves
+      const m = (e * w.inn[i]) / 2;
+      return w.inn[i] / 2 < h + 0.55 || onPad({ x: p.x + p.rx * m, z: p.z + p.rz * m }) || nearMouth(p) ? 0 : 4;
+    }
+    if (w.town[i] && !nearRing(p)) return near(edge, 1.2) ? 0 : bay ? 3 : 4;
+    if (bay) return 3;
+    if (race && k === 0 && p.wall[0] < v - 1.1 && (!town[i] || M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 8))) return 0; // prettier-ignore
+    const kind = nearRing(p) ? 2 : lit.some((o) => Math.abs(o - s) < 62) ? 2 : 0;
+    if (!kind || (!race && nearMouth(p))) return 0;
+    return near(edge, 2.4) || onPad({ x: p.x + p.rx * e * edge, z: p.z + p.rz * e * edge }) ? 0 : kind;
+  };
+  for (const w of ways) w.kerbed = w.L.map((_, i) => [-1, 1].map((e) => kerbOf(w, i, e)));
+  /** Does a road other than number own lie within more metres (at most 3) of this place? The pieces of road are kept by squares, so that only the near ones are measured. */
+  function taken(X, Z, more = 2.4, own = -1) {
+    const list = takenGrid().get(Math.floor(X / 16) * 65536 + Math.floor(Z / 16));
+    if (!list) return false;
+    for (const [n, r, ax, az, dx, dz, l2] of list) {
+      if (n === own) continue;
+      const u = Math.max(0, Math.min(1, ((X - ax) * dx + (Z - az) * dz) / l2));
+      if (hyp(ax + dx * u - X, az + dz * u - Z) < r + more) return true;
     }
     return false;
+  }
+  function takenGrid() {
+    if (takenGrid.cells) return takenGrid.cells;
+    const cells = (takenGrid.cells = new Map());
+    M.roads.forEach((w, n) => {
+      if (w[0] < 0) return;
+      const r = w[0] + 3;
+      for (let i = 1; i + 3 < w.length; i += 2) {
+        const [ax, az, bx, bz] = [w[i] / 10, w[i + 1] / 10, w[i + 2] / 10, w[i + 3] / 10],
+          [dx, dz] = [bx - ax, bz - az],
+          l2 = dx * dx + dz * dz;
+        if (!l2) continue;
+        const piece = [n, w[0], ax, az, dx, dz, l2],
+          k = Math.ceil(Math.sqrt(l2) / 16),
+          seen = new Set();
+        for (let q = 0; q <= k; q++)
+          for (let u = -r - 16; u <= r + 16; u += 8)
+            for (let v = -r - 16; v <= r + 16; v += 8)
+              seen.add(Math.floor((ax + (dx * q) / k + u) / 16) * 65536 + Math.floor((az + (dz * q) / k + v) / 16));
+        for (const c of seen) {
+          if (cells.has(c)) cells.get(c).push(piece);
+          else cells.set(c, [piece]);
+        }
+      }
+    });
+    return cells;
   }
   const B = M.begin,
     inner = P.map((o, i) => {
@@ -635,116 +709,180 @@ export function buildLand(R, T, photos, shared) {
       for (let k = -4; k <= 4; k++) n += campus[Math.max(0, Math.min(N - 1, i + k))] ? 1 : 0;
       return B.lane && !o.dirt ? n / 9 : 0;
     }); // inside the gate: one lane of asphalt, no paint, gravel beside it
-  const meets = P.map((p) =>
-      [-1, 1].map((e) => {
-        const d = e * (h + p.ex[e > 0 ? 1 : 0] + 1);
-        return taken(p.x + p.rx * d, p.z + p.rz * d, 0.3) ? 5 : 0;
-      }),
-    ),
-    met = P.map((_, i) =>
-      [0, 1].map((k) => Math.max(...[-2, -1, 0, 1, 2].map((j) => meets[Math.max(0, Math.min(N - 1, i + j))][k]))),
-    ); // another road comes in here: asphalt right across its mouth
-  for (let i = 0; i < N - 1; i++) {
-    const p = P[i],
-      q = P[i + 1],
-      mb = piece(p).road;
-    if (yard && p.s > T.len - 34) break;
-    /* the lot is paved as one */ for (const e of [-1, 1]) {
-      const k = e > 0 ? 1 : 0,
-        a = p.ex[k],
-        b = q.ex[k],
-        far = v + 3;
-      if (
-        a + b < 0.05 &&
-        p.wall[k] > v - 1.1 &&
-        !met[i][k] &&
-        !met[i + 1][k] &&
-        bankOf(p.x, p.z) < 0.02 &&
-        !kerbed[i][k] &&
-        !kerbed[i + 1][k] &&
-        !inner[i] &&
-        !inner[i + 1]
-      ) {
-        quad(mb, p, q, 0, e * far, 0, e * far, 0, 0, p.dirt ? EARTH : sideOf(p, e) ? [1, 0, 1] : W);
+  const surface = (w) => {
+    const { L, kerbed, inn } = w,
+      N = L.length,
+      race = w === ways[0],
+      slimAt = (i) => (race ? inner[i] : 0);
+    const meets = L.map((p) =>
+        [-1, 1].map((e) => {
+          const d = e * (h + p.ex[e > 0 ? 1 : 0] + 1);
+          return taken(p.x + p.rx * d, p.z + p.rz * d, 0.3, w.road) ? 5 : 0;
+        }),
+      ),
+      met = L.map((_, i) =>
+        [0, 1].map((k) => Math.max(...[-2, -1, 0, 1, 2].map((j) => meets[Math.max(0, Math.min(N - 1, i + j))][k]))),
+      ); // another road comes in here: asphalt right across its mouth
+    for (let i = 0; i < N - 1; i++) {
+      const p = L[i],
+        q = L[i + 1],
+        mb = piece(p).road;
+      if (race && yard && p.s > T.len - 34) break;
+      if (!race && nearMouth(p)) {
+        // into a roundabout: bare asphalt, over what lies there
+        for (const e of [-1, 1]) quad(mb, p, q, 0, e * h, 0, e * h, 0.75 * e, 0.75 * e, [0, 0, 0], 0.012);
         continue;
       }
-      const open = a + b > 0.6,
-        isle = k === 0 && nearRing(p),
-        end = (o, x) =>
-          isle ? Math.min(x + far, o.wall[k] + (o.wall[k] < v - 1.1 ? 1.2 : 4)) : Math.min(x + far, v + 3);
-      const slim = inner[i] + inner[i + 1] > 0,
-        m0 = slim ? 2 : h - 0.9;
-      quad(mb, p, q, 0, e * m0, 0, e * m0, 0, 0, p.dirt ? EARTH : slim ? [0, 0, 0] : [1, 0, 1]);
-      const ea = Math.max(h, end(p, a)),
-        eb = Math.max(h, end(q, b)),
-        ka = kerbed[i][k] ? 0.75 : met[i][k] || (B.lane - h) * inner[i],
-        kb = kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || (B.lane - h) * inner[i + 1],
-        col = p.dirt
-          ? EARTH
-          : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
-              ka ||
-              kb ||
-              slim
-            ? [0, 0, 0]
-            : [1, 1, 0],
-        flat = bankOf(p.x, p.z) < 0.02;
-      let la = m0,
-        lb = m0;
-      for (const c of flat ? [99] : [SH, SH + RUN * 0.5, SH + RUN, 99]) {
-        const na = Math.min(ea, h + a + c),
-          nb = Math.min(eb, h + b + c);
-        if (na > la || nb > lb) quad(mb, p, q, e * la, e * na, e * lb, e * nb, e * (a + ka), e * (b + kb), col);
-        la = na;
-        lb = nb;
+      /* the lot is paved as one */ for (const e of [-1, 1]) {
+        const g0 = e === w.e ? (inn[i] || inn[i + 1]) / 2 : 0, // as far as the middle of the strip that divides the road
+          g1 = e === w.e ? (inn[i + 1] || inn[i]) / 2 : 0,
+          both = g0 > 0 && Math.min(g0, g1) < h + 0.55; // here the two halves are still one strip of asphalt
+        if (!race && both && Math.min(g0, g1) < 0.4) continue;
+        const k = e > 0 ? 1 : 0,
+          a = p.ex[k],
+          b = q.ex[k],
+          far = v + 3;
+        if (
+          a + b < 0.05 &&
+          !g0 &&
+          p.wall[k] > v - 1.1 &&
+          !met[i][k] &&
+          !met[i + 1][k] &&
+          bankOf(p.x, p.z) < 0.02 &&
+          !kerbed[i][k] &&
+          !kerbed[i + 1][k] &&
+          !slimAt(i) &&
+          !slimAt(i + 1)
+        ) {
+          quad(mb, p, q, 0, e * far, 0, e * far, 0, 0, p.dirt ? EARTH : sideOf(p, e) ? [1, 0, 1] : W);
+          continue;
+        }
+        const open = a + b > 0.6,
+          isle = race && k === 0 && nearRing(p),
+          end = (o, x, g) =>
+            Math.min(
+              g || 99,
+              isle ? Math.min(x + far, o.wall[k] + (o.wall[k] < v - 1.1 ? 1.2 : 4)) : Math.min(x + far, v + 3),
+            );
+        const slim = slimAt(i) + slimAt(i + 1) > 0,
+          m0 = slim ? 2 : h - 0.9,
+          dash = both && !race && Math.min(g0, g1) < 4.5 ? 0 : 1;
+        quad(
+          mb,
+          p,
+          q,
+          0,
+          e * Math.min(m0, g0 || 99),
+          0,
+          e * Math.min(m0, g1 || 99),
+          0,
+          0,
+          p.dirt ? EARTH : slim ? [0, 0, 0] : [1, 0, dash],
+        );
+        if (both && Math.min(g0, g1) <= m0) {
+          if (Math.max(g0, g1) > m0)
+            quad(mb, p, q, e * Math.min(m0, g0), e * g0, e * Math.min(m0, g1), e * g1, e * 3, e * 3, [0, 0, 0]);
+          continue;
+        }
+        const ea = Math.max(Math.min(h, g0 || h), end(p, a, g0)),
+          eb = Math.max(Math.min(h, g1 || h), end(q, b, g1)),
+          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || (B.lane - h) * slimAt(i),
+          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || (B.lane - h) * slimAt(i + 1),
+          col = p.dirt
+            ? EARTH
+            : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
+                ka ||
+                kb ||
+                slim
+              ? [0, 0, 0]
+              : [1, 1, 0],
+          flat = bankOf(p.x, p.z) < 0.02;
+        let la = m0,
+          lb = m0;
+        for (const c of flat ? [99] : [SH, SH + RUN * 0.5, SH + RUN, 99]) {
+          const na = Math.min(ea, h + a + c),
+            nb = Math.min(eb, h + b + c);
+          if (na > la || nb > lb) quad(mb, p, q, e * la, e * na, e * lb, e * nb, e * (a + ka), e * (b + kb), col);
+          la = na;
+          lb = nb;
+        }
       }
     }
-  }
-  for (let i = 0; i < N - 1; i++)
-    for (const e of [-1, 1]) {
-      const k = e > 0 ? 1 : 0,
-        kind = kerbed[i][k];
-      if (!kind || !kerbed[i + 1][k]) continue;
-      /* 2, 3 = red and white, yellow at a bus stop; 4 = grey, as along most streets */ const p = P[i],
-        q = P[i + 1],
-        mb = piece(p).built,
-        a = h + p.ex[k] + 0.05,
-        b = h + q.ex[k] + 0.05,
-        F = (o, y0, o1, y1, n, skin, col) =>
-          face(
-            mb,
-            at(p, e * (a + o), y0),
-            at(q, e * (b + o), y0),
-            at(q, e * (b + o1), y1),
-            at(p, e * (a + o1), y1),
-            n,
-            skin,
-            col,
-          ),
-        deep = kind === 3 ? 3.6 : kind === 4 ? 0.5 : 1.75,
-        tone =
-          kind === 4
-            ? i % 2
-              ? [0.74, 0.73, 0.7]
-              : [0.67, 0.66, 0.63]
-            : i % 2
-              ? kind === 3
-                ? [0.9, 0.68, 0.08]
-                : [0.95, 0.94, 0.9]
-              : [0.72, 0.12, 0.09],
-        inw = [-p.rx * e, 0.2, -p.rz * e];
-      F(0, -0.02, 0.03, 0.17, inw, "plain", tone);
-      F(0.03, 0.17, 0.24, 0.18, UP, "plain", tone);
-      F(0.24, 0.18, deep, 0.18, UP, "concrete", [0.8, 0.72, 0.64]);
-      F(
-        deep,
-        0.18,
-        deep + 0.03,
-        -0.3,
-        inw.map((w) => -w),
-        "concrete",
-        [0.7, 0.66, 0.6],
-      );
-    }
+  };
+  for (const w of ways) surface(w);
+  for (const { L, kerbed } of ways)
+    for (let i = 0; i < L.length - 1; i++)
+      for (const e of [-1, 1]) {
+        const k = e > 0 ? 1 : 0,
+          kind = kerbed[i][k];
+        if (!kind || !kerbed[i + 1][k]) continue;
+        /* 2, 3 = red and white, yellow at a bus stop; 4 = grey, as along most streets */ const p = L[i],
+          q = L[i + 1],
+          mb = piece(p).built,
+          a = h + p.ex[k] + 0.05,
+          b = h + q.ex[k] + 0.05,
+          F = (o, y0, o1, y1, n, skin, col) =>
+            face(
+              n === UP ? piece(p).flat : mb,
+              at(p, e * (a + o), y0),
+              at(q, e * (b + o), y0),
+              at(q, e * (b + o1), y1),
+              at(p, e * (a + o1), y1),
+              n,
+              skin,
+              col,
+            ),
+          deep = kind === 3 ? 3.6 : kind === 4 ? 0.5 : 1.75,
+          tone =
+            kind === 4
+              ? i % 2
+                ? [0.74, 0.73, 0.7]
+                : [0.67, 0.66, 0.63]
+              : i % 2
+                ? kind === 3
+                  ? [0.9, 0.68, 0.08]
+                  : [0.95, 0.94, 0.9]
+                : [0.72, 0.12, 0.09],
+          inw = [-p.rx * e, 0.2, -p.rz * e];
+        F(0, -0.02, 0.03, 0.17, inw, "plain", tone);
+        F(0.03, 0.17, 0.24, 0.18, UP, "plain", tone);
+        F(0.24, 0.18, deep, 0.18, UP, "concrete", [0.8, 0.72, 0.64]);
+        F(
+          deep,
+          0.18,
+          deep + 0.03,
+          -0.3,
+          inw.map((w) => -w),
+          "concrete",
+          [0.7, 0.66, 0.6],
+        );
+      }
+  // in open country the strip between the two halves is paved in the colour of sand, with a post here and there and a bush where it is wide
+  for (const w of ways)
+    if (w.e < 0)
+      for (let i = 0; i < w.L.length - 1; i++) {
+        const [p, q] = [w.L[i], w.L[i + 1]],
+          [a, b] = [w.inn[i], w.inn[i + 1]];
+        if (w.town[i] || !w.kerbed[i][0] || !w.kerbed[i + 1][0] || !a || !b) continue;
+        const mb = piece(p).built,
+          o = h + 0.5;
+        face(
+          piece(p).flat,
+          at(p, -o, 0.18),
+          at(q, -o, 0.18),
+          at(q, o - b, 0.18),
+          at(p, o - a, 0.18),
+          UP,
+          ...(a > 2 * h + 16 ? ["grass", [0.95, 0.9, 0.62]] : ["paving", [0.98, 0.84, 0.7]]), // a wide one is planted
+        );
+        for (let u = -a / 2 - 1; u <= -a / 2 + 1; u += 1)
+          paved.add(Math.floor((p.x + p.rx * u) / 2) * 1e5 + Math.floor((p.z + p.rz * u) / 2));
+        if (i % 12 === 6) block(mb, ...at(p, -a / 2, 0.18), 0.06, 0.75, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
+        else if (a > 2 * h + 4.4 && rnd(i, 71) < 0.35) {
+          const [x, , z] = at(p, -a / 2 + (rnd(i, 72) - 0.5) * (a - 2 * h - 3.6));
+          tree(piece(p).leaf, "bush", x, z, KIND.bush * (0.24 + rnd(i, 73) * 0.14), 0.9 + rnd(i, 74) * 0.2);
+        }
+      }
   // a paved place: a polygon of asphalt, cut small enough to follow the ground
   const pave = (L, y, kind = -1) => {
     if (
@@ -796,7 +934,7 @@ export function buildLand(R, T, photos, shared) {
     }
   const half = 4.2; // all side roads are drawn as if this wide and squeezed, so that one draw does for all
   M.roads.forEach((w, n) => {
-    if (w[0] < 0) return;
+    if (w[0] < 0 || M.bits[n] & 16) return;
     const bit = M.bits[n],
       ring = bit & 2,
       L = [];
@@ -816,7 +954,7 @@ export function buildLand(R, T, photos, shared) {
       paint = (i) => [w[0] > 2.8 && !ring ? Math.min(1, Math.max(0, (end(i) - 5) / 4)) : 0, 1, bit & 1 ? 0 : 1],
       bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
       o = ring ? half : half + 1.1,
-      y = ring ? 0.015 : bit & 16 ? 0.024 : 0.02;
+      y = ring ? 0.015 : 0.02;
     for (let i = 1; i < L.length; i++) {
       const [ax, az, a, b] = L[i - 1],
         [bx, bz, c, d] = L[i],
@@ -881,7 +1019,7 @@ export function buildLand(R, T, photos, shared) {
           q.p.s > 18)
       )
         return;
-      const mb = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m.land,
+      const mb = piece(q.p).land,
         y = s > 16 ? -0.34 : -0.2,
         V = [
           [x, z],
@@ -913,7 +1051,7 @@ export function buildLand(R, T, photos, shared) {
     v,
     at,
     town,
-    gap,
+    ways,
     taken,
     onPad,
     nearRing,
@@ -956,7 +1094,7 @@ export function buildLand(R, T, photos, shared) {
       cx = L.reduce((s, p) => s + p[0], 0) / L.length,
       cz = L.reduce((s, p) => s + p[1], 0) / L.length,
       q = nearest(cx, cz),
-      m = chunks[Math.min(chunks.length - 1, Math.floor(q.p.s / CH))].m,
+      m = piece(q.p),
       near = q.d < 260,
       seed = Math.round(cx * 3 + cz * 7);
     let kind = a[0],
@@ -1374,19 +1512,26 @@ export function buildLand(R, T, photos, shared) {
             3,
           );
       });
-  for (let i = 4; i < N; i += 3)
-    for (const s of [-1, 1]) {
-      if (town[i]) continue;
-      const r = rnd(i, s + 31),
-        p = P[i];
-      if (r < 0.34) {
-        const [x, , z] = at(p, s * (v + 1.6 + rnd(i, s + 32) * 7));
-        plant("bush", x, z, 0.5 + rnd(i, s + 33) * 0.6, 1);
-      } else if (r < 0.4) {
-        const [x, , z] = at(p, s * (v + 4 + rnd(i, s + 34) * 16));
-        plant(["euca", "acacia", "oak", "shady"][Math.floor(rnd(i, s + 35) * 4)], x, z, 0.7 + rnd(i, s + 36) * 0.5, 4);
+  for (const { L, town, inn, e } of ways)
+    for (let i = 4; i < L.length; i += 3)
+      for (const s of [-1, 1]) {
+        if (town[i] || (s === e && inn[i])) continue;
+        const r = rnd(i, s + 31),
+          p = L[i];
+        if (r < 0.34) {
+          const [x, , z] = at(p, s * (v + 1.6 + rnd(i, s + 32) * 7));
+          plant("bush", x, z, 0.5 + rnd(i, s + 33) * 0.6, 1);
+        } else if (r < 0.4) {
+          const [x, , z] = at(p, s * (v + 4 + rnd(i, s + 34) * 16));
+          plant(
+            ["euca", "acacia", "oak", "shady"][Math.floor(rnd(i, s + 35) * 4)],
+            x,
+            z,
+            0.7 + rnd(i, s + 36) * 0.5,
+            4,
+          );
+        }
       }
-    }
   for (let i = 0; i < 2600; i++) {
     const x = x0 + rnd(i, 11) * (x1 - x0),
       z = z0 + rnd(i, 12) * (z1 - z0),
@@ -1396,9 +1541,9 @@ export function buildLand(R, T, photos, shared) {
 
   // ---------- beside the road ----------
   const crossed = (s) => M.cross.some((c) => Math.abs(c - s) < 15),
-    curved = (i, e) => {
+    curved = (L, i, e) => {
       for (let k = -4; k <= 4; k++) {
-        const q = T.nth(i + k);
+        const q = L[Math.max(0, Math.min(L.length - 1, i + k))];
         if (Math.abs(q.k) > 0.012 && Math.sign(q.k) === e) return true;
       }
       return false;
@@ -1410,46 +1555,53 @@ export function buildLand(R, T, photos, shared) {
       if (Math.abs(q.d) < 2 && hyp(q.p.x - x, q.p.z - z) < 4 && !water.some((o) => Math.abs(o.s - q.s) < 40))
         water.push({ s: q.s, name: w[0] });
     });
-  for (let i = 0; i < N - 1; i++)
-    for (const e of [-1, 1]) {
-      const p = P[i],
-        q = P[i + 1],
-        bridge = water.some((w) => Math.abs(w.s - p.s) < 16),
-        mb = piece(p).built;
-      if ((e < 0 && p.wall[0] < v - 1.1 && nearRing(p)) || M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 24))
-        continue;
-      if (crossed(p.s) || town[i]) continue;
-      const d = e * (v + 0.5),
-        n = [-p.rx * e, 0.15, -p.rz * e];
-      if (bridge) {
-        for (const f of [0, 1]) {
-          const a = at(p, d + e * f * 0.3),
-            b = at(q, d + e * f * 0.3),
-            up = (w) => [w[0], 1, w[2]];
-          face(mb, a, b, up(b), up(a), f ? n.map((w) => -w) : n, "concrete");
+  for (const way of ways)
+    for (let i = 0; i < way.L.length - 1; i++)
+      for (const e of [-1, 1]) {
+        const p = way.L[i],
+          q = way.L[i + 1],
+          as = way === ways[0] ? p.s : way.C.base === -1 ? T.flat(p.s) : -999,
+          bridge = water.some((w) => Math.abs(w.s - as) < 16),
+          mb = piece(p).built;
+        if ((e < 0 && p.wall[0] < v - 1.1 && nearRing(p)) || M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 24))
+          continue;
+        if (crossed(as) || way.town[i] || (e === way.e && way.inn[i])) continue;
+        if (
+          way !== ways[0] &&
+          (nearRing(p) || taken(p.x + p.rx * e * (v + 0.5), p.z + p.rz * e * (v + 0.5), 1, way.road))
+        )
+          continue;
+        const d = e * (v + 0.5),
+          n = [-p.rx * e, 0.15, -p.rz * e];
+        if (bridge) {
+          for (const f of [0, 1]) {
+            const a = at(p, d + e * f * 0.3),
+              b = at(q, d + e * f * 0.3),
+              up = (w) => [w[0], 1, w[2]];
+            face(mb, a, b, up(b), up(a), f ? n.map((w) => -w) : n, "concrete");
+          }
+          face(mb, at(p, d, 1), at(q, d, 1), at(q, d + e * 0.3, 1), at(p, d + e * 0.3, 1), UP, "concrete");
+          continue;
         }
-        face(mb, at(p, d, 1), at(q, d, 1), at(q, d + e * 0.3, 1), at(p, d + e * 0.3, 1), UP, "concrete");
-        continue;
+        if (curved(way.L, i, e)) {
+          if (Math.abs(p.k) > 0.02 && i % 4 === 0) {
+            const [x, , z] = at(p, d + e * 0.3),
+              c = Math.cos(p.th),
+              s = Math.sin(p.th),
+              Q = (u, y) => [x + p.tx * u - p.rx * e * 0.05, y, z + p.tz * u - p.rz * e * 0.05];
+            face(
+              mb,
+              Q(-0.55 * -e, 0.95),
+              Q(0.55 * -e, 0.95),
+              Q(0.55 * -e, 2),
+              Q(-0.55 * -e, 2),
+              [-p.rx * e, 0, -p.rz * e],
+              "chevron",
+            );
+          }
+        } else if (i % 12 === 0 && !known(p.x, p.z))
+          block(mb, ...at(p, d), 0.06, 0.95, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
       }
-      if (curved(i, e)) {
-        if (Math.abs(p.k) > 0.02 && i % 4 === 0) {
-          const [x, , z] = at(p, d + e * 0.3),
-            c = Math.cos(p.th),
-            s = Math.sin(p.th),
-            Q = (u, y) => [x + p.tx * u - p.rx * e * 0.05, y, z + p.tz * u - p.rz * e * 0.05];
-          face(
-            mb,
-            Q(-0.55 * -e, 0.95),
-            Q(0.55 * -e, 0.95),
-            Q(0.55 * -e, 2),
-            Q(-0.55 * -e, 2),
-            [-p.rx * e, 0, -p.rz * e],
-            "chevron",
-          );
-        }
-      } else if (i % 12 === 0 && !known(p.x, p.z))
-        block(mb, ...at(p, d), 0.06, 0.95, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
-    }
   // roundabouts: a kerb in black and white, a paved rim, a low green hill with olives, stones and lavender, and arrow boards
   for (const [x, z, r0] of M.rounds) {
     const m = home(x, z),
@@ -1562,7 +1714,7 @@ export function buildLand(R, T, photos, shared) {
       }
     });
     // an arrow board faces everyone who comes in
-    const near = P.filter((q) => hyp(q.x - x, q.z - z) < r0 + 20),
+    const near = ways.flatMap((w) => w.L.filter((q) => hyp(q.x - x, q.z - z) < r0 + 20)),
       first = near[0];
     for (const q of [
       first,
@@ -1592,16 +1744,17 @@ export function buildLand(R, T, photos, shared) {
       });
     }
   }
-  plantVerge(
-    ctx,
-    (p) => piece(p).tuft,
-    (x, z) =>
-      !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
-      !onPad({ x, z }) &&
-      !T.rings.some((g) => hyp(x - g.x, z - g.z) < g.r1 + 1),
-  );
+  for (const w of ways)
+    plantVerge(
+      { ...ctx, P: w.L, town: w.town, bare: (i, e) => e === w.e && w.inn[i] > 0 },
+      (p) => piece(p).tuft,
+      (x, z) =>
+        !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
+        !onPad({ x, z }) &&
+        !T.rings.some((g) => hyp(x - g.x, z - g.z) < g.r1 + 1),
+    );
   closeRoads(ctx, level, shade);
-  townRailing(ctx, face);
+  for (const w of ways) townRailing({ ...ctx, P: w.L, way: w }, face);
   // straw in rolls, left on the fields that were painted as cut wheat
   for (const a of M.areas)
     if (a[0] === "farm") {
@@ -1735,16 +1888,22 @@ export function buildLand(R, T, photos, shared) {
   }
   for (const C of T.cuts) {
     if (C.avenue) {
-      board({ ...T.at(C.s0 + 9), s: C.from }, -1, C.half + 2.6, "נגד התנועה", "y", 2, 1.6);
+      if (C.fork) {
+        // before the roundabout, and where it begins
+        board(C.rings[0].a - 70, 1, h + 3.6, `ישר|${C.name}`, "g", 2.7);
+        board(T.at(C.s0 + 12), 1, h + 2.8, C.name, "g", 2.2, 1.6);
+        continue;
+      }
+      if (C.rings[0]) board(T.at(C.s0 + 9), -1, C.half + 2.6, "נגד התנועה", "y", 2, 1.6);
       // the end of the strip between the two roadways: a low wall in red and white, and a board with arrows over it
-      C.noses.forEach(([ax, az, bx, bz], end) => {
+      C.noses.forEach(({ line: [ax, az, bx, bz], end, s }) => {
         const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
         const l = hyp(bx - ax, bz - az);
         const [tx, tz] = [(bx - ax) / l, (bz - az) / l];
         const g = C.rings[end];
         const away = (g.x - x) * tz - (g.z - z) * tx > 0 ? 1 : -1; // it looks towards the roundabout
         const n = [tz * away, 0, -tx * away];
-        level(piece({ s: end ? C.to : C.from }).built, x, z, (mb) => {
+        level(piece({ s }).built, x, z, (mb) => {
           const parts = Math.max(2, Math.round(l / 1.1));
           for (let i = 0; i < parts; i++) {
             const u = -l / 2 + (l * (i + 0.5)) / parts;
@@ -2420,6 +2579,7 @@ export function buildLand(R, T, photos, shared) {
       for (const c of chunks) {
         if (!seen(c, c.r) || (mirrored && !close(c, 60))) continue;
         R.draw(c.m.built, wall);
+        if (!mirrored) R.draw(c.m.flat, wall); // pavements and strips: they lie on the ground and throw no shadow
         R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < NEAR ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
         if (own) for (const n of mirrored ? ["giva"] : ["giva", "wire"]) R.draw(c.m[n], { ...wall, tex: own });
         R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });

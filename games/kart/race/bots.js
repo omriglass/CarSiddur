@@ -296,15 +296,21 @@ function roundIsland(T, c, m, tx, tz) {
 
 /** Does it take the other road that begins ahead? Decided once for each time it comes to one: short cuts are for those who know them, the wrong side of the street for the bold. */
 function sideWay(T, c, m, r, skill) {
-  const k = T.cuts.findIndex((C) =>
-    c.s > T.len ? T.at(c.s).cut - 1 === T.cuts.indexOf(C) : c.s > C.from - 70 && c.s < (C.late || C.way[0]),
-  );
-  if (k < 0) return (m.way = m.cut = -1);
-  const gone = c.s > T.len && c.s > T.cuts[k].gate1; // too late to change one's mind
-  if (m.way === k) return gone ? k : m.cut;
-  m.way = k;
-  if (gone) return k;
-  return r() < (T.cuts[k].avenue ? 0.12 + skill * 0.3 : 0.2 + skill * 0.4) ? k : -1;
+  if (c.s > T.len) {
+    // on such a road already: too late to change one's mind, unless both still share the paving
+    const p = T.at(c.s);
+    const k = p.cut - 1;
+    if (m.way === k && (p.soft || c.s <= T.cuts[k].gate1)) return m.cut;
+    if (p.soft && T.cuts[k].base === -1) return ((m.way = k), (m.cut = -1)); // pushed over the strip: back again
+    return (m.way = m.cut = k);
+  }
+  const open = T.cuts.flatMap((C, k) => (c.s > C.from - 70 && c.s < (C.late || C.way[0]) ? [k] : []));
+  if (!open.length) return (m.way = m.cut = -1);
+  open.sort((a, b) => !!T.cuts[b].fork - !!T.cuts[a].fork); // a road of its own is thought of first
+  if (m.way === open[0]) return m.cut;
+  m.way = open[0];
+  const likes = (k) => r() < (T.cuts[k].fork ? 0.3 : T.cuts[k].avenue ? 0.12 + skill * 0.3 : 0.2 + skill * 0.4);
+  return open.find(likes) ?? -1;
 }
 
 /** A computer driver: aims at a point ahead, brakes for bends, slides through sharp ones, picks what it needs, avoids what it can. skill 0…1. */
