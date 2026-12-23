@@ -14,7 +14,7 @@ import {
   doorsOf,
   paintSwatches,
 } from "./carparts.js";
-import { FINISH, PANES, makeAddons, rimOf, under } from "./addons.js";
+import { FINISH, PANES, PLATE, makeAddons, rimOf, under } from "./addons.js";
 import { hexOf } from "../race/mods.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
@@ -63,7 +63,7 @@ const BOX = {
 /**
  * The painted picture. Every painter draws in the pixel coordinates of its own reference view.
  * wrap: a ctx that changes the colours on the way (see describeCar); base: a colour under everything; q: sharper than 1024 pixels;
- * below(g, view, w, h): something painted on the bare lacquer first (decals).
+ * below(g, view, w, h, geo): something painted on the bare lacquer first (decals.js, which also says what geo is).
  */
 export function paintCar(spec, wrap = null, base = null, q = 1, below = null) {
   const c = document.createElement("canvas");
@@ -76,6 +76,10 @@ export function paintCar(spec, wrap = null, base = null, q = 1, below = null) {
     g.fillRect(0, 0, SZ, SZ);
   }
   // the half views are painted once more mirrored, a few pixels over the middle, so that no seam shows there
+  const side = V.side;
+  const [top, wide] = [curve(spec.curves.top), curve(spec.curves.half)];
+  const along = (f) => (a) => f(Math.max(side.x0 + 1, Math.min(side.x0 + side.w - 1, side.x0 + a * side.k)));
+  const geo = { L: side.w / side.k, H: along(top), W: along(wide), half: spec.halfW, front: spec.ends.front, rear: spec.ends.rear }; // prettier-ignore
   const view = (name, x0, y0, w, h, draw, up) => {
     const [bx, by, bw, bh] = BOX[name],
       mx = name === "front" || name === "rear" ? 12 : 0,
@@ -97,7 +101,7 @@ export function paintCar(spec, wrap = null, base = null, q = 1, below = null) {
       g.clip();
       if (below && name !== "wheel") {
         g.save();
-        below(g, name, w, h);
+        below(g, name, w, h, { ...geo, k: name === "front" ? V.front.k : name === "rear" ? V.rear.k : side.k });
         g.restore();
       }
       if (up) {
@@ -646,6 +650,8 @@ function buildShape(R, spec) {
   };
 }
 
+/** Skirts that stand out so far that the wheels follow them. */
+const FAT = { wide: 0.05, boxy: 0.07 };
 /** A picture of nothing: parts without a painting of their own get the lacquer of a painted body all the same. */
 let BLANK = null;
 const bare = (R) =>
@@ -774,7 +780,7 @@ export function drawCarModel(R, M, o) {
   M.zs.forEach((z, i) => {
     for (const e of [-1, 1]) {
       const l = {
-        ...at(e * (M.spec.track / 2 + (o.mods?.k === "wide" ? 0.05 : 0)), w.r, z),
+        ...at(e * (M.spec.track / 2 + (FAT[o.mods?.k] || 0)), w.r, z),
         yaw: yaw - (i ? 0 : (o.steer || 0) * 0.45),
         pitch: tilt + (o.spin || 0),
         ref,
@@ -782,28 +788,23 @@ export function drawCarModel(R, M, o) {
       if (look.rim) {
         // rims of the garage: one shape for all, pulled to the size of the wheel
         const size = { sx: (s * w.w) / 2, sy: s * w.r, sz: s * w.r };
-        R.draw(look.rim.D, { ...l, ...size, paint: bare(R), gloss: 0.2, both: true });
-        R.draw(look.rim.T, { ...l, ...size, paint: bare(R), tint: look.rimTint, gloss: 1, both: true });
+        const lit = o.mods.l ? glowOf(o.mods, o.t).map((v) => v + 0.12) : null; // light in the rim follows the light under the car
+        if (look.rim.G) R.draw(look.rim.G, { ...l, ...size, gloss: 0, both: true, tint: lit?.map((v, k) => (v * 2.6) / [0.5, 2.1, 2.9][k]) }); // prettier-ignore
+        if (look.rim.D) R.draw(look.rim.D, { ...l, ...size, paint: bare(R), gloss: 0.2, both: true });
+        if (look.rim.T) R.draw(look.rim.T, { ...l, ...size, paint: bare(R), tint: look.rimTint, gloss: 1, both: true });
         continue;
       }
       R.draw(near ? M.wheel : M.wheelFar, { ...l, s, ...(near ? { mat: MAT.car, tex: M.paint, skin: M.skin } : { paint: M.paint, gloss: 0.4 }) }); // prettier-ignore
     }
   });
-  if (!o.plain)
-    for (const [y, z, turn] of M.plates)
-      if (
-        !(z < 0 && door > 0 && M.door?.kind === "boot" && y > M.spec.door.low) &&
-        !(dmg?.M[z > 0 ? 0 : 1] && y < M.bumperTop[z > 0 ? 0 : 1])
-      )
-        R.draw(M.plate, {
-          ...at(0, y, z),
-          s,
-          ref,
-          pitch: Math.cos(turn) * tilt,
-          yaw: yaw + turn,
-          paint: M.name,
-          gloss: 0.2,
-        });
+  for (const [y, z, turn] of o.plain ? [] : M.plates) {
+    const out = z > 0 ? PLATE.b[o.mods?.b] : PLATE.r[o.mods?.r];
+    const [e, high] = z > 0 ? [1, M.bumperTop[0]] : [-1, M.bumperTop[1]];
+    if (out === null || (dmg?.M[e > 0 ? 0 : 1] && y < high)) continue;
+    if (z < 0 && door > 0 && M.door?.kind === "boot" && y > M.spec.door.low) continue;
+    const where = at(0, y, z + (y < high ? e * (out || 0) : 0));
+    R.draw(M.plate, { ...where, s, ref, pitch: Math.cos(turn) * tilt, yaw: yaw + turn, paint: M.name, gloss: 0.2 }); // prettier-ignore
+  }
   if (o.mods?.l && !o.far) underglow(R, M, o, at, yaw, s, ref);
   if (o.flag) {
     // on the left rear window, blown a little outwards so that it shows from behind
