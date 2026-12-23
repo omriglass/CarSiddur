@@ -2164,6 +2164,8 @@ begin
   perform set_config('app.system_status_transition', 'on', true);
   update public.requests set status = 'cancelled', status_reason = 'CLOSED_BY_SADRAN' where id = any(v_ids);
   perform set_config('app.system_status_transition', v_prev, true);
+  -- item 296: the people named on it are told too (held on the board like the requester's own notice)
+  perform public._tell_riders_request_ended(v_ids, (select auth.uid()));
   return v_ids;
 end $$;
 
@@ -3652,7 +3654,7 @@ begin
             -- RC1B9: a request closed since the change was held (external accepted, withdrawn, cancelled) gets only
             -- the notice that closed it - never an older "your trip type changed" after "your request was closed".
             and (coalesce(v_now ->> 'status', '') not in ('external', 'withdrawn', 'cancelled')
-                 or coalesce(data ->> 'variant', '') in ('request_closed', 'request_closed_plain', 'external_accepted', 'duplicate_withdrawn'))
+                 or coalesce(data ->> 'variant', '') in ('request_closed', 'request_closed_plain', 'external_accepted', 'duplicate_withdrawn', 'request_ended'))
           order by event, coalesce(data ->> 'variant', ''), seq desc
         loop
           perform public._send_held(v_row);
@@ -5415,10 +5417,13 @@ CREATE OR REPLACE FUNCTION "public"."_notify_companions_ride_cancelled"("p_ride_
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
-declare r public.rides%rowtype; v_name text; c record;
+declare r public.rides%rowtype; v_name text; c record; v_public boolean;
 begin
   select * into r from public.rides where id = p_ride_id;
   if r.id is null or coalesce(cardinality(p_request_ids), 0) = 0 then return; end if;
+  -- item 296: an editor acting for the owner is who did it
+  p_by := coalesce(nullif(current_setting('app.acting_for_owner', true), '')::uuid, p_by);
+  v_public := public.is_day_public(r.department_id, r.week_start, (r.starts_at at time zone 'Asia/Jerusalem')::date);
   select full_name into v_name from public.profiles where id = p_by;
   for c in
     select distinct on (rc.profile_id) rc.profile_id, rc.request_id
@@ -5431,6 +5436,11 @@ begin
       and not exists (select 1 from public.ride_passengers rp where rp.ride_id = p_ride_id and rp.person_id = rc.profile_id)
     order by rc.profile_id, rc.request_id
   loop
+    -- item 296: before the day is published they never saw a ride - they are told their request ended
+    if not v_public then
+      perform public._tell_riders_request_ended(p_request_ids, p_by, c.profile_id);
+      continue;
+    end if;
     perform public.enqueue_notification(c.profile_id, 'outcome_changed', r.department_id, r.week_start,
       jsonb_build_object('byName', coalesce(v_name, '')),
       jsonb_build_object('variant', 'ride_cancelled', 'ride_id', p_ride_id, 'request_id', c.request_id),
@@ -5685,7 +5695,15 @@ CREATE OR REPLACE FUNCTION "public"."_notify_request_withdrawn"("p_request" "uui
 declare q public.requests%rowtype; v_by text; v_owner text; v_route text; v_day text; c record;
 begin
   select * into q from public.requests where id = p_request;
-  if q.id is null or p_actor is null or p_actor = q.requester_id then return; end if;
+  if q.id is null or p_actor is null then return; end if;
+  if p_actor = q.requester_id then
+    -- item 296: the requester withdrew it - the people named on it are told. An editor acting for the owner: the
+    -- caller (ride_editor_withdraw_request) tells everyone right after, with the editor's name.
+    if coalesce(current_setting('app.acting_for_owner', true), '') = '' then
+      perform public._tell_riders_request_ended(array[p_request], p_actor);
+    end if;
+    return;
+  end if;
   select full_name into v_by from public.profiles where id = p_actor;
   select full_name into v_owner from public.profiles where id = q.requester_id;
   v_route := coalesce(public.request_route_label(q.id), '');
@@ -9918,7 +9936,11 @@ CREATE OR REPLACE FUNCTION "public"."_run_as_owner"("p_owner" "uuid", "p_sql" "t
 declare
   v_claims text := current_setting('request.jwt.claims', true);
   v_sub text := current_setting('request.jwt.claim.sub', true);
+  v_actor text := coalesce((select auth.uid())::text, '');
+  v_acting text := coalesce(current_setting('app.acting_for_owner', true), '');
 begin
+  -- item 296: who really acts (read by the notices to the people named on the request)
+  perform set_config('app.acting_for_owner', v_actor, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_owner, 'role', 'authenticated')::text, true);
   perform set_config('request.jwt.claim.sub', p_owner::text, true);
   begin
@@ -9926,10 +9948,12 @@ begin
   exception when others then
     perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
     perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    perform set_config('app.acting_for_owner', v_acting, true);
     raise;
   end;
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
   perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+  perform set_config('app.acting_for_owner', v_acting, true);
 end $$;
 
 
@@ -10813,6 +10837,61 @@ end $$;
 
 
 ALTER FUNCTION "public"."_sync_draft_hold"("p_request_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."_tell_riders_request_ended"("p_request_ids" "uuid"[], "p_by" "uuid", "p_only" "uuid" DEFAULT NULL::"uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_by uuid := coalesce(nullif(current_setting('app.acting_for_owner', true), '')::uuid, p_by);
+  v_name text; c record;
+begin
+  if coalesce(cardinality(p_request_ids), 0) = 0 then return; end if;
+  select full_name into v_name from public.profiles where id = v_by;
+  for c in
+    with legs as (
+      select q.id, q.requester_id, q.department_id, q.week_start, q.version, coalesce(q.series_id, q.id) as trip,
+             coalesce(q.depart_at, q.return_at) as at
+      from public.requests q
+      where q.status in ('withdrawn', 'cancelled') and q.plan_b_parent_id is null
+        and (q.id = any(p_request_ids)
+             or q.series_id in (select s.series_id from public.requests s where s.id = any(p_request_ids) and s.series_id is not null))
+    ), trips as (
+      select l.trip, (array_agg(l.id order by l.at, l.id))[1] as id, (array_agg(l.department_id))[1] as department_id,
+             min(l.week_start) as week_start, min(l.at) as first_at, max(l.at) as last_at, max(l.version) as version
+      from legs l group by l.trip having max(l.at) > now()
+    ), who as (
+      select distinct l.trip, rc.profile_id
+      from legs l join public.request_companions rc on rc.request_id = l.id
+      where rc.profile_id <> l.requester_id and rc.profile_id is distinct from v_by
+        and (p_only is null or rc.profile_id = p_only)
+        -- already told in this action that the ride was cancelled
+        and not exists (select 1 from public.notifications n where n.recipient_id = rc.profile_id and n.created_at = now()
+                          and n.data ->> 'variant' = 'ride_cancelled' and n.data ->> 'request_id' = l.id::text)
+        and not exists (select 1 from public.held_notices h where h.recipient_id = rc.profile_id and h.updated_at = now()
+                          and h.data ->> 'variant' = 'ride_cancelled' and h.data ->> 'request_id' = l.id::text)
+    )
+    select w.profile_id, t.department_id, min(t.week_start) as week_start, count(*) as n,
+           (array_agg(t.id order by t.first_at, t.id))[1] as request_id,
+           string_agg(t.id::text || '.' || t.version, ',' order by t.first_at, t.id) as key,
+           string_agg(concat_ws(' · ', nullif(public.request_route_label(t.id), ''),
+             public.day_date_label(t.first_at) || case when public.day_date_label(t.last_at) <> public.day_date_label(t.first_at)
+               then '–' || public.day_date_label(t.last_at) else '' end), E'\n' order by t.first_at, t.id) as trips
+    from who w join trips t on t.trip = w.trip
+    group by w.profile_id, t.department_id
+    order by w.profile_id
+  loop
+    perform public.enqueue_notification(c.profile_id, 'outcome_changed', c.department_id, c.week_start,
+      jsonb_build_object('byName', coalesce(v_name, ''), 'trips', c.trips),
+      jsonb_build_object('variant', case when c.n > 1 then 'requests_ended' else 'request_ended' end,
+        'request_id', c.request_id, 'url', '/my'),
+      format('request_ended:%s:%s', md5(c.key), c.profile_id));
+  end loop;
+end $$;
+
+
+ALTER FUNCTION "public"."_tell_riders_request_ended"("p_request_ids" "uuid"[], "p_by" "uuid", "p_only" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."_tg_rider_off_route"() RETURNS "trigger"
@@ -27673,13 +27752,13 @@ begin
   -- Take the notice back: the inbox row (its undelivered push_outbox rows cascade) and a notice still held on the board.
   with gone as (
     delete from public.notifications n
-    where n.event = 'outcome_changed' and n.data ->> 'variant' in ('request_closed', 'request_closed_plain')
+    where n.event = 'outcome_changed' and n.data ->> 'variant' in ('request_closed', 'request_closed_plain', 'request_ended')
       and n.data ->> 'request_id' = any(select x::text from unnest(v_all) x)
     returning 1)
   select count(*) into v_removed from gone;
   with gone as (
     delete from public.held_notices h
-    where h.event = 'outcome_changed' and h.data ->> 'variant' in ('request_closed', 'request_closed_plain')
+    where h.event = 'outcome_changed' and h.data ->> 'variant' in ('request_closed', 'request_closed_plain', 'request_ended')
       and h.data ->> 'request_id' = any(select x::text from unnest(v_all) x)
     returning 1)
   select count(*) into v_held from gone;
@@ -36673,7 +36752,7 @@ CREATE OR REPLACE FUNCTION "public"."withdraw_all_requests"("p_department_id" "u
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
-declare w public.weeks%rowtype; n int; request_row record;
+declare w public.weeks%rowtype; n int; request_row record; v_ids uuid[];
 begin
   if not public.member_of(p_department_id) then raise exception 'not_authorized'; end if;
   select * into w from public.weeks where department_id=p_department_id and week_start=p_week_start for update;
@@ -36682,11 +36761,15 @@ begin
     perform public.release_request_draft_rides(request_row.id);
   end loop;
   perform set_config('app.audit_reason','withdraw_all_requests',true);
+  with gone as (
   update public.requests q set status='withdrawn',status_reason='WITHDRAWN_BY_MEMBER'
   where department_id=p_department_id and week_start=p_week_start and requester_id=(select auth.uid())
     and status not in ('withdrawn','cancelled')
-    and not exists(select 1 from public.ride_requests rr join public.rides r on r.id=rr.ride_id where rr.request_id=q.id and r.status<>'cancelled');
-  get diagnostics n=row_count;
+    and not exists(select 1 from public.ride_requests rr join public.rides r on r.id=rr.ride_id where rr.request_id=q.id and r.status<>'cancelled')
+  returning q.id)
+  select count(*), array_agg(id) into n, v_ids from gone;
+  -- item 296: one notice per person named on any of them
+  perform public._tell_riders_request_ended(v_ids, (select auth.uid()));
   return n;
 end $$;
 
@@ -46204,6 +46287,11 @@ GRANT ALL ON FUNCTION "public"."_sync_car_owner_id"("p_car" "uuid") TO "service_
 
 REVOKE ALL ON FUNCTION "public"."_sync_draft_hold"("p_request_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."_sync_draft_hold"("p_request_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."_tell_riders_request_ended"("p_request_ids" "uuid"[], "p_by" "uuid", "p_only" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."_tell_riders_request_ended"("p_request_ids" "uuid"[], "p_by" "uuid", "p_only" "uuid") TO "service_role";
 
 
 

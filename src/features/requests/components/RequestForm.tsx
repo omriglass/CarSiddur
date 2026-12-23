@@ -658,6 +658,7 @@ export function RequestForm({
     }));
   const onBehalfName = onBehalfWho.requesterId ? (membersQuery.data ?? []).find((m) => m.id === onBehalfWho.requesterId)?.name ?? "" : "";
   // REQ §13.127: whose overlapping requests the duplicate warning looks at.
+  const viewerId = session?.user.id;
   const overlapRequesterId = editingForOther ? initial?.requesterId : onBehalfWho.requesterId ?? session?.user.id;
   // REQ §13.127 (a): with "אני" out the filer is not on the ride — a driving named member has to be the requester.
   // Editing someone else's request: the requester's own driving decides, not mine.
@@ -875,13 +876,17 @@ export function RequestForm({
     // REQ §13.127: overlaps are the requester's own (a ride I filed for someone else is not mine).
     // R13B4: editing a multi-day request never overlaps its own days (they are replaced on save).
     const candidates = (myRequestsQuery.data ?? []).filter(
-      (r) => r.requesterId === overlapRequesterId && r.departmentId === departmentId && !["withdrawn", "cancelled", "denied", "external"].includes(r.status)
+      (r) => r.departmentId === departmentId && !["withdrawn", "cancelled", "denied", "external"].includes(r.status)
         && !(initial?.seriesId && r.seriesId === initial.seriesId)
         // MD1: a multi-day edit asks about the edited ride's own car in the replace question (`SeriesCarTakenDialog`), never twice.
         && !(isMultiDay && editedCarId && r.ride?.carId === editedCarId),
     );
-    return findOverlappingRequest({ departAt, returnAt }, candidates, initial?.id);
-  }, [day, tripShape, values.departTime, values.returnTime, values.timeMode, values.tripType, values.returnDay, values.windowHours, values.windowStart, values.windowEnd, myRequestsQuery.data, departmentId, initial, overlapRequesterId, isMultiDay, returnDayValue, editedCarId]);
+    // REQ item 297: my own request first; else one that names me as a rider, whoever filed it (only for a ride of my own).
+    return findOverlappingRequest({ departAt, returnAt }, candidates.filter((r) => r.requesterId === overlapRequesterId), initial?.id)
+      ?? (overlapRequesterId && overlapRequesterId === viewerId
+        ? findOverlappingRequest({ departAt, returnAt }, candidates.filter((r) => r.requesterId !== viewerId && (r.companionIds ?? []).includes(viewerId)), initial?.id)
+        : null);
+  }, [day, tripShape, values.departTime, values.returnTime, values.timeMode, values.tripType, values.returnDay, values.windowHours, values.windowStart, values.windowEnd, myRequestsQuery.data, departmentId, initial, overlapRequesterId, viewerId, isMultiDay, returnDayValue, editedCarId]);
 
   // Quick-variant-only: free-window pre-validation (server RPC remains the sole authority).
   const departTimeSafe = values.departTime || "08:00";
@@ -1585,7 +1590,13 @@ export function RequestForm({
   // R9U4: in the sentence layout the seat/overlap warnings live in the page under the sentence,
   // never in the sticky footer (where they covered stage-2 content).
   // R11U4: "edit it instead of opening a new request" is a new-request hint — never on the edit screen (the save asks instead).
+  // REQ item 297: the overlapping request is someone else's and names me — there is nothing of mine to cancel.
+  const namedOn = duplicate && viewerId && duplicate.requesterId !== viewerId && (duplicate.companionIds ?? []).includes(viewerId) ? duplicate : null;
+  const duplicateTrip = duplicate ? overlapNames([{ request_id: duplicate.id, ride_id: null }], [duplicate])[0] ?? duplicate.destination : "";
   const duplicateHint = duplicate && mode !== "edit";
+  const duplicateLine = namedOn?.companionOf
+    ? `${tv("request.overlapNamedBody", { name: namedOn.companionOf })} ${duplicateTrip}`
+    : t("request.duplicateWarning");
   const overlapSeries = !!duplicate && !!duplicate.seriesId && (duplicate.seriesCount ?? 0) > 1;
   // Classic layout only (in the footer, with the seat-fit line).
   const tooShortLine = tooShortDrive != null
@@ -1595,7 +1606,7 @@ export function RequestForm({
     seatFitWarning || duplicateHint ? (
       <div className="space-y-1" data-testid="form-notices">
         {seatFitWarning ? <p className="text-sm text-amber-700">⚠ {t("request.seatFitWarning")}</p> : null}
-        {duplicateHint ? <p className="text-sm text-amber-700">{t("request.duplicateWarning")}</p> : null}
+        {duplicateHint ? <p className="text-sm text-amber-700"><bdi>{duplicateLine}</bdi></p> : null}
       </div>
     ) : null;
 
@@ -1893,7 +1904,7 @@ export function RequestForm({
             <>
               {tooShortLine}
               {seatFitWarning ? <p className="text-sm text-amber-700">⚠ {t("request.seatFitWarning")}</p> : null}
-              {duplicateHint ? <p className="text-sm text-amber-700">{t("request.duplicateWarning")}</p> : null}
+              {duplicateHint ? <p className="text-sm text-amber-700"><bdi>{duplicateLine}</bdi></p> : null}
             </>
           )}
           {quickContext && invalidTime ? <p role="alert" className="text-sm text-destructive">{outsideDay ? he.sadranProposal.sameDayOnly : he.rideEditing.invalidTime}</p> : null}
@@ -2154,21 +2165,22 @@ export function RequestForm({
     <ConfirmDialog
       open={!!pendingOverlapSubmit}
       onOpenChange={(open) => { if (!open) setPendingOverlapSubmit(null); }}
-      title={t("request.overlapTitle")}
-      description={overlapSeries ? tv("request.overlapSeriesBody", { count: String(duplicate?.seriesCount ?? 0) }) : t("request.overlapBody")}
+      title={namedOn ? t("request.overlapNamedTitle") : t("request.overlapTitle")}
+      description={namedOn ? (namedOn.companionOf ? tv("request.overlapNamedBody", { name: namedOn.companionOf }) : undefined) : overlapSeries ? tv("request.overlapSeriesBody", { count: String(duplicate?.seriesCount ?? 0) }) : t("request.overlapBody")}
       confirmLabel={t("request.overlapCancelOther")}
       cancelLabel={t("request.overlapBack")}
       // R11U4: cancelling one leg of a multi-day request would cancel the whole series, so that option is not offered from here.
-      hideConfirm={overlapSeries || !!onBehalfWho.requesterId}
+      hideConfirm={overlapSeries || !!onBehalfWho.requesterId || !!namedOn}
       destructive
       loading={withdrawMutation.isPending || cancelRideMutation.isPending}
       onConfirm={() => void cancelOverlapAndSubmit()}
     >
       {duplicate ? (
         <p className="text-sm font-medium" data-testid="overlap-other">
-          <bdi>{tv("request.overlapOther", { name: overlapNames([{ request_id: duplicate.id, ride_id: null }], [duplicate])[0] ?? duplicate.destination })}</bdi>
+          <bdi>{namedOn ? duplicateTrip : tv("request.overlapOther", { name: duplicateTrip })}</bdi>
         </p>
       ) : null}
+      {namedOn ? <p className="text-sm">{t("request.overlapNamedAsk")}</p> : null}
       <Button
         type="button"
         variant="outline"

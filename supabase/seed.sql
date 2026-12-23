@@ -607,6 +607,17 @@ cross join (values
 ) as v(variant, title, body)
 on conflict (event,channel,(coalesce(variant,''))) do update set title=excluded.title,body=excluded.body,default_title=excluded.default_title,default_body=excluded.default_body;
 
+-- REQ item 296 (owner 2026-12-23): a request someone was named on was cancelled.
+-- Mirrors 20261223100000_named_riders_told_request_ended.sql.
+insert into public.notification_templates(event,channel,variant,title,body,default_title,default_body)
+select 'outcome_changed',channel,v.variant,v.title,v.body,v.title,v.body
+from unnest(array['inbox','push']::public.notification_channel[]) channel
+cross join (values
+  ('request_ended', '{{byName}} ביטל/ה בקשה שהיית נוסע/ת בה', E'{{trips}}\nאם עדיין צריך נסיעה, אפשר להגיש בקשה חדשה.'),
+  ('requests_ended', '{{byName}} ביטל/ה בקשות שהיית נוסע/ת בהן', E'{{trips}}\nאם עדיין צריך נסיעה, אפשר להגיש בקשה חדשה.')
+) as v(variant, title, body)
+on conflict (event,channel,(coalesce(variant,''))) do update set title=excluded.title,body=excluded.body,default_title=excluded.default_title,default_body=excluded.default_body;
+
 -- O29-2 (2): a closed request returned to the waiting list, told only when the closing notice was seen.
 -- Mirrors 20261030090000_restore_closed_request_notice.sql.
 insert into public.notification_templates(event,channel,variant,title,body,default_title,default_body)

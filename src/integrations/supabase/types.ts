@@ -8308,6 +8308,10 @@ export type Database = {
       }
       _sync_car_owner_id: { Args: { p_car: string }; Returns: undefined }
       _sync_draft_hold: { Args: { p_request_id: string }; Returns: undefined }
+      _tell_riders_request_ended: {
+        Args: { p_by: string; p_only?: string; p_request_ids: string[] }
+        Returns: undefined
+      }
       _time_change_line: {
         Args: {
           _day_level?: boolean

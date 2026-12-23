@@ -105,6 +105,10 @@ export const heMember = {
     towChip: "רכב גורר",
     overlapTitle: "כבר יש לך נסיעה או בקשה בשעות האלה",
     overlapBody: "אפשר לבטל את הקודמת ולהגיש את החדשה, להשאיר את שתיהן, או לחזור לעריכה.",
+    /** REQ item 297: the overlapping request is another member's and names me as a rider. */
+    overlapNamedTitle: "כבר יש בקשה שאת/ה נוסע/ת בה",
+    overlapNamedBody: "{{name}} הגיש/ה בקשה שבה את/ה נוסע/ת:",
+    overlapNamedAsk: "להגיש גם את הבקשה הזאת?",
     overlapCancelOther: "בטל/י את הקודמת והגש/י",
     overlapKeepBoth: "השאר/י את שתיהן",
     overlapBack: "חזרה",
