@@ -1,7 +1,7 @@
 // What can be done to a car: five things under the bonnet and round the wheels that make it faster, and everything that only makes it look like yours. Pure data and pure
 // functions: the rules read power(), the pictures read the rest, the garage reads names and prices, and friends in a room send clean() to each other.
 // mods = { e: [motor, turbo, gears, tyres, tank] each 0…3, p: paint, f: finish, d: decal, c: its colour, s: spoiler, b: front, r: rear, k: skirts, w: rims, n: colour of the rims,
-//          t: windows, l: light under the car, x: flame of the exhaust, o: on the roof }
+//          t: windows, g: up to three stickers on the back window, l: light under the car, x: flame of the exhaust, o: on the roof }
 
 /** The five upgrades, in the order of mods.e. zone = what lights up under the bonnet or on the car. */
 export const TUNE = [
@@ -94,7 +94,7 @@ export const LOOKS = {
     ],
   },
   d: {
-    he: "מדבקות",
+    he: "ציור על הרכב",
     list: [
       { id: "", he: "בלי", price: 0 },
       { id: "stripes", he: "פסי מרוץ", price: 200 },
@@ -281,6 +281,34 @@ export const LOOKS = {
     ],
   },
 };
+/** Stickers for the back window: free, up to MOST of them. How they look: games/tools/stickers. */
+export const MOST = 3;
+export const STICKERS = [
+  ["toda", "אבא תודה"],
+  ["pagum", "אבא פגום"],
+  ["achalti", "למה אכלתי אמא"],
+  ["golani", "גולני"],
+  ["shomer", "השומר הצעיר"],
+  ["nachshon", "נחשונים"],
+  ["merkazim", "מרכזים לצדק חברתי"],
+  ["nanach", "נ נח"],
+  ["noshem", "אני נושם"],
+  ["yeush", "אין שום ייאוש"],
+  ["krav", "קרבי זה הכי אחי"],
+  ["hayot", "תנו לחיות לחיות"],
+  ["hadash", "נהג חדש"],
+  ["tinok", "תינוק ברכב"],
+  ["merchak", "שמור מרחק"],
+  ["eich", "איך הנהיגה שלי"],
+  ["kulam", "של כולנו"],
+  ["delek", "להחזיר עם דלק"],
+  ["yam", "נוסעים לים"],
+  ["beseder", "יהיה בסדר"],
+  ["katan", "קטן עלינו"],
+  ["tractor", "הרכב השני"],
+  ["family", "המשפחה והעז"],
+  ["hipus", "טרמפ לכרכור"],
+].map(([id, he]) => ({ id, he }));
 /** The colours a decal can have: those of the paints. */
 export const DECAL_COLOURS = LOOKS.p.list.slice(1);
 export const hexOf = (k, id) => LOOKS[k].list.find((o) => o.id === (id || ""))?.hex ?? null;
@@ -292,6 +320,10 @@ export function clean(m) {
   for (const k of Object.keys(LOOKS)) {
     const id = m?.[k];
     if (typeof id === "string" && id && LOOKS[k].list.some((o) => o.id === id)) out[k] = id;
+  }
+  if (Array.isArray(m?.g)) {
+    const g = [...new Set(m.g)].filter((id) => STICKERS.some((o) => o.id === id)).slice(0, MOST);
+    if (g.length) out.g = g;
   }
   if (typeof m?.c === "string" && DECAL_COLOURS.some((o) => o.id === m.c)) out.c = m.c;
   return out;
@@ -334,6 +366,7 @@ export function dressUp(seed, how) {
     const { list } = LOOKS[k];
     if (r() < how) m[k] = list[1 + Math.floor(r() * (list.length - 1))].id;
   }
+  if (r() < how + 0.15) m.g = [STICKERS[Math.floor(r() * STICKERS.length)].id];
   if (m.d) m.c = DECAL_COLOURS[Math.floor(r() * DECAL_COLOURS.length)].id;
   return clean(m);
 }

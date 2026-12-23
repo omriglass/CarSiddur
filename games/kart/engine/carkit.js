@@ -15,6 +15,7 @@ import {
   paintSwatches,
 } from "./carparts.js";
 import { FINISH, PANES, PLATE, makeAddons, rimOf, under } from "./addons.js";
+import { buildBack } from "./stickers.js";
 import { hexOf } from "../race/mods.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
@@ -622,6 +623,7 @@ function buildShape(R, spec) {
     addons: makeAddons(R, spec, zOf, F),
     looks: new Map(), // paintings with decals, by what they show
     door: buildDoor(R, spec, mb, zOf),
+    back: buildBack(R, MB, mb.v, bits, matter, SZ, spec.door?.kind === "boot" ? [0, spec.door.at[1], zOf(spec.door.at[0])] : null), // prettier-ignore
     body: share.whole,
     glass: share.part(picked(bits, (q) => q & 1)),
     far: R.upload(buildBody(spec, true).mb),
@@ -803,6 +805,13 @@ export function drawCarModel(R, M, o) {
     if (near) panes.push([p.mesh, { ...place, only: p.id }]);
   }
   for (const [m, l] of panes) both(m, { ...inside, ...l });
+  // the stickers on the back window; broken glass takes them along
+  const stuck = !o.far && o.mods?.g?.length && M.back && !(dmg?.W[1] > 0.9) && M.back.texture(o.mods.g);
+  if (stuck) {
+    const open = door > 0 && M.door?.kind === "boot" && M.back.lid;
+    const place = open ? { ...base, ...at(...M.door.at), pitch: tilt + ease(door) * 1.3 } : base;
+    R.draw(open || M.back.whole, { ...place, mat: MAT.built, tex: stuck, gloss: 0.2, tint: [0.74, 0.74, 0.74] });
+  }
   const w = M.spec.wheel;
   M.zs.forEach((z, i) => {
     for (const e of [-1, 1]) {

@@ -1,20 +1,21 @@
 // The garage: five upgrades under an open bonnet, and everything that makes a car look like yours. The camera goes to whatever is chosen; what one only looks at is put on the
 // car to try, and comes off again when it is not bought. Money and parts: career.js. The room: scene/workshop.js. What there is to buy: race/mods.js.
 import { CARS, FEEL, statsOf } from "../race/sim.js";
-import { DECAL_COLOURS, LOOKS, STYLES, TUNE, clean, power } from "../race/mods.js";
+import { DECAL_COLOURS, LOOKS, MOST, STICKERS, STYLES, TUNE, clean, power } from "../race/mods.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { makeWorkshop } from "../scene/workshop.js";
 import { makeFitting } from "../scene/fitting.js";
+import { SHEET, SHEET_URL, SIZE } from "../engine/stickers.js";
 import * as A from "../sound/audio.js";
 import { $, S, clamp, hex, lerp, toStage, ui } from "./page.js";
 import { G, R, env, models } from "./game.js";
-import { CAREER, has, modsOf, nextPrice, optionOf, tone, tune, wear } from "./career.js";
+import { CAREER, has, modsOf, nextPrice, optionOf, stick, tone, tune, wear } from "./career.js";
 import { setMode } from "./rounds.js";
 
 export const SHOP = makeWorkshop(R);
 const fitting = makeFitting(R, (name) => A.sfx[name]?.());
 /** The tabs, in the order one builds a car: first what makes it fast, then paint, body, light. */
-const TABS = ["engine", "p", "f", "d", "s", "b", "r", "k", "w", "n", "t", "l", "x", "o"];
+const TABS = ["engine", "p", "f", "d", "s", "b", "r", "k", "w", "n", "t", "g", "l", "x", "o"];
 /** From where each is best seen: [spot of the car, degrees from the nose to its left, metres away, how high]. */
 const VIEW = {
   engine: ["bonnet", 24, 2.9, 2.55],
@@ -28,6 +29,7 @@ const VIEW = {
   w: ["wheel", 58, 2.6, 0.75],
   n: ["wheel", 64, 2.4, 0.7],
   t: ["mid", 70, 4.8, 1.55],
+  g: ["glass", 172, 2.7, 1.75],
   l: ["mid", 40, 6, 0.95],
   x: ["back", 152, 3.6, 0.9],
   o: ["roof", 44, 4.7, 2.7], // prettier-ignore
@@ -101,7 +103,7 @@ function paintSide() {
       : "";
 }
 function paintTabs() {
-  tabs.innerHTML = TABS.map((k) => `<button data-tab="${k}" class="${k === Z.tab ? "sel" : ""}">${k === "engine" ? "ביצועים" : LOOKS[k].he}</button>`).join(""); // prettier-ignore
+  tabs.innerHTML = TABS.map((k) => `<button data-tab="${k}" class="${k === Z.tab ? "sel" : ""}">${k === "engine" ? "ביצועים" : k === "g" ? "שמשה אחורית" : LOOKS[k].he}</button>`).join(""); // prettier-ignore
   tabs.querySelector(".sel")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 const swatch = (o) => (o.hex !== undefined ? `<i class="dab" style="--c:${o.hex === null ? "transparent" : hex(o.hex)}"></i>` : ""); // prettier-ignore
@@ -113,6 +115,13 @@ function paintList() {
       (t, i) =>
         `<button data-zone="${i}" class="part ${i === Z.zone ? "sel" : ""}"><b>${t.he}</b><small>${t.what}</small><span class="pips">${[1, 2, 3].map((k) => `<i class="${k <= e[i] ? "on" : ""}"></i>`).join("")}</span></button>`,
     ).join("");
+  } else if (Z.tab === "g") {
+    const g = worn().g || [];
+    list.innerHTML = STICKERS.map(({ id: q, he }) => {
+      const [x, y, w, h] = SHEET[q];
+      const k = Math.min(92 / w, 40 / h);
+      return `<button data-stick="${q}" class="look ${g.includes(q) ? "sel" : ""}" aria-label="${he}" aria-pressed="${g.includes(q)}"><i class="thumb" style="width:${w * k}px;height:${h * k}px;background:url(${SHEET_URL}) ${-x * k}px ${-y * k}px/${SIZE[0] * k}px ${SIZE[1] * k}px"></i><small>${g.includes(q) ? "מודבק" : "חינם"}</small></button>`;
+    }).join("");
   } else {
     const at = Z.trial ?? (worn()[Z.tab] || "");
     list.innerHTML =
@@ -144,6 +153,9 @@ function paintAct() {
       off = price > CAREER.money;
       if (off) note = `חסרים ${shekel(price - CAREER.money)} ₪`;
     }
+  } else if (Z.tab === "g") {
+    const n = (worn().g || []).length;
+    [text, off, note] = ["להוריד הכול", !n, Z.full ? "עד שלוש. קודם מורידים אחת" : `${n} מתוך ${MOST}`];
   } else {
     const at = Z.trial ?? (worn()[Z.tab] || "");
     const o = optionOf(Z.tab, at);
@@ -177,8 +189,9 @@ function installed(from) {
 }
 /** … and it is done: sparks, and a sound. */
 function finished() {
+  Z.job.end?.();
   Z.job = null;
-  Z.burst = 1;
+  Z.burst = Z.tab === "g" ? 0 : 1;
   A.sfx.score?.();
   paint();
 }
@@ -194,7 +207,7 @@ el.addEventListener("click", (e) => {
     if (d.act === "buy") return;
   }
   if (d.tab) {
-    Object.assign(Z, { tab: d.tab, trial: null, turn: 0, up: 0 });
+    Object.assign(Z, { tab: d.tab, full: false, trial: null, turn: 0, up: 0 });
     list.scrollLeft = 0;
     paint();
   } else if (d.zone) {
@@ -207,6 +220,13 @@ el.addEventListener("click", (e) => {
     A.sfx.box?.();
     paintList();
     paintAct();
+  } else if (d.stick !== undefined || (d.act === "buy" && Z.tab === "g")) {
+    const from = clean(worn());
+    Z.full = !stick(id, d.stick || "");
+    if (Z.full) {
+      A.sfx.no?.();
+      paintAct();
+    } else installed(from);
   } else if (d.tone) {
     tone(id, d.tone);
     paintList();
@@ -267,7 +287,7 @@ export function drawGarage(dt) {
   }
   const work = Z.job?.car();
   const mods = clean(work?.mods || look());
-  const spots = { mid: [0, 0.62, 0], ...M.addons.spots };
+  const spots = { mid: [0, 0.62, 0], glass: M.back?.middle || M.addons.spots.back, ...M.addons.spots };
   const engine = Z.tab === "engine";
   Z.open += ((engine ? 1 : 0) - Z.open) * Math.min(1, dt * 4.5);
   Z.burst = Math.max(0, Z.burst - dt * 1.6);

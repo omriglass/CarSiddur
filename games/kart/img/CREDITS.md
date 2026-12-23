@@ -12,3 +12,8 @@ All of these are made from photographs and scans by [Poly Haven](https://polyhav
 ## Sounds (`../sounds.wav`)
 
 All CC0, from opengameart.org: "Car sound effects pack (low quality)", "100 CC0 SFX", "100 CC0 metal and wood SFX", "Swishes sound pack".
+
+## Stickers (`stickers.webp`)
+
+Drawn by `games/tools/stickers/draw.mjs`. Lettering: Secular One, Suez One, Karantina, Amatic SC, Varela Round, Rubik, Heebo, Gveret Levin, Rubik Dirt, Bona Nova (Google Fonts, OFL). The emblems belong to their owners: the
+Golani tree (Wikimedia Commons, CC BY-SA 3.0), השומר הצעיר, בתי נוער נחשונים, מרכזים לצדק חברתי.

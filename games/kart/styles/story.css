@@ -839,3 +839,8 @@
 #goal {
   z-index: 2;
 }
+
+.thumb {
+  display: block;
+  margin: 2px 0 3px;
+}

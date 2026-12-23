@@ -1,8 +1,10 @@
 // The garage at work, without a hand to be seen: a spray gun goes along the car, film is rolled on, parts fly in and are bolted or welded, wheels change places, a piece sinks into
 // the engine. A job says for every moment what is drawn of the car (car()), and draws its own tools (draw()). app/garage.js starts one when something was bought or put on.
+import { MAT } from "../engine/gl.js";
 import { MB, rgb } from "../engine/mesh.js";
 import { SOFT, STEEL, TAU, tube } from "../engine/shapes.js";
 import { LOOKS, hexOf } from "../race/mods.js";
+import { single } from "../engine/stickers.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => {
@@ -30,6 +32,7 @@ const WORK = {
   o: ["mount", 2],
   w: ["wheels", 2.6],
   l: ["flicker", 1.3],
+  g: ["sticker", 1.9],
   x: ["flame", 1.3],
   engine: ["engine", 1.8],
 };
@@ -65,13 +68,19 @@ export function makeFitting(R, sound) {
     driver.box(0.18, -0.22, 0, 0.045, 0.055, 0.035, rgb(0xd8761c));
     socket.cyl(-0.035, 0, 0, 0.017, 0.08, STEEL, "x", 0.022, 6);
     kit = Object.fromEntries(Object.entries({ gun, roll, wiper, driver, socket }).map(([k, mb]) => [k, R.upload(mb)]));
+    kit.leaf = R.quadMesh(1, 1);
   };
   const puff = (x, y, z, s, c, a, glow = false) => R.sprite(x, y, z, s, s, 0, c, a, glow);
 
   /** k = the slot or "engine"; from, to = the mods before and after; zone = which piece of the engine; M = the model of the car. */
   return function begin(k, from, to, M, zone) {
     const [kind, long] = k === "engine" && zone === "tyres" ? WORK.w : WORK[k];
-    const id = to[k] || "";
+    const id = k === "g" ? "" : to[k] || "";
+    // the sticker that is new, or the one that goes
+    const old = from.g || [];
+    const now = to.g || [];
+    const fresh = now.find((q) => !old.includes(q));
+    const gone = old.find((q) => !now.includes(q));
     const item = LOOKS[k]?.list.find((o) => o.id === id);
     const weld = item?.style === "mad" || item?.style === "heavy";
     const [front, wide] = [M.len / 2, M.addons.wide];
@@ -95,12 +104,17 @@ export function makeFitting(R, sound) {
         hear(kind === "mount" && weld ? "weld" : "ratchet", 0.68);
       }
       if (kind === "engine") hear("ratchet", 0.62);
+      if (kind === "sticker") {
+        hear("whoosh", 0.02);
+        if (fresh) hear("slap", 0.44);
+      }
       if (J.t >= long) J.done = true;
     };
     J.finish = () => {
       J.t = long;
       J.done = true;
     };
+    J.end = () => J.tex && R.gl.deleteTexture(J.tex);
     /** What drawCarModel gets now. */
     J.car = () => {
       const v = u();
@@ -121,6 +135,7 @@ export function makeFitting(R, sound) {
         return { mods: v < 0.35 ? from : to, wheelsOut: out * 1.15, spin: out * 5, lift: y };
       }
       if (kind === "flicker") return { mods: v > 0.8 || Math.sin(J.t * 41) + Math.sin(J.t * 23) > 0.5 - v ? to : { ...to, l: undefined } }; // prettier-ignore
+      if (kind === "sticker") return { mods: fresh && v < 0.46 ? { ...to, g: now.filter((q) => q !== fresh) } : to };
       if (kind === "engine") return { mods: to, bay: { name: zone, y: 0.95 * (1 - land(part(v, 0.05, 0.62))) } };
       return { mods: to };
     };
@@ -176,6 +191,26 @@ export function makeFitting(R, sound) {
           R.draw(kit.roll, { x, y: low, z: e, yaw: J.t * 9 * side, sx: r, sy: high, sz: r, gloss: 0.1 });
           const y = low + high * (0.5 + 0.46 * Math.sin(J.t * 11));
           R.draw(kit.wiper, { x: side * (wide + 0.02), y, z: e - 0.17, yaw: side > 0 ? 0 : Math.PI, gloss: 0.3 });
+        }
+      }
+      if (kind === "sticker" && M.back) {
+        const which = fresh || gone;
+        const art = which && (J.art ||= single(which));
+        if (art) {
+          J.tex ||= R.texture(art, true);
+          const at = M.back.spot(fresh ? now : old, (fresh ? now : old).indexOf(which));
+          // it comes from behind, turning; or lets go at one corner and sails away
+          const q = fresh ? 1 - ease(part(v, 0.0, 0.44)) : ease(part(v, 0.05, 0.9));
+          const fly = { x: at.x + q * (fresh ? 0.5 : 0.9), y: at.y + 0.15 + q * 0.35 - (fresh ? 0 : q * q * 1.3), z: at.z - 0.02 - q * 1.3, pitch: at.lean + q * (fresh ? 0.6 : 2.4), roll: q * (fresh ? -0.7 : 1.6), yaw: Math.PI + q * 0.5 }; // prettier-ignore
+          if ((fresh && v < 0.46) || (!fresh && v < 0.95)) R.draw(kit.leaf, { ...fly, sx: at.w, sy: at.h, sz: 1, tex: J.tex, mat: MAT.built, gloss: 0.2, tint: [0.74, 0.74, 0.74], both: true }); // prettier-ignore
+          // the paper from its back falls to the ground
+          const drop = part(v, 0.2, 0.75);
+          if (fresh && drop > 0 && drop < 1) R.draw(kit.leaf, { x: at.x + 0.5 + Math.sin(drop * 9) * 0.12, y: at.y + 0.4 - drop * 1.5, z: at.z - 0.8 - drop * 0.4, yaw: 2.6 + drop * 3, pitch: drop * 5, roll: drop * 2, sx: at.w, sy: at.h, sz: 1, tint: PAPER, gloss: 0.1, both: true }); // prettier-ignore
+          // smoothed down: twice across
+          if (fresh && v > 0.48 && v < 0.92) {
+            const s = Math.sin(part(v, 0.48, 0.92) * Math.PI * 3 - Math.PI / 2);
+            R.draw(kit.wiper, { x: at.x + s * at.w * 0.9, y: at.y + 0.17, z: at.z - 0.045, yaw: Math.PI / 2, roll: 0, pitch: 0, gloss: 0.3 }); // prettier-ignore
+          }
         }
       }
       const on = part(v, 0.56, 0.7);

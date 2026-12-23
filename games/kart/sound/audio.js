@@ -380,6 +380,11 @@ export const sfx = {
     for (let i = 0; i < 12; i++)
       rush(2400 + Math.random() * 3000, 1800, 0.05, 0.7, i * 0.055 + Math.random() * 0.02, 1.5);
   },
+  slap: () => {
+    play("thud", 0.35, 1.9);
+    play("swish2", 0.45, 1.1, 0.12);
+    play("swish2", 0.35, 1.3, 0.4);
+  },
   whoosh: () => play("swish", 0.5, 0.8),
   /** Somebody talks: a short hum, high or low. */
   voice: (f) => {

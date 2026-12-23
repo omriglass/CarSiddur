@@ -1,6 +1,6 @@
 // What a player has on this phone: money, what was done to each car, and how far the story has come (app/story.js). Only here, never on a server.
 import { CARS } from "../race/sim.js";
-import { clean, LOOKS, STOCK, TUNE } from "../race/mods.js";
+import { clean, LOOKS, MOST, STOCK, TUNE } from "../race/mods.js";
 import { store } from "./page.js";
 
 const FRESH = { money: 400, cars: {}, done: {}, seen: {}, chapter: 0 };
@@ -43,6 +43,16 @@ export function wear(id, k, what) {
   }
   if (what) o.mods[k] = what;
   else delete o.mods[k];
+  save();
+  return true;
+}
+/** Stick a sticker on the back window, or take it off again; "" takes all off. Costs nothing; false = the window is full. */
+export function stick(id, what) {
+  const m = own(id).mods;
+  const g = m.g || [];
+  if (what && !g.includes(what) && g.length >= MOST) return false;
+  m.g = !what ? [] : g.includes(what) ? g.filter((q) => q !== what) : [...g, what];
+  if (!m.g.length) delete m.g;
   save();
   return true;
 }
