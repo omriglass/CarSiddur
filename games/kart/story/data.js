@@ -5,7 +5,8 @@
 const G = (kind, n, text) => ({ kind, n, text });
 
 export const PEOPLE = {
-  zvika: { name: "צביקה", job: "המוסך", face: { hair: ["ring", "#9a9a98"], beard: "tache", beardColor: "#a8a8a4", shirt: "#2c4f8a", skin: "#d99a70", hat: ["cap", "#23303f"] }, car: "hushi", flag: "blue", mods: { g: ["eich"], e: [3, 3, 2, 3, 2], p: "black", f: "matte", d: "stripes", c: "orange", s: "gt", b: "race", r: "quad", k: "wide", w: "dish", n: "bronze", o: "scoop", l: "amber" } }, // prettier-ignore
+  // the mechanic drives a car that looks as it left the factory; all of it is under the bonnet
+  zvika: { name: "צביקה", job: "המוסך", face: { hair: ["ring", "#9a9a98"], beard: "tache", beardColor: "#a8a8a4", shirt: "#2c4f8a", skin: "#d99a70", hat: ["cap", "#23303f"] }, car: "hushi", flag: "blue", mods: { e: [3, 3, 2, 3, 2] } }, // prettier-ignore
   noam: { name: "נועם", job: "כיתה ו׳, אלוף השלט", face: { hair: ["spiky", "#5b3a1e"], shirt: "#e8542c", skin: "#f0bb91" }, car: "bruno", flag: "yellow", mods: { g: ["tinok"], e: [0, 0, 0, 0, 0], p: "orange", d: "side", c: "white" } }, // prettier-ignore
   dalia: { name: "דליה", job: "המכבסה", face: { hair: ["bun", "#b8b4ae"], glasses: "half", shirt: "#8a4fa0", skin: "#eab48c" }, car: "rita", flag: "pink", mods: { g: ["toda", "beseder"], e: [1, 0, 0, 0, 0], p: "pink", f: "metal", d: "checks", c: "white" } }, // prettier-ignore
   shlomi: { name: "שלומי", job: "הרפת", face: { hair: ["short", "#2b211b"], beard: "full", shirt: "#3b7a3f", skin: "#c98a60", hat: ["tembel", "#3f64a8"] }, car: "tosia", flag: "green", mods: { g: ["tractor", "hayot"], e: [1, 1, 0, 0, 1], p: "white", d: "drops", c: "black", b: "bull", o: "melon" } }, // prettier-ignore
@@ -325,6 +326,7 @@ export const CHAPTERS = [
         intro: [
           ["zvika", "לפני הסדרן, אני. סליחה. ככה זה כתוב בתקנון.", "angry"],
           ["zvika", "כל בורג באוטו שלכם אני הידקתי. לימדתי אתכם הכול. כמעט הכול."],
+          ["zvika", "מה אתם מסתכלים על האוטו שלי? מקורי לגמרי. בלי כנף, בלי מדבקה. מבחוץ.", "smug"],
           ["zvika", "עכשיו תראו לי שהבנתם. ואם יש רעש מהגלגל הקדמי, זה לא אני.", "smug"],
         ],
         ahead: ["הילוך שלישי! שלישי!", "את זה לא לימדתי!"],

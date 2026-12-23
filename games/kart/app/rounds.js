@@ -209,6 +209,7 @@ export function podium(list) {
   say("", 0);
   setMode("podium");
   ui.roomUi();
+  ui.refit?.();
 }
 /** What is remembered of the last moment, before the next one comes. */
 export function before(R0, dt) {

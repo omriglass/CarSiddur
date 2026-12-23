@@ -752,3 +752,11 @@ part lit; the car carries over to races with friends, where two may bring the sa
 
 **Owner:** the ultimate colour may be anything, "just not yellow". "ההגשמה" (`PRISM` in `race/mods.js`) is a mirror that shifts between violet, blue, turquoise, pink and silver with the angle (`prism()` in
 `engine/shaders.js`). It takes only the brightness of what it mirrors, so that the evening sky cannot make it yellow. No finish goes over it, computer drivers never wear it; whoever had the gold of 4.0/4.1 has it now.
+
+## 24. Version 4.3 (2026-12-23)
+
+- **צומת כרכור** (owner: "you drive into the משתלה instead of getting to the צומת as it was before"): since 3.9 a wrong way costs more, so the search for the route left the gate of the Giva northwards and made
+  a U-turn; rounding tight bends then ate the U-turn and the last 70 m of the road. `gaps` in `places/*.json` = breaks in the strip where a car may cross to the other roadway. The build now stops when the
+  road no longer reaches its yard.
+- **Cards after a race** always fit the screen: wider first, then smaller (`fit` in `app/story.js`). The list of what a chapter opens in the garage had grown to 25 names; now it says how many, and three of them.
+- **Zvika's car** looks as it left the factory (owner: one of the rivals should); all of it is under the bonnet, and he says so.

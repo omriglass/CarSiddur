@@ -142,6 +142,7 @@ function contract(q) {
     )}</ul><div class="pays"><span class="money"><i>₪</i><b>${bits & 1 ? "" : "עד "}${shekel(bits & 1 ? replay(q, 1) : q.pay * 1.7)}</b></span>${q.gift && !(bits & 1) ? `<span class="gift">מתנה · ${giftName(q.gift)}</span>` : ""}</div><div class="row"><button class="alt" data-act="map">חזרה</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="drive">קדימה!</button></div></div>`;
   TALK.lines = [];
   TALK.deal = q;
+  refit();
 }
 const replay = (q, place) => {
   const t = LISTED.find((o) => o.id === q.track);
@@ -262,17 +263,36 @@ export function taleEnd(order) {
   G.tale.after = { got, money, present, risen, f, first: fresh[0] };
   setTimeout(() => G.mode === "podium" && G.tale?.after && result(), 3600);
 }
+/** A few of a long list, spread over it. */
+const pickSome = (L, n) =>
+  Array.from({ length: Math.min(n, L.length) }, (_, i) => L[Math.floor(((i + 0.5) * L.length) / n)]);
+/** A card must fit on the smallest phone: first it gets wider, and what is still too high is drawn smaller. */
+function fit(el, wide) {
+  el.style.width = el.style.scale = "";
+  const room = S.h - 14;
+  if (el.offsetHeight > room) el.style.width = `${Math.min(wide, S.w * 0.62)}px`;
+  if (el.offsetHeight > room) el.style.scale = (room / el.offsetHeight).toFixed(3);
+}
+addEventListener("resize", () => refit());
+const refit = () => {
+  if (G.mode === "podium" && !G.tale) fit($("end").firstElementChild, 296);
+  if (card.classList.contains("open")) fit(card.firstElementChild, 460);
+  const deal = talk.classList.contains("open") && talk.querySelector(".deal, .week");
+  if (deal) fit(deal, 520);
+};
 function result() {
   const { q, after } = G.tale;
   const { got, money, present, risen, f } = after;
   const p = PEOPLE[q.who[0]];
   const last = risen === CHAPTERS.length;
   const news = risen && !last ? Object.values(LOOKS).flatMap((l) => l.list.filter((o) => o.from === risen).map((o) => o.he)) : []; // prettier-ignore
-  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>0</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> חדש במוסך: ${news.join(", ")}</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
+  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>+${shekel(money)}</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> ${news.length} דברים חדשים במוסך: ${pickSome(news, 3).join(", ")} ועוד</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
   card.classList.add("open");
+  refit();
   got.forEach((v, i) => v && setTimeout(() => card.classList.contains("open") && A.sfx.star(), 300 + i * 350));
   // the money is counted into the hand
   const box = card.querySelector(".money b");
+  box.style.minWidth = `${box.offsetWidth}px`; // the card was measured with the whole sum
   const t0 = performance.now();
   const tick = () => {
     const u = clamp((performance.now() - t0 - 500) / 900, 0, 1);
@@ -300,6 +320,7 @@ function ending() {
     onTable("sadran");
     talk.classList.add("open");
     talk.innerHTML = `<div class="who still">${face(PEOPLE.sadran.face, "smug", 200)}</div><div class="deal"><h3>מה עושים עם המפתח?</h3><div class="choice"><button class="${again ? "alt" : "go"}" data-key="keep">לשמור אותו לעצמי</button><button class="go" data-key="share">לתלות אותו על לוח הסידור</button></div></div>`;
+    refit();
   };
   speak(EPILOGUE.key, () => ask(false));
   ending.answer = (key) => (key === "keep" ? speak(EPILOGUE.keep, () => ask(true)) : speak(EPILOGUE.share, board));
@@ -323,6 +344,7 @@ function board() {
     .map((p) => `<i>${face(p.face, "happy", 54)}</i>`)
     .join("");
   talk.innerHTML = `<div class="theEnd"><div class="week"><h1>ההגשמה</h1><small>רכב מספר 9 בסידור</small><ul>${rows}</ul></div><div class="last"><div class="crowd">${all}</div><p>רכב אחד. כל אחד הביא חלק.<br>עכשיו יש מי שייסע בו.</p><small>הצבע ״ההגשמה״ מחכה במוסך, לכל הרכבים.</small><div class="row"><button class="alt" data-act="map">המפה</button><button class="go" data-act="shop2">למוסך</button></div></div></div>`;
+  refit();
   A.sfx.fanfare?.();
 }
 
@@ -373,4 +395,4 @@ addEventListener("keydown", (e) => {
     else ui.menu();
   }
 }, true); // prettier-ignore
-Object.assign(ui, { openStory, drawStory, taleStep, taleEnd, challenge });
+Object.assign(ui, { openStory, drawStory, taleStep, taleEnd, challenge, refit });

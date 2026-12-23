@@ -848,3 +848,25 @@
 .dab.prism {
   background: conic-gradient(#8f7bff, #5aa2ff, #58dfe2, #eef2ff, #ff9ddb, #8f7bff);
 }
+
+#prize > div {
+  transform-origin: right top; /* it is moved up by half of its own height, which shrinks with it */
+}
+#talk .deal {
+  transform-origin: left top;
+}
+.theEnd .week {
+  transform-origin: right top;
+}
+
+.money b {
+  display: inline-block;
+}
+
+.podium #end > div {
+  transform-origin: right top;
+}
+.podium #end,
+#prize.open {
+  z-index: 3; /* over the names of the cars behind it */
+}
