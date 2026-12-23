@@ -1,10 +1,11 @@
 // What a player has on this phone: money, what was done to each car, and how far the story has come (app/story.js). Only here, never on a server.
 import { CARS } from "../race/sim.js";
-import { clean, LOOKS, MOST, STOCK, TUNE } from "../race/mods.js";
+import { clean, LOOKS, MOST, PRISM, STOCK, TUNE } from "../race/mods.js";
 import { store } from "./page.js";
 
 const FRESH = { money: 400, cars: {}, done: {}, seen: {}, chapter: 0 };
 export const CAREER = { ...structuredClone(FRESH), ...store.get("career", {}) };
+for (const o of Object.values(CAREER.cars)) o.has = o.has.map((q) => (q === "p:gold" ? `p:${PRISM}` : q)); // its name on the first day
 export const save = () => store.set("career", CAREER);
 const own = (id) => (CAREER.cars[id] ||= { mods: clean(null), has: [] });
 

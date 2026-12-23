@@ -57,6 +57,8 @@ export const STYLES = {
   future: "עתיד",
   mad: "סוף העולם",
 };
+/** The paint that shifts its colour (engine/shaders.js: prism); no finish goes over it. */
+export const PRISM = "prism";
 const part = (id, he, price, style, from) => ({ id, he, price, ...(style && { style }), ...(from && { from }) });
 const paint = (id, he, hex, price = 150) => ({ id, he, hex, price });
 /** Everything for the eye, by the letter it has in mods. The first of each is how the car came; from = the chapter of the story from which it is sold. */
@@ -80,7 +82,7 @@ export const LOOKS = {
       paint("choco", "שוקו", 0x5a3623),
       paint("white", "לבן", 0xf6f5f1),
       paint("black", "שחור", 0x101114),
-      { ...paint("gold", "ההגשמה", 0xe2a81e, 2000), from: 5 }, // for whoever has finished the story
+      { ...paint(PRISM, "ההגשמה", 0xc7cdea, 2000), from: 5 }, // for whoever has finished the story: a mirror of many colours, and none of them yellow (the owner's wish)
     ],
   },
   f: {
@@ -311,7 +313,7 @@ export const STICKERS = [
   ["hipus", "טרמפ לכרכור"],
 ].map(([id, he]) => ({ id, he }));
 /** The colours a decal can have: those of the paints. */
-export const DECAL_COLOURS = LOOKS.p.list.slice(1);
+export const DECAL_COLOURS = LOOKS.p.list.filter((o) => o.id && o.id !== PRISM);
 export const hexOf = (k, id) => LOOKS[k].list.find((o) => o.id === (id || ""))?.hex ?? null;
 
 export const STOCK = Object.freeze({ e: Object.freeze([0, 0, 0, 0, 0]) });
@@ -319,7 +321,7 @@ export const STOCK = Object.freeze({ e: Object.freeze([0, 0, 0, 0, 0]) });
 export function clean(m) {
   const out = { e: [0, 1, 2, 3, 4].map((i) => Math.max(0, Math.min(3, Math.floor(+m?.e?.[i] || 0)))) };
   for (const k of Object.keys(LOOKS)) {
-    const id = m?.[k];
+    const id = k === "p" && m?.p === "gold" ? PRISM : m?.[k]; // what it was called for a day
     if (typeof id === "string" && id && LOOKS[k].list.some((o) => o.id === id)) out[k] = id;
   }
   if (Array.isArray(m?.g)) {
@@ -364,7 +366,7 @@ export function dressUp(seed, how) {
   };
   const m = { e: [0, 0, 0, 0, 0] };
   for (const k of Object.keys(LOOKS)) {
-    const { list } = LOOKS[k];
+    const list = LOOKS[k].list.filter((o) => o.id !== PRISM); // that one has to be won
     if (r() < how) m[k] = list[1 + Math.floor(r() * (list.length - 1))].id;
   }
   if (r() < how + 0.15) m.g = [STICKERS[Math.floor(r() * STICKERS.length)].id];

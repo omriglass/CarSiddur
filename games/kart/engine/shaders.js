@@ -88,6 +88,13 @@ vec3 lamps(vec3 n){
 }
 vec3 film(vec3 x){ x *= 0.82; return sqrt(clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0)); }
 vec3 env(vec3 d){ return texture2D(uEnv, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265, 0.01, 0.99))).rgb * uDay.z * mix(1.0, 0.12, 1.0 - gSky / max(uDay.y, 0.001)); }
+/** A mirror whose colour depends on how one looks at it: violet, blue, turquoise, pink, silver. Blue is always strong, so it can never be yellow, not even under an evening sky: of what it mirrors only the
+ *  brightness is taken. */
+vec3 prism(vec3 n, vec3 v, vec3 e){
+  float t = dot(n, v) * 5.2 + dot(n, vec3(1.9, 2.6, 1.3)); vec3 c = vec3(0.56 + 0.40 * cos(t), 0.52 + 0.34 * cos(t + 2.5), 0.93 + 0.07 * cos(t + 1.0));
+  float l = dot(e, vec3(0.333)), m = smoothstep(0.05, 0.9, l); c = mix(c, vec3(0.84, 0.88, 1.0), 0.16 + 0.42 * m); // the brighter what it mirrors, the more it is a mirror
+  return c * c * (0.05 + 0.10 * gSky + 1.9 * l) + vec3(0.8, 0.88, 1.0) * smoothstep(0.8, 1.6, l) * 0.6;
+}
 void out4(vec3 c, float a){ gl_FragColor = vec4(mix(c, vFogC, vFog), a); }
 #if M == 3 || M == 11
 /** The ground of a real place. The map picture says the colour and which way the rows run; photographs give it a surface. */
@@ -132,12 +139,12 @@ void car(){
   if (vDent > 0.02 && !wheel) { vec3 z = texture2D(uNoise, vUV * 5.0).rgb - 0.5, y = texture2D(uNoise, vUV * vec2(3.0, 26.0)).rgb; n = normalize(n + (normalize(vT + 1e-5) * z.r + normalize(vB + 1e-5) * z.b) * vDent * 1.5);
     scar = smoothstep(0.62, 0.7, texture2D(uNoise, vUV * vec2(2.0, 17.0)).b * 0.42 + texture2D(uNoise, vUV * vec2(5.0, 9.0)).r * 0.24 + vDent * 0.36) * (1.0 - matte) * (1.0 - lens); base = mix(base, mix(vec3(0.46, 0.47, 0.49), vec3(0.27, 0.27, 0.28), smoothstep(0.35, 0.6, y.b)), scar * 0.85); }
   float gloss = 1.0 - scar * 0.8, flake = 0.0;
-  if (uFinish > 0.5 && skin > 0.5) { // 1 matte, 2 metallic, 3 pearl, 4 chrome
+  if (uFinish > 0.5 && skin > 0.5) { // 1 matte, 2 metallic, 3 pearl, 4 chrome, 5 prism (below)
     float nv0 = max(dot(n, v), 0.0);
     if (uFinish < 1.5) { gloss *= 0.12; base *= 0.94; }
     else if (uFinish < 2.5) { vec3 q = floor(vObj * 260.0); flake = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); base *= 0.78 + 0.34 * nv0 + 0.12 * flake; }
     else if (uFinish < 3.5) { vec3 other = base.brg * 0.75 + 0.22; base = mix(other, base, smoothstep(0.25, 0.85, nv0)); flake = 0.35; }
-    else { chrome = 1.0; base = mix(base, vec3(0.92), 0.45); }
+    else if (uFinish < 4.5) { chrome = 1.0; base = mix(base, vec3(0.92), 0.45); }
   }
   if (uDirt > 0.0) { float q = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, q); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * q), k); gloss *= 1.0 - k * 0.85; }
   float s = max(dot(n, uLight), 0.0), nv = max(dot(n, v), 0.0), ao = wheel ? 0.8 : mix(0.32, 1.0, smoothstep(0.1, 0.85, vObj.y + n.y * 0.4)); vec3 c = base * base, h = normalize(uLight + v);
@@ -147,6 +154,7 @@ void car(){
   float fr = mix(0.075 + 0.85 * p5, 0.015 + 0.13 * p5, matte); fr = mix(fr, 0.07 + 0.6 * p5, lens); fr *= gloss * mix(0.55, 1.0, ao);
   c += SUNC * lit * gloss * mix(1.7 * pow(nh, 520.0) + 0.13 * pow(nh, 34.0), 0.035 * pow(nh, 9.0), matte); // a sharp sun in the lacquer, a dull one on plastic
   c = mix(c, e, min(fr, 0.85)); c = mix(c, base * base * (0.12 + e * 1.15 + SUNC * pow(nh, 60.0) * lit * 0.4), chrome * gloss * 0.85);
+  if (uFinish > 4.5) c = mix(c, prism(n, v, e) * ao + vec3(1.6, 1.7, 1.9) * gSun * lit * pow(nh, 260.0), skin * (1.0 - t.a) * gloss);
   if (flake > 0.0) c += SUNC * lit * pow(nh, 26.0) * 0.22 * flake * (0.4 + base);
   out4(film(c), uAlpha);
 }
@@ -223,7 +231,7 @@ void main(){
    vec3 h = normalize(uLight + v); float nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.0);
   #if M == 2 // clear coat: sharp sun, the evening sky in the bonnet and the windows
    c += SUNC * gloss * (1.6 * pow(nh, 420.0) + 0.12 * pow(nh, 28.0)) * step(0.001, s); vec3 rf = reflect(-v, n), e = env(rf); e *= e * 1.1; float fr = (0.10 + 0.16 * glass + 0.85 * pow(1.0 - nv, 4.0)) * gloss * mix(0.55, 1.0, ao);
-   c = mix(c, e, min(fr, 0.85));
+   c = mix(c, e, min(fr, 0.85)); if (uGloss > 1.5) c = prism(n, v, e) * ao; // parts on a car of that paint
   #else
    c += SUNC * 0.25 * gloss * pow(nh, 36.0);
   #endif

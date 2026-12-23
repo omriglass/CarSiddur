@@ -1,6 +1,6 @@
 // node games/kart/race/mods.test.mjs — upgrades make a car faster, but not much; looks change nothing; whatever comes from outside is cleaned; two people may drive the same car.
 import assert from "node:assert/strict";
-import { STICKERS } from "./mods.js";
+import { PRISM, STICKERS, hexOf } from "./mods.js";
 import { SHEET } from "../engine/stickersheet.js";
 import { clean, dressUp, isStock, LOOKS, power, STOCK, TUNE, worth } from "./mods.js";
 import { newRace, stepRace } from "./race.js";
@@ -49,4 +49,8 @@ assert(newCar(T, CARS[0]).mods === undefined);
 assert.deepEqual(clean({ g: ["toda", "toda", "nothing", 5, "golani", "yam", "kulam"] }).g, ["toda", "golani", "yam"]);
 assert.equal(clean({ g: "toda" }).g, undefined);
 assert.deepEqual(Object.keys(SHEET).sort(), STICKERS.map((o) => o.id).sort());
+// the paint of the finished story: kept by whoever had it under its first name, worn by no computer driver, and not yellow
+assert.equal(clean({ p: "gold" }).p, PRISM);
+assert(!Array.from({ length: 400 }, (_, i) => dressUp(i, 1)).some((m) => m.p === PRISM || m.c === PRISM));
+assert((hexOf("p", PRISM) & 255) >= ((hexOf("p", PRISM) >> 16) & 255));
 console.log("ok");

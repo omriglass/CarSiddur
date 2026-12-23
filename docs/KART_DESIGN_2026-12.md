@@ -747,3 +747,8 @@ part lit; the car carries over to races with friends, where two may bring the sa
 - **Light under the car** (owner: weird while jumping, and round shadows): it lies on the road however high the car flies and grows paler; by day it covers the edge of the car's own shadow.
 - **Stickers on the back window** (25; the owner chose all of the sheet they were shown and added the emblem of the Nahal; up to three on a car, free). Round, square and diamond ones must keep their shape: pictures are drawn longer by as much as the view of the garage or the race shortens them (`R.eye`): `STICKERS` in `race/mods.js` (`mods.g`, a list), drawn by `games/tools/stickers/draw.mjs` into
   one sheet, laid on the glass of every body by `engine/stickers.js`. They go when the window breaks and lift with the tailgate. No party politics on purpose; the emblems belong to their owners.
+
+## 23. Version 4.2 (2026-12-23): the paint of the finished story
+
+**Owner:** the ultimate colour may be anything, "just not yellow". "ההגשמה" (`PRISM` in `race/mods.js`) is a mirror that shifts between violet, blue, turquoise, pink and silver with the angle (`prism()` in
+`engine/shaders.js`). It takes only the brightness of what it mirrors, so that the evening sky cannot make it yellow. No finish goes over it, computer drivers never wear it; whoever had the gold of 4.0/4.1 has it now.

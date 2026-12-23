@@ -1,7 +1,7 @@
 // The garage: five upgrades under an open bonnet, and everything that makes a car look like yours. The camera goes to whatever is chosen; what one only looks at is put on the
 // car to try, and comes off again when it is not bought. Money and parts: career.js. The room: scene/workshop.js. What there is to buy: race/mods.js.
 import { CARS, FEEL, statsOf } from "../race/sim.js";
-import { DECAL_COLOURS, LOOKS, MOST, STICKERS, STYLES, TUNE, clean, power } from "../race/mods.js";
+import { DECAL_COLOURS, LOOKS, MOST, PRISM, STICKERS, STYLES, TUNE, clean, power } from "../race/mods.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { makeWorkshop } from "../scene/workshop.js";
 import { makeFitting } from "../scene/fitting.js";
@@ -106,7 +106,7 @@ function paintTabs() {
   tabs.innerHTML = TABS.map((k) => `<button data-tab="${k}" class="${k === Z.tab ? "sel" : ""}">${k === "engine" ? "ביצועים" : k === "g" ? "שמשה אחורית" : LOOKS[k].he}</button>`).join(""); // prettier-ignore
   tabs.querySelector(".sel")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
-const swatch = (o) => (o.hex !== undefined ? `<i class="dab" style="--c:${o.hex === null ? "transparent" : hex(o.hex)}"></i>` : ""); // prettier-ignore
+const swatch = (o) => (o.hex !== undefined ? `<i class="dab ${o.id === PRISM ? "prism" : ""}" style="--c:${o.hex === null ? "transparent" : hex(o.hex)}"></i>` : ""); // prettier-ignore
 function paintList() {
   const id = car().id;
   if (Z.tab === "engine") {

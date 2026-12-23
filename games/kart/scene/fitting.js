@@ -3,7 +3,7 @@
 import { MAT } from "../engine/gl.js";
 import { MB, rgb } from "../engine/mesh.js";
 import { SOFT, STEEL, TAU, tube } from "../engine/shapes.js";
-import { LOOKS, hexOf } from "../race/mods.js";
+import { LOOKS, PRISM, hexOf } from "../race/mods.js";
 import { single } from "../engine/stickers.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -171,6 +171,8 @@ export function makeFitting(R, sound) {
       if (kind === "spray" && inside) {
         const hex = hexOf(k === "n" ? "n" : "p", id) ?? 0xf2f2ee;
         const c = k === "f" ? [0.92, 0.94, 0.96] : [16, 8, 0].map((q) => ((hex >> q) & 255) / 255);
+        if (id === PRISM)
+          for (const q of [0, 1, 2]) c[q] = [0.62, 0.62, 0.95][q] + [0.34, 0.3, 0.05][q] * Math.cos(J.t * 6 + q * 2.5);
         for (const side of [-1, 1]) {
           const y = (k === "n" ? 0.35 : 0.85) + Math.sin(J.t * 15 + side) * (k === "n" ? 0.12 : 0.45);
           const x = side * (wide + 0.62);

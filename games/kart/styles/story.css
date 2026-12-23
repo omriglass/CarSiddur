@@ -649,7 +649,7 @@
   line-height: 1.1;
   font-weight: 900;
   font-style: italic;
-  background: linear-gradient(#fff3c0, #ffb534 45%, #9a5a08 52%, #ffe7a6 85%);
+  background: linear-gradient(100deg, #f3f5ff, #8fb4ff 22%, #5fe0e6 42%, #b48cff 64%, #ff9ddb 84%, #f3f5ff);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -843,4 +843,8 @@
 .thumb {
   display: block;
   margin: 2px 0 3px;
+}
+
+.dab.prism {
+  background: conic-gradient(#8f7bff, #5aa2ff, #58dfe2, #eef2ff, #ff9ddb, #8f7bff);
 }

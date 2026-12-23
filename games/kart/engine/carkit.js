@@ -16,7 +16,7 @@ import {
 } from "./carparts.js";
 import { FINISH, PANES, PLATE, makeAddons, rimOf, under } from "./addons.js";
 import { buildBack } from "./stickers.js";
-import { hexOf } from "../race/mods.js";
+import { PRISM, hexOf } from "../race/mods.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
 export function curve(P) {
@@ -682,7 +682,7 @@ function wearing(R, M, mods, color) {
     }
     out.tex = M.looks.get(key);
   }
-  out.finish = FINISH[mods.f || ""] || 0;
+  out.finish = mods.p === PRISM ? 5 : FINISH[mods.f || ""] || 0;
   out.pane = PANES[mods.t || ""];
   for (const k of ["s", "b", "r", "k", "o"]) if (mods[k]) out.parts.push({ k, ...M.addons.get(k, mods[k]) });
   out.rim = mods.w ? rimOf(R, mods.w) : null;
@@ -779,7 +779,7 @@ export function drawCarModel(R, M, o) {
     const fit = o.fit?.k === p.k ? o.fit : null;
     const where = fit ? { ...base, ...at(...fit.at), sx: s * (fit.wide || 1), sy: s, sz: s } : base;
     const lacquer = coatAt({ b: 1.9, s: -1.9, r: -2.1 }[p.k] || 0);
-    if (p.T) R.draw(p.T, { ...where, paint: bare(R), tint: lacquer.tint, gloss: lacquer.finish === 1 ? 0.1 : 1, both: true }); // prettier-ignore
+    if (p.T) R.draw(p.T, { ...where, paint: bare(R), tint: lacquer.tint, gloss: { 1: 0.1, 5: 2 }[lacquer.finish] ?? 1, both: true }); // prettier-ignore
     if (p.D) R.draw(p.D, { ...where, paint: bare(R), gloss: 0.45, both: true });
     if (p.G) R.draw(p.G, { ...where, gloss: 0, both: true });
   }

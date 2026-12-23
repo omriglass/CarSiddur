@@ -1,7 +1,7 @@
 // The story mode: a map of five chapters, people who come and say that you cannot beat them, the race against them with a strip that counts towards the stars, and what it was worth.
 // The rules are in story/rules.js, the words in story/data.js, the faces in story/faces.js; money and progress in career.js.
 import { CARS, DT } from "../race/sim.js";
-import { LOOKS, clean } from "../race/mods.js";
+import { LOOKS, PRISM, clean } from "../race/mods.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import {
   CHAPTERS,
@@ -307,10 +307,10 @@ function ending() {
 /** The car hangs on the board like every other, and everybody has a day in it. */
 function board() {
   TALK.lines = [];
-  gift("p", "gold");
+  gift("p", PRISM);
   V.car = {
     id: "michel",
-    mods: { e: [0, 0, 0, 0, 0], p: "gold", f: "metal", o: "surf" },
+    mods: { e: [0, 0, 0, 0, 0], p: PRISM, o: "surf" },
     flag: flagBy("shomer"),
     side: -0.9,
   };
