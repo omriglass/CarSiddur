@@ -1338,12 +1338,16 @@ export function buildToy(R, T, photos, shared) {
     stats: { vertices: count, chunks: cells.size, trees: T.def.trees.length, byName: {} },
     lamps,
     /** The light for this moment, before a picture is begun: whose place counts, the way the car looks, how deep it is under the ground. */
-    light(me, y, deep) {
+    light(me, y, deep, more = []) {
       R.pits = pipes.pits;
       const dark = Math.max(night ? 1 : 0, deep);
       if (night) R.day = [0.05, 0.21, 0.35];
       else R.day = [1 - 0.55 * deep, 1, 1];
-      R.light(lamps, me.x + Math.sin(me.th) * 14, me.z + Math.cos(me.th) * 14);
+      R.light(
+        more.length && dark > 0.05 ? [...lamps, ...more] : lamps,
+        me.x + Math.sin(me.th) * 14,
+        me.z + Math.cos(me.th) * 14,
+      );
       const n = [Math.sin(me.th), Math.cos(me.th)];
       R.head =
         dark > 0.05 ? [me.x + n[0] * 2, y + 1.5, me.z + n[1] * 2, n[0] * 0.995, -0.09, n[1] * 0.995, 2.6 * dark] : null;

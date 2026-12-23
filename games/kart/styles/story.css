@@ -1,0 +1,240 @@
+/* the garage, the story, and people who talk */
+#garage,
+#story,
+#talk,
+#prize {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.garage #garage {
+  display: block;
+}
+.garage #menu,
+.story #menu {
+  display: none;
+}
+.gTop {
+  position: absolute;
+  top: 10px;
+  left: max(14px, var(--sl));
+  right: max(14px, var(--sr));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+.gTop > * {
+  pointer-events: auto;
+}
+.gCar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  direction: rtl;
+}
+.gCar b {
+  min-width: 84px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+  text-shadow: 0 2px 6px #000;
+}
+.gCar .metal {
+  font-size: 22px;
+  line-height: 1;
+  padding: 5px 13px 9px;
+  direction: ltr;
+}
+.money {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: var(--glass);
+  border-radius: 10px;
+  padding: 5px 13px;
+  box-shadow:
+    0 0 0 1px #ffffff2b,
+    var(--bevel);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+.money i {
+  font-style: normal;
+  font-weight: 900;
+  color: #1c1204;
+  background: var(--lit);
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  box-shadow: var(--litglow);
+}
+.gSide {
+  position: absolute;
+  top: 66px;
+  left: max(16px, var(--sl));
+  width: 128px;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px #000;
+}
+.gSide u {
+  display: block;
+  height: 7px;
+  margin-top: 2px;
+  border-radius: 5px;
+  background:
+    linear-gradient(#ffe3a3, #ffa81f 50%, #c96a05) right / var(--a) 100% no-repeat,
+    linear-gradient(#c8ffd4, #48d76b) right / var(--b) 100% no-repeat,
+    #020304;
+  box-shadow: var(--well);
+  transition: background-size 0.4s;
+}
+.gPanel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0 max(12px, var(--sr)) 9px max(12px, var(--sl));
+  background: linear-gradient(#0000, #07090be8 34%);
+}
+.gTabs,
+.gList {
+  display: flex;
+  gap: 7px;
+  overflow: hidden;
+  touch-action: none;
+}
+.gTabs {
+  padding: 4px 2px 8px;
+}
+.gTabs button {
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: #1a2025d0;
+  padding: 5px 13px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+.gTabs .sel {
+  background: var(--lit);
+  box-shadow: var(--litglow);
+  color: #1c1204;
+  opacity: 1;
+}
+.gRow {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.gList {
+  flex: 1;
+  padding: 2px;
+  min-height: 74px;
+}
+.gList > button {
+  flex: none;
+  min-width: 96px;
+  border: 2px solid #323b42;
+  border-radius: 12px;
+  background: linear-gradient(#20272ce8, #0e1215e8);
+  padding: 7px 11px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.gList b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.gList small {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.82;
+  white-space: nowrap;
+}
+.gList > .sel {
+  border-color: var(--amber);
+  box-shadow: 0 0 14px #ff9d1c70;
+}
+.gList .locked {
+  opacity: 0.5;
+}
+.dab {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff9, #fff0 42%), var(--c);
+  box-shadow:
+    inset 0 -3px 6px #0006,
+    0 0 0 1px #fff5;
+}
+.tones {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: 1fr 1fr;
+  gap: 4px 5px;
+  align-content: center;
+  border-inline-start: 1px solid #fff3;
+  padding-inline-start: 10px;
+}
+.tones button {
+  border: 2px solid #0000;
+  border-radius: 50%;
+  background: none;
+  padding: 1px;
+  display: grid;
+}
+.tones .sel {
+  border-color: var(--amber);
+}
+.pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+.pips i {
+  width: 17px;
+  height: 6px;
+  border-radius: 3px;
+  background: #020304;
+  box-shadow: var(--well);
+}
+.pips .on {
+  background: linear-gradient(#ffe3a3, #ffa81f);
+  box-shadow: 0 0 6px #ff9d1c90;
+}
+.gDo {
+  flex: none;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-width: 158px;
+}
+.gDo small {
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px #000;
+}
+.gDo .go {
+  font-size: 18px;
+  padding: 10px 18px;
+  white-space: nowrap;
+}
+.go:disabled {
+  background: linear-gradient(#5b646b, #30373c);
+  box-shadow: var(--bevel);
+  color: #c9d0d4;
+  text-shadow: none;
+}

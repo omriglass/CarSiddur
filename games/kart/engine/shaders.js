@@ -70,7 +70,7 @@ uniform vec3 uLight, uTint, uCam; uniform vec2 uLane; uniform float uGloss, uAlp
 uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
 #if M == 12
 varying vec3 vT, vB, vObj; varying float vDent;
-uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly;
+uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly, uFinish; uniform vec4 uPane;
 #endif
 const vec3 SUNK = vec3(3.05, 2.42, 1.68), SKYK = vec3(0.50, 0.62, 0.86), EARTHK = vec3(0.30, 0.26, 0.21);
 // Night, and the dark under the ground. uDay = how much there is of the sun, of the sky, of what shines in lacquer, and whether lamps burn; uDeep = below y = 0 no daylight comes in
@@ -118,18 +118,26 @@ void car(){
     float nv = max(dot(n, v), 0.0), fr = 0.09 + 0.9 * pow(1.0 - nv, 4.0); vec3 e = env(reflect(-v, n)); e *= e * 1.15; vec3 h = normalize(uLight + v);
     vec3 c = e * fr + SUNC * 1.5 * pow(max(dot(n, h), 0.0), 500.0) * step(0.0, dot(n, uLight)); float k = clamp(0.52 + fr, 0.0, 1.0);
     if (w > 0.3) { float r = abs(texture2D(uNoise, vUV * 6.0).r - 0.5), q = abs(texture2D(uNoise, vUV.yx * 9.0 + 0.3).b - 0.5), line = max(smoothstep(0.03, 0.0, r), smoothstep(0.035, 0.0, q)); c += vec3(0.75, 0.82, 0.85) * line * 0.6; k = max(k, line * 0.85 + 0.12); }
+    if (uPane.w > 0.0) { float dark = step(max(uPane.r, max(uPane.g, uPane.b)), 0.05); c = mix(c + uPane.rgb * uPane.rgb * (0.25 + 1.6 * dot(e, vec3(0.333))), c * 0.75, dark); k = max(k, uPane.w); }
     if (uPass > 1.5) { out4(film(c + vec3(0.012, 0.016, 0.02)), 1.0); return; }
     out4(film(c / k + vec3(0.006, 0.008, 0.01)), k); return;
   }
   if (uPass > 0.5 && uPass < 1.5) discard;
   if (!gl_FrontFacing && uPass < 0.5) { out4(film(vec3(0.028, 0.03, 0.034) * (1.3 - 0.6 * n.y)), 1.0); return; } // the lining inside
   float shine = m.g, near = 1.0 - smoothstep(9.0, 34.0, vDist); vec3 base = t.rgb + uTint * (1.0 - t.a) * (wheel ? vec3(0.0) : vec3(1.0)); base *= vCol;
-  float matte = 1.0 - smoothstep(0.1, 0.45, shine), lens = smoothstep(0.58, 0.72, shine) * (1.0 - smoothstep(0.8, 0.95, shine)), chrome = smoothstep(0.85, 0.98, shine);
+  float matte = 1.0 - smoothstep(0.1, 0.45, shine), lens = smoothstep(0.58, 0.72, shine) * (1.0 - smoothstep(0.8, 0.95, shine)), chrome = smoothstep(0.85, 0.98, shine), skin = wheel ? 0.0 : step(0.42, shine) * step(shine, 0.58);
   if (near > 0.0) { const float E = 1.0 / 1024.0; float hx = texture2D(uMatl, vUV + vec2(E, 0.0)).b - texture2D(uMatl, vUV - vec2(E, 0.0)).b, hy = texture2D(uMatl, vUV + vec2(0.0, E)).b - texture2D(uMatl, vUV - vec2(0.0, E)).b; n = normalize(n - (normalize(vT + 1e-5) * hx + normalize(vB + 1e-5) * hy) * 1.5 * near * (wheel ? 0.0 : 1.0)); }
   float scar = 0.0;
   if (vDent > 0.02 && !wheel) { vec3 z = texture2D(uNoise, vUV * 5.0).rgb - 0.5, y = texture2D(uNoise, vUV * vec2(3.0, 26.0)).rgb; n = normalize(n + (normalize(vT + 1e-5) * z.r + normalize(vB + 1e-5) * z.b) * vDent * 1.5);
     scar = smoothstep(0.62, 0.7, texture2D(uNoise, vUV * vec2(2.0, 17.0)).b * 0.42 + texture2D(uNoise, vUV * vec2(5.0, 9.0)).r * 0.24 + vDent * 0.36) * (1.0 - matte) * (1.0 - lens); base = mix(base, mix(vec3(0.46, 0.47, 0.49), vec3(0.27, 0.27, 0.28), smoothstep(0.35, 0.6, y.b)), scar * 0.85); }
-  float gloss = 1.0 - scar * 0.8;
+  float gloss = 1.0 - scar * 0.8, flake = 0.0;
+  if (uFinish > 0.5 && skin > 0.5) { // 1 matte, 2 metallic, 3 pearl, 4 chrome
+    float nv0 = max(dot(n, v), 0.0);
+    if (uFinish < 1.5) { gloss *= 0.12; base *= 0.94; }
+    else if (uFinish < 2.5) { vec3 q = floor(vObj * 260.0); flake = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); base *= 0.78 + 0.34 * nv0 + 0.12 * flake; }
+    else if (uFinish < 3.5) { vec3 other = base.brg * 0.75 + 0.22; base = mix(other, base, smoothstep(0.25, 0.85, nv0)); flake = 0.35; }
+    else { chrome = 1.0; base = mix(base, vec3(0.92), 0.45); }
+  }
   if (uDirt > 0.0) { float q = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, q); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * q), k); gloss *= 1.0 - k * 0.85; }
   float s = max(dot(n, uLight), 0.0), nv = max(dot(n, v), 0.0), ao = wheel ? 0.8 : mix(0.32, 1.0, smoothstep(0.1, 0.85, vObj.y + n.y * 0.4)); vec3 c = base * base, h = normalize(uLight + v);
   c *= (mix(EARTH * 0.5, SKYC * vec3(0.52, 0.49, 0.48), n.y * 0.5 + 0.5) + SUNC * vec3(0.37, 0.42, 0.52) * s) * ao; c += base * base * lamps(n);
@@ -138,6 +146,7 @@ void car(){
   float fr = mix(0.075 + 0.85 * p5, 0.015 + 0.13 * p5, matte); fr = mix(fr, 0.07 + 0.6 * p5, lens); fr *= gloss * mix(0.55, 1.0, ao);
   c += SUNC * lit * gloss * mix(1.7 * pow(nh, 520.0) + 0.13 * pow(nh, 34.0), 0.035 * pow(nh, 9.0), matte); // a sharp sun in the lacquer, a dull one on plastic
   c = mix(c, e, min(fr, 0.85)); c = mix(c, base * base * (0.12 + e * 1.15 + SUNC * pow(nh, 60.0) * lit * 0.4), chrome * gloss * 0.85);
+  if (flake > 0.0) c += SUNC * lit * pow(nh, 26.0) * 0.22 * flake * (0.4 + base);
   out4(film(c), uAlpha);
 }
 #endif
@@ -200,7 +209,7 @@ void main(){
    vec4 t = texture2D(uTex, vUV); if (t.a < 0.5) discard; base *= t.rgb / t.a;
   #endif
   #if M == 2 // paint over the body colour
-   vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a); glass = t.a * (1.0 - smoothstep(0.1, 0.3, dot(base, vec3(0.333)))) * step(0.5, gloss);
+   vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a) * vCol; glass = t.a * (1.0 - smoothstep(0.1, 0.3, dot(base, vec3(0.333)))) * step(0.5, gloss);
    if (uDirt > 0.0) { float m = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, m); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * m), k); gloss *= 1.0 - k * 0.85; }
   #endif
   float s = max(dot(n, uLight), 0.0), ao = 1.0; vec3 c = base * base;

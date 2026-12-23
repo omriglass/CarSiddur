@@ -1051,6 +1051,7 @@ export function buildLand(R, T, photos, shared) {
       signs.push([text, kind]);
       return "sign" + (signs.length - 1);
     };
+  const lamps = []; // street lamps of a night road: { x, y, z, r, c }
   const ctx = {
     mark,
     R,
@@ -1061,6 +1062,7 @@ export function buildLand(R, T, photos, shared) {
     h,
     v,
     at,
+    lamps,
     town,
     ways,
     GOAL,
@@ -2600,6 +2602,33 @@ export function buildLand(R, T, photos, shared) {
       signs: signs.map((s) => s[0]),
       chunks: chunks.length,
     },
+    lamps,
+    /** The light of a night road, before a picture is begun: moonlight, the lamps near by, what the cars throw before them. */
+    light: T.def.night
+      ? (me, y, deep, more = []) => {
+          R.day = [0.035, 0.17, 0.3];
+          const n = [Math.sin(me.th), Math.cos(me.th)];
+          R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);
+          R.head = [
+            me.x + n[0] * 2,
+            R.groundAt(me.x, me.z) + 1.3,
+            me.z + n[1] * 2,
+            n[0] * 0.996,
+            -0.075,
+            n[1] * 0.996,
+            3.4,
+          ];
+        }
+      : null,
+    halos(glow) {
+      for (const o of lamps) {
+        const d = hyp(o.x - R.camPos[0], o.z - R.camPos[2]);
+        if (d > 420 || !R.sees(o.x, o.z)) continue;
+        const y = o.y - R.groundAt(o.x, o.z);
+        glow(o.x, y, o.z, 2.2, [1, 0.72, 0.4], 0.35);
+        glow(o.x, y, o.z, 0.5, [1, 0.95, 0.85], 0.95);
+      }
+    },
     /** Everything that stands. mirrored = under the road, for its damp patches: only what is near is ever seen there. */
     drawTall(mirrored = false) {
       const wall = { mat: MAT.built, tex: walls, gloss: 0, both: true };
@@ -2643,6 +2672,9 @@ export function buildLand(R, T, photos, shared) {
       R.gl.deleteTexture(walls);
       if (own) R.gl.deleteTexture(own);
       R.setLand(null);
+      R.day = [1, 1, 1];
+      R.head = null;
+      R.lampCount = 0;
     },
   };
 }

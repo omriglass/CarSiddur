@@ -1,5 +1,6 @@
 // What can happen to a car, and what its driver can set off. Every effect is decided by the car it happens to, so in a race
 // with friends each phone runs this for its own cars only (design doc D2, D3): own(i) says whether that is this phone.
+import { power } from "./mods.js";
 import { angDiff } from "./track.js";
 import { DT, hopY } from "./sim.js";
 
@@ -189,7 +190,7 @@ export function makeActions(R) {
     const c = cars[i];
     if (c.fuel < 1 || c.hit > 0 || c.nitro > 0) return;
     const f = RULES[c.spec.fuel];
-    const time = f.time * (1 + RULES.help.burn * need(i));
+    const time = f.time * (1 + RULES.help.burn * need(i)) * power(c.mods).burn;
     c.fuel--;
     c.boost = Math.max(c.boost, time);
     c.bk = Math.max(c.bk, f.top);

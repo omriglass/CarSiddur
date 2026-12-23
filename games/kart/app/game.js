@@ -40,6 +40,7 @@ export const T = buildTrack(TRACKS.mat1),
     })),
     ...ROADS,
   ];
+export let dark = false; // is the road that stands there a night one?
 export let trackId = "mat1",
   land = null;
 $("msg").className = "small";
@@ -110,14 +111,17 @@ export const G = {
 };
 /** Make a track the one that is driven. A real road is loaded and its world built, which takes a moment; one at a time is kept. */
 let loading = null;
-export async function useTrack(id) {
+/** night = the same road in the dark (the story): lamps and headlights are all there is. */
+export async function useTrack(id, night = false) {
   if (!LISTED.some((t) => t.id === id)) id = "mat1";
+  if (id === "mat1" || TRACKS[id]?.toy) night = false;
   while (loading) await loading;
-  if (id === trackId) return;
+  if (id === trackId && night === dark) return;
   let done;
   loading = new Promise((r) => (done = r));
   try {
-    const def = TRACKS[id] || roadOf((await import(`../maps/${id}.js`)).default);
+    let def = TRACKS[id] || roadOf((await import(`../maps/${id}.js`)).default);
+    if (night) def = { ...def, night };
     await new Promise((r) => setTimeout(r, 30));
     land?.free();
     land = null;
@@ -126,6 +130,7 @@ export async function useTrack(id) {
     else if (def.toy) land = buildToy(R, T, photos, world.tex);
     else land = buildLand(R, T, photos, world.tex);
     trackId = id;
+    dark = night;
     env.half = def.half;
     env.lanes = def.lanes || 2;
     // the mist takes the colour of the hour

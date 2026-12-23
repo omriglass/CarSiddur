@@ -887,6 +887,8 @@ export function createRenderer(canvas, photos, post = true) {
     const d = o.dmg;
     gl.uniform1f(U.uPass, o.pass || 0);
     gl.uniform1f(U.uOnly, o.only || 0);
+    gl.uniform1f(U.uFinish, o.finish || 0);
+    gl.uniform4fv(U.uPane, o.pane || WHOLE);
     gl.uniform4fv(U.uGoneL, d?.L || WHOLE);
     gl.uniform4fv(U.uGoneR, d?.R || WHOLE);
     gl.uniform4fv(U.uGoneM, d?.M || WHOLE);
@@ -924,7 +926,8 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform1f(U.uFogF, o.haze || env.far);
     gl.uniform1f(U.uHalf, o.half || env.half || 8);
     // where the edge line and the broken lines lie: two lanes, or three between wide shoulders
-    if (mat === MAT.road) gl.uniform2f(U.uLane, env.lanes === 3 && !o.half ? 2 : 0.5, env.lanes === 3 && !o.half ? (env.half - 2) / 3 : 0);
+    if (mat === MAT.road)
+      gl.uniform2f(U.uLane, env.lanes === 3 && !o.half ? 2 : 0.5, env.lanes === 3 && !o.half ? (env.half - 2) / 3 : 0);
     gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);
     if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
     if (mat === MAT.car) wear(U, o.skin, o);

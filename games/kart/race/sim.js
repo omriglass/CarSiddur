@@ -1,6 +1,7 @@
 // The race, as pure code: no DOM, no clock, no randomness from outside. 60 fixed steps a second.
 // A car only depends on its own state, its input and the track, so another phone can own another car (docs/KART_DESIGN_2026-12.md D2).
 import { angDiff } from "./track.js";
+import { power } from "./mods.js";
 export const DT = 1 / 60;
 
 /** Every number that decides how driving feels. The tuning panel (?tune=1) edits a copy of this. */
@@ -186,19 +187,22 @@ export function newCar(track, spec, slot = 0) {
 export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Math.PI) * F.hopHigh : 0);
 
 /** What this car's numbers make of the feel: heavier cars are calmer on the verge, light ones turn faster. */
-export function statsOf(spec, track, F) {
+export function statsOf(spec, track, F, mods = null) {
+  const P = power(mods);
   const fast = track.def?.fast || 1; // a motorway: everybody drives so much faster
   return {
-    top: F.top * fast * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
-    pull: F.accel * mul(spec.accel, 0.14) * (1 + (fast - 1) * 0.55),
-    grip: F.grip * mul(spec.handling, 0.06),
-    turn: F.turn * mul(spec.handling, 0.05),
-    rug: F.rug + 0.02 * (spec.weight - 3),
+    top: F.top * fast * P.top * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
+    pull: F.accel * mul(spec.accel, 0.14) * (1 + (fast - 1) * 0.55) * P.pull,
+    grip: F.grip * mul(spec.handling, 0.06) * P.grip,
+    turn: F.turn * mul(spec.handling, 0.05) * P.turn,
+    rug: F.rug + 0.02 * (spec.weight - 3) + P.field,
+    push: P.push,
+    last: P.last,
   };
 }
 
 /** The one button: a press is a jump; kept down in a turn it becomes a drift, which ends on release, with a push if it was long enough. */
-function button(c, input, F, dt, ev, track) {
+function button(c, input, F, dt, ev, track, K) {
   const down = !!input.drift;
   // pressed on the stripe at the end of the roof, or just after it: a leap with a push that lasts until after the landing
   if (track.high && down && !c.held && c.hit <= 0 && c.s > track.lip && c.s < track.edge + 7) {
@@ -218,7 +222,7 @@ function button(c, input, F, dt, ev, track) {
   if (!c.drift) return;
   if (!down || c.v < 8 || c.soft > 0.7) {
     if (c.level && c.v >= 8) {
-      c.boost = Math.max(c.boost, c.level === 2 ? F.boost2 : F.boost1);
+      c.boost = Math.max(c.boost, (c.level === 2 ? F.boost2 : F.boost1) * K.last);
       c.bk = Math.max(c.bk, F.boostTop);
       ev.push(c.level === 2 ? "boost2" : "boost1");
     }
@@ -248,7 +252,7 @@ function drive(c, input, K, F, dt) {
   c.boost = Math.max(0, c.boost - dt);
   if (c.boost <= 0) c.bk = 1;
   const field = 1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1);
-  const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk : 1) * field;
+  const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk * K.push : 1) * field;
   const top = K.top * c.band * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
   if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
   else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * (1.15 - c.v / top)) * dt);
@@ -400,10 +404,10 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   // a shorter dt = slow motion for this car alone
   if (track.high) dt *= floating(c, track);
   const ev = [];
-  const K = statsOf(c.spec, track, F);
+  const K = statsOf(c.spec, track, F, c.mods);
   const steer = clamp(input.steer || 0, -1, 1) * (c.hit > 0 ? 0.6 : 1); // even while spinning one is not a passenger
   c.st += (steer - c.st) * Math.min(1, F.steerIn * dt);
-  button(c, input, F, dt, ev, track);
+  button(c, input, F, dt, ev, track, K);
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
   drive(c, input, K, F, dt);

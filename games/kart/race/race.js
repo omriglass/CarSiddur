@@ -19,6 +19,7 @@ import {
   stepShots,
   stepWaves,
 } from "./things.js";
+import { clean, STOCK } from "./mods.js";
 import { dealScenes, hearScene, stepScenes } from "./scenes.js";
 import {
   board,
@@ -65,8 +66,24 @@ const inRace = (k, slot, skill, bot) => ({
   ...Object.fromEntries(TIMERS.map((t) => [t, 0])),
 });
 
-/** me = index in CARS of the person's car, or -1 when only computers race. grid = the order on the start line; solo = a bare track. */
-export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = false, people = [], bots = 7 } = {}) {
+/** me = index in CARS of the person's car, or -1 when only computers race. grid = the order on the start line; solo = a bare track.
+ *  Two people may drive the same car: then slot = which place on the grid is mine, and people = the places of all the people. mods = what was done to each car, by place;
+ *  rivals = by place { skill, top, wait, rush } of computer drivers who are somebody (the story). */
+export function newRace(
+  T,
+  {
+    me = -1,
+    seed = 1,
+    level = "hard",
+    grid,
+    solo = false,
+    people = null,
+    bots = 7,
+    slot = -1,
+    mods = [],
+    rivals = {},
+  } = {},
+) {
   const r = rng(seed);
   const L = LEVELS[level] || LEVELS.hard;
   const order = grid || CARS.map((_, i) => i).filter((i) => i !== me);
@@ -82,7 +99,7 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
     F: FEEL,
     seed,
     t: 0,
-    me: order.indexOf(me),
+    me: slot >= 0 ? slot : order.indexOf(me),
     hazards: [],
     shots: [],
     waves: [],
@@ -106,9 +123,12 @@ export function newRace(T, { me = -1, seed = 1, level = "hard", grid, solo = fal
     out: [],
     road: [], // which ordinary vehicles are near the field right now, and where
   };
-  R.cars = order.map((k, slot) => {
-    const skill = clamp(L.skill + (r() - 0.5) * 0.3, 0.05, 1);
-    return Object.assign(newCar(T, CARS[k], slot), inRace(k, slot, skill, k !== me && !people.includes(k)));
+  R.cars = order.map((k, at) => {
+    const who = rivals[at];
+    const luck = clamp(L.skill + (r() - 0.5) * 0.3, 0.05, 1);
+    const bot = at !== R.me && !people?.includes(at);
+    const own = { mods: mods[at] ? clean(mods[at]) : STOCK, rival: who || null };
+    return Object.assign(newCar(T, CARS[k], at), inRace(k, at, who?.skill ?? luck, bot), own);
   });
   R.leader = R.cars[0];
   R.act = makeActions(R);
@@ -400,7 +420,8 @@ function stepOwn(R, c, i, input, person) {
   c.band = 1;
   if (c.bot && person !== null && !c.done) {
     const g = clamp((person - c.prog) / 140, -1, 1);
-    c.band = L.top * (1 + (g < 0 ? g * L.wait : g * L.rush));
+    const B = c.rival ? { ...L, ...c.rival } : L;
+    c.band = B.top * (1 + (g < 0 ? g * B.wait : g * B.rush));
   }
   slipstream(R, c, i);
   if (c.mud > 0) c.band *= RULES.mudTop;

@@ -139,7 +139,13 @@ export function cityStreet(c, parked) {
         col,
       );
     };
+  const night = !!T.def.night;
   const lamp = (p, d, e, two) => {
+    if (night)
+      for (const f of two ? [1, -1] : [1]) {
+        const [a, , b] = at(p, d + e * f * 2.6);
+        c.lamps.push({ x: a, y: c.R.groundAt(a, b) + 8.4, z: b, r: 34, c: [2.1, 1.45, 0.75], size: 1.1 });
+      }
     const [x, , z] = at(p, d),
       r = [p.rx * e, p.rz * e],
       k = [0.36, 0.38, 0.38];
@@ -314,7 +320,16 @@ export function cityStreet(c, parked) {
         if (i % 4 === a % 4) shop++;
         const k = Math.floor(rnd(shop, a) * 3),
           name = "name" + ((shop + a) % 8);
-        face(mb, Q(p, GLASS, 0.18), Q(q, GLASS, 0.18), Q(q, GLASS, 3.5), Q(p, GLASS, 3.5), n, "shop" + "ABC"[k]);
+        face(
+          mb,
+          Q(p, GLASS, 0.18),
+          Q(q, GLASS, 0.18),
+          Q(q, GLASS, 3.5),
+          Q(p, GLASS, 3.5),
+          n,
+          "shop" + "ABC"[k],
+          night ? [2.7, 2.3, 1.7] : undefined,
+        );
         face(mb, Q(p, GLASS, 3.5), Q(q, GLASS, 3.5), Q(q, GLASS, HIGH), Q(p, GLASS, HIGH), n, "ashlar", tone);
         face(
           mb,

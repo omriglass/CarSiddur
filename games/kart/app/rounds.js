@@ -39,8 +39,8 @@ export function setMode(m) {
   G.mode = m;
   if (m !== "fly") FLY.stop();
   stage.className =
-    (m === "fly"
-      ? "fly"
+    (m === "fly" || m === "garage" || m === "story"
+      ? m
       : m === "race"
         ? "race"
         : m === "end"
@@ -78,9 +78,10 @@ export function start(solo = false, m = null, slot = 0) {
   G.race = m
     ? Object.assign(
         newRace(T, {
-          me: m.grid[slot],
           grid: m.grid,
-          people: m.grid.filter((k, i) => m.owner[i]),
+          slot,
+          people: m.grid.flatMap((k, i) => (m.owner[i] ? [i] : [])),
+          mods: m.mods || [],
           seed: m.seed,
           level: m.level,
         }),

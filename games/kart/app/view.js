@@ -9,10 +9,12 @@ import { makeIcons } from "../scene/icons.js";
 import { makeScenery } from "../scene/scenery.js";
 import { makeDuelView } from "../scene/duelview.js";
 import { makePodium } from "../scene/podium.js";
-import { drawCarModel } from "../engine/carkit.js";
+import { drawCarModel, glowOf } from "../engine/carkit.js";
+import { hexOf } from "../race/mods.js";
+import { modsOf } from "./career.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
-import { $, clamp, lerp, S, stage, toStage } from "./page.js";
+import { $, clamp, lerp, S, stage, toStage, ui } from "./page.js";
 import { CAM, F, env, T, land, R, world, M, models, skyTex, G, layout } from "./game.js";
 import { FLY, LAB } from "./services.js";
 import { nextRing } from "./pace.js";
@@ -213,6 +215,7 @@ function pose(c, i, dt) {
       dive: vis.dive,
       s,
       color: spec.color,
+      mods: c.mods,
       flag: far > 130 ? null : c.flag,
       steer: -(c.st || 0),
       spin: vis.spin,
@@ -258,7 +261,21 @@ function dark(scene, me) {
   const y = T.high ? T.high(me.s) : 0;
   const deep = T.under ? T.under(me.s) : 0;
   G.deep = (G.deep || 0) + (deep - (G.deep || 0)) * 0.12;
-  scene.light(me, y, G.deep);
+  // what the cars near by throw before them, and the colour under their bellies
+  const more = [];
+  const night = R.day[0] < 0.5 || G.deep > 0.05;
+  if (night)
+    for (const c of G.now || []) {
+      const d = Math.hypot(c.x - me.x, c.z - me.z);
+      if (d > 90) continue;
+      const h = (T.high ? T.high(c.s) : R.groundAt(c.x, c.z)) + (c.alt || 0);
+      const n = [Math.sin(c.th), Math.cos(c.th)];
+      if (c !== me && d > 6)
+        more.push({ x: c.x + n[0] * 7, y: h + 1.6, z: c.z + n[1] * 7, r: 17, c: [0.9, 0.84, 0.68] });
+      const l = glowOf(c.mods, G.t);
+      if (l) more.push({ x: c.x, y: h + 0.5, z: c.z, r: 9, c: l.map((v) => v * 1.7) });
+    }
+  scene.light(me, y, G.deep, more);
 }
 function toyLights(race, me) {
   land.halos?.((x, y, z, s, c, a) => glow(x, y - T.lift(x, z), z, s, c, a), G.t);
@@ -330,6 +347,8 @@ function wind(p) {
       }
     }
 }
+/** The flame of an exhaust in the colour somebody paid for: pale at its root. */
+const flameOf = (id, k) => rgb(hexOf("x", id)).map((v) => (k < 2 ? 0.4 + v * 0.6 : v));
 /** Light that belongs to a car: lamps, flames, its bubble, and the thread of a swap that is being cast. */
 function aura(p) {
   const c = p.c,
@@ -346,7 +365,15 @@ function aura(p) {
         glow(
           ...spot(p, e * w * 0.55, 0.3, -back - 0.1 - k * 0.28 * (0.8 + Math.random() * 0.5)),
           0.26 - k * 0.045,
-          c.nitro > 0 ? (k < 2 ? [0.5, 0.7, 1] : [0.35, 0.4, 1]) : k < 2 ? [1, 0.75, 0.35] : [1, 0.35, 0.1],
+          c.mods?.x
+            ? flameOf(c.mods.x, k)
+            : c.nitro > 0
+              ? k < 2
+                ? [0.5, 0.7, 1]
+                : [0.35, 0.4, 1]
+              : k < 2
+                ? [1, 0.75, 0.35]
+                : [1, 0.35, 0.1],
           0.6 - k * 0.12,
         );
   for (const [k, tint] of Object.entries(BUBBLE))
@@ -447,6 +474,7 @@ function drawPicker(dt) {
       yaw: SHOW.yaw[i],
       s: SIZE,
       color: spec.color,
+      mods: modsOf(i),
       flag: on ? G.flag : null,
       t: G.t,
       wind: 0.25,
@@ -482,6 +510,7 @@ export function draw(dt, cam = G.tv) {
     R.end();
     return;
   }
+  if (G.mode === "garage") return ui.drawGarage(dt);
   if (G.mode === "podium") {
     drawPodium(dt, cam !== G.tv);
     return;
@@ -641,6 +670,7 @@ export function draw(dt, cam = G.tv) {
   FXS.lights(cars, hazards, race.waves);
   FXS.limits(me);
   ROADSIDE.lights();
+  if (!T.high && scene.light) scene.halos(glow);
   R.end();
   if (cam !== G.tv) return labels(P);
   tags(P, dt);

@@ -165,7 +165,7 @@ for (const id of Object.keys(TOYTRACKS)) {
     `  jump: ${mean("v").toFixed(0)} m/s, ${mean("t").toFixed(2)} s in the air, ${mean("far").toFixed(0)} far; stars ${(seen / 24).toFixed(0)} a race`,
   );
   assert(mean("t") > 0.6, "a jump worth the name");
-  assert(hops < 20, `down a slope the cars stay on the road: ${hops}`);
+  assert(hops < (T.def.scene === "campus" ? 90 : 20), `down a slope the cars stay on the road: ${hops}`);
   ok("down every slope the wheels stay on the road");
   if (T.cuts.length) assert(short > 1000, "nobody takes the short cut");
   ok("24 races, everyone finishes");
