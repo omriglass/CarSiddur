@@ -714,3 +714,24 @@ And straight on at the big roundabout of Harish, right after the short cut throu
   course from the map, the look from aerial pictures. It is divided too. Computer drivers: 53.7 s against 56.2 s on the main street.
 - Loading the world of Harish: 2.1 s instead of 3.8 (`taken` looks only at near roads). Tests: `avenue.test.mjs`.
 
+
+## 21. Version 4.0 (2026-12-23): the story, the garage, five more tracks, night
+
+**Asked by the owner:** a single player mode of challenges in a logical order, each a race against somebody who says "you can't beat me"; upgrades and looks after races, with the bonnet open and the
+part lit; the car carries over to races with friends, where two may bring the same one; more maps; a part under the ground where one sees the light. "Go wild but polished."
+
+- **Tracks.** Real: Giva – צומת מג״ב – גן שמואל (`shmuel`), road 6 from מחלף עירון to the station after מחלף בקעה (`six`, three lanes, `fast` 1.75), the ring of Harish, two laps (`loop`). Toys
+  (`race/toytracks.js`): Nevo by night through the pipes under the lawn (`night`), round the library of the Giva (`campus`).
+- **Light.** Up to eight lamps near the car, headlights, glow under cars, darkness under the ground (`R.day`, `R.light`, `R.head`, `R.pits`). Every real road can be driven by night: "לילה" in the
+  list of tracks, also for a room (the leader decides).
+- **What can be done to a car** (`race/mods.js`): five upgrades of three steps (all together 3.3% faster, about 5 s in a race) and 14 kinds of looks. Drawn by `engine/addons.js`; the garage is
+  `app/garage.js`. Money and parts are only on the phone (`app/career.js`, `kart.career`). Every race pays, also with friends.
+- **Story** (`story/`): five chapters of three challenges. `data.js` = people, words, goals; `rules.js` = grid, counting, stars (pure); `faces.js` = portraits as SVG with four moods; `app/story.js` =
+  map, dialogue, the strip of goals, remarks of the rival when one passes the other, results. Star 1 = the goal, 2 = first place (or something else where that would be the same), 3 = a special one.
+  Each lost attempt makes the rival a little slower, up to 4%. Everybody in it is invented. `node story/story.test.mjs 5 0.6` prints how often a middling driver wins each challenge.
+- **How the story ends** (owner, the same day: winning a car of one's own, which nobody can take, "is a really bad lesson"; the point of the siddur is to handle this together). The rumour of chapter 1
+  promises a car without a queue. It turns out to be the first car of the kibbutz, in parts: every rival has kept one and mentions it when beaten. The player chooses what to do with the key. Keeping
+  it: it does not start. Hanging it on the board: everybody brings a part, it runs, and the last picture is its first week in the siddur, with the player on Thursday, "like everybody, in the queue".
+  **Keep this meaning in anything added later.**
+- **Friends:** a phone sends its `mods`; places on the grid count, not cars, so a car may be there twice (`net/mp.js`, `cast.js`, `tv.js`).
+- **Cost:** on effect level 1 on average 103–346 thousand triangles a picture, the ring of Harish the most. Not yet measured on a phone.

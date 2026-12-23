@@ -160,13 +160,16 @@ $("steerWays").onclick = async (e) => {
   if (way) paintSteering((await steerBy(way)) === way ? "" : "הטלפון לא נותן גישה לחיישן ההטיה");
 };
 $("lessonBtn").onclick = $("welcomeGo").onclick = () => {
+  G.then = null;
   wide();
   startLesson();
 };
 $("welcomeX").onclick = () => {
   store.set("taught", 1);
   sheet("welcome", false);
-  go();
+  const then = G.then || go;
+  G.then = null;
+  then();
 };
 // ---------- which track ----------
 /** The last part of a name is where a road goes; the ring is called by its first. */

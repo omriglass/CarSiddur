@@ -1,6 +1,7 @@
 // node story/story.test.mjs [races]: the data is whole, the grids are right, the stars are counted. With a number: how often a middling driver wins each challenge.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { EPILOGUE, WEEK } from "./data.js";
 import { CHAPTERS, LIST, PEOPLE, chaptersDone, count, goalsOf, judge, open, setup, tally } from "./rules.js";
 import { CARS, DT } from "../race/sim.js";
 import { LOOKS, clean } from "../race/mods.js";
@@ -30,6 +31,8 @@ for (const q of LIST) {
   assert.equal(Object.keys(g.rivals).length, q.who.length);
   for (const i of Object.keys(g.rivals)) assert(g.who[i] && +i !== g.slot);
 }
+for (const [who] of Object.values(EPILOGUE).flat()) assert(PEOPLE[who], `${who} is somebody`);
+assert.equal(WEEK.filter((d) => d[1] === "me").length, 1);
 // nothing done: one is open; a chapter is finished when all of it is won
 assert.equal(open({}), 1);
 assert.equal(open({ noam: { stars: 1 }, dalia: { stars: 2 } }), 2);

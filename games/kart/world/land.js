@@ -374,7 +374,17 @@ export function buildLand(R, T, photos, shared) {
       for (let s = 0; s < l; s += step) f(X + (dx * s) / l, Z + (dz * s) / l, dx / l, dz / l);
     }
   };
-  const G = D.place,
+  // a road that never comes near the place does without it
+  const near = (g) => {
+    const f = placeFrame(g);
+    const [mx, mz] = [0, 1].map((k) => g.edge.reduce((t, q) => t + q[k], 0) / g.edge.length);
+    const reach = Math.max(...g.edge.map((q) => hyp(q[0] - mx, q[1] - mz))) + 500;
+    return P.some((p) => {
+      const q = f.from([p.x, p.z]);
+      return hyp(q[0] - mx, q[1] - mz) < reach;
+    });
+  };
+  const G = D.place && near(D.place) ? D.place : null,
     gFrame = G && placeFrame(G),
     known = (x, z) => !!G && within(gFrame.from([x, z]), G.edge); // inside a place that is built as it is
   const inCampus = (p) => M.areas.some((a) => a[0] === "campus" && inside(p.x, p.z, a)),
@@ -2581,7 +2591,9 @@ export function buildLand(R, T, photos, shared) {
     bz0 = Math.min(bz0, p.z);
     bz1 = Math.max(bz1, p.z);
   }
-  const seen = (c, r) => R.sees(c.x, c.z, r) && hyp(c.x - R.camPos[0], c.z - R.camPos[2]) - r < SEE,
+  const seen = (c, r) =>
+      R.sees(c.x, c.z, r) &&
+      hyp(c.x - R.camPos[0], c.z - R.camPos[2]) - r < Math.min(SEE, T.def.night ? 430 : T.def.laps > 1 ? 500 : SEE), // no further than the mist
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
@@ -2636,7 +2648,7 @@ export function buildLand(R, T, photos, shared) {
         if (!seen(c, c.r) || (mirrored && !close(c, 60))) continue;
         R.draw(c.m.built, wall);
         if (!mirrored) R.draw(c.m.flat, wall); // pavements and strips: they lie on the ground and throw no shadow
-        R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < NEAR ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
+        R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < (R.fx <= 1 ? 190 : NEAR) ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
         if (own) for (const n of mirrored ? ["giva"] : ["giva", "wire"]) R.draw(c.m[n], { ...wall, tex: own });
         R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
       }

@@ -16,7 +16,7 @@ import {
   standing,
   tally,
 } from "../story/rules.js";
-import { EPILOGUE } from "../story/data.js";
+import { EPILOGUE, WEEK } from "../story/data.js";
 import { face } from "../story/faces.js";
 import * as A from "../sound/audio.js";
 import { $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
@@ -151,6 +151,9 @@ talk.addEventListener("click", (e) => {
   A.unlock();
   const act = e.target.closest("button")?.dataset.act;
   const q = TALK.deal;
+  const key = e.target.closest("button")?.dataset.key;
+  if (key) return ending.answer(key);
+  if (act === "shop2") return openGarage(openStory, "p");
   if (act === "skip") {
     clearInterval(TALK.clock);
     TALK.i = TALK.lines.length;
@@ -173,6 +176,10 @@ bubble.className = "hud";
 stage.append(strip, bubble);
 /** Off we go. G.tale = the challenge that is driven now. */
 export function drive(q) {
+  if (!store.get("taught", 0) && !G.auto) {
+    G.then = () => drive(q); // first how to drive; menu.js goes on from there
+    return void $("welcome").classList.add("open");
+  }
   ui.wide();
   talk.classList.remove("open");
   card.classList.remove("open");
@@ -284,21 +291,39 @@ card.addEventListener("click", (e) => {
   if (after.risen === CHAPTERS.length) return ending();
   openStory();
 });
-/** The key. */
+/** The key, and what one does with it. Keeping it leads nowhere, and back to the question. */
 function ending() {
-  gift("p", "gold");
   G.tale = null;
   setMode("story");
-  speak(EPILOGUE, () => {
-    talk.innerHTML = `<div class="theEnd"><h1>ההגשמה</h1><p>שלכם. בלי תור, בלי טופס, בלי שבת.</p><p><small>${Object.values(PEOPLE).map((p) => p.name).join(" · ")}</small></p><p><small>צבע חדש במוסך: ${giftName(["p", "gold"])}. מגיע לכל הרכבים.</small></p><div class="row"><button class="alt" data-act="map">המפה</button><button class="go" data-act="shop2">למוסך</button></div></div>`; // prettier-ignore
+  const ask = (again) => {
     TALK.lines = [];
-    V.car = { id: CARS[G.car].id, mods: { ...modsOf(G.car), p: "gold", f: "pearl" }, flag: G.flag, side: 0 };
-    A.sfx.fanfare?.();
-    talk.querySelector('[data-act="shop2"]').onclick = (e) => {
-      e.stopPropagation();
-      openGarage(openStory, "p");
-    };
-  });
+    onTable("sadran");
+    talk.classList.add("open");
+    talk.innerHTML = `<div class="who still">${face(PEOPLE.sadran.face, "smug", 200)}</div><div class="deal"><h3>מה עושים עם המפתח?</h3><div class="choice"><button class="${again ? "alt" : "go"}" data-key="keep">לשמור אותו לעצמי</button><button class="go" data-key="share">לתלות אותו על לוח הסידור</button></div></div>`;
+  };
+  speak(EPILOGUE.key, () => ask(false));
+  ending.answer = (key) => (key === "keep" ? speak(EPILOGUE.keep, () => ask(true)) : speak(EPILOGUE.share, board));
+}
+/** The car hangs on the board like every other, and everybody has a day in it. */
+function board() {
+  TALK.lines = [];
+  gift("p", "gold");
+  V.car = {
+    id: "michel",
+    mods: { e: [0, 0, 0, 0, 0], p: "gold", f: "metal", o: "surf" },
+    flag: flagBy("shomer"),
+    side: -0.9,
+  };
+  const me = G.nick || "אתם";
+  const rows = WEEK.map(
+    ([day, who, what]) =>
+      `<li class="${who === "me" ? "me" : ""}"><b>${day}</b><em>${who === "me" ? me : who}</em><span>${what}</span></li>`,
+  ).join("");
+  const all = Object.values(PEOPLE)
+    .map((p) => `<i>${face(p.face, "happy", 54)}</i>`)
+    .join("");
+  talk.innerHTML = `<div class="theEnd"><div class="week"><h1>ההגשמה</h1><small>רכב מספר 9 בסידור</small><ul>${rows}</ul></div><div class="last"><div class="crowd">${all}</div><p>רכב אחד. כל אחד הביא חלק.<br>עכשיו יש מי שייסע בו.</p><small>הצבע ״ההגשמה״ מחכה במוסך, לכל הרכבים.</small><div class="row"><button class="alt" data-act="map">המפה</button><button class="go" data-act="shop2">למוסך</button></div></div></div>`;
+  A.sfx.fanfare?.();
 }
 
 // ---------- behind the words: the workshop, with the car of whoever speaks ----------
@@ -340,7 +365,7 @@ addEventListener("keydown", (e) => {
   if (G.mode !== "story") return;
   if (go) {
     e.stopImmediatePropagation();
-    if (talk.classList.contains("open")) (TALK.lines.length ? next : () => talk.querySelector(".go")?.click())();
+    if (talk.classList.contains("open")) (TALK.lines.length ? next : () => (talk.querySelector("[data-key=share]") || talk.querySelector(".go"))?.click())();
     else map.querySelector(".now")?.click();
   } else if (e.code === "Escape") {
     e.stopImmediatePropagation();

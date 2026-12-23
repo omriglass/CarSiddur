@@ -141,7 +141,10 @@ export async function useTrack(id, night = false) {
       env,
       def.night ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) } : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
     );
-    Object.assign(env, def.toy ? { far: 1500, deep: 9000 } : { far: 560, deep: 1100 });
+    Object.assign(
+      env,
+      def.toy ? { far: 1500, deep: 9000 } : { far: def.night ? 420 : def.laps > 1 ? 480 : 560, deep: 1100 },
+    );
     G.onTrack?.(); // the little map measures itself again
   } finally {
     loading = null;
