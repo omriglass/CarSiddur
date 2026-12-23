@@ -540,7 +540,7 @@ export function draw(dt, cam = G.tv) {
     hazards = race.hazards.map((h) => (h.kind === "tractor" || h.kind === "wagon" ? mid(G.was.get(h.id), h) : h)),
     minis = race.minis.map((h) => mid(G.was.get(h.id), h)),
     patrols = race.patrols.map((h) => mid(G.was.get(h.id), h));
-  const full = F.top + 2;
+  const full = F.top * (T.def.fast || 1) + 2;
   G.haste =
     (G.haste || 0) +
     ((me.boost > 0 ? 1 : clamp((me.v - full) / 8, 0, 1)) - (G.haste || 0)) * Math.min(1, (dt || 0.016) * 6);

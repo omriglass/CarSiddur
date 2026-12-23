@@ -119,19 +119,21 @@ export function withAvenues(def) {
   const half = def.half;
   /** The other half of a road between two roundabouts A and B, or where it parts from the road and comes back to it (null). */
   const beside = (o, a, b, wide, A, B, more) => {
-    const from = A ? a : a - AVENUE.part / 2;
-    const to = B ? b : b + AVENUE.part / 2;
+    const closed = !!def.fast; // the other half of a motorway is there to be seen: a barrier stands between them all the way
+    const from = A || closed ? a : a - AVENUE.part / 2;
+    const to = B || closed ? b : b + AVENUE.part / 2;
     const n = Math.round((to - from) / 6);
     const line = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n).map((m) => {
       let d = wide(m);
-      if (!A) d *= ease((m - from) / AVENUE.part);
-      if (!B) d *= ease((to - m) / AVENUE.part);
+      if (!A && !closed) d *= ease((m - from) / AVENUE.part);
+      if (!B && !closed) d *= ease((to - m) / AVENUE.part);
       return o.place(m, d);
     });
     if (A) line.unshift(...mouth(A, line[0]));
     if (B) line.push(...mouth(B, line.at(-1)).reverse());
     cuts.push({
       avenue: true,
+      closed,
       half,
       verge: 2.3,
       from: A ? A.b : from,

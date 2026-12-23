@@ -26,12 +26,33 @@ const COLUMN = 5,
   HIGH = 4.2;
 
 export function cityStreet(c, parked) {
-  const { T, M, P, N, h, at, town, ways, taken, onPad, nearRing, piece, rnd, shade, plant, tree, KIND, polys, lit } = c,
+  const {
+      T,
+      M,
+      P,
+      N,
+      h,
+      at,
+      town,
+      ways,
+      taken,
+      onPad,
+      nearRing,
+      piece,
+      rnd,
+      shade,
+      plant,
+      tree,
+      KIND,
+      polys,
+      lit,
+      GOAL,
+    } = c,
     pave = { r: 0 };
   // A street has two outer sides: beside the race road on the right, and on the left beside its other half (or beside the race road itself where it has none). Both are made by the
   // same rules. side = { L: points, e: which way is outwards, town, road: its own number in M.roads, on(i): does this side exist there }
-  const sides = ways.filter((w) => w.town.some(Boolean)).map((w) => (w === ways[0] ? { ...w, e: 1, on: () => true } : { ...w, e: -1, on: () => true })); // prettier-ignore
-  sides.push({ ...ways[0], e: -1, on: (i) => !ways[0].inn[i] && !ways.some((w) => w.C?.base === -1 && P[i].s > w.C.from - 4 && P[i].s < w.C.to + 4) }); // prettier-ignore
+  const sides = ways.filter((w) => w.town.some(Boolean)).map((w) => (w === ways[0] ? { ...w, e: 1, race: true, on: () => true } : { ...w, e: -1, on: () => true })); // prettier-ignore
+  sides.push({ ...ways[0], e: -1, race: true, on: (i) => !ways[0].inn[i] && !ways.some((w) => w.C?.base === -1 && P[i].s > w.C.from - 4 && P[i].s < w.C.to + 4) }); // prettier-ignore
   const boxes = polys.map((L) => [0, 1].map((k) => [Math.min(...L.map((p) => p[k])), Math.max(...L.map((p) => p[k]))]));
   const inHouse = (x, z) =>
     boxes.some(([[a, b], [c, d]], n) => {
@@ -42,13 +63,13 @@ export function cityStreet(c, parked) {
         if (L[i][1] > z !== L[j][1] > z && x < ((L[j][0] - L[i][0]) * (z - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) hit = !hit; // prettier-ignore
       return hit;
     });
-  const bay = (S, p, r) => S.L === P && M.bays.some(([s, o]) => o === S.e && Math.abs(s - p.s) < r),
+  const bay = (S, p, r) => S.race && M.bays.some(([s, o]) => o === S.e && Math.abs(s - p.s) < r),
     exOf = (S, p) => p.ex[S.e > 0 ? 1 : 0],
     free = (S, p, d, more = 1) => {
       const [x, , z] = at(p, S.e * d);
       return !taken(x, z, more, S.road) && !onPad({ x, z });
     },
-    done = (S, p, m) => S.L === P && p.s > T.goal - m;
+    done = (S, p, m) => S.race && p.s > GOAL - m;
   for (const S of sides) {
     // on which metres does a big house stand close behind the pavement? there the main street has its arcade
     const { L, e } = S,
@@ -248,7 +269,7 @@ export function cityStreet(c, parked) {
   // zebra crossings: before and after every roundabout, where the pavements meet; the same on both halves
   for (const w of ways) {
     const { L } = w,
-      race = L === P,
+      race = w === ways[0],
       spots = [];
     for (let i = 8; i < L.length - 8; i++)
       if (w.town[i] && nearRing(L[i]) !== nearRing(L[i + 1])) {
@@ -257,7 +278,7 @@ export function cityStreet(c, parked) {
       }
     if (race) for (const [a, b] of sides[0].seg) if (P[b].s - P[a].s > 120) spots.push((P[a].s + P[b].s) / 2);
     for (const s of spots) {
-      if (race && (s > T.goal - 40 || lit.some((o) => Math.abs(o - s) < 40))) continue;
+      if (race && (s > GOAL - 40 || lit.some((o) => Math.abs(o - s) < 40))) continue;
       const p = T.on(s),
         cs = Math.cos(p.th),
         sn = Math.sin(p.th),

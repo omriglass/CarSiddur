@@ -61,10 +61,11 @@ export function straights(T, least = 230) {
 /** The traffic of one race. rows = where the crates stand, so that roadworks do not bury them. */
 export function planTraffic(T, seed, rows = []) {
   const plan = { list: [], works: null, rounds: [] };
-  if (!T.open || T.def.calm) return plan;
+  if (!T.def.land || T.def.calm) return plan;
+  const fast = T.def.fast || 1;
   const r = rng(seed ^ 0x51ed),
     S = straights(T),
-    K = TRAFFIC,
+    K = { ...TRAFFIC, pace: TRAFFIC.pace * fast, slow: TRAFFIC.slow * (fast > 1 ? 0.45 : 1) },
     half = T.def.half,
     lane = half / 2;
   const some = T.def.traffic || 1,
@@ -91,7 +92,7 @@ export function planTraffic(T, seed, rows = []) {
       off: dir * off,
       look: Math.floor(r() * 1e6),
     });
-  if (r() < K.works) {
+  if (r() < K.works && fast === 1) {
     // not near the start, and not where crates are
     const L = S.filter(([a, b]) => b - a > 300 && a > T.start + 400),
       q = L[Math.floor(r() * L.length)],
@@ -111,7 +112,7 @@ export function planTraffic(T, seed, rows = []) {
       mid = (a + b) / 2,
       city = look(land?.town, mid),
       split = look(land?.gap, mid) > 0,
-      side = city ? half + 1.25 : half + 2.7;
+      side = fast > 1 ? half - 0.6 : city ? half + 1.25 : half + 2.7;
     if (busy) continue; // one lane is enough to think about. split = the other direction has a roadway of its own
     if (!split)
       for (
@@ -125,9 +126,14 @@ export function planTraffic(T, seed, rows = []) {
         if (at > 0.5) add(-1, kind, from, to, at, KINDS[kind][2], side);
       }
     for (let s = a + 30 + r() * 60; s < b - 110; s += (K.slow * (0.75 + r() * 0.5)) / some) {
-      const kind = draw(5, city),
-        v = KINDS[kind][3];
-      add(1, kind, s, Math.min(b, s + 130 + r() * 90), Math.max(0.5, t(s) - 5 + r() * 3), v, side);
+      const kind = draw(5, city || fast > 1),
+        v = KINDS[kind][3] * (fast > 1 ? 2.3 : 1);
+      for (let lap = 0; lap < T.laps; lap++) {
+        const at = Math.max(0.5, t(s) + (lap * T.len) / K.pace - 5 + r() * 3);
+        add(1, kind, s, Math.min(b, s + (130 + r() * 90) * fast), at, v, side);
+        // three lanes: any of them
+        if (T.def.lanes === 3) plan.list.at(-1).lane = [-1, 0, 1, 1][Math.floor(r() * 4)] * ((half - 2) * 0.667);
+      }
     }
   }
   T.cuts.forEach((C) => {
@@ -148,11 +154,12 @@ export function planTraffic(T, seed, rows = []) {
         continue;
       }
       // the other half of a divided road: here they all come towards you, in both lanes
-      for (let at = t(a) - K.before - (b - a) / 15; at < t(b) + K.after; at += (2.6 + r() * 2.6) / some) {
-        const kind = draw(4, city);
+      const until = t(b) + ((T.laps - 1) * T.len) / K.pace + K.after;
+      for (let at = t(a) - K.before - (b - a) / 15 / fast; at < until; at += (2.6 + r() * 2.6) / some) {
+        const kind = draw(4, city || fast > 1);
         const [from, to] = [b - r() * (b - a) * 0.25, a + r() * (b - a) * 0.25];
         if (at <= 0.5) continue;
-        add(-1, kind, from, to, at, KINDS[kind][2], side);
+        add(-1, kind, from, to, at, KINDS[kind][2] * (fast > 1 ? 2 : 1), fast > 1 ? C.half - 0.6 : side);
         plan.list.at(-1).lane = (r() < 0.55 ? -0.52 : 0.52) * C.half;
       }
     }

@@ -408,6 +408,7 @@ export function buildTrack(def, step = 2) {
     const q = road(x, z, hint);
     if (hint >= 0)
       for (const C of cuts) {
+        if (C.closed) continue;
         if (C.avenue) {
           // out of a roundabout through the mouth of the other roadway
           const end = C.rings.findIndex((g) => g && q.s > g.a - 30 && q.s < g.b + 30);
@@ -460,6 +461,8 @@ export function buildTrack(def, step = 2) {
   T.bends = findBends(T);
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
+    const end = pts[N - 1];
+    if (def.land?.yard && Math.hypot(b.x - end.x, b.z - end.z) < 50) return false; // the yard at the end is all paved
     const q = road(b.x, b.z);
     return !cuts.some((C) => C.base === -1 && C.mates[q.i] >= 0 && q.d < 0 && -q.d < C.off[q.i]);
   });
@@ -530,11 +533,16 @@ function marry(T, def) {
       p.town = D ? false : town(base[C.mate[i]].s);
       const ring = C.rings.some((g) => g && Math.hypot(p.x - g.x, p.z - g.z) < g.r + 3);
       const island = (def.land?.rounds || []).some(([x, z, , r]) => Math.hypot(p.x - x, p.z - z) < r + 3);
-      p.soft = !p.town && !ring && !island;
+      p.soft = !p.town && !ring && !island && !def.fast;
       // the kerb of the strip runs straight on past the corners of a junction
       const m = base[C.mate[i]];
       const free = !C.rings.some((g) => g && Math.hypot(p.x - g.x, p.z - g.z) < g.r + 26);
       if (free && C.off[C.mate[i]] > 2 * C.half + 1) m.ex[0] = 0;
+      if (def.fast) {
+        // a motorway has a barrier in the middle
+        p.wall = [C.half + 1.4, C.half + 1];
+        base[C.mate[i]].wall = [C.half + 1, base[C.mate[i]].wall[1]];
+      }
       if (!p.town) return;
       // one railing stands on the strip, or one on each side of a wide one
       const room = Math.max(0.8, Math.min(2, (C.off[C.mate[i]] - 2 * C.half) / 2 - 1));

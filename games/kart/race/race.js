@@ -145,7 +145,7 @@ function layCrates(R) {
   const all = [
     ...rows,
     ...T.cuts.flatMap((C) => {
-      const n = C.avenue && C.len > 300 ? Math.max(1, Math.round(C.len / 420)) : 0;
+      const n = C.avenue && !C.closed && C.len > 300 ? Math.max(1, Math.round(C.len / 420)) : 0;
       return Array.from({ length: n }, (_, i) => C.s0 + (C.len * (i + 0.52)) / n);
     }),
   ];
@@ -172,7 +172,7 @@ function layCans(R) {
   }
   // and on every long road of its own
   for (const C of T.cuts) {
-    if (!C.avenue || C.len < 700) continue;
+    if (!C.avenue || C.closed || C.len < 700) continue;
     const n = Math.round(C.len / (C.fork ? 170 : 300));
     for (let i = 0; i < n; i++) {
       const s = C.s0 + ((i + 0.6) / n) * C.len;

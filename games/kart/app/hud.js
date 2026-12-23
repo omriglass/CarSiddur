@@ -10,7 +10,8 @@ import { ghostAt, ghostTimeAt } from "./rounds.js";
 import { wipe } from "./windscreen.js";
 import { ICON } from "./view.js";
 
-const DASH = buildDash($("speed"));
+let DASH = buildDash($("speed"));
+let dashFor = 180;
 /** Write into the page only what has changed. */
 const set = (id, v, f = (el, x) => (el.textContent = x)) => {
   if (G.shown[id] !== v) {
@@ -32,7 +33,11 @@ export function mapFrame() {
   ms = Math.min(204 / (MB_.x1 - MB_.x0), 156 / (MB_.z1 - MB_.z0));
 }
 mapFrame();
-G.onTrack = mapFrame;
+G.onTrack = () => {
+  mapFrame();
+  const max = T.def.fast ? 320 : 180;
+  if (max !== dashFor) DASH = buildDash($("speed"), (dashFor = max));
+};
 // x grows to the left when looking along +z, so the map mirrors x to match what the driver sees
 const mp = (x, z) => [112 - (x - (MB_.x0 + MB_.x1) / 2) * ms, 88 - (z - (MB_.z0 + MB_.z1) / 2) * ms];
 export function drawMap() {

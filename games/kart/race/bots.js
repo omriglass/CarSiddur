@@ -304,7 +304,7 @@ function sideWay(T, c, m, r, skill) {
     if (p.soft && T.cuts[k].base === -1) return ((m.way = k), (m.cut = -1)); // pushed over the strip: back again
     return (m.way = m.cut = k);
   }
-  const open = T.cuts.flatMap((C, k) => (c.s > C.from - 70 && c.s < (C.late || C.way[0]) ? [k] : []));
+  const open = T.cuts.flatMap((C, k) => (!C.closed && c.s > C.from - 70 && c.s < (C.late || C.way[0]) ? [k] : []));
   if (!open.length) return (m.way = m.cut = -1);
   open.sort((a, b) => !!T.cuts[b].fork - !!T.cuts[a].fork); // a road of its own is thought of first
   if (m.way === open[0]) return m.cut;

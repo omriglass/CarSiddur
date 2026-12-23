@@ -1,10 +1,10 @@
 // The speedometer: a real instrument, painted once, with a needle that turns.
 const TAU = Math.PI * 2,
-  MAX = 180,
   A0 = Math.PI * 0.75,
-  SWEEP = Math.PI * 1.5,
-  at = (v) => A0 + (Math.min(MAX, v) / MAX) * SWEEP;
-export function buildDash(el) {
+  SWEEP = Math.PI * 1.5;
+/** MAX = the last number on it: a motorway needs another one. */
+export function buildDash(el, MAX = 180) {
+  const at = (v) => A0 + (Math.min(MAX, v) / MAX) * SWEEP;
   el.innerHTML = '<canvas width="336" height="336"></canvas><u></u><s></s><b></b><small>קמ״ש</small><em></em>';
   const g = el.querySelector("canvas").getContext("2d"),
     R = 168,
@@ -53,14 +53,14 @@ export function buildDash(el) {
   g.shadowBlur = 7;
   for (let v = 0; v <= MAX; v += 5) {
     const a = at(v),
-      big = v % 20 === 0;
+      big = v % (MAX > 200 ? 40 : 20) === 0;
     g.strokeStyle = big ? "#fff4df" : "#b7a98f";
     g.lineWidth = big ? 4 : 1.8;
     g.beginPath();
     g.moveTo(R + Math.cos(a) * 139, R + Math.sin(a) * 139);
     g.lineTo(R + Math.cos(a) * (big ? 120 : 130), R + Math.sin(a) * (big ? 120 : 130));
     g.stroke();
-    if (v === 60 || v === 120) {
+    if (v === (MAX > 200 ? 100 : 60) || v === (MAX > 200 ? 200 : 120)) {
       g.fillStyle = "#fff4df";
       g.font = "700 38px Arial,sans-serif";
       g.textAlign = "center";

@@ -1,7 +1,7 @@
 import { DT } from "../race/sim.js";
 import * as A from "../sound/audio.js";
 import { Q, store, S } from "./page.js";
-import { R, layout, G } from "./game.js";
+import { R, T, layout, G } from "./game.js";
 import { ROOM, CAST, FILM, LAB } from "./services.js";
 import { say } from "./messages.js";
 import { off, step } from "./rounds.js";
@@ -64,7 +64,7 @@ export function frame(now) {
     }
     const c = G.me;
     A.motor(
-      c.v,
+      c.v / (T.def.fast || 1),
       G.mode === "race" && (!c.done || c.v > 1),
       !!c.drift || Math.abs(Math.sin(c.mv - c.th)) > 0.24,
       c.rug,

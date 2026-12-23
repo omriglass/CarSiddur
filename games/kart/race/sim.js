@@ -187,9 +187,10 @@ export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Mat
 
 /** What this car's numbers make of the feel: heavier cars are calmer on the verge, light ones turn faster. */
 export function statsOf(spec, track, F) {
+  const fast = track.def?.fast || 1; // a motorway: everybody drives so much faster
   return {
-    top: F.top * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
-    pull: F.accel * mul(spec.accel, 0.14),
+    top: F.top * fast * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
+    pull: F.accel * mul(spec.accel, 0.14) * (1 + (fast - 1) * 0.55),
     grip: F.grip * mul(spec.handling, 0.06),
     turn: F.turn * mul(spec.handling, 0.05),
     rug: F.rug + 0.02 * (spec.weight - 3),
@@ -238,7 +239,7 @@ function drive(c, input, K, F, dt) {
   const wet = c.wet > 0;
   const into = c.st * c.drift; // 1 = steering into the drift, -1 = steering out
   const wheel = c.drift ? c.drift * F.driftTurn * (1 - F.driftHold + F.driftHold * into) : c.st;
-  const lazy = Math.min(1, c.v / 9) * (1 - 0.16 * Math.min(1, c.v / F.top)); // no turning on the spot, a little calmer at speed
+  const lazy = Math.min(1, c.v / 9) * (1 - 0.16 * Math.min(1, c.v / F.top)) * Math.min(1, 40 / Math.max(1, c.v)); // no turning on the spot, a little calmer at speed
   c.yr = wheel * K.turn * lazy;
   c.th -= c.yr * dt;
   const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : 1) * (1 - 0.3 * soft);

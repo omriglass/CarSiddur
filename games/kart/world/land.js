@@ -12,6 +12,8 @@ import { ROOM, STRIP } from "../race/scenes.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { placeFrame, within } from "../race/place.js";
+import { guardRails, gantry, bridges, nearBridge } from "./highway.js";
+import { juiceYard, fuelYard } from "./yards.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
@@ -306,7 +308,10 @@ export function buildLand(R, T, photos, shared) {
     M = D.land,
     P = T.pts,
     N = T.N,
-    urban = /[1-9]/.test(M.town || ""),
+    urban =
+      /[1-9]/.test(M.town || "") || T.cuts.some((C) => C.avenue) || !!M.over?.length || /juice|fuel/.test(M.yard || ""), // the second sheet of pictures is needed
+    GOAL = T.open ? T.goal : 1e9, // a closed lap has no end
+    streets = /[1-9]/.test(M.town || ""),
     town = P.map((p) => +(M.town?.[Math.min(M.town.length - 1, Math.round((p.s / T.len) * (M.town.length - 1)))] ?? 0)),
     gap = P.map((p) =>
       M.gap?.length ? M.gap[Math.min(M.gap.length - 1, Math.round((p.s / T.len) * (M.gap.length - 1)))] / 10 : 0,
@@ -323,6 +328,11 @@ export function buildLand(R, T, photos, shared) {
   const AV = T.cuts.filter((C) => C.avenue),
     halfOf = (C) => AV.find((o) => o.mate && T.cuts[o.base] === C),
     ways = [{ L: P, town, inn: P.map((_, i) => Math.max(0, ...AV.map((C) => (C.base === -1 ? C.off[i] : 0)))), e: -1 }];
+  if (!T.open) {
+    // round a closed lap: the first point once more at its end
+    const w = ways[0];
+    ways[0] = { ...w, L: [...P, { ...P[0], s: T.len }], town: [...town, town[0]], inn: [...w.inn, w.inn[0]] };
+  }
   AV.forEach((C, j) => {
     const base = C.base === -1 ? P : T.cuts[C.base]?.pts;
     ways.push({
@@ -396,7 +406,7 @@ export function buildLand(R, T, photos, shared) {
     };
   {
     let k = 1;
-    const gone = T.goal + 6;
+    const gone = GOAL + 6;
     P.forEach((p, i) => {
       k += Math.max(-0.07, Math.min(0.07, (campus[i] || town[i] || p.s > gone ? 0 : 1) - k));
       if (i === 0) k = campus[0] ? 0 : 1;
@@ -419,7 +429,8 @@ export function buildLand(R, T, photos, shared) {
     w.L.forEach((p, i) => {
       k += Math.max(-0.07, Math.min(0.07, (w.town[i] ? 0 : 1) - k));
       if (k > 0.02) raise(p.x, p.z, h + SH, k);
-      if (k > 0.02 && w.inn[i]) raise(p.x + (p.rx * w.e * w.inn[i]) / 2, p.z + (p.rz * w.e * w.inn[i]) / 2, h + SH, k); // the strip lies as high as both
+      if (k > 0.02 && w.e > 0)
+        for (let d = h; d < (w.inn[i] || 0) - h + 1; d += 4) raise(p.x + p.rx * d, p.z + p.rz * d, 4, k); // the strip lies as high as both
     });
   }
   for (const [x, z, , r] of M.rounds) raise(x, z, r + SH);
@@ -602,7 +613,7 @@ export function buildLand(R, T, photos, shared) {
   const shade = (mb, x, z, long, wide, back = wide * 0.35) => lay(mb, x, z, long, wide, back, [0, 0, 1, 1], 0.06);
   let trees = 0;
   const plant = (kind, x, z, s = 1, r = 1.6) => {
-    if (!open(x, z) || known(x, z)) return false;
+    if (!open(x, z) || known(x, z) || nearBridge(M, x, z)) return false;
     return grow(kind, x, z, KIND[kind] * s, r);
   };
   /** A tree S metres high at a place that is known to be free. */
@@ -652,7 +663,7 @@ export function buildLand(R, T, photos, shared) {
       bay = race && M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 20.5),
       s = race ? p.s : w.C.base === -1 ? T.flat(p.s) : -999,
       edge = h + p.ex[k] + 0.9;
-    if (race && p.s > T.goal - 4) return 0;
+    if (race && p.s > GOAL - 4) return 0;
     if (e === w.e && w.inn[i] && !(race && nearRing(p) && p.ex[0] > 0.05)) {
       // along the strip between the two halves
       const m = (e * w.inn[i]) / 2;
@@ -713,7 +724,7 @@ export function buildLand(R, T, photos, shared) {
     const { L, kerbed, inn } = w,
       N = L.length,
       race = w === ways[0],
-      slimAt = (i) => (race ? inner[i] : 0);
+      slimAt = (i) => (race ? inner[i] || 0 : 0);
     const meets = L.map((p) =>
         [-1, 1].map((e) => {
           const d = e * (h + p.ex[e > 0 ? 1 : 0] + 1);
@@ -765,7 +776,7 @@ export function buildLand(R, T, photos, shared) {
               isle ? Math.min(x + far, o.wall[k] + (o.wall[k] < v - 1.1 ? 1.2 : 4)) : Math.min(x + far, v + 3),
             );
         const slim = slimAt(i) + slimAt(i + 1) > 0,
-          m0 = slim ? 2 : h - 0.9,
+          m0 = slim ? 2 : T.def.lanes === 3 ? h - 2.6 : h - 0.9,
           dash = both && !race && Math.min(g0, g1) < 4.5 ? 0 : 1;
         quad(
           mb,
@@ -786,8 +797,8 @@ export function buildLand(R, T, photos, shared) {
         }
         const ea = Math.max(Math.min(h, g0 || h), end(p, a, g0)),
           eb = Math.max(Math.min(h, g1 || h), end(q, b, g1)),
-          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || (B.lane - h) * slimAt(i),
-          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || (B.lane - h) * slimAt(i + 1),
+          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || ((B.lane || h) - h) * slimAt(i),
+          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || ((B.lane || h) - h) * slimAt(i + 1),
           col = p.dirt
             ? EARTH
             : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
@@ -1052,6 +1063,7 @@ export function buildLand(R, T, photos, shared) {
     at,
     town,
     ways,
+    GOAL,
     taken,
     onPad,
     nearRing,
@@ -1072,6 +1084,13 @@ export function buildLand(R, T, photos, shared) {
     sideOf,
     joins,
   };
+  // the pictures of signs are few: the end of the race and the boards over the lanes come first
+  for (const t of {
+    juice: ["גן שמואל|מיצים", "מיץ|100%"],
+    fuel: ["דור אלון|כביש 6", "אלונית|קפה ומאפה", "95: 7.42|סולר 7.98"],
+  }[M.yard] || [])
+    sign(t, t[0] === "ד" ? "g" : t[0] === "9" ? "b" : "y");
+  for (const [, , ...texts] of M.signs || []) for (const t of texts) sign(t, "g");
   const placed =
     G &&
     buildGiva(
@@ -1565,7 +1584,7 @@ export function buildLand(R, T, photos, shared) {
           mb = piece(p).built;
         if ((e < 0 && p.wall[0] < v - 1.1 && nearRing(p)) || M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 24))
           continue;
-        if (crossed(as) || way.town[i] || (e === way.e && way.inn[i])) continue;
+        if (T.def.fast || crossed(as) || way.town[i] || (e === way.e && way.inn[i])) continue;
         if (
           way !== ways[0] &&
           (nearRing(p) || taken(p.x + p.rx * e * (v + 0.5), p.z + p.rz * e * (v + 0.5), 1, way.road))
@@ -2291,7 +2310,7 @@ export function buildLand(R, T, photos, shared) {
         m.solid.quad(a, b, c, e, [0.8, 0.8, 0.76], null, UP);
       }
     });
-    board(T.goal - 46, 1, v + 1.8, "משתלה", "g", 2.4);
+    board(GOAL - 46, 1, v + 1.8, "משתלה", "g", 2.4);
     const k = sign("משתלה", "g");
     if (k) {
       const Q = (r, y) => yard(GL[0] - 0.3, r, y);
@@ -2300,15 +2319,23 @@ export function buildLand(R, T, photos, shared) {
     }
   }
 
-  if (urban) cityStreet(ctx, parked);
+  if (streets) cityStreet(ctx, parked);
+  guardRails(ctx);
+  bridges(ctx);
+  for (const [x, z, ...texts] of M.signs || [])
+    gantry(
+      ctx,
+      T.locate(x, z).s,
+      texts.map((t) => sign(t, "g")),
+    );
   if (M.under?.length) portals(ctx);
-  if (M.yard === "school") schoolYard({ ...ctx, board, sign, parked });
+  const yardKit = { ...ctx, board, sign, parked };
+  if (M.yard === "school") schoolYard(yardKit);
+  if (M.yard === "juice") juiceYard(yardKit);
+  if (M.yard === "fuel") fuelYard(yardKit);
 
   // ---------- start and goal ----------
-  for (const [s, k] of [
-    [T.start, name],
-    [T.goal, over],
-  ]) {
+  for (const [s, k] of [[T.start, name], ...(T.open ? [[T.goal, over]] : [])]) {
     const p = T.at(s),
       c = Math.cos(p.th),
       n = Math.sin(p.th),
@@ -2559,7 +2586,7 @@ export function buildLand(R, T, photos, shared) {
   const close = (c, more) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < CH / 2 + more;
   return {
     stand: (() => {
-      const f = { school: 6, nursery: -4 }[M.yard] ?? -6,
+      const f = { school: 6, nursery: -4, juice: 4, fuel: 2 }[M.yard] ?? -6,
         th = E.th + Math.PI,
         r = M.yard ? 7 : 0;
       return { x: E.x + E.tx * f + Math.cos(th) * r, z: E.z + E.tz * f - Math.sin(th) * r, th };

@@ -127,6 +127,7 @@ export async function useTrack(id) {
     else land = buildLand(R, T, photos, world.tex);
     trackId = id;
     env.half = def.half;
+    env.lanes = def.lanes || 2;
     Object.assign(env, def.toy ? { far: 1500, deep: 9000 } : { far: 560, deep: 1100 });
     G.onTrack?.(); // the little map measures itself again
   } finally {

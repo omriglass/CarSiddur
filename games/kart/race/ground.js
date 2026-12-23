@@ -20,7 +20,7 @@ export function openCountry(T) {
   for (const C of T.cuts)
     for (const p of C.pts) {
       p.lim = p.wall;
-      if (C.avenue && !p.town) p.lim = [REACH, REACH].map((m) => Math.min(m, awayFrom(T, C, p)));
+      if (C.avenue && !p.town && !T.def.fast) p.lim = [REACH, REACH].map((m) => Math.min(m, awayFrom(T, C, p)));
     }
   for (const p of T.pts) {
     p.lim = p.wall;
@@ -29,6 +29,11 @@ export function openCountry(T) {
     p.bridge = bridges.some((s) => Math.abs(s - p.s) < 16);
     if (p.town || p.bridge) continue;
     if (T.open && (p.s < T.start - 2 || p.s > T.goal + 4)) continue;
+    if (T.def.fast) {
+      // a motorway: steel on the right, concrete in the middle, all the way to the exit
+      p.lim = [Math.min(p.wall[0], T.def.half + 1.4), T.def.half + 1.4];
+      continue;
+    }
     const room = clearance(T, p);
     p.lim = [room, room];
   }
