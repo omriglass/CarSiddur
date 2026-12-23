@@ -7,7 +7,8 @@ import { drawQr } from "../net/qr.js";
 import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, store, touch, toStage, hex, ui } from "./page.js";
-import { LISTED, models, G, useTrack, flagBy } from "./game.js";
+import { LISTED, models, G, canNight, useTrack, flagBy } from "./game.js";
+import { CAREER } from "./career.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
 import { keys, STEERING, steerBy, steering } from "./input.js";
 import { leave, LESSON, startLesson } from "./tutorial.js";
@@ -17,11 +18,12 @@ import { say } from "./messages.js";
 import { DAMAGE, setDamage } from "./damage.js";
 import { ICON, SHOW, n8 } from "./view.js";
 
-Object.assign(ui, { menu, help, pick, go, roomUi });
+Object.assign(ui, { menu, help, pick, go, roomUi, wide });
 
 // ---------- menu ----------
 export function menu() {
   if (LESSON.on) return leave();
+  if (G.tale) return ui.openStory(); // back to the map of the story
   if (G.net) ROOM.quit();
   G.net = false;
   say("", 0);
@@ -78,11 +80,6 @@ for (const f of CHOICE) {
 const bar = (n, v) => `<span>${n}<u style="--w:${v * 20}%"></u></span>`;
 /** d: 1 = the car waiting on the left, -1 = the one on the right */
 export function pick(d) {
-  if (d && ROOM.friends()) {
-    const a = (((G.car + d) % n8) + n8) % n8,
-      b = ROOM.free(a, Math.sign(d));
-    d += (((((b - a) * Math.sign(d)) % n8) + n8) % n8) * Math.sign(d);
-  } // a friend's car is taken
   if (d) G.ready = false;
   SHOW.to += d;
   G.car = (((G.car + d) % n8) + n8) % n8;
@@ -172,13 +169,19 @@ $("welcomeX").onclick = () => {
   go();
 };
 // ---------- which track ----------
+/** The last part of a name is where a road goes; the ring is called by its first. */
+const shortName = (id) => {
+  const parts = trackOf(id).name.split("–");
+  return (id === "loop" ? parts[0] : parts.pop()).trim();
+};
+ui.shortName = shortName;
 const trackOf = (id) => LISTED.find((t) => t.id === id) || LISTED[0];
 export function pickTrack(id) {
   G.track = trackOf(id).id;
   store.set("track", G.track);
   ROOM.pick();
   roomUi();
-  if (G.mode === "menu") useTrack(G.track).catch(() => {});
+  if (G.mode === "menu") useTrack(G.track, G.night).catch(() => {});
 } // loaded while you choose a car
 /** The way of a track as a small drawing: green where it starts, red where it ends. */
 function outline(c, t) {
@@ -222,7 +225,29 @@ function outline(c, t) {
     g.fill();
   }
 }
-for (const t of LISTED) {
+const KINDS = [
+  ["כבישים אמיתיים", (t) => canNight(t.id)],
+  ["מכוניות צעצוע", (t) => !canNight(t.id) && t.id !== "mat1"],
+  ["אימונים", (t) => t.id === "mat1"],
+];
+const nightUi = () => {
+  $("nightBtn").classList.toggle("lit", G.night);
+  $("nightBtn").setAttribute("aria-pressed", G.night);
+};
+$("nightBtn").onclick = () => {
+  G.night = !G.night;
+  store.set("night", G.night);
+  nightUi();
+  pickTrack(G.track);
+};
+nightUi();
+for (const [title, of] of KINDS) {
+  const h = document.createElement("h3");
+  h.textContent = title;
+  $("trackList").append(h);
+  LISTED.filter(of).forEach(addTrack);
+}
+function addTrack(t) {
   const b = document.createElement("button"),
     c = document.createElement("canvas");
   outline(c, t);
@@ -283,17 +308,22 @@ export function roomUi() {
   }
   {
     const id = lead ? G.track : ROOM.leader()?.track || "mat1";
-    $("trackBtn").lastElementChild.textContent = trackOf(id).name.split("–").pop().trim();
+    $("trackBtn").lastElementChild.textContent =
+      (lead ? G.night : ROOM.leader()?.night) && canNight(id) ? `${shortName(id)}, בלילה` : shortName(id);
     if ($("trackBtn").dataset.id !== id) {
       $("trackBtn").dataset.id = id;
       outline($("trackBtn").firstElementChild, trackOf(id));
     }
     $("trackBtn").classList.toggle("off", !lead);
     for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id);
-    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id).catch(() => {});
+    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id, ROOM.leader()?.night).catch(() => {});
   }
   $("castBtn").classList.toggle("on", ROOM.tv > 0);
   $("friends").classList.toggle("on", n > 0);
+  $("storyBtn").style.display = n ? "none" : "";
+  $("garageBtn").querySelector("b").textContent = CAREER.money.toLocaleString("he-IL");
+  const won = Object.values(CAREER.done).reduce((s, o) => s + (o.stars & 1) + ((o.stars >> 1) & 1) + (o.stars >> 2), 0);
+  $("storyBtn").querySelector("small").textContent = won ? `${won}/45 ★` : "15 אתגרים";
   const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q),
     wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length,
     row = ([p, q]) =>
@@ -372,6 +402,8 @@ export const sheet = (id, on) => {
     $(id).onkeydown = (e) => e.stopPropagation();
   };
 $("friends").onclick = () => sheet("room", true);
+$("storyBtn").onclick = () => ui.openStory();
+$("garageBtn").onclick = () => ui.openGarage();
 $("roomX").onclick = () => sheet("room", false);
 $("castBtn").onclick = () => {
   sheet("cast", true);
@@ -405,7 +437,7 @@ $("roomShare").onclick = () =>
 if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
 export const fly = async () => {
   sheet("tracks", false);
-  await useTrack(G.track);
+  await useTrack(G.track, G.night);
   keys.clear();
   setMode("fly");
   FLY.start();

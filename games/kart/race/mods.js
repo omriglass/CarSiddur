@@ -69,6 +69,7 @@ export const LOOKS = {
       paint("choco", "שוקו", 0x5a3623),
       paint("white", "לבן", 0xf6f5f1),
       paint("black", "שחור", 0x101114),
+      { ...paint("gold", "ההגשמה", 0xe2a81e, 2000), from: 5 }, // for whoever has finished the story
     ],
   },
   f: {

@@ -6,7 +6,8 @@ import { makeCast } from "../net/cast.js";
 import { makeRoom } from "../net/mp.js";
 import { makeFilm } from "../net/film.js";
 import { $, stage, S, toStage, fmt, ui } from "./page.js";
-import { T, R, F, G, flagBy } from "./game.js";
+import { modsOf } from "./career.js";
+import { T, R, F, G, dark, flagBy } from "./game.js";
 import { keys, press } from "./input.js";
 import { makeLab } from "./lab.js";
 import { makeFly } from "./fly.js";
@@ -27,17 +28,17 @@ export const ROOM = makeRoom({
         if (tv) CAST.hello();
         else if (G.mode === "menu") CAST.menu();
       },
-      move: (i) => {
-        ui.pick(i - G.car);
-        say("הרכב הזה כבר נלקח", 1500, true);
-      },
       boss: () => CAST.hello(),
       eyes: (m) => FILM.hear(m, CAST.on),
-      begin: (m, slot) => start(false, m, slot),
+      begin: (m, slot) => {
+        G.tale = null; // whoever is in the middle of the story comes along
+        start(false, m, slot);
+      },
+      mods: () => modsOf(G.car),
       end: (list) => podium(list),
     },
   }),
-  CAST = makeCast({ G, ROOM, film: () => FILM.size });
+  CAST = makeCast({ G, ROOM, film: () => FILM.size, mods: () => modsOf(G.car), dark: () => dark });
 export const FILM = makeFilm({
   G,
   T,

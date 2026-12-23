@@ -40,7 +40,29 @@ for (const what of ["pointerup", "pointercancel"])
     finger.id = null;
     POD.drag(null);
   });
+/** The podium by night: three lamps on stands, and a warm one behind. */
+function podiumLight() {
+  const at = land?.stand;
+  if (!at || !land.light) return;
+  const y = (at.y || 0) + (T.high ? 0 : R.groundAt(at.x, at.z));
+  const lamp = (x, h, z, r, c) => ({
+    x: at.x + x * Math.cos(at.th) + z * Math.sin(at.th),
+    y: y + h,
+    z: at.z - x * Math.sin(at.th) + z * Math.cos(at.th),
+    r,
+    c,
+  });
+  const lamps = [
+    lamp(-7, 5.5, 7, 22, [2.6, 2.4, 2.1]),
+    lamp(7, 5.5, 7, 22, [2.6, 2.4, 2.1]),
+    lamp(0, 4, 9, 18, [1.7, 1.6, 1.5]),
+    lamp(0, 5, -4, 13, [2.2, 1.4, 0.6]),
+  ];
+  land.light({ x: at.x, z: at.z, th: at.th }, y, 0, R.day[0] < 0.5 || T.def.night ? lamps : []);
+  R.head = null;
+}
 function drawPodium(dt, aside) {
+  podiumLight();
   for (const n of POD.draw(dt)) {
     A.sfx.land();
     if (n === 0) A.sfx.fanfare();
@@ -52,7 +74,7 @@ function drawPodium(dt, aside) {
       q = POD.list[n];
     el.style.display = at ? "block" : "none";
     if (!at) return;
-    el.className = q.spec === G.me.spec ? "mine" : "hurt";
+    el.className = q.mine ? "mine" : "hurt";
     el.textContent = nameOf(q);
     el.style.opacity = 1;
     el.style.transform = `translate(${(at[0] * S.w).toFixed(1)}px,${(at[1] * S.h).toFixed(1)}px) translate(-50%,-100%)`;
@@ -454,6 +476,7 @@ export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, l
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
 export const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) },
   n8 = CARS.length;
+const DAYLIGHT = { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) }; // the yard, also when a night road is loaded
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
@@ -474,13 +497,13 @@ function drawPicker(dt) {
       yaw: SHOW.yaw[i],
       s: SIZE,
       color: spec.color,
-      mods: modsOf(i),
+      mods: on && G.guest ? G.guest : modsOf(i), // on a TV: as the phone has it
       flag: on ? G.flag : null,
       t: G.t,
       wind: 0.25,
     });
   });
-  R.begin({ pos: [0, 2.3, 11.5], target: [0, 0.75, 0], fov: 0.37 }, env);
+  R.begin({ pos: [0, 2.3, 11.5], target: [0, 0.75, 0], fov: 0.37 }, { ...env, ...DAYLIGHT });
   if (R.fx >= 3) {
     R.mirror(true);
     world.yardTall();
@@ -498,6 +521,10 @@ function drawPicker(dt) {
 export function draw(dt, cam = G.tv) {
   R.time = G.t;
   R.rush = 0;
+  // broad daylight, until the place that is drawn says otherwise
+  R.day = [1, 1, 1];
+  R.head = null;
+  R.lampCount = 0;
   R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.4 : 1 - 0.8 * (G.cam.view || 0)) : 0; // from the glass one is to see far
   R.focus = 0.36;
   env.land = false;
@@ -511,6 +538,7 @@ export function draw(dt, cam = G.tv) {
     return;
   }
   if (G.mode === "garage") return ui.drawGarage(dt);
+  if (G.mode === "story") return ui.drawStory(dt);
   if (G.mode === "podium") {
     drawPodium(dt, cam !== G.tv);
     return;
@@ -520,7 +548,14 @@ export function draw(dt, cam = G.tv) {
     const w = land || world;
     R.cold = 0;
     R.hole = null;
-    R.begin(FLY.camera(dt), { ...env, far: T.high ? 5000 : 820 });
+    const film = FLY.camera(dt);
+    w.light?.(
+      { x: film.pos[0], z: film.pos[2], th: 0 },
+      T.high ? film.pos[1] : 0,
+      T.high ? Math.max(0, Math.min(1, -film.pos[1] / 8)) : 0,
+    );
+    R.head = null;
+    R.begin(film, { ...env, far: T.high ? 5000 : 820 });
     if (R.fx >= 3) {
       R.mirror(true);
       w.drawTall(true);

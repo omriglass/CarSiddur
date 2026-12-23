@@ -2606,7 +2606,7 @@ export function buildLand(R, T, photos, shared) {
     /** The light of a night road, before a picture is begun: moonlight, the lamps near by, what the cars throw before them. */
     light: T.def.night
       ? (me, y, deep, more = []) => {
-          R.day = [0.035, 0.17, 0.3];
+          R.day = [0.04, 0.215, 0.34];
           const n = [Math.sin(me.th), Math.cos(me.th)];
           R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);
           R.head = [
@@ -2616,7 +2616,7 @@ export function buildLand(R, T, photos, shared) {
             n[0] * 0.996,
             -0.075,
             n[1] * 0.996,
-            3.4,
+            4.1,
           ];
         }
       : null,

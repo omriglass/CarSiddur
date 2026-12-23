@@ -10,7 +10,7 @@ import { G, R, env, models } from "./game.js";
 import { CAREER, has, modsOf, nextPrice, optionOf, tone, tune, wear } from "./career.js";
 import { setMode } from "./rounds.js";
 
-const SHOP = makeWorkshop(R);
+export const SHOP = makeWorkshop(R);
 /** The tabs, in the order one builds a car: first what makes it fast, then paint, body, light. */
 const TABS = ["engine", "p", "f", "d", "s", "b", "r", "k", "w", "n", "t", "l", "x", "o"];
 /** From where each is best seen: [spot of the car, degrees from the nose to its left, metres away, how high]. */
@@ -117,7 +117,7 @@ function paintList() {
         .map((o) => {
           const locked = (o.from || 0) > CAREER.chapter && !has(id, Z.tab, o.id);
           const mine = has(id, Z.tab, o.id);
-          return `<button data-look="${o.id}" class="look ${o.id === at ? "sel" : ""} ${locked ? "locked" : ""}">${swatch(o)}<b>${o.he}</b><small>${locked ? `נפתח בפרק ${o.from + 1}` : mine ? ((worn()[Z.tab] || "") === o.id ? "מורכב" : "שלך") : `${shekel(o.price)} ₪`}</small></button>`;
+          return `<button data-look="${o.id}" class="look ${o.id === at ? "sel" : ""} ${locked ? "locked" : ""}">${swatch(o)}<b>${o.he}</b><small>${locked ? (o.from > 4 ? "בסוף הסיפור" : `נפתח בפרק ${o.from + 1}`) : mine ? ((worn()[Z.tab] || "") === o.id ? "מורכב" : "שלך") : `${shekel(o.price)} ₪`}</small></button>`;
         })
         .join("") +
       (Z.tab === "d" && at
@@ -145,7 +145,7 @@ function paintAct() {
     const o = optionOf(Z.tab, at);
     if ((worn()[Z.tab] || "") === at) [text, note] = ["מורכב", o.he];
     else if ((o.from || 0) > CAREER.chapter && !has(id, Z.tab, at))
-      [text, note] = ["נעול", `נפתח בפרק ${o.from + 1} של הסיפור`];
+      [text, note] = ["נעול", o.from > 4 ? "מחכה בסוף הסיפור" : `נפתח בפרק ${o.from + 1} של הסיפור`];
     else if (has(id, Z.tab, at)) [text, off, note] = [at ? "להרכיב" : "להוריד", false, o.he];
     else {
       off = o.price > CAREER.money;

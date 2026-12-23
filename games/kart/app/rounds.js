@@ -6,7 +6,9 @@ import { tidy } from "../net/mp.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, stage, clamp, lerp, store, fmt, ui } from "./page.js";
-import { F, T, trackId, G, useTrack, flagBy } from "./game.js";
+import { F, T, trackId, dark, G, canNight, useTrack, flagBy } from "./game.js";
+import { LEVEL_PAY, earn, modsOf, prize } from "./career.js";
+import { dressUp } from "../race/mods.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
 import { clearMarks, after } from "./particles.js";
 import { press, readInput, releaseAll, steering, wakeTilt } from "./input.js";
@@ -49,6 +51,7 @@ export function setMode(m) {
             ? "race end podium"
             : "menu") +
     (G.solo ? " solo" : "") +
+    (G.tale ? " tale" : "") +
     (LESSON.on ? " lessonOn" : "");
   if (m !== "race") {
     G.shown = {};
@@ -57,31 +60,35 @@ export function setMode(m) {
     releaseAll();
   }
 }
-/** m = a race with friends: the same cars, places and chance on every phone */
+/** m = a race whose grid is given: with friends (the same cars, places and chance on every phone), or a challenge of the story (G.tale). slot = my place on it. */
 export function start(solo = false, m = null, slot = 0) {
+  if (!m) G.tale = null;
   const want = m ? m.track || "mat1" : G.track;
-  if (want !== trackId && !LAB.on) {
+  const night = !!(m ? m.night : G.night) && canNight(want);
+  if ((want !== trackId || night !== dark) && !LAB.on) {
     say("טוען את המסלול…", 1e5, true);
-    return void useTrack(want)
+    return void useTrack(want, night)
       .catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true))
       .then(() => {
-        if (want === trackId && (!m || (ROOM.race && !ROOM.race.out))) {
+        if (want === trackId && (!m || G.tale || (ROOM.race && !ROOM.race.out))) {
           say("", 0);
           start(solo, m, slot);
-          ROOM.begun();
+          if (!G.tale) ROOM.begun();
         }
       });
   }
-  for (const id of ["room", "cast", "tracks", "help", "steer", "welcome"]) $(id).classList.remove("open");
+  for (const id of ["room", "cast", "tracks", "rivals", "help", "steer", "welcome", "talk", "prize"])
+    $(id).classList.remove("open");
   G.solo = solo;
-  G.net = !!m;
+  G.net = !!m && !G.tale;
   G.race = m
     ? Object.assign(
         newRace(T, {
           grid: m.grid,
           slot,
-          people: m.grid.flatMap((k, i) => (m.owner[i] ? [i] : [])),
+          people: m.people || m.grid.flatMap((k, i) => (m.owner[i] ? [i] : [])),
           mods: m.mods || [],
+          rivals: m.rivals,
           seed: m.seed,
           level: m.level,
         }),
@@ -93,6 +100,14 @@ export function start(solo = false, m = null, slot = 0) {
           ? { me: G.car, grid: [G.car], solo: true }
           : { me: G.car, seed: Date.now() % 1e9, level: G.level, bots: Math.max(1, G.bots) },
       );
+  // alone: my car as it stands in the garage, the others more dressed up the harder they are
+  if (!m) {
+    const how = { easy: 0.1, mid: 0.2, hard: 0.35, wild: 0.6 }[G.level];
+    G.race.cars.forEach((c, i) => {
+      if (i === G.race.me) c.mods = modsOf(G.car);
+      else if (!LAB.on) c.mods = dressUp(G.race.seed + i * 31, how);
+    });
+  }
   G.race.auto = G.auto;
   G.me = G.race.cars[G.race.me];
   G.race.cars.forEach((c, i) => (c.flag = m ? flagBy(m.flags[i]) : c === G.me ? G.flag : flagBy(c.spec.flag)));
@@ -177,8 +192,18 @@ export function podium(list) {
     : R0.cars.slice().sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9) || b.prog - a.prog);
   $("eP").innerHTML =
     `<span class="table">${L.map((q, i) => `<span class="${q === me ? "me" : ""}"><b>${i + 1}</b><em>${nameOf(q)}</em><bdi dir="ltr">${q.doneAt ? fmt(q.doneAt) : ""}</bdi></span>`).join("")}</span>`;
+  if (G.tale) ui.taleEnd(L);
+  else if (!LAB.on && !G.auto) {
+    const won = prize(L.indexOf(me) + 1, L.length, T.run * (T.open ? 1 : T.laps), LEVEL_PAY[R0.level || G.level]);
+    earn(won);
+    $("eP").innerHTML += `<span class="won">הרווחת ${won.toLocaleString("he-IL")} ₪ למוסך</span>`;
+  }
   POD.start(
-    L.slice(0, 3).map((q) => ({ spec: q.spec, flag: q.flag, nick: q.nick, dmg: G.vis[R0.cars.indexOf(q)]?.dmg })),
+    L.slice(0, 3).map((q) => {
+      const i = R0.cars.indexOf(q);
+      return { i, mine: q === me, spec: q.spec, flag: q.flag, nick: q.nick, mods: q.mods, dmg: G.vis[i]?.dmg };
+    }),
+    G.tale ? 3.1 : undefined,
   );
   CAST.podium(POD.list);
   say("", 0);
@@ -217,6 +242,7 @@ export function step() {
   ev.forEach(FILM.event);
   after();
   lesson(ev);
+  if (G.tale) ui.taleStep(ev);
   CAST.step(ev);
   if (G.net) ROOM.after(ev);
 }

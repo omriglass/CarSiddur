@@ -90,6 +90,7 @@ export const G = {
   solo: false,
   level: store.get("level", "mid"),
   track: LISTED.some((t) => t.id === store.get("track", "harish")) ? store.get("track", "harish") : "mat1",
+  night: store.get("night", false),
   nick: tidy(store.get("nick", "")),
   bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1),
   ready: false,
@@ -111,10 +112,12 @@ export const G = {
 };
 /** Make a track the one that is driven. A real road is loaded and its world built, which takes a moment; one at a time is kept. */
 let loading = null;
+/** Which roads can be driven in the dark by choice; the toy tracks have their own hour. */
+export const canNight = (id) => id !== "mat1" && !TRACKS[id]?.toy;
 /** night = the same road in the dark (the story): lamps and headlights are all there is. */
 export async function useTrack(id, night = false) {
   if (!LISTED.some((t) => t.id === id)) id = "mat1";
-  if (id === "mat1" || TRACKS[id]?.toy) night = false;
+  night = !!night && canNight(id);
   while (loading) await loading;
   if (id === trackId && night === dark) return;
   let done;

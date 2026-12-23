@@ -4,6 +4,7 @@ import { newRace } from "../race/race.js";
 import { connect } from "./net.js";
 import { drawQr } from "./qr.js";
 import { CARS } from "../race/sim.js";
+import { clean } from "../race/mods.js";
 import { makeDirector, showTable, callIt } from "./director.js";
 const TICK = 1 / 20,
   SOFT = ["hop", "hit", "leap", "toss", "mud", "shield", "safe", "slowmo", "skyway", "st"];
@@ -77,6 +78,7 @@ export function makeTv({
       SHOW.to += ((((m.car - G.car + CARS.length / 2) % CARS.length) + CARS.length) % CARS.length) - CARS.length / 2;
       G.car = m.car;
       G.flag = flagBy(m.flag);
+      G.guest = m.mods && clean(m.mods);
       if (V.mode !== "menu") {
         SHOW.at = SHOW.to = m.car;
         mode("menu");
@@ -90,7 +92,7 @@ export function makeTv({
       queue.length = 0;
       base = null;
       const n = (V.turn = (V.turn || 0) + 1);
-      useTrack(m.track || "mat1").then(() => {
+      useTrack(m.track || "mat1", !!m.night).then(() => {
         if (n === V.turn) begin(m);
       });
     } else if (m.k === "count") {
@@ -103,8 +105,13 @@ export function makeTv({
       queue.length = 0;
       POD.start(
         m.list.map((q) => {
-          const i = base ? base.cars.findIndex((c) => c.spec.id === q.id) : -1;
-          return { spec: CARS.find((c) => c.id === q.id), flag: flagBy(q.flag), nick: q.nick, dmg: G.vis?.[i]?.dmg };
+          return {
+            spec: CARS.find((c) => c.id === q.id),
+            flag: flagBy(q.flag),
+            nick: q.nick,
+            mods: q.mods && clean(q.mods),
+            dmg: base ? G.vis?.[q.i]?.dmg : undefined,
+          };
         }),
       );
       say("", 0);
@@ -120,7 +127,15 @@ export function makeTv({
   }
   function begin(m) {
     G.car = m.car;
-    base = newRace(T, { me: m.car, grid: m.grid, solo: m.solo, seed: m.seed });
+    base = newRace(T, {
+      me: m.car,
+      slot: m.slot ?? -1,
+      people: m.people,
+      mods: m.mods || [],
+      grid: m.grid,
+      solo: m.solo,
+      seed: m.seed,
+    });
     base.cars.forEach((c, i) => {
       c.flag = flagBy(m.flags[i]);
       c.nick = m.names[i];

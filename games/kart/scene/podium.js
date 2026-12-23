@@ -40,8 +40,9 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
   // the camera round the podium: where it stands (radians), how far a finger has raised it, how fast it still turns, how long nobody has touched it
   const eye = { a: 0, up: 0, spin: 0, rest: 99, held: false, good: 0, far: 17 };
   return Object.assign(S, {
-    /** list: [{ spec, flag }] by place. */
-    start(list) {
+    /** list: [{ spec, flag }] by place. aside = how far left of the middle the cars stand, to leave room for words. */
+    start(list, aside = 2.4) {
+      S.aside = aside;
       S.t = 0;
       S.list = list;
       S.landed = 0;
@@ -99,6 +100,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
           color: q.spec.color,
           flag: q.flag,
           dmg: q.dmg,
+          mods: q.mods,
           t: G.t + n,
           wind: 0.4,
           show: u > -0.8,
@@ -139,7 +141,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
             rise + (scene ? 2.5 : 2.1) + (w?.round ? 1.6 : 0) + (1 - ease) * 4,
             (Math.min(w?.round ? 17 : 15.5, eye.far) + (1 - ease) * 7) * near,
           ]),
-          target: seen([2.4, (scene ? 2.2 : 1.75) + (w?.round ? 0.5 : 0), 0]),
+          target: seen([S.aside, (scene ? 2.2 : 1.75) + (w?.round ? 0.5 : 0), 0]),
           fov: w?.round ? 0.6 : 0.52,
         },
         env,

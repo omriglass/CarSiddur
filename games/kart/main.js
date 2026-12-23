@@ -17,6 +17,7 @@ import "./app/tuning.js";
 import { frame } from "./app/loop.js";
 import { bench, benching } from "./app/bench.js";
 import "./app/garage.js";
+import "./app/story.js";
 import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
 if (Q.has("tv"))

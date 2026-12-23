@@ -45,7 +45,7 @@ export const CAR_KEYS = [
   THINGS = ["hazards", "shots", "waves", "marks", "minis", "portals"],
   EVERY = 3;
 const DASHCAST = { app: "84912283", ns: "urn:x-cast:com.madmod.dashcast" };
-export function makeCast({ G, ROOM, film }) {
+export function makeCast({ G, ROOM, film, mods, dark }) {
   let ev = [],
     n = 0;
   const C = {
@@ -67,7 +67,10 @@ export function makeCast({ G, ROOM, film }) {
   const head = () => ({
     k: "race",
     seed: G.race.seed,
-    track: G.track,
+    track: ROOM.race?.setup.track || (G.tale ? G.tale.q.track : G.track),
+    night: dark(),
+    slot: G.race.me,
+    mods: G.race.cars.map((c) => c.mods),
     grid: G.race.cars.map((c) => c.k),
     car: G.car,
     solo: G.solo,
@@ -100,6 +103,7 @@ export function makeCast({ G, ROOM, film }) {
       k: "menu",
       car: G.car,
       flag: G.flag.id,
+      mods: mods(),
       all: ROOM.phones
         .map((p) => ROOM.players.get(p))
         .filter(Boolean)
@@ -123,7 +127,10 @@ export function makeCast({ G, ROOM, film }) {
     if (++n % EVERY === 0) send(state());
   };
   C.podium = (list) => {
-    C.last = { k: "podium", list: list.map((q) => ({ id: q.spec.id, flag: q.flag.id, nick: q.nick })) };
+    C.last = {
+      k: "podium",
+      list: list.map((q) => ({ i: q.i, id: q.spec.id, flag: q.flag.id, nick: q.nick, mods: q.mods })),
+    };
     if (C.on) send(C.last);
   };
   /** The address that is typed into a TV's own browser. */

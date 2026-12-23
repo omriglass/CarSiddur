@@ -11,7 +11,9 @@
   display: block;
 }
 .garage #menu,
-.story #menu {
+.story #menu,
+.garage #tags,
+.story #tags {
   display: none;
 }
 .gTop {
@@ -237,4 +239,515 @@
   box-shadow: var(--bevel);
   color: #c9d0d4;
   text-shadow: none;
+}
+/* ---- the story: the map ---- */
+.story #story {
+  display: block;
+  background: linear-gradient(#07090bd0, #07090b40 38%, #07090bc0);
+}
+#story h2 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 900;
+  font-style: italic;
+  text-shadow: 0 2px 8px #000;
+}
+#story .way {
+  position: absolute;
+  inset: 58px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  overflow: hidden;
+  touch-action: none;
+  padding: 0 max(22px, var(--sr)) 12px max(22px, var(--sl));
+}
+.way section {
+  flex: none;
+}
+.way .far {
+  opacity: 0.55;
+}
+.way h3 {
+  margin: 0 0 9px;
+  font-size: 21px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-shadow: 0 2px 6px #000;
+}
+.way h3 i {
+  font-style: normal;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--lit);
+  color: #1c1204;
+  font-size: 16px;
+  text-shadow: none;
+}
+.way h3 small {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.way section > div {
+  display: flex;
+  gap: 11px;
+}
+.way button {
+  width: 142px;
+  height: 208px;
+  border: 2px solid #3a444c;
+  border-radius: 16px;
+  background: linear-gradient(#232b31f0, #0d1114f0);
+  box-shadow:
+    var(--bevel),
+    0 8px 18px #000a;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.way .pic {
+  position: relative;
+  width: 100%;
+  height: 106px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: end center;
+  background: radial-gradient(circle at 50% 30%, #fff5, #0000 70%), var(--c);
+}
+.way .pic svg {
+  display: block;
+}
+.way .pic u {
+  position: absolute;
+  left: 2px;
+  bottom: 0;
+}
+.way b {
+  font-size: 17px;
+  line-height: 1.2;
+  margin-top: 4px;
+}
+.way button small {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.8;
+  min-height: 15px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.way .now {
+  border-color: var(--amber);
+  animation: call 1.4s infinite alternate;
+}
+@keyframes call {
+  from {
+    box-shadow: 0 0 6px #ff9d1c50;
+  }
+  to {
+    box-shadow: 0 0 24px #ff9d1cc0;
+  }
+}
+.way .locked {
+  opacity: 0.85;
+}
+.way .locked .pic {
+  background: #46525b;
+}
+.way .locked svg {
+  filter: brightness(0) opacity(0.6);
+}
+.way .locked .stars {
+  visibility: hidden;
+}
+.moon {
+  width: 13px;
+  height: 13px;
+  fill: #b9d0ff;
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+}
+.stars {
+  display: flex;
+  gap: 3px;
+  margin-top: auto;
+}
+.stars i,
+#talk li i,
+#prize li i {
+  width: 24px;
+  height: 24px;
+  fill: #0a0d0f;
+  stroke: #6a757d;
+  stroke-width: 1.6;
+}
+.stars .on,
+#talk .on i,
+#prize .on i {
+  fill: #ffc23a;
+  stroke: #ffe9ae;
+  filter: drop-shadow(0 0 5px #ff9d1cb0);
+}
+/* ---- somebody speaks ---- */
+.story #story:has(~ #talk.open) {
+  visibility: hidden;
+}
+.story #talk.open {
+  display: block;
+  background: linear-gradient(#07090b66, #07090b00 35%, #07090bd0 78%);
+}
+#talk .who {
+  position: absolute;
+  right: max(6px, var(--sr));
+  bottom: 74px;
+  filter: drop-shadow(0 10px 18px #000b);
+}
+#talk .who.in {
+  animation: pop 0.38s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes pop {
+  from {
+    transform: translate(60px, 30px) scale(0.7);
+    opacity: 0;
+  }
+}
+#talk .says {
+  position: absolute;
+  bottom: 12px;
+  right: max(14px, var(--sr));
+  left: max(14px, var(--sl));
+  min-height: 108px;
+  background: var(--pane);
+  border-radius: 16px;
+  box-shadow:
+    var(--bevel),
+    0 0 0 1px #ffffff30;
+  padding: 10px 20px 12px;
+}
+#talk .says h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffd48a;
+}
+#talk .says h3 small {
+  margin-inline-start: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #c4ccd1;
+}
+#talk .says p {
+  margin: 3px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#talk .says span {
+  position: absolute;
+  left: 16px;
+  bottom: 7px;
+  color: var(--amber);
+  font-size: 24px;
+  animation: call2 0.6s infinite alternate;
+}
+@keyframes call2 {
+  to {
+    transform: translateX(-5px);
+  }
+}
+#talk .skip {
+  position: absolute;
+  top: 12px;
+  left: max(14px, var(--sl));
+}
+/* ---- the deal, and what came of it ---- */
+#talk .who.still {
+  bottom: 0;
+}
+#talk .deal,
+#prize > div {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--pane);
+  border-radius: 16px;
+  box-shadow:
+    var(--bevel),
+    0 0 0 1px #ffffff30,
+    0 18px 44px #000c;
+  padding: 14px 20px;
+}
+#talk .deal {
+  left: max(18px, var(--sl));
+  width: min(440px, 52%);
+}
+#talk h3 em {
+  font-style: normal;
+  color: var(--amber);
+  font-size: 0.75em;
+}
+#talk .deal h3 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+}
+#talk .deal > small,
+#prize > div > small {
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+#talk ul,
+#prize ul {
+  list-style: none;
+  margin: 9px 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 600;
+}
+#talk li,
+#prize li {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+#talk li i,
+#prize li i {
+  flex: none;
+}
+.pays {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+}
+.gift {
+  background: #1f7d4ad9;
+  border-radius: 9px;
+  padding: 5px 11px;
+  font-size: 14px;
+}
+#talk .deal .row,
+#prize .row {
+  justify-content: flex-start;
+  gap: 8px;
+}
+#talk .deal .go,
+#prize .go {
+  flex: 1;
+}
+#prize.open {
+  display: block;
+}
+#prize > div {
+  right: max(14px, var(--sr));
+  width: 322px;
+  padding: 11px 16px;
+  animation: slide 0.4s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes slide {
+  from {
+    transform: translate(120%, -50%);
+  }
+}
+#prize .say {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: -4px -6px 2px 0;
+}
+#prize .say svg {
+  flex: none;
+  width: 74px;
+  height: 74px;
+}
+#prize .say p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+#prize h2 {
+  display: inline;
+  margin: 0;
+  margin-inline-end: 9px;
+  font-size: 25px;
+  font-weight: 900;
+  font-style: italic;
+}
+#prize ul {
+  font-size: 14.5px;
+  gap: 3px;
+  margin: 5px 0 7px;
+}
+#prize li {
+  opacity: 0.6;
+}
+#prize .on {
+  opacity: 1;
+}
+#prize .on i {
+  animation: win 0.5s var(--d) backwards cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes win {
+  from {
+    transform: scale(3) rotate(-120deg);
+    opacity: 0;
+  }
+}
+#prize .news {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffe0a6;
+}
+#prize .alt {
+  padding-inline: 12px;
+}
+.tale #end {
+  display: none !important;
+}
+.theEnd {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  background: radial-gradient(#07090b66, #07090be0);
+}
+.theEnd h1 {
+  margin: 0;
+  font-size: 74px;
+  font-weight: 900;
+  font-style: italic;
+  background: linear-gradient(#fff3c0, #ffb534 45%, #9a5a08 52%, #ffe7a6 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 #000a) drop-shadow(0 0 26px #ff9d1c90);
+}
+.theEnd p {
+  margin: 4px 0;
+  font-size: 20px;
+  max-width: 620px;
+}
+.theEnd small {
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+/* ---- on the road ---- */
+#goal,
+#taunt {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.tale:not(.podium) #goal {
+  display: flex;
+  gap: 6px;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#goal span {
+  background: #0b0f12c4;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 14px;
+  border-bottom: 2px solid #48d76b;
+}
+#goal .bad {
+  border-color: #ff5a3c;
+}
+.tale.race #taunt.on {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  top: 128px;
+  right: max(14px, var(--sr));
+  max-width: 300px;
+  animation: slide2 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+@keyframes slide2 {
+  from {
+    transform: translateX(120%);
+  }
+}
+#taunt svg {
+  flex: none;
+  filter: drop-shadow(0 3px 6px #000a);
+}
+#taunt p {
+  margin: 0;
+  background: #f6f3ea;
+  color: #1a1d20;
+  border-radius: 14px;
+  padding: 6px 13px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 4px 12px #0008;
+}
+.won {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffd48a;
+}
+/* ---- in the menu ---- */
+#modes {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 8px;
+}
+#modes button {
+  display: grid;
+  justify-items: center;
+  font-size: 17px;
+  line-height: 1.15;
+  padding: 6px 16px 7px;
+  white-space: nowrap;
+}
+#modes small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffd48a;
+}
+#storyBtn {
+  box-shadow:
+    0 0 0 2px var(--amber),
+    0 0 16px #ff9d1c70 !important;
+}
+#nightBtn.lit {
+  background: linear-gradient(#c9dcff, #6d92e8 45%, #2b4aa8);
+  color: #0a1330;
+  text-shadow: none;
+}
+#trackList h3 {
+  grid-column: 1 / -1;
+  margin: 2px 0 -4px;
+  font-size: 15px;
+  color: #ffd48a;
+}
+
+#tracks .state {
+  font-size: 11px;
+  opacity: 0.7;
 }

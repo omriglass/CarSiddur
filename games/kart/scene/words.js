@@ -25,7 +25,7 @@ const BOARDS = {
 };
 export function boardLines(race, me, q) {
   const cars = race.rank?.map((i) => race.cars[i]) || race.cars;
-  const place = cars.indexOf(cars.find((c) => c.spec === me.spec));
+  const place = cars.indexOf(race.cars[me.i0] || me);
   const { leader } = race;
   const v = {
     leader: nameOf(leader),

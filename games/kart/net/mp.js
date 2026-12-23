@@ -1,9 +1,10 @@
 // A room from a phone's point of view: who is here and with which car, who leads, one clock for all, and the messages of a race.
-// Up to eight phones, one for each car; the phone with the lowest number leads: it starts the race and drives the computer's cars.
+// Up to eight phones, each with the car of its choice as it stands in its garage (two may bring the same); the phone with the lowest number leads: it starts the race and drives the computer's cars.
 // The rules of a shared race are in sync.js, the pictures in main.js.
 import { connect } from "./net.js";
 import { claim, state, news, hear, see, fade } from "../race/sync.js";
 import { DT } from "../race/sim.js";
+import { clean, dressUp } from "../race/mods.js";
 /** A nickname as it may be shown: short, one line. */
 export const tidy = (t) =>
   String(t ?? "")
@@ -27,13 +28,6 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.friends = () => M.others() > 0;
   M.lead = () => M.phones[0] === M.me;
   M.leader = () => M.players.get(M.phones[0]);
-  /** Cars that somebody else has taken. */
-  M.taken = (i) => M.phones.some((p) => p !== M.me && M.players.get(p)?.car === i);
-  M.free = (from, d) => {
-    let i = from;
-    for (let k = 0; k < CARS.length && M.taken(i); k++) i = (i + d + CARS.length) % CARS.length;
-    return i;
-  };
   /** What the others see of me. bots: how many computer drivers the leader wants. */
   const mine = () => ({
     car: G.car,
@@ -42,6 +36,8 @@ export function makeRoom({ G, CARS, F, hooks }) {
     ready: !!G.ready,
     bots: G.bots,
     track: G.track,
+    night: !!G.night,
+    mods: hooks.mods(),
     out: !!M.race?.out,
   });
   M.bots = () => Math.min(M.leader()?.bots ?? G.bots, CARS.length - Math.max(1, M.phones.length));
@@ -130,9 +126,10 @@ export function makeRoom({ G, CARS, F, hooks }) {
         ready: !!m.ready,
         bots: +m.bots || 0,
         track: String(m.track || "mat1"),
+        night: !!m.night,
+        mods: clean(m.mods),
         out: !!m.out,
       });
-      if (m.car === G.car && m.id < M.me && !M.race && G.mode !== "race") hooks.move(M.free(G.car, 1));
       owners();
       return hooks.changed();
     }
@@ -190,24 +187,33 @@ export function makeRoom({ G, CARS, F, hooks }) {
   M.start = () => {
     if (!M.lead() || M.race) return;
     const list = M.phones.filter((p) => M.players.has(p)),
-      cars = CARS.map((_, i) => i).sort(() => Math.random() - 0.5),
-      ours = cars.filter((k) => list.some((p) => M.players.get(p).car === k)),
-      rest = cars.filter((k) => !ours.includes(k)).slice(0, M.bots()),
-      grid = []; // people start in the middle, as alone
-    const before = Math.floor(rest.length * 0.7);
-    grid.push(...rest.slice(0, before), ...ours, ...rest.slice(before));
-    const owner = grid.map((k) => list.find((p) => M.players.get(p).car === k) || 0),
-      flags = grid.map((k, i) => (owner[i] ? M.players.get(owner[i]).flag : CARS[k].flag)),
-      names = grid.map((k, i) => (owner[i] ? M.players.get(owner[i]).nick : ""));
+      seed = Date.now() % 1e9,
+      shuffle = (L) => L.sort(() => Math.random() - 0.5),
+      taken = list.map((p) => M.players.get(p).car);
+    // the computer takes the cars that nobody drives; when friends share a car, there are more of those than needed
+    const bots = shuffle(CARS.map((_, i) => i).filter((k) => !taken.includes(k))).slice(0, M.bots());
+    const how = { easy: 0.1, mid: 0.2, hard: 0.35, wild: 0.6 }[G.level];
+    const rest = bots.map((car, i) => ({
+      owner: 0,
+      car,
+      flag: CARS[car].flag,
+      nick: "",
+      mods: dressUp(seed + i * 31, how),
+    }));
+    const ours = shuffle(list.map((p) => ({ owner: p, ...M.players.get(p) })));
+    const before = Math.floor(rest.length * 0.7); // people start in the middle, as alone
+    const all8 = [...rest.slice(0, before), ...ours, ...rest.slice(before)];
     const m = {
       k: "go",
-      seed: Date.now() % 1e9,
+      seed,
       level: G.level,
       track: G.track,
-      grid,
-      owner,
-      flags,
-      names,
+      night: !!G.night,
+      grid: all8.map((q) => q.car),
+      owner: all8.map((q) => q.owner),
+      flags: all8.map((q) => q.flag),
+      names: all8.map((q) => q.nick),
+      mods: all8.map((q) => q.mods),
       at: now() + (G.track === "mat1" ? 4300 : 6000),
     };
     all(m);

@@ -365,6 +365,21 @@ export const sfx = {
     play("swish", 0.4);
     rush(900, 2400, 0.22, 0.6);
   },
+  /** Somebody talks: a short hum, high or low. */
+  voice: (f) => {
+    if (!ac) return;
+    const t = ac.currentTime;
+    const o = node("Oscillator", { frequency: f, type: "triangle" });
+    const g = node("Gain", { gain: 0 });
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.13, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.085);
+    o.frequency.linearRampToValueAtTime(f * 0.86, t + 0.085);
+    o.connect(g);
+    g.connect(out);
+    o.start(t);
+    o.stop(t + 0.1);
+  },
   no: () => {
     play("click", 0.5, 0.7);
     bell(196, 0.18, 0.16);
