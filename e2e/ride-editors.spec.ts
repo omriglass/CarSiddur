@@ -74,6 +74,48 @@ test("a named editor sees and removes the owner's request; the owner is told (RE
   }
 });
 
+// REQ item 295 (production 2026-12-23): being named on the request beats every display option — an editor who rides along
+// sees it at once, as their own trip.
+const NAMED_WEEK = "2041-02-10";
+
+test("an editor named on the owner's request sees it with every option off (REQ item 295)", { tag: ["@my-week"] }, async ({ browser }) => {
+  const service = serviceRoleClient();
+  const reset = async () => {
+    await service.from("ride_editors").delete().eq("owner_id", PROFILE_IDS.member1);
+    await service.from("notifications").delete().eq("recipient_id", PROFILE_IDS.member2).eq("event", "companion_added");
+    await removeWeek(service, NAMED_WEEK);
+  };
+  await reset();
+  const { error: weekError } = await service.from("weeks").insert({
+    department_id: NEVO_DEPARTMENT_ID, week_start: NAMED_WEEK, phase: "open",
+    open_at: "2000-01-01T00:00:00Z", close_at: "2090-01-01T00:00:00Z", publish_at: "2090-01-02T00:00:00Z",
+  });
+  if (weekError) throw weekError;
+  const { error: editorError } = await service.from("ride_editors").insert({ department_id: NEVO_DEPARTMENT_ID, owner_id: PROFILE_IDS.member1, editor_id: PROFILE_IDS.member2 });
+  if (editorError) throw editorError;
+  let close: (() => Promise<void>) | undefined;
+  try {
+    const base = { week: NAMED_WEEK, requester: PROFILE_IDS.member1, depart: "09:00", return: "13:00", destinationId: PLACES.haifa.id };
+    const named = await insertRequest(service, dayOfWeek(NAMED_WEEK, 2), base);
+    const notNamed = await insertRequest(service, dayOfWeek(NAMED_WEEK, 3), base);
+    const { error: seatsError } = await service.from("requests").update({ adults: 2 }).eq("id", named);
+    if (seatsError) throw seatsError;
+    const { error: companionError } = await service.from("request_companions").insert({ request_id: named, profile_id: PROFILE_IDS.member2 });
+    if (companionError) throw companionError;
+
+    const { page, context } = await newSignedInPage(browser, SEEDED_USERS.member2);
+    close = () => context.close();
+    await page.goto(paths.my());
+    const row = page.locator(`[data-request-id="${named}"]`);
+    await expect(row.getByTestId("request-companion-line")).toHaveText(tv("request.companionAddedBy", { name: SEEDED_USERS.member1.fullName }));
+    await expect(row.getByTestId("request-editor-line")).toHaveCount(0);
+    await expect(page.locator(`[data-request-id="${notNamed}"]`)).toHaveCount(0);
+  } finally {
+    await close?.().catch(() => undefined);
+    await reset();
+  }
+});
+
 // The same on the siddur: the owner's published ride offers the editor "עריכת הבקשה של X" and "בטל נסיעה" (as the owner's).
 const PUBLISHED_WEEK = "2041-02-03";
 

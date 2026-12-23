@@ -32,7 +32,7 @@ import { useCars, useMaintenanceBlocks, useMyTemporaryCars, useRideTypes } from 
 import { AddRideFab } from "@/features/requests/components/AddRideFab";
 import { RequestDeadlineNote } from "@/features/requests/components/RequestDeadlineNote";
 import { CarNowButton } from "@/features/requests/components/CarNowButton";
-import { isFiledForOther } from "@/features/requests/filedForOther";
+import { isFiledForOther, isOthersRequest, showsOnMyRides } from "@/features/requests/filedForOther";
 import { NewRequestButton } from "@/features/requests/components/NewRequestButton";
 import { RequestRow } from "@/features/requests/components/RequestRow";
 import { ClosedRequestsList } from "@/features/requests/components/ClosedRequestsList";
@@ -190,8 +190,6 @@ export function HomePage() {
   // REQ §13.202: the eye menu offers "rides of who let me edit" only to someone who was named an editor.
   const rideEditorsQuery = useRideEditorsQuery();
   const isRideEditor = (rideEditorsQuery.data?.grantedToMe ?? []).some((link) => link.named);
-  const editorRowShown = (row: { editorVia?: { named: boolean; coParent: boolean } | null }) =>
-    (displayPrefs.showEditorRides && !!row.editorVia?.named) || (displayPrefs.showCoParentRides && !!row.editorVia?.coParent);
   const [searchParams, setSearchParams] = useSearchParams();
   // `?view=week|list` wins for this visit; otherwise the last choice made on this device (list by default).
   const weekView = (searchParams.get("view") ?? displayPrefs.view) === "week";
@@ -338,12 +336,9 @@ export function HomePage() {
       const day = rowDay(row);
       return !day || isTodayOrLater(day, now);
     })
-    // REQ §13.177 (c): what I filed for someone else shows only with its display option on.
-    .filter((row) => displayPrefs.showFiledForOthers || !isFiledForOther(row, viewerId))
-    // REQ §13.202: the requests of the people who named me their editor, only with that option on; a co-parent's
-    // (item i) with the co-parent option.
-    // (j): a request my child is on, whoever filed it, with "הצגת נסיעות הילדים".
-    .filter((row) => (!row.editorOf && !row.childOf) || (!!row.editorOf && editorRowShown(row)) || (!!row.childOf && displayPrefs.showKidsRides))
+    // REQ §13.177 (c), §13.202, item 295: what I am on always shows; what I filed for someone else, an owner's I may edit,
+    // a co-parent's or my child's only with its display option on.
+    .filter((row) => showsOnMyRides(row, viewerId, displayPrefs))
     .sort((a, b) => requestStart(a) - requestStart(b) || a.id.localeCompare(b.id));
 
   const upcomingRides = upcomingRidesQuery.data ?? [];
@@ -391,7 +386,7 @@ export function HomePage() {
   // reaches (I drive someone else's request, a reservation names me) is its own item in its week.
   // Owner 2026-10-16: read-only rides of my children (display option), muted and named, listed with mine.
   // An owner's request (REQ §13.202) is not mine: their ride stays a family ride, joined to their row when it shows.
-  const myRequestIds = new Set((requestsQuery.data ?? []).filter((request) => !request.editorOf && !request.childOf).map((request) => request.id));
+  const myRequestIds = new Set((requestsQuery.data ?? []).filter((request) => !isOthersRequest(request)).map((request) => request.id));
   const relatedByRide = showFamilyRides && !weekView
     ? selectRelatedRides(kidsRidesQuery.data ?? [], { profileId: viewerId, childIds: myChildIds, guardianIds }, myRequestIds)
     : new Map<string, { kind: "child" | "guardian"; name: string }[]>();

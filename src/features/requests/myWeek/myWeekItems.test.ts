@@ -78,6 +78,8 @@ describe("requestBlocks", () => {
 
   it("draws a request I may only edit in its own look; my own request not (owner 2026-11-09)", () => {
     expect(requestBlocks([request({ editorOf: "דנה" })], week, null, NOW)[0]?.block.othersRequest).toBe(true);
+    // REQ item 295: named on it myself - drawn as my own, not as the owner's
+    expect(requestBlocks([request({ editorOf: "דנה", companionOf: "דנה" })], week, null, NOW)[0]?.block.othersRequest).toBeUndefined();
     expect(requestBlocks([request({})], week, null, NOW)[0]?.block.othersRequest).toBeUndefined();
   });
 

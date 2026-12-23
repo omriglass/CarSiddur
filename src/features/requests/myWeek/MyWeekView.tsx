@@ -55,7 +55,7 @@ import {
   withLanes,
   type MyWeekTarget,
 } from "./myWeekItems";
-import { isFiledForOther, ownRequestIds } from "../filedForOther";
+import { isFiledForOther, isOthersRequest, ownRequestIds } from "../filedForOther";
 import { MyWeekDisplayMenu } from "./MyWeekDisplayMenu";
 import { EditModeButton } from "@/features/rides/components/EditModeButton";
 import { useDragHint, useEditMode } from "@/features/rides/editMode";
@@ -160,7 +160,7 @@ export function MyWeekView({ departmentId, homeDestinationId, profileId, request
       ? selectRelatedRides(ridesQuery.data ?? [], { profileId, childIds: childIds ?? new Set(), guardianIds: guardianIds ?? new Set() }, myRequestIds)
       : new Map<string, RelatedRideLabel[]>();
     // REQ §13.202: the rides of someone who named me their editor or shares a child with me (their rows reach here only with its option on) — muted, "נסיעה של X".
-    const ownerNameById = new Map(requests.flatMap((row) => (row.editorOf ? [[row.id, row.editorOf] as const] : [])));
+    const ownerNameById = new Map(requests.flatMap((row) => (row.editorOf && isOthersRequest(row) ? [[row.id, row.editorOf] as const] : [])));
     for (const ride of ridesQuery.data ?? []) {
       if (!ride.id || isMyBoardRide(ride, profileId, myRequestIds)) continue;
       const owners = [...new Set(servedOf(ride).flatMap((entry) => (entry.request_id && ownerNameById.has(entry.request_id) ? [ownerNameById.get(entry.request_id)!] : [])))];

@@ -16,6 +16,7 @@ import { dateKey } from "@/lib/time";
 import type { MyRequestRow, TemplateSuggestion } from "../api";
 import { enteredTimeLabels } from "../enteredTimes";
 import { waitingFallbackLine } from "../fallbackLine";
+import { isOthersRequest } from "../filedForOther";
 import { windowSummary } from "../timeWindow";
 import { whoText } from "../whoLabel";
 import { displayStatus, originDestinationLabel } from "../myRequestsRows";
@@ -201,7 +202,7 @@ export function requestBlocks(
   /** REQ §13.177 (c): the requester's name when I only filed the request for them ("הוגשה עבור X" before the label). */
   filedForNameOf: (row: MyRequestRow) => string | undefined = () => undefined,
   /** REQ §13.202: the owner's name for a request of someone who named me their editor ("נסיעה של X" before the label). */
-  ownerNameOf: (row: MyRequestRow) => string | undefined = (row) => row.editorOf ?? undefined,
+  ownerNameOf: (row: MyRequestRow) => string | undefined = (row) => (isOthersRequest(row) ? row.editorOf ?? undefined : undefined),
 ): MyWeekBlock[] {
   const out: MyWeekBlock[] = [];
   // Owner 2026-10-13: a request on a day already gone is no useful information — only today onward (rides stay).

@@ -207,7 +207,7 @@ export function RequestRow({
       {row.needsTowHitch ? <Badge variant="outline" className="w-fit" data-testid={row.towWaived ? "tow-waived" : "tow-chip"}>{row.towWaived ? he.smallTrunk.towWaivedLabel : he.request.towChip}</Badge> : null}
       {row.preferredCarName ? <p className="text-xs text-muted-foreground">{he.request.preferredCar}: {row.preferredCarName}</p> : null}
       {filedLine ? <p className="text-xs text-muted-foreground" data-testid="request-filed-line"><bdi>{filedLine}</bdi></p> : null}
-      {row.editorOf ? <p className="text-xs text-muted-foreground" data-testid="request-editor-line"><bdi>{tv("request.editorOf", { name: row.editorOf })}</bdi></p> : null}
+      {row.editorOf && row.companionOf == null ? <p className="text-xs text-muted-foreground" data-testid="request-editor-line"><bdi>{tv("request.editorOf", { name: row.editorOf })}</bdi></p> : null}
       {row.childOf && !row.editorOf ? <p className="text-xs text-muted-foreground" data-testid="request-child-line"><bdi>{tv("myWeek.kidRideOf", { name: row.childOf })}</bdi></p> : null}
       {row.companionOf ? <p className="text-xs text-muted-foreground" data-testid="request-companion-line"><bdi>{tv("request.companionAddedBy", { name: row.companionOf })}</bdi></p> : null}
       {/* RP1 (owner 2026-11-21): a placed request's people are on its ride card - one list, not two. */}
