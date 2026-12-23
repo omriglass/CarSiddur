@@ -31,13 +31,13 @@ export const T = buildTrack(TRACKS.mat1),
       length: Math.round(T.len),
       line: TRACKS.mat1.pts.flat(),
     },
-    {
-      id: "toy",
-      name: TRACKS.toy.name,
-      laps: TRACKS.toy.laps,
-      length: 2700,
-      line: TRACKS.toy.pts.flat().map(Math.round),
-    },
+    ...["toy", "night", "campus"].map((id) => ({
+      id,
+      name: TRACKS[id].name,
+      laps: TRACKS[id].laps,
+      length: { toy: 2700, night: 2420, campus: 4460 }[id],
+      line: TRACKS[id].pts.flat().map(Math.round),
+    })),
     ...ROADS,
   ];
 export let trackId = "mat1",
@@ -128,6 +128,11 @@ export async function useTrack(id) {
     trackId = id;
     env.half = def.half;
     env.lanes = def.lanes || 2;
+    // the mist takes the colour of the hour
+    Object.assign(
+      env,
+      def.night ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) } : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
+    );
     Object.assign(env, def.toy ? { far: 1500, deep: 9000 } : { far: 560, deep: 1100 });
     G.onTrack?.(); // the little map measures itself again
   } finally {

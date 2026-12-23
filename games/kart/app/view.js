@@ -252,7 +252,16 @@ const RAINBOW = [
   [0.35, 0.7, 1],
   [0.95, 0.45, 1],
 ];
+/** Lamps, headlights and night: whatever the place has of them. */
+function dark(scene, me) {
+  if (!scene.light) return;
+  const y = T.high ? T.high(me.s) : 0;
+  const deep = T.under ? T.under(me.s) : 0;
+  G.deep = (G.deep || 0) + (deep - (G.deep || 0)) * 0.12;
+  scene.light(me, y, G.deep);
+}
 function toyLights(race, me) {
+  land.halos?.((x, y, z, s, c, a) => glow(x, y - T.lift(x, z), z, s, c, a), G.t);
   const t = G.t;
   const close = (x, z, r) => R.sees(x, z) && Math.hypot(x - R.camPos[0], z - R.camPos[2]) < r;
   T.stars.forEach((o, k) => {
@@ -546,7 +555,9 @@ export function draw(dt, cam = G.tv) {
     ((me.boost > 0 ? 1 : clamp((me.v - full) / 8, 0, 1)) - (G.haste || 0)) * Math.min(1, (dt || 0.016) * 6);
   R.rush = clamp((me.v - full) / 26, 0, 0.5) + 0.45 * G.haste + (G.vis[race.me].glide ? 0.5 : 0);
   if (cam) R.rush *= 0.4;
-  R.begin(cam ? cam.camera(dt, cars) : camera(dt, me), env);
+  const eye = cam ? cam.camera(dt, cars) : camera(dt, me);
+  dark(scene, me);
+  R.begin(eye, env);
   stepDamage(dt || 0);
   const P = cars.map((c, i) => pose(c, i, dt)).filter(Boolean);
   if (R.fx >= 3) {

@@ -16,7 +16,7 @@ import {
 import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
 import { withAvenues } from "./avenue.js";
-import { TOYTRACK, makeToy } from "./toy.js";
+import { TOYTRACKS, makeToy } from "./toy.js";
 
 export const TRACKS = {
   mat1: {
@@ -51,7 +51,7 @@ export const TRACKS = {
       [-128, -92],
     ],
   },
-  toy: TOYTRACK,
+  ...TOYTRACKS,
 };
 
 const wrap = (v, n) => ((v % n) + n) % n;

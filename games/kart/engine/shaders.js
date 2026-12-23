@@ -72,9 +72,22 @@ uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
 varying vec3 vT, vB, vObj; varying float vDent;
 uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly;
 #endif
-const vec3 SUNC = vec3(3.05, 2.42, 1.68), SKYC = vec3(0.50, 0.62, 0.86), EARTH = vec3(0.30, 0.26, 0.21);
+const vec3 SUNK = vec3(3.05, 2.42, 1.68), SKYK = vec3(0.50, 0.62, 0.86), EARTHK = vec3(0.30, 0.26, 0.21);
+// Night, and the dark under the ground. uDay = how much there is of the sun, of the sky, of what shines in lacquer, and whether lamps burn; uDeep = below y = 0 no daylight comes in
+uniform vec4 uDay, uLampP[8], uHeadP; uniform vec3 uLampC[8], uHeadD; uniform float uDeep; uniform vec4 uPit[3]; uniform vec2 uPitS[3];
+float gSun, gSky;
+#define SUNC (SUNK * gSun)
+#define SKYC (SKYK * gSky)
+#define EARTH (EARTHK * gSky)
+/** What lamps near by, and the headlights of the car one drives, throw on a surface that faces n. */
+vec3 lamps(vec3 n){
+  vec3 c = vec3(0.0); if (uDay.w < 0.5) return c;
+  for (int i = 0; i < 8; i++) { if (uLampP[i].w <= 0.0) continue; vec3 to = uLampP[i].xyz - vW; float d = length(to), k = max(0.0, 1.0 - d / uLampP[i].w); c += uLampC[i] * k * k * (0.25 + 0.75 * max(0.0, dot(n, to / max(d, 0.01)))) / (0.35 + d * 0.06); }
+  if (uHeadP.w > 0.0) { vec3 to = vW - uHeadP.xyz; float d = length(to), k = smoothstep(0.80, 0.97, dot(to / max(d, 0.01), uHeadD)); c += vec3(1.0, 0.93, 0.78) * uHeadP.w * k * smoothstep(150.0, 6.0, d) * (0.3 + 0.7 * max(0.0, dot(n, -to / max(d, 0.01)))) / (1.0 + d * 0.035); }
+  return c;
+}
 vec3 film(vec3 x){ x *= 0.82; return sqrt(clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0)); }
-vec3 env(vec3 d){ return texture2D(uEnv, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265, 0.01, 0.99))).rgb; }
+vec3 env(vec3 d){ return texture2D(uEnv, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265, 0.01, 0.99))).rgb * uDay.z * mix(1.0, 0.12, 1.0 - gSky / max(uDay.y, 0.001)); }
 void out4(vec3 c, float a){ gl_FragColor = vec4(mix(c, vFogC, vFog), a); }
 #if M == 3 || M == 11
 /** The ground of a real place. The map picture says the colour and which way the rows run; photographs give it a surface. */
@@ -119,7 +132,7 @@ void car(){
   float gloss = 1.0 - scar * 0.8;
   if (uDirt > 0.0) { float q = texture2D(uNoise, vUV * 5.0).r * 0.6 + texture2D(uNoise, vUV * 21.0).b * 0.4, k = smoothstep(0.62 - uDirt * 0.3, 0.66 - uDirt * 0.3, q); base = mix(base, vec3(0.50, 0.37, 0.23) * (0.6 + 0.6 * q), k); gloss *= 1.0 - k * 0.85; }
   float s = max(dot(n, uLight), 0.0), nv = max(dot(n, v), 0.0), ao = wheel ? 0.8 : mix(0.32, 1.0, smoothstep(0.1, 0.85, vObj.y + n.y * 0.4)); vec3 c = base * base, h = normalize(uLight + v);
-  c *= (mix(EARTH * 0.5, SKYC * vec3(0.52, 0.49, 0.48), n.y * 0.5 + 0.5) + SUNC * vec3(0.37, 0.42, 0.52) * s) * ao;
+  c *= (mix(EARTH * 0.5, SKYC * vec3(0.52, 0.49, 0.48), n.y * 0.5 + 0.5) + SUNC * vec3(0.37, 0.42, 0.52) * s) * ao; c += base * base * lamps(n);
   c += base * base * lens * (0.12 + 0.8 * (max(base.r, base.b) - min(base.g, base.b))); // lamps glow a little
   vec3 e = env(reflect(-v, n)); e *= e * 1.15; float p5 = pow(1.0 - nv, 4.5), nh = max(dot(n, h), 0.0), lit = step(0.001, s);
   float fr = mix(0.075 + 0.85 * p5, 0.015 + 0.13 * p5, matte); fr = mix(fr, 0.07 + 0.6 * p5, lens); fr *= gloss * mix(0.55, 1.0, ao);
@@ -129,6 +142,10 @@ void car(){
 }
 #endif
 void main(){
+  float deep = uDeep > 0.5 ? smoothstep(3.0, 15.0, -vW.y) : 0.0; gSun = uDay.x * (1.0 - deep); gSky = uDay.y * (1.0 - 0.94 * deep);
+#if M == 4
+  for (int i = 0; i < 3; i++) { vec2 q = vW.xz - uPit[i].xy; if (uPitS[i].x > 0.0 && abs(dot(q, uPit[i].zw)) < uPitS[i].x && abs(dot(q, vec2(uPit[i].w, -uPit[i].z))) < uPitS[i].y) discard; } // a trench dug into the ground
+#endif
 #if M == 12
   car(); return;
 #else
@@ -144,7 +161,7 @@ void main(){
 #elif M == 5
   vec4 t = texture2D(uTex, vUV), b = texture2D(uTex, vUV + vec2(0.0, 0.25)); if (t.a < 0.3) discard; // lit from the front, lit from behind
   vec2 to = normalize(uCam.xz - vW.xz), l = normalize(uLight.xz); float k = dot(to, l) * 0.5 + 0.5;
-  vec3 c = mix(b.rgb / max(b.a, 0.05) * vec3(1.18, 1.02, 0.78), t.rgb / t.a * vec3(1.12, 1.0, 0.82), k) * vCol;
+  vec3 c = mix(b.rgb / max(b.a, 0.05) * vec3(1.18, 1.02, 0.78), t.rgb / t.a * vec3(1.12, 1.0, 0.82), k) * vCol; c *= sqrt(max(vec3(0.0), vec3(gSun * 0.62 + gSky * 0.38) + lamps(vec3(0.0, 1.0, 0.0)) * 0.45));
   out4(c, uRoughA2C > 0.5 ? clamp((t.a - 0.3) * 2.2, 0.0, 1.0) : 1.0);
 #else
   vec3 n = normalize(vN), v = normalize(uCam - vW), base = vCol * uTint;
@@ -157,9 +174,9 @@ void main(){
   vec3 crop = mix(dry * vec3(1.12, 1.0, 0.74), lush * vec3(0.86, 1.02, 0.72), smoothstep(0.0, 0.16, vCol.g - vCol.r)) * (0.65 + 0.7 * big.r) * (0.5 + 0.8 * vCol.g);
   crop = mix(crop, crop * crop * 1.6, vUV.y * 0.35); base = mix(crop, mix(soil, crop, smoothstep(-0.35, 0.35, row)), vUV.y * far * 0.85);
   n = normalize(n + vec3((mid.r - 0.5) * 0.5, 0.0, (mid.b - 0.5) * 0.5) + vec3(0.25 * cos(vUV.x * 5.5) * vUV.y * far, 0.0, 0.0));
-  vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.8 + SUNC * s * 0.95)), 1.0);
+  vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.8 + SUNC * s * 0.95 + lamps(n))), 1.0);
  #elif M == 11
-  float rowed; base = landAt(big, mid, dry, lush, rowed); n = normalize(vN + vec3((mid.r - 0.5) * 0.4, 0.0, (mid.b - 0.5) * 0.4)); vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.85 + SUNC * s * 0.95)), 1.0);
+  float rowed; base = landAt(big, mid, dry, lush, rowed); n = normalize(vN + vec3((mid.r - 0.5) * 0.4, 0.0, (mid.b - 0.5) * 0.4)); vec3 c = base * base; float s = max(dot(n, uLight), 0.0); out4(film(c * (SKYC * 0.85 + SUNC * s * 0.95 + lamps(n))), 1.0);
  #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along; vCol = how much paint: all, edge lines, middle line
   float d = vCol.r < -0.5 ? 0.0 : abs(vUV.x), s = vUV.y, // vCol.r = -1: nothing but asphalt
     soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
@@ -172,7 +189,7 @@ void main(){
   base = mix(gravel, tar, on); float g = smoothstep(0.7, 2.6, t + (big.b - 0.5) * 4.0 + max(dot(dry, vec3(1.0)) - 1.4, -0.45) * 2.0); if (uHigh > 0.5) { float rowed; grass = mix(grass, landAt(big, mid, dry, lush, rowed), smoothstep(1.5, 6.0, t + mid.r * 2.0)); } base = mix(base, grass, g);
   vec2 bump = (A.gb * 2.0 - 1.0) * on * near; n = normalize(vN + vec3(bump.x * 0.55, 0.0, bump.y * 0.55));
   float wet = on * smoothstep(0.63, 0.74, big.r * 0.62 + mid.b * 0.38 + 0.05 * wheel - 0.14 * (lum - 0.35)); base *= 1.0 - 0.42 * wet; // a wet patch here and there, the rest is dry
-  vec3 c = base * base, h = normalize(uLight + v); float sun = max(dot(n, uLight), 0.0); c *= SKYC * 0.95 + SUNC * sun * 1.2;
+  vec3 c = base * base, h = normalize(uLight + v); float sun = max(dot(n, uLight), 0.0); c *= SKYC * 0.95 + SUNC * sun * 1.2 + lamps(n);
   c += SUNC * on * (0.10 * pow(max(dot(n, h), 0.0), 22.0) + wet * 0.4 * pow(max(dot(normalize(n + vec3(0.0, 0.6, 0.0)), h), 0.0), 260.0));
   float fr = 0.05 + 0.95 * pow(1.0 - max(dot(normalize(n + vec3(0.0, 2.0, 0.0)), v), 0.0), 5.0), mir = min(0.8, (wet * 1.35 + 0.035 * on) * fr + wet * 0.07); vec3 o = film(c);
   if (uMirror < 0.5) { o = mix(o, env(reflect(-v, normalize(n + vec3(0.0, 4.0, 0.0)))), mir); mir = 0.0; }
@@ -188,9 +205,9 @@ void main(){
   #endif
   float s = max(dot(n, uLight), 0.0), ao = 1.0; vec3 c = base * base;
   #if M == 2
-   ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.50, 0.47, 0.46), n.y * 0.5 + 0.5) + SUNC * vec3(0.36, 0.42, 0.54) * s) * ao * 0.95; c *= 1.0 - 0.55 * glass;
+   ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.50, 0.47, 0.46), n.y * 0.5 + 0.5) + SUNC * vec3(0.36, 0.42, 0.54) * s + lamps(n)) * ao * 0.95; c *= 1.0 - 0.55 * glass;
   #else
-   c *= mix(EARTH, SKYC, n.y * 0.5 + 0.5) + SUNC * s * 0.85;
+   float self = step(2.0, max(vCol.r, max(vCol.g, vCol.b))); c = mix(c * (mix(EARTH, SKYC, n.y * 0.5 + 0.5) + SUNC * s * 0.85 + lamps(n)), c * 0.4, self); // whatever is painted brighter than white shines by itself
   #endif
   if (gloss > 0.0) {
    vec3 h = normalize(uLight + v); float nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.0);
@@ -210,12 +227,19 @@ export const FULL = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; g
 export const SKY_FS =
   PRE +
   `
-varying vec2 vP; uniform vec3 uR, uU, uF, uSun, uFogCol, uFogSun; uniform vec2 uTan; uniform sampler2D uSky; uniform float uTurn;
+varying vec2 vP; uniform vec3 uR, uU, uF, uSun, uFogCol, uFogSun; uniform vec2 uTan; uniform sampler2D uSky; uniform float uTurn, uNight;
 void main(){ // below the horizon the same sky again, upside down: that is what a damp road mirrors
   vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y); float y = abs(d.y);
   vec3 c = texture2D(uSky, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(1.0 - asin(y) * 0.63661977, 0.004, 0.996))).rgb;
   float s = max(dot(vec3(d.x, y, d.z), uSun), 0.0); vec3 f = mix(uFogCol, uFogSun, pow(s, 4.0)); c = pow(c, vec3(1.5, 1.4, 1.22)) * mix(vec3(0.98), vec3(0.72, 0.82, 0.98), smoothstep(0.02, 0.6, y)); // the photograph is bright: deeper towards the top, so that clouds keep their shape
-  c = mix(f, c, smoothstep(0.0, 0.16, y)); c += vec3(1.0, 0.66, 0.30) * (0.16 * pow(s, 10.0) + 0.8 * pow(s, 900.0)); gl_FragColor = vec4(c, 1.0);
+  c = mix(f, c, smoothstep(0.0, 0.16, y)); c += vec3(1.0, 0.66, 0.30) * (0.16 * pow(s, 10.0) + 0.8 * pow(s, 900.0));
+  if (uNight > 0.0) { // the same clouds by moonlight, and stars where there are none
+    float l = dot(c, vec3(0.3, 0.59, 0.11)); vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    vec3 q = fract(d * 190.0) - 0.5; float star = step(0.9965, h) * smoothstep(0.45, 0.0, length(q)) * smoothstep(0.03, 0.25, y);
+    vec3 m = normalize(vec3(-0.45, 0.42, 0.72)); float moon = max(dot(vec3(d.x, y, d.z), m), 0.0);
+    vec3 nightly = mix(vec3(0.025, 0.035, 0.075), vec3(0.01, 0.014, 0.04), smoothstep(0.0, 0.6, y)) + vec3(0.05, 0.065, 0.11) * smoothstep(0.45, 1.0, l) + vec3(0.85, 0.9, 1.0) * star * (0.4 + 0.6 * h);
+    nightly += vec3(0.95, 0.95, 0.86) * smoothstep(0.99955, 0.99965, moon) + vec3(0.16, 0.18, 0.26) * pow(moon, 220.0); c = mix(c, nightly, uNight); }
+  gl_FragColor = vec4(c, 1.0);
 }`;
 export const BRIGHT =
   PRE +

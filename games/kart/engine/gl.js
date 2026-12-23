@@ -607,6 +607,7 @@ export function createRenderer(canvas, photos, post = true) {
         gl.uniform3fv(U.uFogSun, env.fogSun);
         gl.uniform1i(U.uSky, 7);
         gl.uniform1f(U.uTurn, TURN);
+        gl.uniform1f(U.uNight, 1 - R.day[0]);
       });
     }
     gl.enable(gl.DEPTH_TEST);
@@ -627,6 +628,31 @@ export function createRenderer(canvas, photos, post = true) {
     if (!on) gl.clear(gl.DEPTH_BUFFER_BIT);
   };
   /** Flat shadows drawn between the two calls never darken the same spot twice. */
+  R.day = [1, 1, 1]; // how much there is of the sun, of the light of the sky, and of what lacquer mirrors
+  R.pits = []; // trenches in the ground: [x, z, their way x, z, half their length, half their width]; with them everything below y = 0 is dark
+  R.lampP = new Float32Array(32);
+  R.lampC = new Float32Array(24);
+  R.lampCount = 0;
+  R.head = null; // the headlights: [x, y, z, way x, y, z, how strong]
+  /** The lamps that matter now: of all = [{ x, y, z, r, c }] the eight nearest to a place. */
+  R.light = (all, x, z) => {
+    const near = [];
+    for (const o of all) {
+      const d = Math.hypot(o.x - x, o.z - z) - o.r;
+      if (d > 90) continue;
+      let i = near.length;
+      while (i > 0 && near[i - 1][0] > d) i--;
+      if (i < 8) near.splice(i, 0, [d, o]);
+      if (near.length > 8) near.pop();
+    }
+    R.lampCount = near.length;
+    R.lampP.fill(0);
+    near.forEach(([d, o], i) => {
+      const k = Math.min(1, (90 - d) / 40) * (o.k ?? 1); // it does not jump on when it comes into the list
+      R.lampP.set([o.x, o.y, o.z, o.r], i * 4);
+      R.lampC.set([o.c[0] * k, o.c[1] * k, o.c[2] * k], i * 3);
+    });
+  };
   R.tilt = 0; // how strongly everything above and below R.focus (0 = bottom … 1) goes out of focus: the look of a miniature
   R.focus = 0.4;
   R.shadows = (on) => {
@@ -674,7 +700,7 @@ export function createRenderer(canvas, photos, post = true) {
         sx = dot(LOW_SUN, R.right) / s / (R.tan * R.asp),
         sy = dot(LOW_SUN, R.up) / s / R.tan;
       if (s > 0.25 && Math.abs(sx) < 1.8) {
-        ray = 0.24 * Math.min(1, (s - 0.25) * 3) * Math.min(1, (1.8 - Math.abs(sx)) * 2);
+        ray = 0.24 * R.day[0] * Math.min(1, (s - 0.25) * 3) * Math.min(1, (1.8 - Math.abs(sx)) * 2);
         pass(fx.rays, B, L, (U) => gl.uniform2f(U.uAt, sx * 0.5 + 0.5, sy * 0.5 + 0.5));
       }
       for (const k of [1, 2.2]) {
@@ -810,6 +836,24 @@ export function createRenderer(canvas, photos, post = true) {
       gl.uniform3fv(U.uLight, SUN);
       gl.uniform3fv(U.uFogCol, env.fog);
       gl.uniform3fv(U.uFogSun, env.fogSun);
+      gl.uniform4f(U.uDay, R.day[0], R.day[1], R.day[2], R.lampCount || R.head ? 1 : 0);
+      gl.uniform1f(U.uDeep, R.pits.length ? 1 : 0);
+      if (R.lampCount || R.head) {
+        gl.uniform4fv(U["uLampP[0]"], R.lampP);
+        gl.uniform3fv(U["uLampC[0]"], R.lampC);
+        const q = R.head;
+        gl.uniform4f(U.uHeadP, q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? q[6] : 0);
+        if (q) gl.uniform3f(U.uHeadD, q[3], q[4], q[5]);
+      }
+      if (U["uPit[0]"]) {
+        const [at, size] = [new Float32Array(12), new Float32Array(6)];
+        R.pits.slice(0, 3).forEach((o, i) => {
+          at.set(o.slice(0, 4), i * 4);
+          size.set(o.slice(4, 6), i * 2);
+        });
+        gl.uniform4fv(U["uPit[0]"], at);
+        gl.uniform2fv(U["uPitS[0]"], size);
+      }
       if (L) {
         gl.uniform4fv(U.uBox, L.box);
         gl.uniform4fv(U.uMapBox, L.map);
@@ -874,7 +918,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform1f(U.uPitch, o.pitch || 0);
     gl.uniform1f(U.uGloss, o.gloss ?? 0.5);
     gl.uniform3f(U.uTint, t[0], t[1], t[2]);
-    gl.uniform1f(U.uAlpha, o.alpha ?? 1);
+    gl.uniform1f(U.uAlpha, (o.alpha ?? 1) * (mat === MAT.cast || mat === MAT.shade ? 0.25 + 0.75 * R.day[0] : 1));
     gl.uniform1f(U.uDirt, o.dirt || 0);
     gl.uniform1f(U.uGround, (o.ground || 0) + up);
     gl.uniform1f(U.uFogF, o.haze || env.far);

@@ -3,11 +3,16 @@
 // What the ordinary tracks do not have, and this one tells the rules by T.high (height of the road), T.pads (strips that push), T.stars.
 import NEVO from "../places/nevo.js";
 import { planOf } from "./place.js";
+import { WAYS } from "./toytracks.js";
 
 export const TOY = 20; // kart units in a metre
+/** The metres of a place ↔ the units of a toy track whose middle lies there. */
+export const frameOf = ([a, b]) => ({
+  toToy: ([x, z]) => [-(x - a) * TOY, -(z - b) * TOY],
+  fromToy: (x, z) => [a - x / TOY, b - z / TOY],
+});
 const MIDDLE = [288, 55];
-export const toToy = ([x, z]) => [-(x - MIDDLE[0]) * TOY, -(z - MIDDLE[1]) * TOY];
-export const fromToy = (x, z) => [MIDDLE[0] - x / TOY, MIDDLE[1] - z / TOY];
+export const { toToy, fromToy } = frameOf(MIDDLE);
 
 const plan = Object.fromEntries(NEVO.houses.map((h) => [h.id, planOf(h)]));
 const FLOOR = 0.37; // of the houses here, over the ground
@@ -107,21 +112,33 @@ const SHORT = [
   [285.1, 48.4],
   [284.9, 49.2],
 ];
-const place = ([house, x, y]) => toToy(house ? plan[house](x, y) : [x, y]);
-const markAt = (name) => WAY.findIndex((w) => w[5] === name);
+const place = ([house, x, y]) => (house ? plan[house](x, y) : [x, y]);
 
-export const TOYTRACK = {
-  id: "toy",
-  toy: true,
-  calm: true, // no traffic (owner, 2026-12-22)
-  name: "נבו – מכוניות צעצוע",
-  laps: 2,
-  half: 6.3,
-  verge: 1.4,
-  pts: WAY.map(place),
-  cuts: [{ half: 4.2, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
-  way: WAY,
+const track = (o) => {
+  const frame = frameOf(o.middle);
+  return {
+    toy: true,
+    calm: true, // no traffic (owner, 2026-12-22)
+    half: 6.3,
+    verge: 1.4,
+    cuts: [],
+    ...o,
+    frame,
+    pts: o.way.map((w) => frame.toToy(place(w))),
+  };
 };
+export const TOYTRACK = track({
+  id: "toy",
+  name: "נבו – מכוניות צעצוע",
+  way: WAY,
+  middle: MIDDLE,
+  laps: 2,
+  through: ["13-15", "12", "9-10"],
+  trees: NEVO.trees,
+  cuts: [{ half: 4.2, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
+  clearing: TOWER, // round here nothing tall stands before the view
+});
+export const TOYTRACKS = { toy: TOYTRACK, ...Object.fromEntries(Object.values(WAYS).map((o) => [o.id, track(o)])) };
 
 const hyp = Math.hypot;
 const CROWN = {
@@ -137,6 +154,8 @@ const CROWN = {
 }; // half as wide, for each metre of height
 /** The trees of the place. One whose crown would hang into the way, or before the camera over it, stands a little aside or is a little smaller. */
 export function toyTrees(T) {
+  const { fromToy } = T.def.frame;
+  const open = T.def.clearing;
   const way = [...T.pts, ...T.cuts.flatMap((C) => C.pts)].map((p) => [...fromToy(p.x, p.z), p.y / TOY]);
   const half = T.def.half / TOY;
   const inHouse = (x, z) =>
@@ -152,17 +171,14 @@ export function toyTrees(T) {
       if (d < half + 0.12 && y < high * 1.05 + 0.1) return false; // the trunk
       return d > CROWN[kind] * high + half * 0.6 || y > high * 1.05 + 0.05 || y + 0.9 < high * 0.2;
     });
-  return NEVO.trees.map(([x, z, kind, tall]) => {
-    const high =
-      hyp(x - TOWER[0], z - TOWER[1]) < 3.4
-        ? Math.min(tall, 2)
-        : hyp(x - TOWER[0], z - TOWER[1]) < 9
-          ? Math.min(tall, 3.6)
-          : tall; // inside the spiral and close to it nothing tall stands before the view
+  return T.def.trees.map(([x, z, kind, tall]) => {
+    const far = open ? hyp(x - open[0], z - open[1]) : 99;
+    const high = far < 3.4 ? Math.min(tall, 2) : far < 9 ? Math.min(tall, 3.6) : tall; // inside the spiral and close to it nothing tall stands before the view
     if (clear(x, z, kind, high)) return [x, z, kind, high];
     const best = { cost: 1e9, tree: null };
+    const reach = T.def.scene === "campus" ? 1 : 3;
     for (let size = 1; size > 0.3; size -= 0.05)
-      for (let off = 0; off <= 3; off += 0.2)
+      for (let off = 0; off <= reach; off += 0.2)
         for (let a = 0; a < 16; a++) {
           const cost = off + (1 - size) * 6;
           const [u, v] = [x + Math.cos((a * Math.PI) / 8) * off, z + Math.sin((a * Math.PI) / 8) * off];
@@ -197,8 +213,12 @@ function smooth(K) {
 
 /** What makes a track of buildTrack a toy track. cum = metres of the way at every 24th part between two points. */
 export function makeToy(T, cum) {
+  const WAY = T.def.way;
+  const { fromToy } = T.def.frame;
+  const markAt = (name) => WAY.findIndex((w) => w[5] === name);
   const at = (k) => cum[k * 24];
   const S = (name) => at(markAt(name));
+  const has = (name) => markAt(name) >= 0;
   // one smooth height all the way round, broken only where the road ends in the air
   const e = markAt("edge");
   const knots = WAY.map((w, k) => [at(k), w[3] * TOY]);
@@ -239,30 +259,66 @@ export function makeToy(T, cum) {
   };
   T.slope = (s) => Math.atan((T.high(s + 1.5) - T.high(s - 1.5)) / 3);
 
-  T.glass = { a: S("glass"), b: S("slide") };
+  T.glass = has("glass") ? { a: S("glass"), b: S("slide") } : { a: 1e9, b: 1e9 };
+  // under the ground: from the mouth of the pipe to its other end, and how far inside a place is (0 = in the open … 1)
+  T.pipe = has("pipe") ? { a: S("pipe"), b: S("out"), dig: S("dig"), up: S("up") } : null;
+  T.under = (s) => {
+    if (!T.pipe) return 0;
+    const q = T.flat(T.wrap(s));
+    return Math.max(0, Math.min(1, Math.min(q - T.pipe.a, T.pipe.b - q) / 26 + 0.4));
+  };
   T.leap = { a: edge - 4, b: landing + 32 }; // the jump that is filmed from the side
 
   // orange strips with arrows: whoever drives over one is thrown on
-  T.pads = [
-    // the long way through 13 is the fast one, so that the short cut does not win every race
-    { s: at(markAt("start") + 14) + 4, long: 9 },
-    { s: S("climb") + 6, long: 9 },
-    { s: S("climb") + 120, long: 9 },
-    { s: S("slide") + 8, long: 9 },
-    { s: S("launch") - 6, long: 10 },
-    { s: at(3) - 10, long: 9 },
-  ];
+  const first = T.def.id === "toy";
+  T.pads = first
+    ? [
+        // the long way through 13 is the fast one, so that the short cut does not win every race
+        { s: at(markAt("start") + 14) + 4, long: 9 },
+        { s: S("climb") + 6, long: 9 },
+        { s: S("climb") + 120, long: 9 },
+        { s: S("slide") + 8, long: 9 },
+        { s: S("launch") - 6, long: 10 },
+        { s: at(3) - 10, long: 9 },
+      ]
+    : [
+        ...(has("climb")
+          ? [
+              { s: S("climb") + 10, long: 9 },
+              { s: S("climb") + 170, long: 9 },
+            ]
+          : []),
+        { s: S("launch") + 4, long: 9 },
+        { s: S("dig") - 40, long: 9 },
+        { s: S("pipe") + (S("out") - S("pipe")) * 0.5, long: 9 },
+      ];
   // stars in the air: over the jump, in the courtyard, along the roofs. [s, d, over the road]
   T.stars = [];
+  const landingY = (i) => T.high(edge + 6 + i * 9);
   const row = (s, n, step, d, h) => {
     for (let i = 0; i < n; i++)
       T.stars.push({ s: s + i * step, d: typeof d === "function" ? d(i) : d, h: typeof h === "function" ? h(i) : h });
   };
-  row(at(1), 5, 11, (i) => Math.sin(i * 1.2) * 3.2, 1.3);
-  row(S("climb") + 40, 6, 14, (i) => (i % 2 ? 3 : -3), 1.3);
-  row(edge + 6, 5, 8.5, 0, (i) => 38 - i * 2.4 - i * i * 1.5);
-  row(at(e + 6), 5, 11, (i) => Math.cos(i * 1.1) * 3.4, 1.3);
-  row(S("bend") + 6, 4, 11, 0, 1.3);
+  if (first) {
+    row(at(1), 5, 11, (i) => Math.sin(i * 1.2) * 3.2, 1.3);
+    row(S("climb") + 40, 6, 14, (i) => (i % 2 ? 3 : -3), 1.3);
+    row(edge + 6, 5, 8.5, 0, (i) => 38 - i * 2.4 - i * i * 1.5);
+    row(at(e + 6), 5, 11, (i) => Math.cos(i * 1.1) * 3.4, 1.3);
+    row(S("bend") + 6, 4, 11, 0, 1.3);
+  } else {
+    const [a, b] = [S("pipe"), S("out")];
+    row(at(2), 5, 12, (i) => Math.sin(i * 1.2) * 3.2, 1.3);
+    // in the pipe they lead up one wall and down the other
+    row(
+      a + 40,
+      Math.floor((b - a - 80) / 26),
+      26,
+      (i) => Math.sin(i * 0.9) * 4,
+      (i) => 1.4 + Math.abs(Math.sin(i * 0.9)) * 1.6,
+    );
+    row(edge + 6, 5, 9, 0, (i) => (T.high(edge) - landingY(i)) * 0.8 + 5 - i * 0.4);
+    row(at(e + 4), 4, 12, (i) => (i % 2 ? 3 : -3), 1.3);
+  }
   T.stars = T.stars.map((o) => ({ ...T.on(o.s, o.d), h: o.h }));
 
   // the height of the road under any place near it, for whatever is drawn with a place only

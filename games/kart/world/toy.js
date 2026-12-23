@@ -5,7 +5,9 @@ import { TREES } from "../engine/pictures.js";
 import GIVA from "../places/giva.js";
 import NEVO from "../places/nevo.js";
 import { planOf, within } from "../race/place.js";
-import { TOY, fromToy, toToy, toyTrees } from "../race/toy.js";
+import { TOY, toyTrees } from "../race/toy.js";
+import { CAMPUS_BOX, inCampusBox } from "../race/toytracks.js";
+import { buildPipes } from "./pipes.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { COLOR, CREAM, STEEL, W, WOOD, dice, makeKit } from "./kit.js";
@@ -15,6 +17,7 @@ import { GROUND, aroundHouses, buildAround, groundTone, skyline } from "./around
 import { ears } from "./land.js";
 import { drawVerge } from "./verge.js";
 
+const FLOOR_LAMP = 2.55; // metres over the ground: under the ceilings
 const CELL = 420; // the world is cut into squares of so many units, and only what is near is drawn
 const UP = [0, 1, 0];
 const hyp = Math.hypot;
@@ -33,6 +36,12 @@ const PAINT = {
 };
 
 export function buildToy(R, T, photos, shared) {
+  const { toToy, fromToy } = T.def.frame;
+  const first = T.def.id === "toy";
+  const campus = T.def.scene === "campus"; // among the big buildings of the Giva instead of the houses of Nevo
+  const night = !!T.def.night;
+  const HOUSES = campus ? [] : NEVO.houses;
+  const lamps = []; // everything that gives light: { x, y, z, r = how far, c = colour }
   const cells = new Map();
   const NAMES = ["out", "in", "leaf", "tuft", "field", "flat", "glass", "bits"];
   const cellAt = (x, z) => {
@@ -91,8 +100,25 @@ export function buildToy(R, T, photos, shared) {
     for (let i = 0; i < I.length; i += 3) cut(L[I[i]], L[I[i + 1]], L[I[i + 2]]);
   };
   const EARTH = GROUND;
-  for (let x = 225; x < 345; x += 8)
-    for (let z = -40; z < 112; z += 8)
+  /** How green the ground of the campus is at a place: its lawns, from the aerial picture. */
+  const green = (() => {
+    const { x: gx, z: gz, nx, nz, bits } = GIVA.lawns;
+    const B = Uint8Array.from(atob(bits), (q) => q.charCodeAt(0));
+    return (x, z) => {
+      let s = 0;
+      for (let a = -2; a <= 2; a++)
+        for (let b = -2; b <= 2; b++) {
+          const [i, j] = [Math.floor((x - gx) / 2) + a, Math.floor((z - gz) / 2) + b];
+          const k = j * nx + i;
+          if (i >= 0 && j >= 0 && i < nx && j < nz && B[k >> 3] & (1 << (k & 7))) s++;
+        }
+      return s / 25;
+    };
+  })();
+  const lushAt = (x, z) => groundTone(x, z).map((v, k) => v + ([0.31, 0.5, 0.18][k] - v) * green(x, z));
+  const [gx0, gx1, gz0, gz1] = campus ? CAMPUS_BOX : [225, 345, -40, 112];
+  for (let x = gx0; x < gx1; x += 8)
+    for (let z = gz0; z < gz1; z += 8)
       lay(
         [
           [x, z],
@@ -101,12 +127,13 @@ export function buildToy(R, T, photos, shared) {
           [x, z + 8],
         ],
         -0.012,
-        EARTH.map((v) => v * (0.92 + dice(x, z) * 0.16)),
+        (campus ? lushAt(x + 4, z + 4) : EARTH).map((v) => v * (0.92 + dice(x, z) * 0.16)),
         12,
       );
-  lay(NEVO.lawn, 0.31, [0.3, 0.52, 0.18]);
-  NEVO.lawn.forEach((p, i) => {
-    const q = NEVO.lawn[(i + 1) % NEVO.lawn.length];
+  const LAWN = campus ? [] : NEVO.lawn;
+  if (LAWN.length) lay(LAWN, 0.31, [0.3, 0.52, 0.18]);
+  LAWN.forEach((p, i) => {
+    const q = LAWN[(i + 1) % LAWN.length];
     write(p, "out");
     const F = frame(q, p);
     tiled(
@@ -133,7 +160,7 @@ export function buildToy(R, T, photos, shared) {
       0,
     );
   });
-  for (const [, w, ...L] of NEVO.walks)
+  for (const [, w, ...L] of campus ? [] : NEVO.walks)
     for (let i = 0; i + 3 < L.length; i += 2) {
       const F = frame([L[i], L[i + 1]], [L[i + 2], L[i + 3]]);
       write([L[i], L[i + 1]], "flat");
@@ -149,7 +176,7 @@ export function buildToy(R, T, photos, shared) {
           [0.79, 0.81, 0.83],
         );
     }
-  for (const [i, [x, z]] of NEVO.rocks.entries()) {
+  for (const [i, [x, z]] of (campus ? [] : NEVO.rocks).entries()) {
     write([x, z], "out");
     for (const [r, y, s] of [
       [0.42, 0, 0.34],
@@ -160,7 +187,7 @@ export function buildToy(R, T, photos, shared) {
   }
 
   // ---------- houses ----------
-  const through = new Set(["13-15", "12", "9-10"]);
+  const through = new Set(T.def.through);
   function house(h) {
     const P = planOf(h);
     const o = P(0, 0);
@@ -458,10 +485,10 @@ export function buildToy(R, T, photos, shared) {
     } else B(-U, 0, -D, w, high || 0.5, d, "planks", [0.92, 0.8, 0.68], 0.8);
     K.tone = 1;
   }
-  NEVO.houses.forEach(house);
+  HOUSES.forEach(house);
 
   // ---------- fences of the place, trees, grass ----------
-  for (const [kind, high, ...L] of NEVO.fences)
+  for (const [kind, high, ...L] of campus ? [] : NEVO.fences)
     for (let i = 0; i + 3 < L.length; i += 2) {
       write([L[i], L[i + 1]], "flat");
       const F = frame([L[i], L[i + 1]], [L[i + 2], L[i + 3]]);
@@ -509,7 +536,7 @@ export function buildToy(R, T, photos, shared) {
       0.95,
     );
   }
-  const plans = Object.fromEntries(NEVO.houses.map((q) => [q.id, planOf(q)]));
+  const plans = Object.fromEntries(HOUSES.map((q) => [q.id, planOf(q)]));
   /** Is this place inside one of the rooms of a house, a little away from its walls? */
   const inRoom = (q, p) => {
     const [dx, dy] = [p[0] - q.at[0], p[1] - q.at[1]];
@@ -530,7 +557,7 @@ export function buildToy(R, T, photos, shared) {
   };
   const inLawn = (p) => {
     let c = false;
-    const L = NEVO.lawn;
+    const L = LAWN;
     for (let i = 0, j = L.length - 1; i < L.length; j = i++)
       if (
         L[i][1] > p[1] !== L[j][1] > p[1] &&
@@ -539,8 +566,20 @@ export function buildToy(R, T, photos, shared) {
         c = !c;
     return c;
   };
+  const inBuilding = (p) => campus && GIVA.buildings.some((b) => within(p, b.pts));
+  /** Close to a trench. */
+  const nearPit = (p) => {
+    const [x, z] = toToy(p);
+    return [T.pipe.dig, T.pipe.a, T.pipe.b, T.pipe.up].some((s, i, L) => {
+      if (i % 2) return false;
+      const [u, v] = [T.on(s), T.on(L[i + 1])];
+      const l2 = (v.x - u.x) ** 2 + (v.z - u.z) ** 2;
+      const k = Math.max(0, Math.min(1, ((x - u.x) * (v.x - u.x) + (z - u.z) * (v.z - u.z)) / l2));
+      return hyp(u.x + (v.x - u.x) * k - x, u.z + (v.z - u.z) * k - z) < T.def.half + 3;
+    });
+  };
   const covered = (p) =>
-    NEVO.houses.some((h) => {
+    HOUSES.some((h) => {
       const [dx, dy] = [p[0] - h.at[0], p[1] - h.at[1]];
       const r = (h.rot * Math.PI) / 180;
       const [x, y] = [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
@@ -550,7 +589,22 @@ export function buildToy(R, T, photos, shared) {
       ].some((q) => x > q[0] - 0.1 && x < q[2] + 0.1 && y > q[1] - 0.1 && y < q[3] + 0.1);
     });
   // blades as high as a car: on the lawn everywhere, elsewhere in dry bunches
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 9000 && !first; i++) {
+    // elsewhere: in bunches beside the way
+    const s = T.pts[Math.floor(dice(i, 1) * T.N)];
+    const e = dice(i, 2) < 0.5 ? -1 : 1;
+    if (!/[get]/.test(T.kind(s.s)) && !campus) continue;
+    const d = e * (T.def.half + 1.2 + dice(i, 3) ** 1.5 * 60);
+    const p = fromToy(s.x + s.rx * d, s.z + s.rz * d);
+    if (dice(Math.floor(p[0] * 2), Math.floor(p[1] * 2)) < 0.35 || covered(p) || inBuilding(p)) continue;
+    const q = track(p);
+    if (q.d < HALF + 0.06 && q.y < 1) continue;
+    if (T.pipe && nearPit(p)) continue;
+    const kind = (campus && dice(i, 8) < 0.3 + green(...p) ? 2 : 0) + (dice(i, 5) < 0.4 ? 1 : 0);
+    const [X, Z] = toToy(p);
+    upright(cellAt(X, Z).tuft, X, -0.2, Z, 1.6 + dice(i, 6) ** 2 * 3.6, [(kind + 0.02) / 4, 0.002, (kind + 0.98) / 4, 0.249], 0.9 + dice(i, 7) * 0.3); // prettier-ignore
+  }
+  for (let i = 0; i < 9000 && first; i++) {
     const lush = i < 5200;
     const p = lush ? [294 + dice(i, 1) * 15, 52 + dice(i, 2) * 22] : [262 + dice(i, 3) * 48, 24 + dice(i, 4) * 54];
     if (lush !== inLawn(p)) continue;
@@ -589,7 +643,9 @@ export function buildToy(R, T, photos, shared) {
   /** What a support of the track at this place stands on, in metres: the highest roof under the road there, or the ground. */
   const footAt = ([a, b], road) => {
     let top = 0;
-    for (const q of NEVO.houses) {
+    for (const { id, high } of T.def.roofs || [])
+      if (high < road && within([a, b], GIVA.buildings.find((o) => o.id === id).pts)) top = high;
+    for (const q of HOUSES) {
       const r = (q.rot * Math.PI) / 180;
       const [dx, dz] = [a - q.at[0], b - q.at[1]];
       const [x, y] = [dx * Math.cos(r) - dz * Math.sin(r), dx * Math.sin(r) + dz * Math.cos(r)];
@@ -614,6 +670,7 @@ export function buildToy(R, T, photos, shared) {
     const open = (e) => p.ex[e > 0 ? 1 : 0] > 0;
     const low = p.cut ? -0.05 : 0;
     const kind = T.kind(p.s + 0.01);
+    if (kind === "p" || kind === "t") continue; // world/pipes.js makes these
     if (p.s <= T.edge && q.s > T.edge && !gapAt(p.s)) continue;
     const out = cellAt(p.x, p.z).out;
     const flat = cellAt(p.x, p.z).flat;
@@ -776,7 +833,7 @@ export function buildToy(R, T, photos, shared) {
             );
         };
         if (kind === "g") wall(0.35, 2.1, "picket", [1.05, 0.95, 0.85]);
-        if (kind === "e" || kind === "d") {
+        if (kind === "e" || kind === "d" || kind === "r") {
           // a garden hose / a plank laid on its side
           const c = kind === "e" ? [0.2, 0.62, 0.3] : [0.85, 0.66, 0.44];
           wall(0.2, 1.1, kind === "e" ? "plain" : "planks", c);
@@ -840,11 +897,15 @@ export function buildToy(R, T, photos, shared) {
         "plain",
         [0.95, 0.93, 0.85],
       );
+    if (kind === "r")
+      raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", i % 6 < 3 ? [0.62, 0.7, 0.74] : [0.7, 0.76, 0.78]); // prettier-ignore
     if (kind === "g")
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.5, 0.42, 0.31]);
     if (kind === "e")
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.8, 0.82, 0.84]);
   }
+  const pipes = buildPipes({ T, raw, at, meshAt: (p) => cellAt(p.x, p.z), dice });
+  lamps.push(...pipes.lamps);
   // over the short cut stands a cardboard box without ends
   for (const C of T.cuts) {
     const m = (s) => {
@@ -908,7 +969,7 @@ export function buildToy(R, T, photos, shared) {
         [1.2, 1.2, 1.2],
       );
     }
-  // the end of the roof: whoever presses the button on this stripe leaps with a push
+  // the end of the ramp: whoever presses the button on this stripe leaps with a push
   for (let k = 0; k < 6; k++) {
     const [a, b] = [k, k + 1].map((u) => {
       const q = T.on(T.lip + ((T.edge - 0.6 - T.lip) * u) / 6);
@@ -993,47 +1054,50 @@ export function buildToy(R, T, photos, shared) {
     return true;
   };
   const inPlan = (id, x, y) => plans[id](x, y);
-  // bicycles and tricycles, the washing, plants
-  drop("bike", [287.5, 40.2], 0, 76, 0.3, 0);
-  drop("bike", [280.75, 50], 0, -72, 0.3, 1);
-  drop("bike", [283.95, 39.3], 0, 80, 0.3, 2);
-  drop("bike", [294.4, 52.6], 0, 20, 0.3, 3);
-  drop("trike", [277.35, 54.7], 0.18, 30, 0.25, 0);
-  drop("trike", [295.4, 46.3], 0.3, 200, 0.25, 1);
-  drop("trike", [288.6, 47.2], 0, 110, 0.25, 2);
-  drop("trike", [304.4, 63.8], 0.31, 60, 0.25, 3);
-  drop("trike", [280.6, 59.6], 0.18, -40, 0.25, 1);
-  drop("laundry", [292.1, 61.5], 0, 97, 0.5);
-  drop("can", [294.4, 50.4], 0, 40, 0.2);
-  for (const [i, p] of [
-    [289.35, 46.9],
-    [297.2, 47.9],
-    [282.6, 60.6],
-    [274.5, 53.1],
-    [287.3, 43.6],
-    [280.1, 52.3],
-    [288.05, 38.4],
-  ].entries())
-    drop("pot", p, i === 1 ? 0.3 : i === 2 || i === 3 || i === 5 ? 0.18 : 0, i * 50, 0.14, i);
-  // on the roofs: a nest with three eggs where the way comes down from the glass, and a cat in the sun
-  const onRoof = (name, id, n, x, y, turn, room) => {
-    const h = NEVO.houses.find((q) => q.id === id);
-    drop(name, inPlan(id, x, y), roofTop(h, h.roofs[n], x, y), turn, room);
-  };
-  onRoof("nest", "13-15", 1, 5.15, -10.2, 150, 0.22);
-  onRoof("nest", "9-10", 6, 12.4, -11.6, 40, 0.2);
-  onRoof("cat", "13-15", 0, 3, -9.4, 60, 0.3);
-  onRoof("cat", "12", 0, 6.6, 1.2, 10, 0.3);
+  if (first) {
+    // bicycles and tricycles, the washing, plants
+    drop("bike", [287.5, 40.2], 0, 76, 0.3, 0);
+    drop("bike", [280.75, 50], 0, -72, 0.3, 1);
+    drop("bike", [283.95, 39.3], 0, 80, 0.3, 2);
+    drop("bike", [294.4, 52.6], 0, 20, 0.3, 3);
+    drop("trike", [277.35, 54.7], 0.18, 30, 0.25, 0);
+    drop("trike", [295.4, 46.3], 0.3, 200, 0.25, 1);
+    drop("trike", [288.6, 47.2], 0, 110, 0.25, 2);
+    drop("trike", [304.4, 63.8], 0.31, 60, 0.25, 3);
+    drop("trike", [280.6, 59.6], 0.18, -40, 0.25, 1);
+    drop("laundry", [292.1, 61.5], 0, 97, 0.5);
+    drop("can", [294.4, 50.4], 0, 40, 0.2);
+    for (const [i, p] of [
+      [289.35, 46.9],
+      [297.2, 47.9],
+      [282.6, 60.6],
+      [274.5, 53.1],
+      [287.3, 43.6],
+      [280.1, 52.3],
+      [288.05, 38.4],
+    ].entries())
+      drop("pot", p, i === 1 ? 0.3 : i === 2 || i === 3 || i === 5 ? 0.18 : 0, i * 50, 0.14, i);
+    // on the roofs: a nest with three eggs where the way comes down from the glass, and a cat in the sun
+    const onRoof = (name, id, n, x, y, turn, room) => {
+      const h = NEVO.houses.find((q) => q.id === id);
+      drop(name, inPlan(id, x, y), roofTop(h, h.roofs[n], x, y), turn, room);
+    };
+    onRoof("nest", "13-15", 1, 5.15, -10.2, 150, 0.22);
+    onRoof("nest", "9-10", 6, 12.4, -11.6, 40, 0.2);
+    onRoof("cat", "13-15", 0, 3, -9.4, 60, 0.3);
+    onRoof("cat", "12", 0, 6.6, 1.2, 10, 0.3);
+  } else for (const [name, x, z, turn, room, k] of T.def.bits || []) drop(name, [x, z], 0, turn, room, k);
   // toys in the rooms, on the decks and in the grass
   for (let i = 0, n = 0; i < 900 && n < 130; i++) {
     const p = T.pts[Math.floor(dice(i, 31) * T.N)];
     const kind = T.kind(p.s);
-    if (kind === "o" || kind === "v") continue;
+    if (/[ovtpr]/.test(kind)) continue;
     const e = dice(i, 32) < 0.5 ? -1 : 1;
     const q = at(p, e * (h + 3.6 + dice(i, 33) ** 1.4 * 24));
     const o = fromToy(q[0], q[2]);
-    const room = NEVO.houses.find((f) => through.has(f.id) && inRoom(f, o));
-    if ((kind === "f") !== !!room || (kind === "g") !== inLawn(o)) continue;
+    const room = HOUSES.find((f) => through.has(f.id) && inRoom(f, o));
+    if ((kind === "f") !== !!room || (first && (kind === "g") !== inLawn(o))) continue;
+    if (!first && (inBuilding(o) || (!room && covered(o)) || (T.pipe && nearPit(o)))) continue;
     if (drop(TOYS[i % TOYS.length], o, T.high(p.s) / H, dice(i, 34) * 360, 0.13, i, "bits")) n++;
   }
   // the swing hangs from the beam of the courtyard's frame, between the houses 10 and 12
@@ -1043,9 +1107,9 @@ export function buildToy(R, T, photos, shared) {
     K2.mb = swing;
     babySwing(K2, K2.spin([0, 0], 0, 0));
   }
-  const beam = inPlan("9-10", 12.7, -5.24);
+  const beam = first ? inPlan("9-10", 12.7, -5.24) : [0, 0];
   const hung = { at: toToy(beam), y: 2.48 * H, yaw: (NEVO.houses.find((q) => q.id === "9-10").rot * Math.PI) / 180 };
-  if (track(beam).d < HALF + 0.3) throw new Error(`the swing hangs over the way: ${track(beam).d}`);
+  if (first && track(beam).d < HALF + 0.3) throw new Error(`the swing hangs over the way: ${track(beam).d}`);
 
   // ---------- the view from the roofs: the whole of Givat Haviva, at its real distance ----------
   const WIDE = 2400;
@@ -1060,13 +1124,14 @@ export function buildToy(R, T, photos, shared) {
     return { ...m, wire: m.giva };
   };
   {
-    const ours = ([x, z]) => x > 238 && x < 325 && z > -40 && z < 108; // built above, better
+    const ours = campus ? () => false : ([x, z]) => x > 238 && x < 325 && z > -40 && z < 108; // built above, better
+    const planted = campus ? inCampusBox : ours; // its trees stand above
     const list = (L, n) => Array.from({ length: L.length / n }, (_, i) => L.slice(i * n, i * n + n));
     const trees = Object.fromEntries(
       Object.entries(GIVA.trees).map(([k, L]) => [
         k,
         list(L, 3)
-          .filter((t) => !ours([t[0] / 10, t[1] / 10]))
+          .filter((t) => !planted([t[0] / 10, t[1] / 10]))
           .flat(),
       ]),
     );
@@ -1076,7 +1141,7 @@ export function buildToy(R, T, photos, shared) {
       buildings: [...GIVA.buildings, ...aroundHouses],
       trees,
       walks,
-      nevo: [],
+      nevo: campus ? GIVA.nevo : [],
       fences: [],
       lamps: [],
       utility: [],
@@ -1103,18 +1168,6 @@ export function buildToy(R, T, photos, shared) {
       rest,
     );
     // the ground out there: dry, green where the lawns are
-    const { x: gx, z: gz, nx, nz, bits } = GIVA.lawns;
-    const B = Uint8Array.from(atob(bits), (q) => q.charCodeAt(0));
-    const green = (x, z) => {
-      let s = 0;
-      for (let a = -2; a <= 2; a++)
-        for (let b = -2; b <= 2; b++) {
-          const [i, j] = [Math.floor((x - gx) / 2) + a, Math.floor((z - gz) / 2) + b];
-          const k = j * nx + i;
-          if (i >= 0 && j >= 0 && i < nx && j < nz && B[k >> 3] & (1 << (k & 7))) s++;
-        }
-      return s / 25;
-    };
     const patch = (x, z, s) => {
       const V = [
         [x, z],
@@ -1175,6 +1228,62 @@ export function buildToy(R, T, photos, shared) {
     }
   }
 
+  // ---------- lamps along the way ----------
+  if (night) {
+    // strings of light on poles where it is open, a lamp under the ceiling of every room it leads through
+    const TONES = [[1, 0.72, 0.36], [1, 0.45, 0.3], [0.45, 0.8, 1], [0.6, 1, 0.5], [1, 0.5, 0.85]]; // prettier-ignore
+    let last = null;
+    for (let s = 6, i = 0; s < T.len; s += 27, i++) {
+      const kind = T.kind(s);
+      if (/[tp]/.test(kind) || (T.edge < s && s < T.edge + 40)) {
+        last = null;
+        continue;
+      }
+      const q = T.on(s);
+      const p = { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th) };
+      const out = cellAt(p.x, p.z).out;
+      if (kind === "f") {
+        last = null;
+        const [x, y, z] = at(p, 0, 2.35 * H);
+        lamps.push({ x, y: y - 3, z, r: 95, c: [3.1, 2.4, 1.5], size: 5 });
+        K.mb = cellAt(p.x, p.z).in;
+        const [a, b] = fromToy(x, z);
+        K.tone = 1;
+        disc([a, b], 0.16, FLOOR_LAMP, 10, "plain", [2.6, 2.4, 2], -1);
+        arc([a, b], 0.2, FLOOR_LAMP, FLOOR_LAMP + 0.14, 10, "plain", [0.95, 0.5, 0.3], 0, 6.28319, 0.09);
+        continue;
+      }
+      const e = i % 2 ? 1 : -1;
+      const foot = at(p, e * (h + 1.9), -T.high(s));
+      const top = [foot[0], T.high(s) + 13, foot[2]];
+      const [a, b] = fromToy(foot[0], foot[2]);
+      if (HOUSES.some((o) => through.has(o.id) && inRoom(o, [a, b])) || covered([a, b])) continue;
+      K.mb = out;
+      K.tone = 1;
+      bar([a, 0, b], [a, top[1] / H, b], 0.03, [0.72, 0.55, 0.36]);
+      const tone = TONES[i % 5];
+      lamps.push({ x: top[0], y: top[1] - 1, z: top[2], r: 62, c: tone.map((v) => v * 1.9), size: 3 });
+      const bulb = (x, y, z, c, r) => {
+        const [m, n] = fromToy(x, z);
+        arc([m, n], r, y / H - r * 1.3, y / H, 6, "plain", c.map((v) => 2.05 + v * 1.6), 0, 6.28319, r * 0.4); // prettier-ignore
+      };
+      bulb(top[0], top[1], top[2], tone, 0.05);
+      if (last) {
+        // the wire sags from pole to pole, with a small bulb every hand's breadth
+        const n = 10;
+        const P = (u) => [last[0] + (top[0] - last[0]) * u, last[1] + (top[1] - last[1]) * u - Math.sin(u * Math.PI) * 2.6, last[2] + (top[2] - last[2]) * u]; // prettier-ignore
+        for (let k = 0; k < n; k++) {
+          const [c, d] = [P(k / n), P((k + 1) / n)].map(([x, y, z]) => {
+            const [m, o] = fromToy(x, z);
+            return [m, y / H, o];
+          });
+          bar(c, d, 0.008, [0.06, 0.06, 0.07]);
+          if (k) bulb(...P(k / n), TONES[(i + k) % 5], 0.022);
+        }
+      }
+      last = top;
+    }
+  }
   const hills = new MB();
   skyline(hills);
   const horizon = R.upload(hills);
@@ -1214,6 +1323,11 @@ export function buildToy(R, T, photos, shared) {
   return {
     toy: true,
     stand: (() => {
+      if (T.def.stand) {
+        const [a, b, turn] = T.def.stand;
+        const [x, z] = toToy([a, b]);
+        return { x, z, y: 0, round: true, th: (turn * Math.PI) / 180 };
+      }
       // on the deck of 14, at its edge over the grass, between two posts of the pergola
       const P = plans["13-15"];
       const [x, z] = toToy(P(7.1, -1.1));
@@ -1221,7 +1335,34 @@ export function buildToy(R, T, photos, shared) {
       return { x, z, y: 0.3 * TOY, round: true, th: Math.atan2(u - x, v - z) + Math.PI }; // the lawn is behind it
     })(),
     box: box2,
-    stats: { vertices: count, chunks: cells.size, trees: NEVO.trees.length, byName: {} },
+    stats: { vertices: count, chunks: cells.size, trees: T.def.trees.length, byName: {} },
+    lamps,
+    /** The light for this moment, before a picture is begun: whose place counts, the way the car looks, how deep it is under the ground. */
+    light(me, y, deep) {
+      R.pits = pipes.pits;
+      const dark = Math.max(night ? 1 : 0, deep);
+      if (night) R.day = [0.05, 0.21, 0.35];
+      else R.day = [1 - 0.55 * deep, 1, 1];
+      R.light(lamps, me.x + Math.sin(me.th) * 14, me.z + Math.cos(me.th) * 14);
+      const n = [Math.sin(me.th), Math.cos(me.th)];
+      R.head =
+        dark > 0.05 ? [me.x + n[0] * 2, y + 1.5, me.z + n[1] * 2, n[0] * 0.995, -0.09, n[1] * 0.995, 2.6 * dark] : null;
+    },
+    /** Halos round the lamps, dust in their light. */
+    halos(glow, t) {
+      for (const o of lamps) {
+        const d = hyp(o.x - R.camPos[0], o.z - R.camPos[2]);
+        if (d > 330 || !R.sees(o.x, o.z)) continue;
+        const k = o.flicker && Math.sin(t * 31 + o.x) + Math.sin(t * 17) > 1.2 ? 0.2 : 1;
+        o.k = k;
+        const c = o.c.map((v) => Math.min(1, v * 0.5));
+        glow(o.x, o.y, o.z, (o.size || 2.6) * 1.5, c, 0.3 * k);
+        glow(o.x, o.y, o.z, (o.size || 2.6) * 0.35, [1, 0.98, 0.9], 0.8 * k);
+      }
+      for (const q of pipes.sprites)
+        if (hyp(q.at[0] - R.camPos[0], q.at[2] - R.camPos[2]) < 150)
+          glow(...q.at, 0.9, q.c, 0.45 + 0.4 * Math.sin(t * 5 + q.at[0]));
+    },
     drawTall(mirrored = false) {
       if (mirrored) return;
       each("out", wall);
@@ -1239,7 +1380,7 @@ export function buildToy(R, T, photos, shared) {
       for (const c of views.values())
         if (R.sees(c.x, c.z, WIDE * 0.75) && (high || far(c) < WIDE * 1.3)) {
           R.draw(c.m.field, { mat: MAT.field, gloss: 0, both: true });
-          if (!high) continue;
+          if (!high && !(campus && far(c) < WIDE * 1.1)) continue;
           R.draw(c.m.giva, wall);
           R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
         }
@@ -1261,6 +1402,10 @@ export function buildToy(R, T, photos, shared) {
       R.free(swinging);
       R.gl.deleteTexture(tex);
       R.lift = null;
+      R.pits = [];
+      R.day = [1, 1, 1];
+      R.head = null;
+      R.lampCount = 0;
     },
   };
 }
