@@ -9,6 +9,7 @@ import { benchFrame, benching } from "./bench.js";
 import { draw } from "./view.js";
 import { hud } from "./hud.js";
 import { ambience } from "./ambience.js";
+import { replaying, showReplay } from "./replay.js";
 
 // ---------- loop ----------
 let last = performance.now(),
@@ -64,18 +65,19 @@ export function frame(now) {
       }
     }
     const c = G.me;
-    A.motor(
-      c.v / (T.def.fast || 1),
-      G.mode === "race" && (!c.done || c.v > 1),
-      !!c.drift || Math.abs(Math.sin(c.mv - c.th)) > 0.24,
-      c.rug,
-      c.boost > 0,
-      c.spec.fuel === "diesel",
-    );
+    if (!replaying())
+      A.motor(
+        c.v / (T.def.fast || 1),
+        G.mode === "race" && (!c.done || c.v > 1),
+        !!c.drift || Math.abs(Math.sin(c.mv - c.th)) > 0.24,
+        c.rug,
+        c.boost > 0,
+        c.spec.fuel === "diesel",
+      );
     hud();
   } else if (G.noisy) A.motor(0, false);
   G.noisy = G.mode === "race" || G.mode === "end";
-  ambience(dt, G.mode === "race" && !G.tv && !document.hidden);
+  ambience(dt, G.mode === "race" && !replaying() && !G.tv && !document.hidden);
   // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
   if (!document.hidden && dt < 0.1) {
     if (dt > 1 / 48) slow++;
@@ -86,7 +88,8 @@ export function frame(now) {
     }
   }
   FILM.frame(dt, CAST.on);
-  draw(dt);
+  if (replaying()) showReplay(dt);
+  else draw(dt);
 }
 /** A TV that cannot keep up even so gets video from the phone instead. */
 const weak = () => location.replace(`./?tv=${G.tv.code}&film`);

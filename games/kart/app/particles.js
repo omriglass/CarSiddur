@@ -20,19 +20,7 @@ export function after() {
     }
     G.warn = th;
   }
-  R0.cars.forEach((c, i) => {
-    const n = G.n + i,
-      slide = (c.v > 6 && Math.abs(Math.sin(c.mv - c.th)) > 0.2) || (c.hit > 0 && c.v > 6);
-    if (slide && !c.rug && n % 2 === 0) puff(c, 0.75, [0.72, 0.7, 0.67], 0.7);
-    if (T.def.rain && c.v > 9 && !c.inside && highY(c, F) < 0.2) spray(c);
-    if (c.scrape > 0 && n % 2 === 0) burst(c.x, 0.5, c.z, 3, [1, 0.75, 0.35], true);
-    if (c.level && n % 2 === 0) puff(c, 0.13, c.level === 2 ? [1, 0.3, 0.5] : [1, 0.66, 0.2], 0.3, false, true);
-    else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
-    if (c.smoke && n % (c.smoke === 2 ? 4 : 12) === 0)
-      puff(c, c.smoke === 2 ? 2.4 : 1.1, [0.13, 0.13, 0.14], c.smoke === 2 ? 1.7 : 0.9, true);
-    if (T.high && (c.boost > 0 || c.air > 1) && n % (i === me ? 1 : 3) === 0) glitter(c);
-    marks(c, i, slide && !c.rug && !T.at(c.s).dirt && highY(c, F) <= 0);
-  });
+  trails(R0, G.n);
   for (const h of R0.shots)
     if (G.n % 3 === 0 && h.life < RULES.mudLife - 0.25)
       G.parts.push({
@@ -48,6 +36,23 @@ export function after() {
         tint: [0.3, 0.2, 0.12],
         fall: 16,
       }); // drops fly on with the ball, so that your own car never drives through them
+}
+/** What the wheels leave behind: smoke, sparks, spray, tyre marks. again = shown once more: the marks are on the road already. */
+export function trails(R0, now, again = false) {
+  const me = R0.me;
+  R0.cars.forEach((c, i) => {
+    const n = now + i,
+      slide = (c.v > 6 && Math.abs(Math.sin(c.mv - c.th)) > 0.2) || (c.hit > 0 && c.v > 6);
+    if (slide && !c.rug && n % 2 === 0) puff(c, 0.75, [0.72, 0.7, 0.67], 0.7);
+    if (T.def.rain && c.v > 9 && !c.inside && highY(c, F) < 0.2) spray(c);
+    if (c.scrape > 0 && n % 2 === 0) burst(c.x, 0.5, c.z, 3, [1, 0.75, 0.35], true);
+    if (c.level && n % 2 === 0) puff(c, 0.13, c.level === 2 ? [1, 0.3, 0.5] : [1, 0.66, 0.2], 0.3, false, true);
+    else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
+    if (c.smoke && n % (c.smoke === 2 ? 4 : 12) === 0)
+      puff(c, c.smoke === 2 ? 2.4 : 1.1, [0.13, 0.13, 0.14], c.smoke === 2 ? 1.7 : 0.9, true);
+    if (T.high && (c.boost > 0 || c.air > 1) && n % (i === me ? 1 : 3) === 0) glitter(c);
+    if (!again) marks(c, i, slide && !c.rug && !T.at(c.s).dirt && highY(c, F) <= 0);
+  });
 }
 /** Black tyre marks where a car slides, kept in a ring of the last SKIDS pieces. */
 function marks(c, i, on) {

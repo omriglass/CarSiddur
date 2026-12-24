@@ -17,6 +17,7 @@ import { LESSON, lesson } from "./tutorial.js";
 import { say, react } from "./messages.js";
 import { readySplats } from "./windscreen.js";
 import { POD } from "./view.js";
+import { canReplay, forget, play, remember, stop } from "./replay.js";
 import { hud, buildGauge } from "./hud.js";
 
 const REC = 6; // a sample of the run every 6 steps = 10 a second
@@ -40,6 +41,7 @@ export const off = () => steering.way === "tilt" && levelTilt();
 export function setMode(m) {
   G.mode = m;
   if (m !== "fly") FLY.stop();
+  stop();
   stage.className =
     (m === "fly" || m === "garage" || m === "story"
       ? m
@@ -116,6 +118,7 @@ export function start(solo = false, m = null, slot = 0) {
   G.ghost = solo ? store.get(bestKey(), null) || botGhost() : null;
   G.vis = G.race.cars.map(() => ({ spin: 0 }));
   clearDamage();
+  forget();
   G.prev = G.race.cars.map((c) => ({ ...c }));
   G.rec = [];
   G.n = 0;
@@ -170,16 +173,19 @@ export function finish() {
   setTimeout(
     () => {
       if (G.mode === "race" && G.me === c) {
-        if (G.solo) setMode("end");
-        else if (G.net) say("מחכים שכולם יסיימו", 1e6, true);
-        else podium();
+        if (G.solo) return setMode("end");
+        const next = () => (G.net ? say("מחכים שכולם יסיימו", 1e6, true) : podium());
+        say("", 0);
+        if (canReplay()) play(next);
+        else next();
       }
     },
-    T.open && !G.solo ? 6500 : 1500,
+    T.open && !G.solo ? (canReplay() ? 3600 : 6500) : 1500,
   ); // a real road ends somewhere worth a look
 }
 /** The others drive home without pictures, so that the table is complete; then the first three go up. */
 export function podium(list) {
+  stop();
   const R0 = G.race,
     me = G.me;
   if (list) {
@@ -244,6 +250,7 @@ export function step() {
   press.item = press.fuel = false;
   react(ev);
   ev.forEach(FILM.event);
+  remember(ev);
   after();
   lesson(ev);
   if (G.tale) ui.taleStep(ev);

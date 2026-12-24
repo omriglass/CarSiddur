@@ -73,7 +73,9 @@ export function ambience(dt, on) {
       if (t < boltAt(n) + 3) P.once("thunder", 0.55, Math.sin(n * 2.3) * 0.6, 0.85 + (n % 3) * 0.12, 0.6);
     }
   }
-  const town = T.def.land.town ? +T.def.land.town[Math.round((T.flat(me.s) / T.len) * (T.def.land.town.length - 1))] : 0;
+  const town = T.def.land.town
+    ? +T.def.land.town[Math.round((T.flat(me.s) / T.len) * (T.def.land.town.length - 1))]
+    : 0;
   P.loop("crickets", night && !rain ? (town ? 0.025 : 0.075) : 0);
   {
     const [v, pan] = loudest("market");

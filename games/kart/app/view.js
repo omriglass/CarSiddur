@@ -425,7 +425,9 @@ function aura(p) {
   if (p.dist > 190) return;
   if ((R.camPos[0] - p.x) * Math.sin(p.yaw) + (R.camPos[2] - p.z) * Math.cos(p.yaw) < 0)
     for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.16, [1, 0.08, 0.04], 0.5);
-  else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6 * clamp((p.dist - 5) / 11, 0.08, 1)); // not into the eyes of whoever drives just ahead
+  else
+    for (const e of [-1, 1])
+      glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6 * clamp((p.dist - 5) / 11, 0.08, 1)); // not into the eyes of whoever drives just ahead
   wind(p);
   if (c.boost > 0)
     for (const e of [-1, 1])
@@ -713,7 +715,8 @@ export function draw(dt, cam = G.tv) {
       });
   R.shadows(true);
   for (const p of P)
-    if (p.dist < 120 && Math.abs(p.tilt) < 0.12) R.draw(p.m.far, { ...p, mat: MAT.cast, ground: p.stand ? p.stand + 0.08 : 0, alpha: 0.6, both: true });
+    if (p.dist < 120 && Math.abs(p.tilt) < 0.12)
+      R.draw(p.m.far, { ...p, mat: MAT.cast, ground: p.stand ? p.stand + 0.08 : 0, alpha: 0.6, both: true });
   pieceShadows();
   scene.shadows();
   THINGS.shadows(race, hazards);

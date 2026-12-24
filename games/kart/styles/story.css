@@ -848,3 +848,53 @@
 #prize.open {
   z-index: 3; /* over the names of the cars behind it */
 }
+
+/* the best moment once more: two black bars, and few words */
+#replay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  z-index: 6;
+}
+#replay::before,
+#replay::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11%;
+  background: #000;
+}
+#replay::after {
+  inset: auto 0 0;
+}
+#replay b {
+  position: absolute;
+  bottom: 11%;
+  inset-inline-start: calc(var(--sr) + 10px);
+  z-index: 1;
+  font-style: italic;
+  font-weight: 900;
+  font-size: 34px;
+  line-height: 1.5;
+  color: #fff;
+  text-shadow: 0 2px 10px #000c;
+}
+#replay span {
+  position: absolute;
+  bottom: 0;
+  height: 11%;
+  display: flex;
+  align-items: center;
+  inset-inline-start: calc(var(--sr) + 12px);
+  z-index: 1;
+  font-weight: 800;
+  font-size: 18px;
+  color: #ffcf7a;
+}
+.race.replay #replay {
+  display: block;
+}
+.race.replay :is(.hud, #tags, #feed, #quit, #msg, #goal, #taunt, #pad, #mud, #haze, #flash) {
+  display: none !important;
+}

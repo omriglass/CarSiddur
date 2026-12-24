@@ -369,15 +369,15 @@ export function roomUi() {
   }
   {
     const id = lead ? G.track : ROOM.leader()?.track || "mat1";
-    $("trackBtn").lastElementChild.textContent =
-      hourly(id, lead ? G : ROOM.leader());
+    $("trackBtn").lastElementChild.textContent = hourly(id, lead ? G : ROOM.leader());
     if ($("trackBtn").dataset.id !== id) {
       $("trackBtn").dataset.id = id;
       outline($("trackBtn").firstElementChild, trackOf(id));
     }
     $("trackBtn").classList.toggle("off", !lead);
     for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id);
-    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id, ROOM.leader()?.night, ROOM.leader()?.rain).catch(() => {});
+    if (!lead && G.mode === "menu" && !ROOM.race)
+      useTrack(id, ROOM.leader()?.night, ROOM.leader()?.rain).catch(() => {});
   }
   $("castBtn").classList.toggle("on", ROOM.tv > 0);
   $("friends").classList.toggle("on", n > 0);

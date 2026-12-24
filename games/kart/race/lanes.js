@@ -43,7 +43,7 @@ export function stepLanes(R) {
     const was = c.lane;
     c.lane = c.s;
     if (!act.own(i) || c.done || was === undefined || c.s < T.len || Math.abs(c.s - was) > 4) return;
-    const h = T.humps.find((o) => (was < o.s) !== (c.s < o.s));
+    const h = T.humps.find((o) => was < o.s !== c.s < o.s);
     if (!h) return;
     if (hopY(c, R.F) > LANE.over || (c.alt || 0) > LANE.over) {
       if (h.stairs) {

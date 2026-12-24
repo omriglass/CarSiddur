@@ -151,7 +151,9 @@ export async function useTrack(id, night = false, rain = false) {
     );
     Object.assign(
       env,
-      def.toy ? { far: 1500, deep: 9000 } : { far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560, deep: 1100 },
+      def.toy
+        ? { far: 1500, deep: 9000 }
+        : { far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560, deep: 1100 },
     );
     G.onTrack?.(); // the little map measures itself again
   } finally {

@@ -18,7 +18,8 @@ function coach(night) {
   m.box(0, 1.55, 0, w, 2.45, L, WHITE);
   m.box(0, 4, 0, w, 0.35, L, GREY, w * 0.75, L - 0.1);
   for (const e of [-1, 1]) {
-    for (const y of [1.65, 2.95]) for (let i = 0; i < 9; i++) m.box(e * w, y, -L + 2 + i * 2.55, 0.03, 0.75, 0.95, pane);
+    for (const y of [1.65, 2.95])
+      for (let i = 0; i < 9; i++) m.box(e * w, y, -L + 2 + i * 2.55, 0.03, 0.75, 0.95, pane);
     m.box(e * w, 2.6, 0, 0.025, 0.16, L, RED);
     for (const z of [-L + 3.4, L - 3.4]) m.box(e * (w + 0.01), 1.1, z, 0.03, 2.3, 0.6, RED);
   }
@@ -76,7 +77,15 @@ export function train(c, { line }) {
       return [x, up === null ? -0.5 : Y[j] + up - R.groundAt(x, z), z];
     };
     for (const e of [-1, 1]) bank.quad(V(q, i - 1, e * 6, null), V(p, i, e * 6, null), V(p, i, e * 2.4, -0.05), V(q, i - 1, e * 2.4, -0.05), GRASS, null, [n[0] * e * 0.6, 0.8, n[1] * e * 0.6]); // prettier-ignore
-    bank.quad(V(q, i - 1, -2.4, -0.05), V(p, i, -2.4, -0.05), V(p, i, 2.4, -0.05), V(q, i - 1, 2.4, -0.05), STONE, null, UP);
+    bank.quad(
+      V(q, i - 1, -2.4, -0.05),
+      V(p, i, -2.4, -0.05),
+      V(p, i, 2.4, -0.05),
+      V(q, i - 1, 2.4, -0.05),
+      STONE,
+      null,
+      UP,
+    );
     for (const e of [-0.72, 0.72]) stick(bank, V(q, i - 1, e, 0.08), V(p, i, e, 0.08), 0.06, STEEL, 4);
   });
   const M = [engine(), coach(!!T.def.night)].map((m) => R.upload(m));
@@ -93,7 +102,15 @@ export function train(c, { line }) {
         if (s < 1 || s > long - 1) continue;
         const o = on(s);
         if (!R.sees(o.x, o.z, 14)) continue;
-        R.draw(M[k ? 1 : 0], { x: o.x, y: o.y - R.groundAt(o.x, o.z), z: o.z, yaw: o.yaw, gloss: 0.2, both: true, haze: FAR });
+        R.draw(M[k ? 1 : 0], {
+          x: o.x,
+          y: o.y - R.groundAt(o.x, o.z),
+          z: o.z,
+          yaw: o.yaw,
+          gloss: 0.2,
+          both: true,
+          haze: FAR,
+        });
       }
     },
     /** Where one hears it: its middle, or null while there is none. */
