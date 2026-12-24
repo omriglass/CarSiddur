@@ -10,6 +10,7 @@ export const SPECIALS = {
   marisa: "portal",
   tosia: "train",
   michel: "barrage",
+  pnina: "pearls",
 };
 /** he = name, how = one line in the game, en = the overview: what, who, aim, evade, skill, look; mk = the closest thing in Mario Kart. */
 export const INFO = {
@@ -318,6 +319,20 @@ export const INFO = {
       evade: "Jump over a trailer, or keep your distance",
       skill: "Needs good driving",
       look: "Three caged trailers with boxes, poles and tools",
+    },
+    mk: "Nothing similar",
+  },
+  pearls: {
+    he: "מחרוזת",
+    how: "שמונה שניות של סטייל. כל תרגיל משחיל פנינה ודוחף אותך: קפיצה, החלקה, עקיפה. לא אותו תרגיל פעמיים ברצף. בסוף החוט נקרע, והפנינים מתגלגלות על הכביש",
+    en: {
+      name: "String of pearls",
+      what: "8 s of style: every trick strings a pearl and pushes you on (a jump, a slide, an overtaking, a near miss, but never the same one twice in a row). Eight pearls = a whole necklace: a full tank and a long push. When the time is up, or at a second press, the string breaks and the pearls roll over the road behind you",
+      who: "You; then whoever drives over the pearls slides for a second",
+      aim: "None: drive beautifully. Break the string early when somebody is right behind you",
+      evade: "Jump over the pearls, go round them, or a shield",
+      skill: "High: a rhythm of different tricks",
+      look: "Pearls that circle the car one after the other, then bounce over the asphalt",
     },
     mk: "Nothing similar",
   },

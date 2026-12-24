@@ -224,6 +224,19 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
         car("hushi", { z: 1 });
       },
     ],
+    pearls: [
+      cam(8, 2.7, 0.55, 0.52, 0.5),
+      bg,
+      () => {
+        car("pnina", { yaw: 0.45 });
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * 6.2832;
+          const p = { x: Math.cos(a) * 2.1, y: 1.05 + Math.sin(a * 2) * 0.2, z: Math.sin(a) * 2.1 };
+          R.draw(M.ball, { ...p, s: 0.27, tint: [1.25, 1.12, 1.12], gloss: 1 });
+          glow(p.x, p.y, p.z, 0.55, [1, 0.75, 0.85], 0.35);
+        }
+      },
+    ],
     vortex: [
       cam(8, 2.4, 0, 0.6, 0),
       [0.03, 0.02, 0.05],

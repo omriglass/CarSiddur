@@ -777,15 +777,15 @@ button:active {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px 12px;
-  font-size: 12px;
-  line-height: 1.15;
+  gap: 1px 12px;
+  font-size: 11px;
+  line-height: 1.1;
   font-weight: 500;
   min-width: 0;
 }
 #stats u {
   display: block;
-  height: 6px;
+  height: 5px;
   margin-top: 1px;
   border-radius: 5px;
   background: #020304;
@@ -796,10 +796,11 @@ button:active {
   content: "";
   display: block;
   height: 100%;
-  width: var(--w);
+  width: 100%;
   background:
-    repeating-linear-gradient(90deg, #0000 0 9px, #000b 9px 11px), linear-gradient(#ffe3a3, #ffa81f 50%, #c96a05);
-  box-shadow: 0 0 8px #ff9d1c;
+    repeating-linear-gradient(90deg, #0000 0 9px, #000b 9px 11px),
+    linear-gradient(#ffe3a3, #ffa81f 50%, #c96a05) right / var(--w) 100% no-repeat,
+    linear-gradient(#c8ffd4, #3fd968 55%, #1d8f3e) right / calc(var(--w) + var(--m, 0%)) 100% no-repeat;
 }
 #flags {
   display: grid;

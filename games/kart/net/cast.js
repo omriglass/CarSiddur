@@ -31,6 +31,8 @@ export const CAR_KEYS = [
     "slowmo",
     "slowed",
     "skyway",
+    "show",
+    "pearls",
     "tempo",
     "cast",
     "cars",

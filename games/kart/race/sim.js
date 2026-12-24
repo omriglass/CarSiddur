@@ -159,7 +159,24 @@ export const CARS = [
     handling: 1,
     weight: 4,
   }, // Chery, plug-in hybrid, 7 seats
+  {
+    id: "pnina",
+    model: "mazda2",
+    fuel: "petrol",
+    even: 1.011,
+    road: 1.0115,
+    size: [3.75, 1.56],
+    name: "פנינה",
+    color: 0xeee4d8,
+    flag: "pearl",
+    speed: 2,
+    accel: 4,
+    handling: 5,
+    weight: 1,
+  }, // Mazda 2, petrol: the sister of Bruno
 ];
+/** So many race together, however many cars there are. */
+export const SEATS = 8;
 const mul = (v, per) => 1 + (v - 3) * per;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -194,8 +211,9 @@ export const hopY = (c, F = FEEL) => (c.hop > 0 ? Math.sin((c.hop / F.hop) * Mat
 export function statsOf(spec, track, F, mods = null) {
   const P = power(mods);
   const fast = track.def?.fast || 1; // a motorway: everybody drives so much faster
+  const pace = track.def?.pace || 1; // narrow streets that wind up a hill: everybody a little slower
   return {
-    top: F.top * fast * P.top * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
+    top: F.top * fast * pace * P.top * mul(spec.speed, 0.011) * ((track.open && spec.road) || spec.even || 1),
     pull: F.accel * mul(spec.accel, 0.14) * (1 + (fast - 1) * 0.55) * P.pull,
     grip: F.grip * mul(spec.handling, 0.06) * P.grip,
     turn: F.turn * mul(spec.handling, 0.05) * P.turn,
@@ -277,7 +295,8 @@ function drive(c, input, K, F, dt, rain) {
   const back = gear(c, input, gas, F, dt);
   c.yr = back ? -wheel * K.turn * REVERSE.turn * Math.min(1, c.v / 4) : wheel * K.turn * lazy;
   c.th -= c.yr * dt;
-  const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : rain ? (c.drift ? F.rainDrift : F.rain) : 1) * (1 - 0.3 * soft);
+  const follow =
+    (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : rain ? (c.drift ? F.rainDrift : F.rain) : 1) * (1 - 0.3 * soft);
   c.mv += angDiff(back ? c.th + Math.PI : c.th, c.mv) * Math.min(1, follow * dt);
 
   c.boost = Math.max(0, c.boost - dt);
@@ -285,8 +304,15 @@ function drive(c, input, K, F, dt, rain) {
   const field = 1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1);
   const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk * K.push : 1) * field;
   if (back) return;
-  const top = K.top * c.band * (c.calm || 1) * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st)) * (gas < 1 ? 0.4 + 0.6 * gas : 1);
-  if (!input.brake && gas < 0.05) c.v = Math.max(0, c.v - (2 + 0.13 * c.v + (c.v > top ? 6 * soft : 0)) * dt); // it rolls
+  const top =
+    K.top *
+    c.band *
+    (c.calm || 1) *
+    state *
+    (1 - 0.06 * Math.abs(c.drift ? 0 : c.st)) *
+    (gas < 1 ? 0.4 + 0.6 * gas : 1);
+  if (!input.brake && gas < 0.05)
+    c.v = Math.max(0, c.v - (2 + 0.13 * c.v + (c.v > top ? 6 * soft : 0)) * dt); // it rolls
   else if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
   else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * gas * (1.15 - c.v / top)) * dt);
   else {
@@ -487,14 +513,19 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
 
   // who has pedals may stand still, and has a reverse gear: only when gas gives nothing for a good while is the car put back
   const pedals = input.gas !== undefined;
-  const lazy = !input.brake && (!c.held || c.bot) && c.hit <= 0 && !c.done && c.t > 1 && !(pedals && (input.gas < 0.5 || c.back));
+  const lazy =
+    !input.brake && (!c.held || c.bot) && c.hit <= 0 && !c.done && c.t > 1 && !(pedals && (input.gas < 0.5 || c.back));
   c.stuck = lazy && c.v < 3 ? (c.stuck || 0) + dt : 0;
   // a car that shakes in a corner is not slow, but it gets nowhere either
   if (!lazy || !(Math.hypot(c.x - c.nx, c.z - c.nz) < 5)) Object.assign(c, { nx: c.x, nz: c.z, still: 0 });
   else c.still += dt;
   // a computer driver that goes backwards, however slowly and whichever way it looks
   c.astray = lazy && move < 0 ? (c.astray || 0) + dt : 0;
-  if ((c.lost || c.stuck > (pedals ? 2.4 : 0.9) || c.still > (pedals ? 3.5 : 1.8) || (c.bot && c.astray > 2)) && !c.done) goBack(c, track, ev);
+  if (
+    (c.lost || c.stuck > (pedals ? 2.4 : 0.9) || c.still > (pedals ? 3.5 : 1.8) || (c.bot && c.astray > 2)) &&
+    !c.done
+  )
+    goBack(c, track, ev);
   const facing = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 && !q.ring && !c.back;
   c.wrong = facing ? c.wrong + dt : 0;
   if (!c.done) countLaps(c, track, ev);

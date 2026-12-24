@@ -17,6 +17,7 @@ const SHOTS = { chase: 7, side: 4.5, front: 4.5, crane: 6, heli: 5 },
     portal: "chase",
     train: "heli",
     barrage: "side",
+    pearls: "front",
   };
 /** people(): the cars that people drive. title(text): what is written over the picture. turned(car): the camera is now on another car. */
 export function makeDirector({ G, T, R, hopY, highY, angDiff, fmt, title, people, turned = () => {} }) {

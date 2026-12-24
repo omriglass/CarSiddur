@@ -215,6 +215,7 @@ test("every item and power can be used and does something", () => {
     rope: "hooked",
     pool: "pooled",
     barrage: "boom",
+    pearls: "pearl",
   };
   assert.deepEqual(Object.keys(EFFECT).sort(), Object.keys(INFO).sort(), "every item is tried here");
   for (const [item, effect] of Object.entries(EFFECT))

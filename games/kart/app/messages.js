@@ -29,6 +29,8 @@ const TEACH = {
   drum: "לעבור מעל כולן",
   poolStart: "להישאר צמודים",
   aim: "לחיצה שנייה כשהטבעת על מישהו",
+  show: "כל תרגיל מוסיף פנינה: קפיצה, החלקה, עקיפה",
+  rolled: "פנינים: קופצים מעליהן",
   trempStart: "לעבור צמוד לשול ולאסוף",
   fishStart: "מי שיזיז את ההגה יחטוף",
   matkotMe: "לקפוץ כשהכדור מגיע",
@@ -47,9 +49,17 @@ const JOY = {
   perfect: "מושלם!",
   start: "זינוק!",
   filled: "מיכל מלא!",
+  necklace: "מחרוזת שלמה!",
 };
 /** What is explained when it is used. */
-const START = { pool: "poolStart", tremp: "trempStart", fish: "fishStart", vortex: "aim", barrage: "aim" };
+const START = {
+  pool: "poolStart",
+  tremp: "trempStart",
+  fish: "fishStart",
+  vortex: "aim",
+  barrage: "aim",
+  pearls: "show",
+};
 const taught = store.get("words", {});
 /** Something worth knowing, but only until it is known. */
 function teach(key) {
@@ -84,6 +94,7 @@ const MINE = {
   matkot: (n) => `${n} פספס/ה! הנקודה שלך`,
   fish: (n) => `הדג תפס את ${n}!`,
   drums: (n) => `הסולו העיף את ${n}!`,
+  rolled: (n) => `${n} על הפנינים!`,
 };
 const TAG = {
   mud: "בוץ",
@@ -103,6 +114,7 @@ const TAG = {
   matkot: "פספוס",
   fish: "סטירה",
   drums: "סולו",
+  rolled: "מחליק",
 };
 /** A line at the top about something you did to somebody. */
 function feed(t, good = true) {
@@ -209,6 +221,8 @@ export function react(ev) {
     if (e.e === "perfect") burst(c.x, 1, c.z, 44, [0.6, 0.9, 1], true);
     if (e.e === "bush") burst(c.x, 0.7, c.z, 16, [0.2, 0.3, 0.12]);
     if (e.e === "start") for (let i = 0; i < 10; i++) puff(c, 1, [0.8, 0.8, 0.78], 0.7);
+    if (e.e === "pearl") burst(c.x, 1.7, c.z, mine ? 16 : 6, [1, 0.88, 0.92], true);
+    if (e.e === "necklace") burst(c.x, 1.2, c.z, 60, [1, 0.85, 0.9], true);
     if (e.e === "toll") burst(e.x, 5, e.z, 22, [0.9, 0.7, 1], true);
     if (e.e === "back") G.prev[e.c] = { ...c };
     if (e.e === "warp" || e.e === "eaten") {

@@ -102,7 +102,14 @@ export function furnish(c, st, { i, p, e, k, d, fits, near }) {
       Lid(a - 0.04, a + 0.3, high + 0.02, "concrete", [0.86, 0.8, 0.72]);
       const top = high + st.hedge * (st.clipped ? 1 : 0.6 + rnd(i, 98 + k) * 1.1);
       Wall(a + 0.32, high - 0.3, top, "hedge", st.clipped ? [0.5, 0.66, 0.42] : [0.5 + rnd(i, 5) * 0.2, 0.68, 0.4]);
-      Lid(a + 0.32, a + 1.7, top, "hedge", st.clipped ? [0.6, 0.82, 0.48] : [0.62, 0.84, 0.46], top + (st.clipped ? 0 : 0.3));
+      Lid(
+        a + 0.32,
+        a + 1.7,
+        top,
+        "hedge",
+        st.clipped ? [0.6, 0.82, 0.48] : [0.62, 0.84, 0.46],
+        top + (st.clipped ? 0 : 0.3),
+      );
     } else if (st.hoard === e && room && !near) {
       // round a building site: white sheets, a green print on some of them
       const a = h + wide;
@@ -398,10 +405,17 @@ export const GIVATAYIM = {
     // the trees that hide half of it
     for (const [u, t, name, s] of [[-12.4, 0.6, "ficus", 0.72], [-8.4, 1.6, "mango", 0.8], [1.6, 3.7, "umbrella", 0.95], [4.2, 3.6, "light", 0.8], [0.2, 3.9, "mango", 0.55], [-14.4, -11.5, "mango", 1.05], [-13.8, 2.6, "bush", 1.1], [-10.4, 3.9, "bush", 0.9], [2.9, 4, "bush", 0.8], [-2.2, 4.1, "bush", 0.5], [-14.6, -9, "bush", 1]]) grown(c, name, ...F.P(u, t), s); // prettier-ignore
     // the two at the top of the steps
-    const [a, b] = [[-6.5, 5.45], [-2.7, 5.4]];
+    const [a, b] = [
+      [-6.5, 5.45],
+      [-2.7, 5.4],
+    ];
     // nobody drives over them
     for (const q of [a, b]) c.T.solids.circle(...F.P(...q), 0.55);
-    waving(c, ...F.P(...a), 0.17, F.a + 0.95,
+    waving(
+      c,
+      ...F.P(...a),
+      0.17,
+      F.a + 0.95,
       { shirt: [0.75, 0.32, 0.38], legs: [0.35, 0.33, 0.42], long: true, skin: 0, hair: 3, s: 0.94 },
       2.6,
       (mb) => {
@@ -411,8 +425,20 @@ export const GIVATAYIM = {
         stick(mb, [-0.28, 0.62, 0.38], [0.28, 0.62, 0.38], 0.02, [0.75, 0.76, 0.78], 4);
       },
     );
-    waving(c, ...F.P(...b), 0.17, F.a + 0.85,
-      { shirt: [0.3, 0.42, 0.62], legs: [0.3, 0.27, 0.22], long: true, skin: 3, hair: 3, hat: [0.55, 0.47, 0.36], s: 0.98 },
+    waving(
+      c,
+      ...F.P(...b),
+      0.17,
+      F.a + 0.85,
+      {
+        shirt: [0.3, 0.42, 0.62],
+        legs: [0.3, 0.27, 0.22],
+        long: true,
+        skin: 3,
+        hair: 3,
+        hat: [0.55, 0.47, 0.36],
+        s: 0.98,
+      },
       2.1,
       (mb) =>
         // prettier-ignore
@@ -555,7 +581,11 @@ function banana(mb, [x, y, z], S, k) {
     const l = S * (0.5 + (i % 3) * 0.08);
     const base = [x + 0.1, y + S * 0.5, z];
     const p = (u, w) => { const up = Math.sin(u * 2.5) * S * 0.46 - u * u * S * 0.2; return [base[0] + dx * u * l + dz * w, base[1] + up, base[2] + dz * u * l - dx * w]; }; // prettier-ignore
-    const col = [[0.13, 0.27, 0.07], [0.19, 0.33, 0.09], [0.1, 0.22, 0.06]][i % 3];
+    const col = [
+      [0.13, 0.27, 0.07],
+      [0.19, 0.33, 0.09],
+      [0.1, 0.22, 0.06],
+    ][i % 3];
     const W = [0.05, 0.3, 0.34, 0.24, 0.02].map((v) => (v * S) / 4);
     for (let q = 0; q < 4; q++) for (const e of [-1, 1]) mb.quad(p(q / 4, 0), p((q + 1) / 4, 0), p((q + 1) / 4, W[q + 1] * e), p(q / 4, W[q] * e), col.map((v) => v * (e > 0 ? 1.1 : 0.85)), null, UP); // prettier-ignore
   }

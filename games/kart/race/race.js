@@ -62,6 +62,7 @@ const inRace = (k, slot, skill, bot) => ({
   toss: 0,
   tempo: 1,
   cling: null,
+  pearls: 0, // on the string of Pnina
   aim: null, // a ring that runs up the road, waiting for the second press
   rope: null, // hanging on another car …
   tow: null, // … or pulling one
@@ -162,7 +163,10 @@ function layCrates(R) {
         (s) => s < T.goal - 120,
       )
     : T.def.land
-      ? Array.from({ length: Math.round(T.len / (every * 1.2)) }, (_, i, n = Math.round(T.len / (every * 1.2))) => ((i + 0.4) / n) * T.len) // a ring of real streets
+      ? Array.from(
+          { length: Math.round(T.len / (every * 1.2)) },
+          (_, i, n = Math.round(T.len / (every * 1.2))) => ((i + 0.4) / n) * T.len,
+        ) // a ring of real streets
       : [0.1, 0.34, 0.58, 0.83].map((f) => f * T.len);
   const across = T.def.half < 7 ? [-4, 0, 4] : [-5.4, -1.8, 1.8, 5.4];
   R.row = across.length;
@@ -222,7 +226,10 @@ export function stepRace(R, input, F = FEEL) {
   R.mudT = Math.max(0, R.mudT - DT);
   const byPlace = (a, b) => (cars[a].doneAt ?? 1e9) - (cars[b].doneAt ?? 1e9) || cars[b].prog - cars[a].prog || a - b;
   R.rank = cars.map((_, i) => i).sort(byPlace);
-  R.rank.forEach((i, k) => (cars[i].place = k + 1));
+  R.rank.forEach((i, k) => {
+    if (k + 1 < cars[i].place && act.own(i)) act.trick(i, "pass");
+    cars[i].place = k + 1;
+  });
   R.leader = cars[R.rank[0]];
   const people = cars.filter((c) => !c.bot && !c.done);
   const person = people.length ? people.reduce((a, c) => a + c.prog, 0) / people.length : null;
@@ -451,11 +458,16 @@ function stepOwn(R, c, i, input, person) {
     if (c[t] <= 0) continue;
     c[t] = Math.max(0, c[t] - DT);
     if (!c[t] && t !== "nitro" && t !== "mud") act.say("over", i, { item: t });
+    if (t === "show" && !c.show) act.snap(i);
   }
   if (c.leap > 0) push(c, RULES.quake.top);
   if (c.train > 0) push(c, 1.1);
   if (c.slowmo > 0) push(c, 1.06);
   if (c.skyway > 0) skyway(R, c, i);
+  if (c.bot && c.show > 0 && (c.mem.show = (c.mem.show || 0) + DT) > 2.4 - c.skill * 0.9) {
+    c.mem.show = 0;
+    act.trick(i, "own" + Math.floor(R.t)); // a computer driver has its ways
+  }
   const down = height(c);
   if (down) act.say(down, i, { x: c.x, z: c.z });
   if (down === "land") act.wave("quake", c, i);
@@ -466,10 +478,13 @@ function stepOwn(R, c, i, input, person) {
   }
 
   // drive
-  if (R.own) c.in = { steer: q.steer || 0, drift: !!q.drift, brake: !!q.brake, ...(q.gas === undefined ? {} : { gas: q.gas }) };
+  if (R.own)
+    c.in = { steer: q.steer || 0, drift: !!q.drift, brake: !!q.brake, ...(q.gas === undefined ? {} : { gas: q.gas }) };
   const was = c.prog;
   for (const e of stepCar(c, q, T, F, DT * c.tempo)) {
     act.say(e, i, e === "finish" ? { t: R.t } : undefined);
+    if (e === "hop") act.trick(i, "jump");
+    if (e === "charge1") act.trick(i, "slide");
     if (e === "boost2") act.style(i, RULES.style.slide);
     if (e === "hop" && c.cling && ++c.cling.shook >= 2) {
       act.say("shaken", i, { by: c.cling.by });
@@ -543,6 +558,7 @@ function slipstream(R, c, i) {
     push(c, G.top, G.time);
     c.sling = 0;
     act.say("sling", i);
+    act.trick(i, "sling");
   } else if ((c.free = (c.free || 0) + DT) > G.keep) c.sling = 0;
 }
 
@@ -704,6 +720,7 @@ function meetTraffic(R) {
         push(c, TRAFFIC.closeTop, TRAFFIC.closeTime);
         act.style(i, RULES.style.close);
         act.say("close", i, { v: v.id });
+        act.trick(i, "close");
       }
     }
   });

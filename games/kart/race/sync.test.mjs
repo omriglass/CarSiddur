@@ -1,7 +1,7 @@
 // node games/kart/race/sync.test.mjs [races] — a race on 1–8 phones over a bad network: they must tell one story. A fake network delays everything, and loses some of the news about places.
 import assert from "node:assert/strict";
 import { buildTrack, roadOf, TRACKS } from "./track.js";
-import { CARS, DT, FEEL } from "./sim.js";
+import { SEATS, CARS, DT, FEEL } from "./sim.js";
 import { newRace, stepRace } from "./race.js";
 import { claim, state, news, hear, see, fade } from "./sync.js";
 const RACES = +(process.argv[2] || 12),
@@ -24,7 +24,12 @@ export function race({ people, seed, lag = 0.06, jitter = 0.05, loss = 0.08, lea
     taken = CARS.map((_, i) => i)
       .sort(() => r() - 0.5)
       .slice(0, people),
-    grid = CARS.map((_, i) => i).sort(() => r() - 0.5);
+    // eight places, and one car more than that: whoever is not taken by a person may stay at home
+    rest = CARS.map((_, i) => i)
+      .filter((i) => !taken.includes(i))
+      .sort(() => r() - 0.5)
+      .slice(0, SEATS - people),
+    grid = [...taken, ...rest].sort(() => r() - 0.5);
   const P = ids.map((id, n) => {
     const R = newRace(T, { me: taken[n], seed, grid, people: taken });
     R.auto = true;

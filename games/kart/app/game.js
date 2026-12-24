@@ -3,7 +3,7 @@ import { createRenderer, loadPhotos, rgb } from "../engine/gl.js";
 import { TRACKS, buildTrack } from "../race/track.js";
 import { ROADS } from "../maps/index.js";
 import { makeWorlds } from "./worlds.js";
-import { CARS, FEEL, DT } from "../race/sim.js";
+import { CARS, FEEL, DT, SEATS } from "../race/sim.js";
 import { buildWorld, buildBits } from "../world/circuit.js";
 import { buildCarModel } from "../engine/carkit.js";
 import { FLAGS, loadFlags } from "../engine/flags.js";
@@ -94,7 +94,7 @@ export const G = {
   night: store.get("night", false),
   rain: store.get("rain", false),
   nick: tidy(store.get("nick", "")),
-  bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1),
+  bots: clamp(+store.get("bots", 7) || 0, 0, SEATS - 1),
   ready: false,
   was: new Map(),
   car: clamp(store.get("car", 3), 0, CARS.length - 1),

@@ -47,6 +47,8 @@ export function threat(R, i) {
     if (h.kind === "vortex" && q < 60) put("vortex", q / c.v, false);
     if (h.kind === "water" && q < 50 && !h.seen.includes(i))
       put("water", Math.max(0.1, q - RULES.water.long / 2) / c.v, false);
+    if (h.kind === "pearls" && q < 40 && Math.abs(h.d - c.d) < 1.2 + h.n * 0.3 && !h.seen.includes(i))
+      put("pearls", Math.max(0, q - 2) / c.v, true);
     if (h.kind === "herd" && q < 85) put("herd", q / c.v, false);
   }
   if (!c.done)
@@ -136,7 +138,7 @@ function lookRound(R, i, skill) {
     const q = ahead(T, c.s, h.s);
     if (q > 0 && q < 45 && Math.abs(h.d - c.d) < 3 && notice(h, 0.1 + skill * 0.5)) m.shy.push([h.s, h.d, 3.6]);
   }
-  const WIDE = { vortex: 7.5, tractor: 4.2, hole: 3.2, wagon: 3.2 };
+  const WIDE = { vortex: 7.5, tractor: 4.2, hole: 3.2, wagon: 3.2, pearls: 3.4 };
   for (const h of R.hazards) {
     const q = ahead(T, c.s, h.s);
     if (h.by === i || q < 0 || q > 14 + skill * 28 || h.kind === "water" || !notice(h, 0.4 + skill * 0.55)) continue;
@@ -246,6 +248,8 @@ function worthIt(R, i, skill, bend) {
       return back && some((q) => q > 25 && q < 140) && r() < 0.5;
     case "skyway":
       return !straight || long(8);
+    case "pearls":
+      return !straight || some((q) => Math.abs(q) < 25) || long(8);
     case "portal":
       return straight && Math.abs(c.d) < half - 2.5;
     case "train":
@@ -311,7 +315,15 @@ function sideWay(T, c, m, r, skill) {
   open.sort((a, b) => !!T.cuts[b].fork - !!T.cuts[a].fork); // a road of its own is thought of first
   if (m.way === open[0]) return m.cut;
   m.way = open[0];
-  const likes = (k) => r() < (T.cuts[k].fork ? 0.3 : T.cuts[k].avenue ? 0.12 + skill * 0.3 : T.cuts[k].bends ? 0.08 + skill * 0.2 : 0.2 + skill * 0.4);
+  const likes = (k) =>
+    r() <
+    (T.cuts[k].fork
+      ? 0.3
+      : T.cuts[k].avenue
+        ? 0.12 + skill * 0.3
+        : T.cuts[k].bends
+          ? 0.08 + skill * 0.2
+          : 0.2 + skill * 0.4);
   return open.find(likes) ?? -1;
 }
 
@@ -444,8 +456,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   if (!R.calm) {
     if (c.cling && c.hop <= 0 && r() < 0.008 + skill * 0.02) jump = true;
     for (const h of R.hazards) {
-      if ((h.kind !== "hole" && h.kind !== "wagon") || h.by === i || m.blind === h.id || Math.abs(h.d - c.d) > 1.8)
-        continue;
+      if (!/hole|wagon|pearls/.test(h.kind) || h.by === i || m.blind === h.id || Math.abs(h.d - c.d) > 1.8) continue;
       const q = ahead(T, c.s, h.s);
       if (q > 0 && q < c.v * 0.2) jump = true;
     }

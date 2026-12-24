@@ -342,6 +342,23 @@ const HAZARD = {
     }
     if (c.shield <= 0) c.wet = 0.25;
   },
+  /** Pearls under the wheels: for a moment they roll, and the car goes where it likes. */
+  pearls(R, h, c, i, y) {
+    const Q = RULES.pearls;
+    if (h.seen.includes(i) || i === h.by || !R.act.own(i)) return;
+    const q = ahead(R.T, h.s, c.s);
+    if (Math.abs(q) > 2.5 + h.n * 0.35 || Math.abs(c.d - h.d) > 1.2 + h.n * 0.3 * Math.min(1, h.age)) return;
+    h.seen.push(i);
+    if (y > 0.3) return R.act.dodge(i, "pearls", h.by);
+    if (R.act.guarded(i, "pearls", h.by, false)) return;
+    const p = R.T.at(c.s);
+    const side = c.d > h.d ? 1 : -1;
+    c.wet = Q.wet;
+    c.kx += p.rx * side * Q.shove;
+    c.kz += p.rz * side * Q.shove;
+    c.rest = RULES.rest;
+    R.act.say("rolled", i, { by: h.by });
+  },
   tractor(R, h, c, i, y) {
     if (y > 2.4 || !near(c, h, 3) || !R.act.own(i)) return;
     R.act.strike(i, "tractor", h.by);

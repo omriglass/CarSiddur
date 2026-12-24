@@ -106,6 +106,7 @@ export const FLAGS = [
   plain("pink", "ורוד", 0xf06a9a, true),
   plain("orange", "כתום", 0xf07f2e, true),
   plain("teal", "טורקיז", 0x1fa39a, true),
+  plain("pearl", "פנינה", 0xf3cfd6, true),
   plain("white", "לבן", 0xffffff),
   plain("black", "שחור", 0x23262b),
 ];

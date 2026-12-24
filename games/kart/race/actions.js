@@ -97,6 +97,7 @@ export function makeActions(R) {
   /** Jumped over it, in time: that is good driving. */
   const dodge = (i, why, by) => {
     say("dodge", i, { why, by });
+    trick(i, "dodge");
     style(i, RULES.style.dodge);
   };
   /** Good driving fills the tank, a part of a portion at a time. */
@@ -282,6 +283,7 @@ export function makeActions(R) {
     },
     vortex: (c) => (c.aim = { kind: "vortex", m: RULES.aim.from }),
     skyway: (c) => Object.assign(c, { skyway: RULES.skyway.time, drift: 0, level: 0, toll: tollFrom(c) }),
+    pearls: (c) => Object.assign(c, { show: RULES.pearls.time, pearls: 0, trick: "" }),
     portal(c, i) {
       const { lead, life, jump } = RULES.portal;
       const off = angDiff(c.mv, T.at(c.s).th);
@@ -335,11 +337,38 @@ export function makeActions(R) {
       letGo(R, i);
       return true;
     }
+    if (c.show > 0 && c.show < RULES.pearls.time - 0.4) {
+      if (c.pearls) snap(i);
+      return true;
+    }
     if (c.train > 0 && c.train < RULES.train.time - 0.4) {
       loose(i);
       return true;
     }
     return false;
+  };
+  /** A trick while the show is on: one more pearl, if it was not the same trick again. */
+  const trick = (i, what) => {
+    const c = cars[i];
+    const Q = RULES.pearls;
+    if (!(c.show > 0) || c.trick === what || c.hit > 0) return;
+    c.trick = what;
+    c.pearls++;
+    const whole = c.pearls >= Q.most;
+    c.boost = Math.max(c.boost, whole ? Q.full : Q.each);
+    c.bk = Math.max(c.bk, Q.top);
+    say("pearl", i, { n: c.pearls });
+    if (!whole) return;
+    c.fuel = RULES.tank;
+    say("necklace", i);
+    snap(i);
+  };
+  /** The string breaks: the pearls lie and roll on the road behind the car. */
+  const snap = (i) => {
+    const c = cars[i];
+    if (c.pearls) lay("pearls", i, c.s - 7, c.d, RULES.pearls.life, { n: c.pearls });
+    if (c.pearls) say("snap", i, { n: c.pearls });
+    c.show = c.pearls = 0;
   };
   const tollFrom = (c) => c.s + 12;
   const use = (i) => {
@@ -381,6 +410,8 @@ export function makeActions(R) {
     burn,
     use,
     fire,
+    trick,
+    snap,
     again,
     herd: (h) => cowsOf(T, h),
     gap: (a, b) => ahead(T, a, b),

@@ -1,4 +1,4 @@
-import { CARS } from "../race/sim.js";
+import { CARS, SEATS } from "../race/sim.js";
 import { LEVELS } from "../race/race.js";
 import { INFO, ITEMS, POWERS, SPECIALS } from "../race/powers.js";
 import { FLAGS, CHOICE, flagCanvas } from "../engine/flags.js";
@@ -8,7 +8,8 @@ import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, GFX, LIGHT, store, touch, toStage, hex, ui } from "./page.js";
 import { LISTED, models, G, canNight, useTrack, flagBy } from "./game.js";
-import { CAREER } from "./career.js";
+import { CAREER, modsOf } from "./career.js";
+import { gains } from "../race/mods.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
 import { keys, paintNames, STEERING, steerBy, steering } from "./input.js";
 import { pad } from "./pad.js";
@@ -129,7 +130,8 @@ for (const f of CHOICE) {
   };
   $("flags").append(b);
 }
-const bar = (n, v) => `<span>${n}<u style="--w:${v * 20}%"></u></span>`;
+/** A bar: what the car has by itself, and in green what the garage added to it. */
+const bar = (n, v, more = 0) => `<span>${n}${more ? `<em>+${more.toFixed(1).replace(".0", "")}</em>` : ""}<u style="--w:${(v / 8.2) * 100}%;--m:${(more / 8.2) * 100}%"></u></span>`; // prettier-ignore
 /** d: 1 = the car waiting on the left, -1 = the one on the right */
 export function pick(d) {
   if (d) G.ready = false;
@@ -141,8 +143,9 @@ export function pick(d) {
   store.set("car", G.car);
   $("name").innerHTML =
     `${c.name}<small>אורך ${m.len.toFixed(1)} מ׳ · גובה ${m.high.toFixed(1)} מ׳ · ${c.fuel === "diesel" ? "סולר" : "בנזין"} · הכוח: ${POWERS[SPECIALS[c.id]]}</small>`;
+  const g = gains(modsOf(G.car));
   $("stats").innerHTML =
-    bar("מהירות", c.speed) + bar("תאוצה", c.accel) + bar("פניות", c.handling) + bar("משקל", c.weight);
+    bar("מהירות", c.speed, g.speed) + bar("תאוצה", c.accel, g.accel) + bar("פניות", c.handling, g.handling) + bar("משקל", c.weight) + bar("דחיפה", 3, g.push) + bar("מיכל", 3, g.tank); // prettier-ignore
   ROOM.pick();
   CAST.menu();
   [...$("flags").children].forEach((b, i) => b.classList.toggle("sel", CHOICE[i] === G.flag));
@@ -478,7 +481,7 @@ export function roomUi() {
   $("roomList").innerHTML = who.map(row).join("");
   for (const id of ["party", "roomList"]) $(id).classList.toggle("many", who.length > 4);
   const bots = code && n ? ROOM.bots() : Math.max(1, G.bots),
-    most = CARS.length - Math.max(1, ROOM.phones.length);
+    most = SEATS - Math.max(1, ROOM.phones.length);
   $("botsN").textContent = bots;
   $("rivalsBtn").textContent =
     `${LEVELS[G.level].name}, ${bots === 0 ? "בלי בוטים" : bots === 1 ? "בוט אחד" : `${bots} בוטים`}`;
@@ -513,7 +516,7 @@ export function roomUi() {
   }
 }
 const moreBots = (d) => {
-  G.bots = clamp((ROOM.friends() ? ROOM.bots() : Math.max(1, G.bots)) + d, 0, CARS.length - 1);
+  G.bots = clamp((ROOM.friends() ? ROOM.bots() : Math.max(1, G.bots)) + d, 0, SEATS - 1);
   store.set("bots", G.bots);
   ROOM.pick();
   roomUi();

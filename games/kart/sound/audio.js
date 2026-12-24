@@ -357,6 +357,11 @@ export const sfx = {
   escaped: () => run([784, 988], 0.09, 0.35, 0.16),
   wet: () => play("splash", 0.6, 1.3),
   toll: () => run([1319, 1760], 0.05, 0.4, 0.16),
+  /** Every pearl a step higher; then the string breaks, and they patter over the road. */
+  pearl: (e) => run([[784, 880, 988, 1175, 1319, 1568, 1760, 1976][Math.min(7, (e?.n || 1) - 1)]], 0.05, 0.4, 0.2),
+  necklace: () => run([1175, 1568, 1976, 2349], 0.06, 0.7, 0.2),
+  snap: (e) => Array.from({ length: Math.min(8, e?.n || 4) }, (_, i) => bell(1900 + ((i * 7) % 5) * 260, 0.09, 0.1, 0.05 + i * 0.07 + (i % 3) * 0.02)),
+  rolled: () => Array.from({ length: 6 }, (_, i) => bell(1700 + ((i * 3) % 5) * 300, 0.08, 0.12, i * 0.06)),
   start: () => {
     rush(300, 2800, 0.8, 1);
     run([784, 1175, 1568], 0.06, 0.4, 0.15);

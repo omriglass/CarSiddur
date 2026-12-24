@@ -104,7 +104,21 @@ export function makeRoadThings({ R, M, T, G, models, tex, glow, sprite, size }) 
       );
     }
   }
+  /** The pearls of a broken string: they jump at first, then roll to the sides and lie there. */
+  const pearls = (h) => {
+    for (let k = 0; k < h.n * 3; k++) {
+      const u = 1 - Math.exp(-h.age * 1.3);
+      const a = k * 2.4 + h.id;
+      const [along, side] = [COS(a) * (1.5 + h.n * 0.35) * u, SIN(a * 1.7) * (0.8 + h.n * 0.3) * u];
+      const y = 0.24 + Math.abs(SIN(h.age * 7 + k)) * 1.1 * Math.exp(-h.age * 2.2);
+      const s = 0.24 * Math.min(1, h.life * 2);
+      const [x, z] = [h.x + SIN(h.th) * along + COS(h.th) * side, h.z + COS(h.th) * along - SIN(h.th) * side];
+      R.draw(M.ball, { x, y, z, s, tint: k % 3 ? [1.25, 1.18, 1.12] : [1.3, 1.08, 1.12], gloss: 1 });
+    }
+    glow(h.x, 0.4, h.z, 1.6, [1, 0.85, 0.9], 0.12);
+  };
   const HAZARD = {
+    pearls,
     hole: (h) => R.draw(M.hole, { x: h.x, z: h.z, gloss: 0 }),
     water,
     herd: (h) => h.cows?.forEach((q) => near(q, 260) && cow(q, G.t)),

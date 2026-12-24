@@ -349,6 +349,17 @@ export function power(m) {
     burn: 1 + tank * 0.09, // how long a portion of fuel lasts
   };
 }
+/** The five upgrades as points on the scale of the cars themselves (speed, accel, handling: 1 … 5), and of the two things that all cars have alike: the push and the tank. */
+export function gains(m) {
+  const P = power(m);
+  return {
+    speed: (P.top - 1) / 0.011,
+    accel: (P.pull - 1) / 0.14,
+    handling: ((P.grip - 1) / 0.06 + (P.turn - 1) / 0.05) / 2,
+    push: (m?.e || STOCK.e)[1],
+    tank: (m?.e || STOCK.e)[4],
+  };
+}
 /** Everything that this look and tuning would cost, new. */
 export function worth(m) {
   let sum = 0;

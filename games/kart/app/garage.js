@@ -1,7 +1,7 @@
 // The garage: five upgrades under an open bonnet, and everything that makes a car look like yours. The camera goes to whatever is chosen; what one only looks at is put on the
 // car to try, and comes off again when it is not bought. Money and parts: career.js. The room: scene/workshop.js. What there is to buy: race/mods.js.
-import { CARS, FEEL, statsOf } from "../race/sim.js";
-import { DECAL_COLOURS, LOOKS, MOST, PRISM, STICKERS, STYLES, TUNE, clean, power } from "../race/mods.js";
+import { CARS } from "../race/sim.js";
+import { DECAL_COLOURS, LOOKS, MOST, PRISM, STICKERS, STYLES, TUNE, clean, gains } from "../race/mods.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { makeWorkshop } from "../scene/workshop.js";
 import { makeFitting } from "../scene/fitting.js";
@@ -81,25 +81,17 @@ function paintTop() {
   top.querySelector(".money b").textContent = shekel(CAREER.money);
   el.querySelectorAll(".gCar button").forEach((b) => (b.style.visibility = ui.carLocked?.() ? "hidden" : ""));
 }
-/** Four bars: how fast, how quick, how it holds the road, how long the fuel burns; pale = what the chosen step would add. */
+/** Five bars, on the same scale as in the menu: amber = the car itself, green = what was done to it, pale = what the chosen step would add. */
 function paintSide() {
   const now = worn();
   const next = clean(now);
   if (Z.tab === "engine" && next.e[Z.zone] < 3) next.e[Z.zone]++;
-  const of = (m) => {
-    const K = statsOf(car(), { def: {} }, FEEL, m);
-    const P = power(m);
-    return [
-      (K.top - 30.5) / 5,
-      (K.pull - 11) / 14,
-      (K.grip * K.turn - 11) / 16,
-      (P.burn * P.push * P.last - 0.75) / 0.85,
-    ];
-  };
-  const [a, b] = [of(now), of(next)];
+  const [a, b] = [gains(now), gains(next)];
+  const C = car();
+  const share = (v) => clamp(v / 8.2, 0.03, 1) * 100;
   sideBox.innerHTML =
     Z.tab === "engine"
-      ? ["מהירות", "תאוצה", "אחיזה", "דחיפה"].map((n, i) => `<span>${n}<u style="--a:${clamp(a[i], 0.04, 1) * 100}%;--b:${clamp(b[i], 0.04, 1) * 100}%"></u></span>`).join("") // prettier-ignore
+      ? [["מהירות", "speed", C.speed], ["תאוצה", "accel", C.accel], ["פניות", "handling", C.handling], ["דחיפה", "push", 3], ["מיכל", "tank", 3]].map(([n, k, v]) => `<span>${n}${a[k] ? `<em>+${a[k].toFixed(1).replace(".0", "")}</em>` : ""}<u style="--o:${share(v)}%;--a:${share(v + a[k])}%;--b:${share(v + b[k])}%"></u></span>`).join("") // prettier-ignore
       : "";
 }
 function paintTabs() {

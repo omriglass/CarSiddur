@@ -42,12 +42,13 @@ export const RULES = {
   bouquet: { see: 62, fly: 1.7 },
   lost: { w: 5, near: 5.2 },
 
-  // the eight golden powers
+  // the golden powers
   swarm: { n: 5, v: 64, life: 7, cling: 4.5, slow: 0.88, drag: 1.6, steal: 1.5 }, // steal = seconds for one portion of fuel
   quake: { air: 1.2, top: 1.4, high: 9, v: 62, reach: 48, lift: 1.1 },
   slowmo: { v: 130, reach: 150, time: 2.2, tempo: 0.62 },
   vortex: { lead: 50, life: 5, pull: 13, eat: 3, back: 9, carry: 0.85 },
   skyway: { time: 5, high: 4, top: 1.3, every: 34, gate: 1.9, paid: 0.75, paidTop: 1.55 }, // toll gates on it: through the middle = a push
+  pearls: { time: 8, most: 8, top: 1.24, each: 0.5, full: 1.5, life: 8, wet: 1.1, shove: 5 }, // a push for every trick, a long one for a whole necklace; then they roll over the road
   portal: { lead: 38, life: 3, wide: 3.3, jump: 110 },
   train: { time: 8, n: 3, roll: 9, spread: 0.68 },
   barrage: {
@@ -115,7 +116,7 @@ export const ODDS = [
 ];
 
 /** Things that run out by themselves on a car. */
-export const TIMERS = ["shield", "mud", "nitro", "leap", "slowmo", "slowed", "skyway", "train"];
+export const TIMERS = ["shield", "mud", "nitro", "leap", "slowmo", "slowed", "skyway", "train", "show"];
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Chance from a seed: the same race on every phone. */

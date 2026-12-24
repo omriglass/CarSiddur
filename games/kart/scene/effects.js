@@ -49,6 +49,14 @@ export function makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, fl
     solids(cars, hazards, minis) {
       for (const c of cars) if (c.cars) c.cars.forEach((w, n) => near(w) && wagon(w, w.th, n));
       for (const h of hazards) if (h.kind === "wagon" && near(h)) wagon(h, h.yaw, h.n);
+      for (const c of cars)
+        if (c.show > 0 && near(c, 160))
+          for (let k = 0; k < c.pearls; k++) {
+            // strung round the car, one behind the other
+            const a = (k / 8) * TAU + G.t * 2.2;
+            const y = 1.25 + highY0(c) + SIN(a * 2 + G.t * 3) * 0.12;
+            R.draw(M.ball, { x: c.x + COS(a) * 1.75, y, z: c.z + SIN(a) * 1.75, s: 0.25, tint: k % 2 ? [1.25, 1.18, 1.12] : [1.3, 1.05, 1.12], gloss: 1 }); // prettier-ignore
+          }
       for (const m of minis)
         if (near(m, 150)) {
           // toy-sized Brunos: they run in little hops, and hang on to the boot of their victim
@@ -220,6 +228,21 @@ export function makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, fl
               glow(q.x, 0.8 + q.y, q.z, 1.9, [1, 0.55, 0], 0.3 * k);
             }
           });
+        if (c.show > 0 && near(c)) {
+          // a thread of light, as long as the time that is left
+          const left = c.show / RULES.pearls.time;
+          for (let k = 0; k < 40 * left; k++) {
+            const a = (k / 40) * TAU + t * 2.2;
+            glow(
+              c.x + COS(a) * 1.75,
+              1.25 + highY0(c) + SIN(a * 2 + t * 3) * 0.12,
+              c.z + SIN(a) * 1.75,
+              0.13,
+              [1, 0.8, 0.86],
+              0.6,
+            );
+          }
+        }
         if (c.slowmo > 0 && near(c))
           R.draw(M.ball, {
             x: c.x,

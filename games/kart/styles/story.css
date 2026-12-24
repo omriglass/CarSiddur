@@ -92,11 +92,19 @@
   margin-top: 2px;
   border-radius: 5px;
   background:
-    linear-gradient(#ffe3a3, #ffa81f 50%, #c96a05) right / var(--a) 100% no-repeat,
-    linear-gradient(#c8ffd4, #48d76b) right / var(--b) 100% no-repeat,
+    linear-gradient(#ffe3a3, #ffa81f 50%, #c96a05) right / var(--o) 100% no-repeat,
+    linear-gradient(#c8ffd4, #3fd968 55%, #1d8f3e) right / var(--a) 100% no-repeat,
+    linear-gradient(#dfe8e2, #9fb5a6) right / var(--b) 100% no-repeat,
     #020304;
   box-shadow: var(--well);
   transition: background-size 0.4s;
+}
+.gSide em,
+#stats em {
+  font-style: normal;
+  font-weight: 800;
+  color: #6df08c;
+  margin-inline-start: 5px;
 }
 .gPanel {
   position: absolute;

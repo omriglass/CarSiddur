@@ -5,6 +5,7 @@ import { connect } from "./net.js";
 import { claim, state, news, hear, see, fade } from "../race/sync.js";
 import { DT } from "../race/sim.js";
 import { clean, dressUp } from "../race/mods.js";
+import { SEATS } from "../race/sim.js";
 /** A nickname as it may be shown: short, one line. */
 export const tidy = (t) =>
   String(t ?? "")
@@ -41,7 +42,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
     mods: hooks.mods(),
     out: !!M.race?.out,
   });
-  M.bots = () => Math.min(M.leader()?.bots ?? G.bots, CARS.length - Math.max(1, M.phones.length));
+  M.bots = () => Math.min(M.leader()?.bots ?? G.bots, SEATS - Math.max(1, M.phones.length));
   M.pick = () => {
     if (!net || !M.me) return;
     const p = mine();
@@ -211,7 +212,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       level: G.level,
       track: G.track,
       night: !!G.night,
-    rain: !!G.rain,
+      rain: !!G.rain,
       grid: all8.map((q) => q.car),
       owner: all8.map((q) => q.owner),
       flags: all8.map((q) => q.flag),

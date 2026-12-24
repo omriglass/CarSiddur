@@ -47,6 +47,8 @@ const KEYS = [
   "slowed",
   "skyway",
   "train",
+  "show",
+  "pearls",
   "tempo",
   "cast",
   "cars",
