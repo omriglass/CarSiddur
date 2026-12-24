@@ -1,6 +1,6 @@
 import { DT } from "../race/sim.js";
 import * as A from "../sound/audio.js";
-import { Q, store, S } from "./page.js";
+import { GFX, LIGHT, Q, store, S } from "./page.js";
 import { R, T, layout, G } from "./game.js";
 import { ROOM, CAST, FILM, LAB } from "./services.js";
 import { say } from "./messages.js";
@@ -18,8 +18,9 @@ const STEPS = [[0.82], [0, 2], [0.68], [0, 1], [0.55], [0.45]]; // [resolution, 
 let given = 0;
 const lower = (dt = 0) => {
   const k = STEPS[given];
-  if (Q.has("fx") || benching) return;
+  if (Q.has("fx") || benching || LIGHT || GFX === "full") return;
   if (!k) {
+    store.set("weak", true); // from the next time on: the light version
     if (G.tv && dt > 1 / 26) weak();
     return;
   }
@@ -29,7 +30,7 @@ const lower = (dt = 0) => {
   if (k[1]) R.fx = k[1];
   layout();
 };
-for (let n = store.get("given", 0) - 1; n > 0; n--) lower(); // start where this phone ended last time, one step better
+for (let n = LIGHT || GFX === "full" ? 0 : store.get("given", 0) - 1; n > 0; n--) lower(); // start where this phone ended last time, one step better
 export function frame(now) {
   requestAnimationFrame(frame);
   if (benching) benchFrame(now - last);

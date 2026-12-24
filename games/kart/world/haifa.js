@@ -1,15 +1,15 @@
 // The great landmarks along the ring of Hadar, each built by hand after free photographs on Wikimedia Commons (none is shipped): the MadaTech (the first house of the Technion), the city hall, the
 // market house of Talpiot, Beit HaKranot and the Ora cinema. The first three really stand a street or two away; here they stand where the road leads towards them, because whoever drives by has
 // a second or two for each. Same workshop as hadarsights.js: u grows to the right of whoever looks at the front, t towards that person.
+import { MB } from "../engine/gl.js";
 import { block, face, level } from "./land.js";
 import { arch, front, gate } from "./hadarsights.js";
-import { person, stick } from "./people.js";
+import { person, put, stick } from "./people.js";
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
-const KURKAR = [0.88, 0.76, 0.56];
+const KURKAR = [1.42, 1.24, 0.94]; // its front looks north-east, away from the evening sun
 const KURKAR2 = [0.56, 0.45, 0.29];
 const SIGN = -20; // where the letters of the MadaTech stand on its lawn
-const CITY = [-11.5, 45]; // and those of Haifa on the square of its city hall
 const DARK = [0.07, 0.075, 0.09];
 const LIT = [2.5, 1.9, 1.05];
 const IRON = [0.13, 0.15, 0.17];
@@ -54,6 +54,8 @@ function easel(mb, F, night = false) {
   };
   return E;
 }
+/** The same quads, but of real stone: skin = "ashlar" (hewn) or "coop" (sawn). What an easel paints with it goes into the mesh of walls. */
+const mason = (mb, skin) => ({ quad: (a, b, c, d, col, _, n) => face(mb, a, b, c, d, n, skin, col) });
 /** A flag on a pole. stripes: Israel; else the blue and white of the city. */
 function flag(mb, F, u, t, y, high, city = false) {
   stick(mb, F.Q(u, t, y), F.Q(u, t, y + high), 0.06, [0.82, 0.83, 0.84], 6);
@@ -73,6 +75,27 @@ function flag(mb, F, u, t, y, high, city = false) {
       const P = (a, r) => mid(Math.cos(a) * r, Math.sin(a) * r);
       mb.quad(P(g, 0.36), P(j, 0.36), P(j, 0.27), P(g, 0.27), [0.1, 0.24, 0.72], null, F.n(0, 1));
     }
+}
+/** A long-necked one, painted all over by children. */
+function dinosaur(mb, k) {
+  const COL = [[[0.1, 0.42, 0.72], [0.9, 0.2, 0.15], [0.95, 0.75, 0.1], [0.92, 0.92, 0.9]], [[0.12, 0.55, 0.62], [0.55, 0.2, 0.6], [0.9, 0.45, 0.1], [0.3, 0.6, 0.2]]][k % 2]; // prettier-ignore
+  const paint = (i) => COL[(i * 7 + 1) % 4];
+  for (const [i, [x, z]] of [[-0.42, 0.75], [0.42, 0.75], [-0.42, -0.75], [0.42, -0.75]].entries()) mb.cyl(x, 0.55, z, 0.24, 1.2, paint(i), "y", 0.3, 9); // prettier-ignore
+  mb.sphere(0, 1.65, 0, 0.78, 0.8, 1.45, COL[0], 14, 9);
+  for (let i = 0; i < 12; i++) mb.sphere(Math.sin(i * 2.4) * 0.52, 1.65 + Math.cos(i * 2.4) * 0.5, -0.9 + i * 0.16, 0.3, 0.32, 0.3, paint(i + 2), 7, 5); // prettier-ignore
+  const spine = (n, f, col) => { for (let i = 0; i < n; i++) stick(mb, f(i / n), f((i + 1) / n), 0.34 - (i / n) * 0.2, col(i), 8); }; // prettier-ignore
+  spine(
+    7,
+    (u) => [0, 1.9 + u * 2.7 - u * u * 0.3, 1.1 + u * 1.1],
+    (i) => paint(i + 1),
+  );
+  spine(
+    6,
+    (u) => [Math.sin(u * 2) * 0.3, 1.6 - u * 1.15, -1.2 - u * 2],
+    (i) => paint(i),
+  );
+  mb.sphere(0, 4.35, 2.5, 0.24, 0.22, 0.42, COL[1], 9, 6);
+  for (const e of [-1, 1]) mb.sphere(e * 0.17, 4.45, 2.6, 0.06, 0.06, 0.06, [0.03, 0.03, 0.03], 5, 4);
 }
 /** A lamp that lights a front from below, only by night. */
 const flood = (c, F, u, t, y = 1.2, r = 24, col = [2.6, 1.8, 0.85], pull = 0) => {
@@ -100,16 +123,17 @@ export const HAIFA = {
       for (const e of [-1, 1]) stones(e * 44.6 - 1.8, e * 44.6 + 1.8, -0.1, -3, 16.4);
       // the gate house round its arch
       for (const e of [-1, 1]) stones(e * 7.85 - 1.55, e * 7.85 + 1.55, 2.02, -3, 21.4, [0.93, 0.81, 0.6]);
+      // the great arch: a wall with a hole in it, the reveal, and the front of the hall far behind
+      const S = easel(mason(mb, "ashlar"), F);
+      S.opening(-6.3, 6.3, 0, 21.4, 2.05, 5.5, 10.4, 5.5, [0.93, 0.81, 0.6], 2.85, [0.72, 0.6, 0.42]);
+      S.rect(0, -0.8, 0, 5.6, 16.2, [0.66, 0.54, 0.37]);
       // a wide stair with cheeks
       for (let k = 0; k < 9; k++) box(0, 7.4 - k * 0.55, -4, 4.4, 4.3 + k * 0.26, 0.6, "concrete", [0.9, 0.85, 0.74]);
       for (const e of [-1, 1]) box(e * 5, 5, -4, 0.55, 7.2, 3.4, "ashlar", KURKAR);
     });
     level(m.solid, ...at, (mb) => {
       const E = easel(mb, F, night);
-      // the great arch: a wall with a hole in it, the reveal, and the front of the hall far behind
-      E.opening(-6.3, 6.3, 0, 21.4, 2.05, 5.5, 10.4, 5.5, [0.6, 0.47, 0.29], 2.85, [0.5, 0.39, 0.24]);
       const back = -0.8;
-      E.rect(0, back, 0, 5.6, 16.2, [0.42, 0.32, 0.19]);
       const RIM = [0.74, 0.62, 0.42];
       const A = arch(5.5, 10.4, 5.5, false, 22);
       const B = arch(6.15, 10.4, 6.15, false, 22);
@@ -175,6 +199,15 @@ export const HAIFA = {
         for (const [a, b, r] of [[0.5, 0.35, 0.95], [1.9, 0.55, 0.8], [1.2, -0.4, 0.7], [2.7, -0.1, 0.85], [0.1, -0.6, 0.6], [2.2, 0.9, 0.6]]) mb.sphere(...F.Q(u + Math.cos(a) * Math.cos(b) * 1.72, t + Math.sin(a) * Math.cos(b) * 1.72, 3.4 + Math.sin(b) * 1.72), r, r, r, [0.3, 0.56, 0.2], 9, 6); // prettier-ignore
         stick(mb, F.Q(u - 1.2, t, 0.9), F.Q(u + 1.2, t, 6), 0.09, [0.9, 0.68, 0.2], 6);
       }
+      // two of the painted dinosaurs that stand in its yard
+      for (const [u, t, turn, k, S2] of [
+        [31, 21, 0.5, 0, 1.5],
+        [38, 17, -0.4, 1, 1.15],
+      ]) {
+        const [x, z] = F.P(u, t);
+        const y = c.R.groundAt(x, z) - c.R.groundAt(...at);
+        put(mb, x, z, F.a + turn + 1.5708, (d) => dinosaur(d, k), S2, y);
+      }
       const gear = (u, t, y, r, teeth, col, turn) => {
         const P = [];
         for (let i = 0; i < teeth * 4; i++) {
@@ -229,10 +262,10 @@ export const HAIFA = {
         const Q = (a, b) => { const [X, Z] = F.P(a, b); return [X, c.R.groundAt(X, Z) - y0 + 0.1, Z]; }; // prettier-ignore
         level(c.home(x, z).flat, x, z, (mb) => face(mb, Q(u - 1.1, t), Q(u + 1.1, t), Q(u + 1.1, t + 3), Q(u - 1.1, t + 3), UP, "paving", [0.95, 0.88, 0.74])); // prettier-ignore
       }
-    const put = (kind, u, t, k) => c.grow(kind, ...F.P(u, t), c.KIND[kind] * k, 1);
-    put("cypress", 11.4, 3.4, 1.05);
-    put("cypress", -11.2, 3.2, 0.62);
-    for (const [u, t] of [[-7.5, 12], [8, 20], [9, 38], [32, 13]]) if (c.nearest(...F.P(u, t)).d > 13) put("palm", u, t, 1.25); // prettier-ignore
+    const plant = (kind, u, t, k) => c.grow(kind, ...F.P(u, t), c.KIND[kind] * k, 1);
+    plant("cypress", 11.4, 3.4, 1.05);
+    plant("cypress", -11.2, 3.2, 0.62);
+    for (const [u, t] of [[-7.5, 12], [8, 20], [9, 38], [32, 13]]) if (c.nearest(...F.P(u, t)).d > 13) plant("palm", u, t, 1.25); // prettier-ignore
     for (const e of [-1, 1]) flood(c, F, e * 17, 17, 5, 48, [4.6, 3.2, 1.5], 95);
     flood(c, F, 0, 1, 9, 14, [2.6, 1.7, 0.7], 60);
     c.shade(m.dark, ...at, 26, 92, 20);
@@ -247,33 +280,36 @@ export const HAIFA = {
     const night = !!c.T.def.night;
     const PALE = [0.83, 0.79, 0.71];
     const JOINT = [0.68, 0.64, 0.56];
+    const [W0, W1, WH] = [7.8, 18.2, 17.2]; // half the width of the slab, how far the wings reach, how high they are
+    const [y0, spring] = [1.4, 11.6];
+    const steps = [4.9, 4.35, 3.8, 3.2];
     level(m.built, ...at, (mb) => {
-      const box = (u, t, y, w, h, d, skin = "ashlar", col = [1, 0.97, 0.9]) => block(mb, ...F.Q(u, t, y), w, h, d, F.a, skin, col); // prettier-ignore
-      box(0, -9.6, -5, 8, 31.4, 6);
-      for (const e of [-1, 1]) box(e * 18.5, -9.5, -5, 11, 18.8, 6.4);
-      for (let k = 0; k < 5; k++)
-        box(0, 5.4 - k * 0.8, -4, 9.6 - k * 0.3, 4.2 + k * 0.28, 0.8, "concrete", [0.95, 0.92, 0.85]);
-    });
-    level(m.solid, ...at, (mb) => {
-      const E = easel(mb, F, night);
+      const box = (u, t, y, w, h, d, skin = "coop", col = [1, 0.96, 0.88]) => block(mb, ...F.Q(u, t, y), w, h, d, F.a, skin, col); // prettier-ignore
+      box(0, -10.6, -5, W0, 31.4, 7);
+      for (const e of [-1, 1]) box((e * (W0 + W1)) / 2, -11.6, -5, (W1 - W0) / 2 + 0.2, WH + 5, 8.4);
+      for (let k = 0; k < 5; k++) box(0, 4.6 - k * 0.7, -4, 8.6 - k * 0.3, 4.2 + k * 0.28, 0.7, "concrete", [0.95, 0.92, 0.85]); // prettier-ignore
+      for (const e of [-1, 1]) box(e * 8.6, 3.6, -4, 1.6, 5.4, 2.4, "coop");
       // the front of the slab, and the arch that goes in by four steps
-      const [y0, spring] = [1.4, 12.2];
-      const steps = [5.5, 4.75, 4, 3.25];
-      E.rect(0, 0, -2, 8, y0 + 2, PALE);
-      E.opening(-8, 8, y0, 26.4, 0, steps[0], spring, steps[0], PALE, 0.7, JOINT);
+      const M = mason(mb, "coop");
+      const S = easel(M, F);
+      const tone = [1, 0.95, 0.86];
+      S.rect(0, 0, -4, W0, y0 + 4, tone);
+      S.opening(-W0, W0, y0, 26.4, 0, steps[0], spring, steps[0], tone, 0.7, [0.84, 0.79, 0.7]);
+      for (const e of [-1, 1]) M.quad(F.Q(e * W0, 0, -4), F.Q(e * W0, -4, -4), F.Q(e * W0, -4, 26.4), F.Q(e * W0, 0, 26.4), tone, null, F.n(e, 0)); // prettier-ignore
       for (let i = 1; i < steps.length; i++) {
-        const [a, b] = [
-          arch(steps[i - 1], spring, steps[i - 1], false, 20),
-          arch(steps[i], spring, steps[i], false, 20),
-        ];
+        const [a, b] = [steps[i - 1], steps[i]].map((q) => arch(q, spring, q, false, 20));
         const t = -0.7 * i;
-        const tone = PALE.map((v) => v * (1 - i * 0.05));
         const Q = (p, o) => F.Q(p[0], o, y0 + p[1]);
         for (let k = 0; k + 1 < a.length; k++) {
-          mb.quad(Q(a[k], t), Q(a[k + 1], t), Q(b[k + 1], t), Q(b[k], t), tone, null, F.n(0, 1));
-          mb.quad(Q(b[k], t), Q(b[k + 1], t), Q(b[k + 1], t - 0.7), Q(b[k], t - 0.7), JOINT, null, F.n(-(b[k][0] + b[k + 1][0]) / 2, 0, spring - b[k][1])); // prettier-ignore
+          M.quad(Q(a[k], t), Q(a[k + 1], t), Q(b[k + 1], t), Q(b[k], t), [1, 0.92, 0.78], null, F.n(0, 1));
+          M.quad(Q(b[k], t), Q(b[k + 1], t), Q(b[k + 1], t - 0.7), Q(b[k], t - 0.7), [0.84, 0.78, 0.67], null, F.n(-(b[k][0] + b[k + 1][0]) / 2, 0, spring - b[k][1])); // prettier-ignore
         }
       }
+    });
+    const lie = (u, t) => c.R.groundAt(...F.P(u, t)) - c.R.groundAt(...at) + 0.16;
+    for (let k = -4; k < 5; k++) level(m.flat, ...at, (mb) => face(mb, F.Q(k * 1.9, 4.8, lie(k * 1.9, 4.8) + 0.03), F.Q(k * 1.9 + 1.9, 4.8, lie(k * 1.9 + 1.9, 4.8) + 0.03), F.Q(k * 1.9 + 1.9, 9.8, lie(k * 1.9 + 1.9, 9.8) + 0.03), F.Q(k * 1.9, 9.8, lie(k * 1.9, 9.8) + 0.03), UP, "paving", k % 2 ? [0.32, 0.31, 0.3] : [0.95, 0.9, 0.8])); // prettier-ignore
+    level(m.solid, ...at, (mb) => {
+      const E = easel(mb, F, night);
       // the window as high as a house, the doors of black iron below it
       const back = -2.75;
       gate(
@@ -282,9 +318,9 @@ export const HAIFA = {
         0,
         back,
         y0,
-        3.25,
+        3.2,
         spring,
-        3.25,
+        3.2,
         PALE.map((v) => v * 0.8),
         null,
       );
@@ -314,13 +350,18 @@ export const HAIFA = {
       E.rect(0, 0.2, 21.4, 0.72, 0.9, [0.93, 0.9, 0.82]);
       for (const u of [-0.55, 0, 0.55]) E.rect(u, 0.2, 22.3, 0.16, 0.4, [0.93, 0.9, 0.82]);
       E.rect(0, 0.25, 21.4, 0.2, 0.55, [0.13, 0.3, 0.62]);
-      E.slab(0, 0, 26.1, 8.15, 0.6, 0.3, [0.9, 0.86, 0.78]);
-      for (let y = 2.6; y < 26; y += 1.55) for (const e of [-1, 1]) E.rect(e * 6.85, 0.02, y, 1.12, 0.035, SHADE);
-      for (let y = 19.6; y < 26; y += 1.55) E.rect(0, 0.02, y, 5.6, 0.035, SHADE);
+      E.slab(0, 0, 26.1, W0 + 0.15, 0.6, 0.3, [0.9, 0.86, 0.78]);
+      // the stones over the arch, laid like the rays of the sun
+      for (let k = 0; k <= 16; k++) {
+        const g = (k / 16) * Math.PI;
+        const [a, b] = [Math.cos(g), Math.sin(g)];
+        const P = (q, o) => F.Q(a * q - b * o, 0.05, y0 + spring + b * q + a * o);
+        mb.quad(P(5, -0.035), P(5, 0.035), P(6.4, 0.035), P(6.4, -0.035), SHADE, null, F.n(0, 1));
+      }
       // wings
       for (const e of [-1, 1]) {
-        E.slab(e * 18.7, -3.1, 13.4, 11, 0.5, 0.3, [0.9, 0.86, 0.78]);
-        for (let k = 0; k < 5; k++) for (const [n, y] of [1.2, 4.4, 7.5, 10.5].entries()) E.pane(e * (10.6 + k * 4.05), -3.08, y, 0.95, n ? 1.7 : 2.1, { frame: [0.92, 0.89, 0.82], bars: 1, rows: 1, seed: k + n }); // prettier-ignore
+        E.slab((e * (W0 + W1)) / 2, -3.15, WH - 0.2, (W1 - W0) / 2 + 0.3, 0.45, 0.3, [0.9, 0.86, 0.78]);
+        for (let k = 0; k < 3; k++) for (const [n, y] of [1.6, 5.7, 9.8, 13.6].entries()) E.pane(e * (9.7 + k * 3.25), -3.12, y, 0.82, n < 2 ? 2.3 : 1.7, { frame: [0.92, 0.89, 0.82], bars: 1, rows: 1, seed: k + n }); // prettier-ignore
         // a pot with an agave beside the door, a lamp on the wall
         mb.cyl(...F.Q(e * 4.6, 1.8, 1.8), 0.55, 1, [0.8, 0.77, 0.7], "y", 0.75, 12);
         for (let k = 0; k < 9; k++) {
@@ -328,64 +369,44 @@ export const HAIFA = {
           mb.tri(F.Q(e * 4.6 + Math.cos(g) * 0.12, 1.8 + Math.sin(g) * 0.12, 2.2), F.Q(e * 4.6 - Math.sin(g) * 0.14, 1.8 + Math.cos(g) * 0.14, 2.2), F.Q(e * 4.6 + Math.cos(g) * 0.85, 1.8 + Math.sin(g) * 0.85, 3.3), [0.3, 0.46, 0.33], null, F.n(Math.cos(g), Math.sin(g), 0.6)); // prettier-ignore
         }
       }
-      for (let u = -22; u <= 22; u += 2.6) mb.cyl(...F.Q(u, 12.5, 0.45), 0.09, 0.9, DARK, "y", 0.09, 7);
-      flag(mb, F, 11.5, 5, -0.3, 11);
-      flag(mb, F, -14.2, 5, -0.3, 11, true);
-      // the square before it: beds of flowers, a round basin, and the name of the city to be photographed with
-      const lie = (u, t) => c.R.groundAt(...F.P(u, t)) - c.R.groundAt(...at) + 0.16;
-      for (const e of [-1, 1])
-        for (const t of [19, 29, 39]) {
-          const [x, , z] = F.Q(e * 13, t, 0);
-          const y = lie(e * 13, t);
-          mb.box(x, y, z, 1.9, 0.5, 1.9, [0.84, 0.8, 0.72], 1.9, 1.9);
-          for (let k = 0; k < 16; k++) mb.sphere(x - 1.35 + (k % 4) * 0.9, y + 0.62, z - 1.35 + (k >> 2) * 0.9, 0.46, 0.34, 0.46, (k * 7 + t) % 3 ? [[0.92, 0.16, 0.24], [0.97, 0.72, 0.1], [0.85, 0.3, 0.62]][(k + t) % 3] : [0.2, 0.44, 0.14], 6, 4); // prettier-ignore
-        }
-      {
-        const [u, t] = [0, 26];
-        const y = lie(u, t);
-        mb.cyl(...F.Q(u, t, y + 0.3), 4.2, 0.6, [0.84, 0.8, 0.72], "y", 4, 24);
-        mb.cyl(...F.Q(u, t, y + 0.62), 3.6, 0.04, [0.2, 0.5, 0.66], "y", 3.6, 24);
-        mb.cyl(...F.Q(u, t, y + 1.2), 0.3, 1.6, [0.84, 0.8, 0.72], "y", 0.22, 10);
-        mb.cyl(...F.Q(u, t, y + 2), 1.1, 0.2, [0.84, 0.8, 0.72], "y", 1.4, 16);
-        for (let k = 0; k < 14; k++) {
-          const g = k * 0.449;
-          const P = (q) => F.Q(u + Math.cos(g) * q * 2.6, t + Math.sin(g) * q * 2.6, y + 2.1 + q * 2.2 - q * q * 3.6);
-          for (let i = 0; i < 4; i++) stick(mb, P(i / 4), P((i + 1) / 4), 0.045, [0.8, 0.9, 0.96], 4);
-        }
+      // its sides and its back, which one drives past on the way there
+      for (const [u, t, uu, tt, half] of [
+        [W1 + 0.2, -11.6, 60, -11.6, 8.4],
+        [-W1 - 0.2, -11.6, -60, -11.6, 8.4],
+        [0, -20.05, 0, -60, 17.5],
+      ]) {
+        const B = easel(mb, front(F.P(u, t), F.P(uu, tt)), night);
+        for (let a = -half + 1.9; a < half - 1; a += 3.2) for (const [n, y] of [1.6, 5.7, 9.8, 13.6].entries()) B.pane(a, 0.08, y, 0.8, n < 2 ? 2.2 : 1.7, { frame: [0.92, 0.89, 0.82], seed: a + n }); // prettier-ignore
+        B.slab(0, 0, WH - 0.2, half, 0.45, 0.3, [0.9, 0.86, 0.78]);
       }
-      [..."חיפה"].forEach((l, i) => {
-        const a = CITY[0] + 3.6 - i * 2.4;
-        E.slab(a, CITY[1], lie(...CITY) + 0.4, 1.08, 2.25, 0.8, i % 2 ? [0.02, 0.1, 0.36] : [0.5, 0.52, 0.55]);
-      });
-      E.slab(CITY[0], CITY[1] - 0.3, lie(...CITY) - 0.5, 5.2, 0.95, 1.5, [0.84, 0.8, 0.72]);
+      for (let u = -19; u <= 19; u += 2.6) mb.cyl(...F.Q(u, 9.6, lie(u, 9.6) + 0.45), 0.09, 0.9, DARK, "y", 0.09, 7);
+      stick(mb, F.Q(0, -8, 26), F.Q(0, -8, 34), 0.12, [0.8, 0.8, 0.8], 6);
+      flag(mb, F, -11.2, 4.4, -0.3, 9.5);
+      flag(mb, F, -14.6, 4.6, -0.3, 9.5, true);
+      // beds with red flowers on both sides of the stripes of the forecourt
+      for (const e of [-1, 1])
+        for (let k = 0; k < 9; k++) mb.sphere(...F.Q(e * (11.4 + k * 0.8), 6.4 + (k % 2) * 0.5, lie(e * 12, 6.4) + 0.3), 0.5, 0.36, 0.5, k % 3 ? [0.16, 0.38, 0.12] : [0.85, 0.12, 0.12], 7, 4); // prettier-ignore
       // somebody has come about a form
       for (const [u, t, turn, k] of [
-        [2.6, 8.5, 3, 1],
-        [3.4, 9.1, 2.4, 2],
-        [-5, 10, 0.6, 3],
-        [-15, 9.5, 1.2, 4],
-        [16, 9, 4, 5],
+        [2.6, 6.5, 3, 1],
+        [3.4, 7.1, 2.4, 2],
+        [-5, 7.8, 0.6, 3],
+        [-15, 7.6, 1.2, 4],
+        [16, 7.4, 4, 5],
       ]) {
         const [x, z] = F.P(u, t);
         person(mb, { x, z, y: c.R.groundAt(x, z) - c.R.groundAt(...at) + 0.05, yaw: F.a + turn, shirt: [[0.75, 0.15, 0.12], [0.1, 0.35, 0.6], [0.85, 0.7, 0.2], [0.2, 0.5, 0.3], [0.9, 0.9, 0.88]][k % 5], skin: k, hair: k }); // prettier-ignore
       }
     });
     level(m.board, ...at, (mb) => {
-      const style = { bg: "#e4dcc8", fg: "#3a3428", weight: 900 };
-      const y = c.R.groundAt(...F.P(...CITY)) - c.R.groundAt(...at) + 0.56;
-      [..."חיפה"].forEach((l, i) => {
-        const a = CITY[0] + 3.6 - i * 2.4;
-        const Q = (u, h) => F.Q(a + u, CITY[1] + 0.86, y + h);
-        c.boards.panel(mb, Q(-1.06, 0.02), Q(1.06, 0.02), Q(1.06, 2.2), Q(-1.06, 2.2), F.n(0, 1), l, i % 2 ? { bg: "#1c3f94", fg: "#ffffff", weight: 900, square: true } : { bg: "#ffffff", fg: "#1c3f94", weight: 900, square: true }); // prettier-ignore
-      });
-      c.boards.panel(mb, F.Q(8.7, -2.9, 8.9 + 5.2), F.Q(17.7, -2.9, 8.9 + 5.2), F.Q(17.7, -2.9, 12.2 + 5.2), F.Q(8.7, -2.9, 12.2 + 5.2), F.n(0, 1), "עיריית חיפה", { bg: "#1c3f94", fg: "#ffffff", weight: 900 }); // prettier-ignore
-      c.boards.panel(mb, F.Q(5.7, 0.06, 5.6), F.Q(7.8, 0.06, 5.6), F.Q(7.8, 0.06, 6.5), F.Q(5.7, 0.06, 6.5), F.n(0, 1), "בית העירייה|دار البلدية", style); // prettier-ignore
+      const style = { bg: "#d9ccb0", fg: "#3a3428", weight: 900 };
+      const back0 = -2.1;
+      c.boards.panel(mb, F.Q(5.3, 0.06, 4.6), F.Q(7.5, 0.06, 4.6), F.Q(7.5, 0.06, 6), F.Q(5.3, 0.06, 6), F.n(0, 1), "היכל העירייה|دار البلدية|CITY HALL", style); // prettier-ignore
+      c.boards.panel(mb, F.Q(-1.6, back0, 5.12), F.Q(1.6, back0, 5.12), F.Q(1.6, back0, 5.75), F.Q(-1.6, back0, 5.75), F.n(0, 1), "חיפה", { bg: "#ece6d6", fg: "#22252a", weight: 900 }); // prettier-ignore
     });
-    for (const e of [-1, 1])
-      if (c.nearest(...F.P(e * 25, 8)).d > 12) c.grow("palm", ...F.P(e * 25, 8), c.KIND.palm * 1.15, 1);
-    for (const e of [-1, 1]) flood(c, F, e * 9, 14, 3, 40, [4.4, 3.4, 2], 95);
+    for (const e of [-1, 1]) flood(c, F, e * 9, 9, 3, 40, [4.4, 3.4, 2], 95);
     c.shade(m.dark, ...at, 16, 60, 14);
-    for (let u = -30; u <= 30; u += 4) for (let t = -18; t < 62; t += 4) c.mark(...F.P(u, t), 2.6);
+    for (let u = -20; u <= 20; u += 4) for (let t = -18; t < 11; t += 4) c.mark(...F.P(u, t), 2.6);
   },
 
   /** The market house of Talpiot (Moshe Gerstel, 1940): bands of concrete that run round a corner, slats between them, a stair behind tall fins, and the market that runs out of its gates. */
@@ -777,5 +798,225 @@ export const HAIFA = {
         );
     });
     flood(c, F, 0, 9, 2, 26, [2.4, 1.8, 1], 60);
+  },
+
+  /** Memorial Garden: lawn, the pool with its blue rim and fountains, the dark stone of 1948, white walls to sit on. */
+  garden(c, { at, face: f }) {
+    const F = front(at, f);
+    const m = c.home(...at);
+    const zero = c.R.groundAt(...at);
+    const lie = (u, t) => c.R.groundAt(...F.P(u, t)) - zero;
+    // the rim of the pool: a kidney
+    const N = 40;
+    const rim = (g, out = 0) => {
+      const q = 1 - 0.34 * Math.exp(-((Math.atan2(Math.sin(g - 1.35), Math.cos(g - 1.35)) / 0.55) ** 2));
+      return [Math.cos(g) * (17 * q + out), Math.sin(g) * (9 * q + out)];
+    };
+    let y = -1e9;
+    for (let i = 0; i < N; i++) y = Math.max(y, lie(...rim((i / N) * 6.2832)));
+    level(m.solid, ...at, (mb) => {
+      const BLUE = [0.08, 0.42, 0.72];
+      const Q = (p, h) => F.Q(p[0], p[1], h);
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
+        const g = (a + b) / 2;
+        mb.quad(Q(rim(a, 0.5), y - 2.5), Q(rim(b, 0.5), y - 2.5), Q(rim(b, 0.5), y + 0.55), Q(rim(a, 0.5), y + 0.55), BLUE, null, F.n(Math.cos(g), Math.sin(g))); // prettier-ignore
+        mb.quad(Q(rim(a), y + 0.55), Q(rim(b), y + 0.55), Q(rim(b, 0.5), y + 0.55), Q(rim(a, 0.5), y + 0.55), BLUE.map((v) => v * 1.3), null, UP); // prettier-ignore
+        mb.quad(Q(rim(a), y + 0.2), Q(rim(b), y + 0.2), Q(rim(b), y + 0.55), Q(rim(a), y + 0.55), BLUE.map((v) => v * 0.7), null, F.n(-Math.cos(g), -Math.sin(g))); // prettier-ignore
+        mb.tri(F.Q(0, 0, y + 0.3), Q(rim(a), y + 0.3), Q(rim(b), y + 0.3), i % 2 ? [0.12, 0.56, 0.62] : [0.14, 0.6, 0.66], null, UP); // prettier-ignore
+      }
+      // fountains in a row, the middle one the highest
+      for (let k = -4; k <= 4; k++) {
+        const h = 1.6 + 3.4 * Math.exp(-(k * k) / 3);
+        const [u, t] = [k * 2.9, -1.2 + Math.abs(k) * 0.2];
+        for (let j = 0; j < 4; j++) mb.cyl(...F.Q(u, t, y + 0.3 + h * (0.125 + j * 0.25)), 0.16 - j * 0.03, h * 0.26, [0.85, 0.93, 0.97], "y", 0.14 - j * 0.03, 6); // prettier-ignore
+        for (let j = 0; j < 6; j++) stick(mb, F.Q(u, t, y + 0.3 + h), F.Q(u + Math.cos(j * 1.047) * 0.55, t + Math.sin(j * 1.047) * 0.55, y + h * 0.55), 0.04, [0.85, 0.93, 0.97], 4); // prettier-ignore
+      }
+      // white walls to sit on, in a bow
+      for (let k = 0; k < 12; k++) {
+        const [a, b] = [2.2 + k * 0.14, 2.2 + (k + 1) * 0.14];
+        const P = (g, r2, h) => { const [u, t] = [Math.cos(g) * r2 * 1.35, Math.sin(g) * r2]; return F.Q(u, t, lie(u, t) + h); }; // prettier-ignore
+        const g = (a + b) / 2;
+        mb.quad(
+          P(a, 17, -0.4),
+          P(b, 17, -0.4),
+          P(b, 17, 0.7),
+          P(a, 17, 0.7),
+          [0.8, 0.76, 0.68],
+          null,
+          F.n(-Math.cos(g), -Math.sin(g)),
+        );
+        mb.quad(P(a, 17, 0.7), P(b, 17, 0.7), P(b, 18, 0.7), P(a, 18, 0.7), [0.88, 0.84, 0.76], null, UP);
+        mb.quad(
+          P(a, 18, -0.4),
+          P(b, 18, -0.4),
+          P(b, 18, 0.7),
+          P(a, 18, 0.7),
+          [0.7, 0.66, 0.58],
+          null,
+          F.n(Math.cos(g), Math.sin(g)),
+        );
+      }
+      for (const [u, t, turn, k, pose] of [[-8, 13, 3.4, 0, "sit"], [-6.8, 13.4, 2.9, 1, "sit"], [9, 13.5, 3.3, 2, "stand"], [20, 6, 5, 3, "wave"]]) person(mb, { x: F.P(u, t)[0], z: F.P(u, t)[1], y: lie(u, t) + 0.05, yaw: F.a + turn, pose, shirt: [[0.85, 0.2, 0.2], [0.2, 0.5, 0.8], [0.95, 0.8, 0.2], [0.3, 0.6, 0.35]][k], skin: k, hair: k }); // prettier-ignore
+      // the memorial: a block of black stone that lies beside the road
+      const [u0, t0] = [4, 19];
+      mb.box(...F.Q(u0, t0, lie(u0, t0) - 0.3), 2.6, 1.2, 1.3, [0.13, 0.15, 0.18], 2.5, 1.2);
+    });
+    level(m.board, ...at, (mb) => c.boards.panel(mb, F.Q(-9.6, 23, lie(-7, 23) + 0.7), F.Q(-4.4, 23, lie(-7, 23) + 0.7), F.Q(-4.4, 23, lie(-7, 23) + 2.5), F.Q(-9.6, 23, lie(-7, 23) + 2.5), F.n(0, 1), "גן הזיכרון|حديقة الذكرى", { bg: "#1f5f3c", fg: "#ffffff", weight: 900 })); // prettier-ignore
+    level(m.solid, ...at, (mb) => { for (const u of [-9.4, -4.6]) stick(mb, F.Q(u, 22.9, lie(u, 22.9) - 0.2), F.Q(u, 22.9, lie(u, 22.9) + 2.5), 0.07, IRON, 6); }); // prettier-ignore
+    if (c.T.def.night) for (const u of [-10, 10]) flood(c, F, u, 0, 1.4, 17, [0.5, 1.7, 2.4], 40);
+    for (let u = -26; u <= 26; u += 4) for (let t = -18; t <= 24; t += 4) c.mark(...F.P(u, t), 2.6);
+  },
+
+  /** Trees along a stretch of the road: from, to = metres along it; side −1 left, 1 right; the old ficus of Hassan Shukri street close their crowns over it. */
+  trees(c, { from, to, side, gap = 13, tree = "shady", size = 1, off = 5 }) {
+    for (let s = from, i = 0; s <= to; s += gap, i++) {
+      const p = c.T.on(s, side * (c.T.def.half + off + (i % 2) * 0.8));
+      if (c.nearest(p.x, p.z).d < c.T.def.half + 2.6) continue;
+      const S = c.KIND[tree] * size * (0.9 + c.rnd(i, from) * 0.25);
+      c.tree(c.home(p.x, p.z).leaf, tree, p.x, p.z, S, 1);
+      c.shade(c.home(p.x, p.z).dark, p.x, p.z, S * 0.24, S * 0.46, S * 0.2);
+      c.mark(p.x, p.z, 2);
+    }
+  },
+
+  /** A wall of hewn stone along the uphill side of a road, with bushes over its edge. */
+  wall(c, { from, to, side, high = 3, off = 3.4 }) {
+    const at = (s, d, y) => { const p = c.T.on(s, side * (c.T.def.half + d)); return [p.x, y, p.z]; }; // prettier-ignore
+    for (let s = from; s < to; s += 4) {
+      const e = Math.min(to, s + 4);
+      const ends = (q) => high * Math.min(1, (q - from) / 14 + 0.2, (to - q) / 14 + 0.2);
+      const [h0, h1] = [ends(s), ends(e)];
+      const p = c.T.at((s + e) / 2);
+      const n = [-p.rx * side, 0, -p.rz * side];
+      const m = c.piece(p);
+      face(
+        m.built,
+        at(s, off, -0.5),
+        at(e, off, -0.5),
+        at(e, off, h1),
+        at(s, off, h0),
+        n,
+        "ashlar",
+        [0.95, 0.88, 0.76],
+      );
+      face(m.built, at(s, off, h0), at(e, off, h1), at(e, off + 0.7, h1), at(s, off + 0.7, h0), UP, "concrete", [0.85, 0.8, 0.7]); // prettier-ignore
+      face(m.built, at(s, off + 0.7, -0.5), at(e, off + 0.7, -0.5), at(e, off + 0.7, h1), at(s, off + 0.7, h0), n.map((v) => -v), "ashlar", [0.8, 0.74, 0.64]); // prettier-ignore
+      const q = at(s + 2, off + 1.7);
+      if (c.rnd(s, 3) < 0.75 && h0 > 1) level(m.solid, q[0], q[2], (mb) => { for (let k = 0; k < 4; k++) mb.sphere(q[0] + p.tx * (k - 1.5), h0 + 0.15 - (k % 2) * 0.25, q[2] + p.tz * (k - 1.5), 0.95, 0.75, 0.9, [[0.14, 0.3, 0.09], [0.2, 0.38, 0.12], [0.62, 0.12, 0.42]][k === 2 && c.rnd(s, 4) < 0.4 ? 2 : k % 2], 7, 5); }); // prettier-ignore
+      c.mark(at(s, off, 0)[0], at(s, off, 0)[2], 2);
+    }
+  },
+
+  /** The blue board where Hadar begins, with the ship of the city on top. */
+  welcome(c, { from: s, side }) {
+    const p = c.T.on(s, side * (c.T.def.half + 3.6));
+    const back = c.T.on(s - 30, 0);
+    const F = front([p.x, p.z], [back.x, back.z]);
+    const m = c.home(p.x, p.z);
+    level(m.solid, p.x, p.z, (mb) => {
+      for (const u of [-1.35, 1.35]) stick(mb, F.Q(u, 0, -0.3), F.Q(u, 0, 5), 0.08, [0.72, 0.74, 0.76], 6);
+      const E = easel(mb, F);
+      E.rect(0, 0.03, 5.05, 0.9, 0.16, [0.07, 0.15, 0.36]);
+      for (const [u, h] of [[-0.45, 0.5], [0, 0.85], [0.45, 0.5]]) mb.tri(F.Q(u, 0.03, 5.2), F.Q(u + 0.42, 0.03, 5.25), F.Q(u, 0.03, 5.2 + h), [0.07, 0.15, 0.36], null, F.n(0, 1)); // prettier-ignore
+    });
+    level(m.board, p.x, p.z, (mb) => c.boards.panel(mb, F.Q(-1.5, 0.06, 2.5), F.Q(1.5, 0.06, 2.5), F.Q(1.5, 0.06, 4.95), F.Q(-1.5, 0.06, 4.95), F.n(0, 1), "הדר|هدار|Hadar", { bg: "#1f4f9c", fg: "#ffffff", edge: "#ffffff", weight: 900 })); // prettier-ignore
+  },
+
+  /** Brotherhood (Yosl Bergner, 2013), on the roundabout before the city hall: one carries the other. */
+  brothers(c, { at }) {
+    const m = c.home(...at);
+    level(m.solid, ...at, (mb) => {
+      const [x, z] = at;
+      const BRONZE = [0.2, 0.17, 0.13];
+      mb.cyl(x, 0.75, z, 1.5, 0.7, [0.55, 0.53, 0.5], "y", 1.35, 16);
+      const y = 1.1;
+      put(mb, x, z, 0.8, (d) => {
+        for (const e of [-1, 1]) stick(d, [e * 0.32, 0, 0], [e * 0.26, 1.2, 0], 0.2, BRONZE, 7);
+        d.sphere(0, 1.75, 0, 0.5, 0.75, 0.36, BRONZE, 10, 7);
+        d.sphere(0, 2.75, 0.05, 0.3, 0.34, 0.3, BRONZE, 9, 6);
+        for (const e of [-1, 1]) stick(d, [e * 0.42, 2.2, 0], [e * 0.52, 3.2, 0.1], 0.12, BRONZE, 6);
+        d.sphere(0, 3.7, 0, 0.42, 0.6, 0.34, BRONZE, 10, 7);
+        d.sphere(0, 4.6, 0.04, 0.27, 0.31, 0.27, BRONZE, 9, 6);
+        for (const e of [-1, 1]) { stick(d, [e * 0.36, 4, 0], [e * 0.95, 4.7, 0.1], 0.1, BRONZE, 6); stick(d, [e * 0.25, 3.3, 0.1], [e * 0.4, 2.6, 0.35], 0.14, BRONZE, 6); } // prettier-ignore
+        d.cyl(0, 4.95, 0, 0.42, 0.08, BRONZE, "y", 0.42, 10);
+      }, 1.25, y); // prettier-ignore
+    });
+  },
+
+  /** The Clock House (Gideon Kaminka, 1934): what one sees first at the corner of Bialik; two clocks high up on its corner. */
+  clock(c, { at, face: f, foot = at, high = 13, name }) {
+    const F = front(at, f);
+    const m = c.home(...foot);
+    const night = !!c.T.def.night;
+    const up = Math.max(0, c.R.groundAt(...at) - c.R.groundAt(...foot)); // the house stands on the ground under its middle
+    level(m.solid, ...foot, (mb) => {
+      const P = (g, r2, t = 0.14) => F.Q(Math.cos(g) * r2 * 1.5, t, high + Math.sin(g) * r2 * 1.5);
+      for (let k = 0; k < 12; k++) {
+        const g = (k / 12) * 6.2832;
+        const w = 0.055;
+        mb.quad(P(g - w, 1.25), P(g + w, 1.25), P(g + w * 0.8, k % 3 ? 1.55 : 1.75), P(g - w * 0.8, k % 3 ? 1.55 : 1.75), night ? LIT : DARK, null, F.n(0, 1)); // prettier-ignore
+      }
+      const hand = (g, l, w) => mb.quad(F.Q(-Math.sin(g) * w, 0.17, high + Math.cos(g) * w), F.Q(Math.sin(g) * w, 0.17, high - Math.cos(g) * w), F.Q(Math.cos(g) * l + Math.sin(g) * w * 0.5, 0.17, high + Math.sin(g) * l - Math.cos(g) * w * 0.5), F.Q(Math.cos(g) * l - Math.sin(g) * w * 0.5, 0.17, high + Math.sin(g) * l + Math.cos(g) * w * 0.5), night ? LIT : DARK, null, F.n(0, 1)); // prettier-ignore
+      hand(0.6, 1.25, 0.16);
+      hand(1.9, 1.9, 0.11);
+    });
+    if (name) level(m.board, ...foot, (mb) => c.boards.panel(mb, F.Q(-2.6, 0.3, up + 3.8), F.Q(2.6, 0.3, up + 3.8), F.Q(2.6, 0.3, up + 5), F.Q(-2.6, 0.3, up + 5), F.n(0, 1), name, { bg: "#17191c", fg: "#f3d27a", weight: 900 })); // prettier-ignore
+  },
+
+  /** A tower of offices, for the skyline: glass between bands. */
+  tower(c, { at, face: f, w, d, high, floors, glass = [0.2, 0.32, 0.42], band = [0.78, 0.76, 0.72] }) {
+    const F = front(at, f);
+    const night = !!c.T.def.night;
+    level(c.home(...at).solid, ...at, (mb) => {
+      const step = high / floors;
+      for (const [u0, t0, n, half] of [
+        [0, d, [0, 1], w],
+        [0, -d, [0, -1], w],
+        [w, 0, [1, 0], d],
+        [-w, 0, [-1, 0], d],
+      ]) {
+        const N = F.n(...n);
+        const Q = (a, y) => (n[0] ? F.Q(u0, a, y) : F.Q(a, t0, y));
+        for (let k = 0; k < floors; k++) {
+          mb.quad(Q(-half, k * step), Q(half, k * step), Q(half, k * step + step * 0.36), Q(-half, k * step + step * 0.36), band, null, N); // prettier-ignore
+          for (let i = 0; i < 4; i++) {
+            const [a, b] = [-half + (i * half) / 2, -half + ((i + 1) * half) / 2];
+            const on = night && c.rnd(k * 7 + i, u0 + t0) < 0.4;
+            mb.quad(Q(a, k * step + step * 0.36), Q(b, k * step + step * 0.36), Q(b, k * step + step), Q(a, k * step + step), on ? LIT : glass.map((v) => v * (0.8 + c.rnd(k + i, 9) * 0.5)), null, N); // prettier-ignore
+          }
+        }
+      }
+      mb.quad(F.Q(-w, -d, high), F.Q(w, -d, high), F.Q(w, d, high), F.Q(-w, d, high), [0.5, 0.5, 0.5], null, UP);
+    });
+  },
+
+  /** The Sail Tower, down by the harbour: seen from the garden and from Ma'ale HaShichrur over the roofs. */
+  sail(c, { pos: [x, z], high = 95 }) {
+    const { R } = c;
+    const y = R.groundAt(x, z);
+    const mesh = new MB();
+    const level2 = (k) => (k / 24) * high;
+    const lit = !!c.T.def.night;
+    for (let k = 0; k < 24; k++) {
+      const [a, b] = [k, k + 1].map((q) => Math.sqrt(Math.max(0, 1 - (q / 25) ** 2.2))); // the sail bends to its tip
+      for (let i = 0; i < 10; i++) {
+        const [g, h] = [i, i + 1].map((q) => -1.5708 + (q / 10) * 3.1416);
+        const P = (w, q, v) => [Math.sin(w) * 15 * q, v, Math.cos(w) * 20 * q - 6];
+        const n = [Math.sin((g + h) / 2), 0.15, Math.cos((g + h) / 2)];
+        const glass =
+          lit && c.rnd(k, i) < 0.35 ? LIT : [0.3, 0.42, 0.52].map((v) => v * (0.85 + c.rnd(k + i, 2) * 0.4));
+        mesh.quad(P(g, a, level2(k)), P(h, a, level2(k)), P(h, b, level2(k) + high / 34), P(g, b, level2(k) + high / 34), [0.86, 0.87, 0.88], null, n); // prettier-ignore
+        mesh.quad(P(g, b, level2(k) + high / 34), P(h, b, level2(k) + high / 34), P(h, b, level2(k + 1)), P(g, b, level2(k + 1)), glass, null, n); // prettier-ignore
+      }
+      mesh.quad([-15 * a, level2(k), -6], [15 * a, level2(k), -6], [15 * b, level2(k + 1), -6], [-15 * b, level2(k + 1), -6], [0.8, 0.8, 0.8], null, [0, 0, -1]); // prettier-ignore
+    }
+    mesh.cyl(0, high * 0.42, -13, 9, high * 0.84, [0.7, 0.72, 0.74], "y", 9, 14);
+    stick(mesh, [0, high - 4, -6], [0, high + 22, -6], 0.5, [0.9, 0.9, 0.9], 6);
+    const up = R.upload(mesh);
+    c.movers.push({
+      draw: () => R.draw(up, { x, y: y, z, yaw: 2.6, gloss: 0.3, both: true, haze: 1150, loose: true }),
+      free: () => R.free(up),
+    });
   },
 };

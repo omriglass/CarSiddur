@@ -549,6 +549,7 @@ export function buildWorld(R, T, photos) {
       for (const q of solids) T.solids.circle(...q);
     },
     shadows() {
+      if (R.frugal) return;
       for (const m of [M.built, M.solid]) R.draw(m, { mat: MAT.cast, alpha: 0.5, both: true });
     },
     /** What a damp road mirrors. */

@@ -121,6 +121,7 @@ export function glitter(c, n = 1, wide = 1) {
 /** Sparks (glow) or splinters flying from one point. */
 export function burst(x, y, z, n, tint, glow = false) {
   if (Math.abs(x - G.me.x) + Math.abs(z - G.me.z) > 200) return;
+  if (R.frugal) n = Math.ceil(n / 3);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.283,
       v = 2 + Math.random() * 7;
@@ -143,6 +144,7 @@ export function burst(x, y, z, n, tint, glow = false) {
 }
 /** What the wheels throw up from a wet road: a low veil, close behind the car. */
 function spray(c) {
+  if (R.frugal && Math.random() < 0.75) return;
   if (Math.abs(c.x - G.me.x) + Math.abs(c.z - G.me.z) > 160) return;
   const e = Math.random() < 0.5 ? -1 : 1;
   const [s, k] = [Math.sin(c.th), Math.cos(c.th)];
@@ -164,6 +166,7 @@ function spray(c) {
 }
 /** Smoke, dust and sparks behind a car. tall = rises high, so that others see it from afar. */
 export function puff(c, s, tint, life = 0.45, tall = false, glow = false) {
+  if (R.frugal && Math.random() < 0.6) return;
   if (Math.abs(c.x - G.me.x) + Math.abs(c.z - G.me.z) > 260) return;
   const side = Math.random() < 0.5 ? -1 : 1,
     th = c.th,

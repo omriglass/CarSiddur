@@ -4,6 +4,7 @@ attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aOff; attribute vec3 aC
 uniform mat4 uProj, uView; uniform vec3 uOff, uScale, uCam, uRight, uLight, uFogCol, uFogSun; uniform float uYaw, uRoll, uPitch, uFogF, uFlip, uGround; uniform vec2 uWave;
 varying vec3 vN, vCol, vW, vFogC; varying float vFog, vDist, vUp, vHigh; varying vec2 vUV;
 uniform highp sampler2D uLand; uniform vec4 uBox; uniform float uHigh; // ground heights of a real place: everything is built on flat ground and lifted here
+uniform vec4 uRigid; uniform vec2 uSlope;
 uniform sampler2D uBank; uniform vec4 uBankBox; uniform float uBankH; // how much of the bank under the road there is at a place, 0 … 1 (a finer picture than the heights)
 float bank(vec2 p){ return uHigh > 0.5 ? texture2D(uBank, (p - uBankBox.xy) * uBankBox.zw).r * uBankH : 0.0; }
 float base(vec2 p){ return uHigh > 0.5 ? texture2D(uLand, (p - uBox.xy) * uBox.zw).r : 0.0; }
@@ -41,7 +42,11 @@ vHigh = max(0.0, w.y - uGround); w.xz -= uLight.xz / uLight.y * vHigh; w.y = uGr
 #if M == 6 || M == 0
   foot += aOff.xz; // a house stands level: all of it is lifted by the ground under one point
 #endif
-  float g = ground(foot); vUp = w.y; vW = vec3(w.x, w.y + g, w.z); vec3 to = vW - uCam; vDist = length(to); gl_Position = uProj * uView * vec4(w.x, w.y * uFlip + g, w.z, 1.0);
+  float g = ground(foot);
+#if M != 10
+  if (uRigid.w > 0.5) g = uRigid.z + dot(foot - uRigid.xy, uSlope); // a car is stiff: it lies on the ground as a board does, and is not bent by it
+#endif
+  vUp = w.y; vW = vec3(w.x, w.y + g, w.z); vec3 to = vW - uCam; vDist = length(to); gl_Position = uProj * uView * vec4(w.x, w.y * uFlip + g, w.z, 1.0);
 #if M == 11
   // the ground of a real place is made of large pieces and roads of small ones: where a hollow or a crest lies between, the ground must not come up through the asphalt, so it
   // counts as if it lay a little further away than it does

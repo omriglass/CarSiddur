@@ -9,7 +9,7 @@ const FLOOR = 3.15;
 const SHOP = 3.7;
 const TALL = 2.95; // a shop from the pavement to its awning
 const DARK = [0.13, 0.14, 0.15];
-const TINT = [[0.86, 0.84, 0.82], [0.88, 0.82, 0.74], [0.78, 0.76, 0.74], [0.88, 0.83, 0.75], [0.84, 0.74, 0.66], [0.76, 0.78, 0.79], [0.92, 0.9, 0.89]]; // prettier-ignore
+const TINT = [[0.84, 0.82, 0.78], [0.8, 0.74, 0.65], [0.74, 0.72, 0.69], [0.79, 0.74, 0.65], [0.77, 0.67, 0.58], [0.71, 0.73, 0.74], [0.88, 0.86, 0.82]]; // prettier-ignore
 const AWNING = [[0.45, 0.07, 0.1], [0.1, 0.12, 0.14], [0.12, 0.3, 0.2], [0.78, 0.74, 0.66], [0.13, 0.22, 0.42], [0.72, 0.35, 0.1]]; // prettier-ignore
 /** Shops of the street: made up, but it could be any of them. */
 const NAMES = ["נעלי הדר", "הכול בעשר", "בורקס הרצל", "תיקון סלולר", "אופטיקה", "חמוצי הכרמל", "מאפיית הדר", "בגדי ילדים", "צורפות", "פאות ומגבעות", "כלי בית", "השעון המדויק", "פלאפל הנביאים", "חייט", "ספרים ישנים", "קפה טורקי", "סנדלרייה", "תבלינים", "עולם הכפתורים", "ג׳ינס 1+1", "מזוודות", "גלידת הרצל", "מתנות", "המכבסה", "דגים", "פיצוחים", "חשמל ותאורה", "שווארמה"]; // prettier-ignore
@@ -23,6 +23,12 @@ const STYLE = [
 ];
 const hyp = Math.hypot;
 
+/** Is this a street where people only live? land.quiet = [[from, to, "cut"?] …]: no shops there, but low garden walls, hedges and old trees. */
+const quietAt = (c, p) => {
+  const C = p.cut && c.T.cuts[p.cut - 1];
+  const s = C ? p.s - C.s0 : p.s;
+  return (c.M.quiet || []).some(([a, b, cut]) => !!cut === !!C && s >= a && s <= b);
+};
 /** A house. */
 export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, area }) {
   if (area < 9) return;
@@ -43,21 +49,31 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   const lie = (x, z) => R.groundAt(x, z) - zero;
   const low = Math.min(...L.map((p) => lie(...p)));
   // which walls look at the race? there are the shops, and their floor follows the pavement
+  const quiet = quietAt(c, q.p);
   const walls = E.map(([A, B, l], i) => {
     const nn = [(B[1] - A[1]) / (l || 1), 0, -(B[0] - A[0]) / (l || 1)];
     let street = false;
     let faces = false; // does it look towards the road at all?
     if (beside && l > 3 && D?.shops !== false) {
       const mid = [(A[0] + B[0]) / 2 + nn[0], (A[1] + B[1]) / 2 + nn[2]];
-      const g = T.locate(...mid);
+      let g = T.locate(...mid);
+      let road = h;
+      for (const C of T.cuts) {
+        if (!C.name || C.avenue) continue;
+        const near = C.pts.reduce((a, o) =>
+          hyp(o.x - mid[0], o.z - mid[1]) < hyp(a.x - mid[0], a.z - mid[1]) ? o : a,
+        );
+        if (hyp(near.x - mid[0], near.z - mid[1]) < hyp(g.p.x - mid[0], g.p.z - mid[1]))
+          [g, road] = [{ p: near }, C.half];
+      }
       const far = hyp(g.p.x - mid[0], g.p.z - mid[1]) || 1;
       faces = far < 40 && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > -0.2;
-      street = far < h + (D?.reach || 13) && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > 0.62;
+      street = far < road + (D?.reach || 13) && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > 0.62;
     }
-    return { A, B, l, n: nn, i, street, faces };
+    return { A, B, l, n: nn, i, street, faces, shop: street && !quiet };
   });
-  const shops = walls.filter((w) => w.street);
-  const base = Math.max(0, ...shops.flatMap((w) => [w.A, w.B].map(([x, z]) => lie(x, z)))); // the first floor lies over the highest corner of the pavement
+  const shops = walls.filter((w) => w.shop);
+  const base = Math.max(0, ...walls.filter((w) => w.street).flatMap((w) => [w.A, w.B].map(([x, z]) => lie(x, z)))); // the first floor lies over the highest corner of the pavement
   const top = base + SHOP + (n - 1) * FLOOR;
   /** Where the awning of a shop hangs: over the middle of its piece of pavement. */
   const hangAt = (P, a, b, first) => {
@@ -98,7 +114,11 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
           const [a0, a1] = [b * wide, (b + 1) * wide];
           const narrow = wide < 2.4;
           // the ground floor
-          if (w.street && !narrow) {
+          if (quiet && beside && !narrow) {
+            // somebody lives on the ground floor too
+            wall(a0, a1, low - 0.3, first - FLOOR, stone ? "ashlar" : "blank", stone ? tint : blank);
+            wall(a0, a1, first - FLOOR, first, stone ? "stone" : "white");
+          } else if (w.shop && !narrow) {
             const [g0, g1] = [a0, a1].map((t) => lie(P(t, 0, 1.5)[0], P(t, 0, 1.5)[2]));
             const r = rnd(seed + b, 40 + w.i);
             const [t0, t1] = [g0, g1].map((g) => Math.min(first - 0.75, g + TALL)); // on a slope the shops go down with the pavement
@@ -140,7 +160,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
           };
           const pale = [0.74, 0.66, 0.51].map((v, i) => v * (0.4 + 0.6 * tint[i]));
           ledge(-0.16, w.l + 0.16, top + 0.62, 0.3, 0.24, pale);
-          if (w.street) ledge(-0.1, w.l + 0.1, first - 0.1, 0.24, 0.14, pale);
+          if (w.shop) ledge(-0.1, w.l + 0.1, first - 0.1, 0.24, 0.14, pale);
           if (!D)
             for (let b = 0; b < bays; b++)
               for (let k = 1; k < n; k++) {
@@ -150,7 +170,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
                 ledge(a0 + wide * 0.29, a0 + wide * 0.71, y + FLOOR * 0.82, 0.24, 0.1, pale);
               }
         }
-        if (!w.street || w.l < 4) continue;
+        if (!w.shop || w.l < 4) continue;
         // awnings and the names over the shops
         const units = Math.max(1, Math.round(w.l / 6.4));
         for (let u = 0; u < units; u++) {
@@ -268,7 +288,42 @@ export function hadarStreet(c) {
         return h + 6.6;
       };
       const [a, b] = [h + p.ex[k] + (bay(p) ? 3.6 : 0.5), h + q.ex[k] + (bay(q) ? 3.6 : 0.5)];
-      if (deep(i) > a) strip(p, q, e * a, e * deep(i), e * b, e * deep(i + 1), 0.18, "paving", (i >> 4) % 3 ? [0.86, 0.82, 0.76] : [0.78, 0.72, 0.66]); // prettier-ignore
+      const quiet = quietAt(c, p);
+      const open = (c.M.open || []).some(([a, b, o]) => o === e && p.s >= a && p.s <= b); // where one is to see what stands there
+      const most = (d) => (quiet && !open ? Math.min(d, h + 4.1) : d);
+      if (deep(i) > a) strip(p, q, e * a, e * most(deep(i)), e * b, e * most(deep(i + 1)), 0.18, "paving", (i >> 4) % 3 ? [0.86, 0.82, 0.76] : [0.78, 0.72, 0.66]); // prettier-ignore
+      if (
+        quiet &&
+        !open &&
+        i % 2 === 0 &&
+        !onPad(p) &&
+        !bay(p) &&
+        p.ex[k] < 0.3 &&
+        rnd(Math.floor(i / 8) + k * 50, 97) < 0.82 &&
+        free(p, e * (h + 4.6), 0.3)
+      ) {
+        // a low wall of stone with a hedge on it, a gate now and then
+        const z2 = P[(i + 2) % n];
+        const m = piece(p);
+        const W2 = (d0, y0, y1, skin, col) => face(m.close, at(p, e * d0, y0), at(z2, e * d0, y0), at(z2, e * d0, y1), at(p, e * d0, y1), [-p.rx * e, 0, -p.rz * e], skin, col); // prettier-ignore
+        W2(h + 4.2, -0.2, 0.85, "ashlar", [0.92, 0.86, 0.75]);
+        face(m.close, at(p, e * (h + 4.2), 0.85), at(z2, e * (h + 4.2), 0.85), at(z2, e * (h + 4.6), 0.85), at(p, e * (h + 4.6), 0.85), UP, "concrete", [0.85, 0.8, 0.7]); // prettier-ignore
+        const tall = 1.5 + rnd(i, 98 + k) * 0.7;
+        W2(h + 4.65, 0.6, tall, "hedge", [0.9, 1, 0.8]);
+        face(m.close, at(p, e * (h + 4.65), tall), at(z2, e * (h + 4.65), tall), at(z2, e * (h + 5.7), tall), at(p, e * (h + 5.7), tall), UP, "hedge", [1, 1.1, 0.85]); // prettier-ignore
+      }
+      if (open) continue;
+      if (quiet) {
+        // old trees behind the walls
+        if (i % 9 === 4 && !onPad(p) && free(p, e * (h + 6.6), 1.2) && !bay(p)) {
+          const [x, , z] = at(p, e * (h + 6.6));
+          const kind = ["shady", "pine", "shady", "cypress"][Math.floor(rnd(i, 99 + k) * 4)];
+          const S = KIND[kind] * (0.7 + rnd(i, 101) * 0.35);
+          tree(piece(p).leaf, kind, x, z, S, 1);
+          shade(piece(p).dark, x, z, S * 0.2, S * 0.4, S * 0.18);
+        }
+        continue;
+      }
       if (onPad(p) || p.ex[k] > 0.3 || bay(p) || !free(p, e * (h + 4), 2.4)) continue;
       // trees, beds and bollards; no parked cars: on the pavement they looked wrong, and on the road they would be in the way (owner)
       const stretch = Math.floor(i / 22);
@@ -344,6 +399,27 @@ export function hadarStreet(c) {
     }
   }
   if (T.def.night) boars(c, 1186, 1);
+  // the pavements of a short cut through real streets; where it goes down stairs these are its own
+  for (const C of T.cuts) {
+    if (!C.name || C.avenue) continue;
+    const stairs = (u) => C.flights && u > C.ledge[0][0] - 4 && u < C.ledge.at(-1)[0] + 4;
+    for (let i = 0; i + 1 < C.N; i++) {
+      const [p, q] = [C.pts[i], C.pts[i + 1]];
+      if (stairs(p.s - C.s0) || p.gate || q.gate) continue;
+      for (const e of [-1, 1]) {
+        const w = [p, q].map((o) => { let d = C.half + 1; while (d < C.half + 7 && !inHouse(...[0, 2].map((k) => at(o, e * d)[k]))) d += 0.5; return d + 0.2; }); // prettier-ignore
+        const a = C.half + 0.35;
+        strip(p, q, e * a, e * w[0], e * a, e * w[1], 0.16, "paving", (i >> 4) % 2 ? [0.84, 0.8, 0.74] : [0.76, 0.7, 0.64]); // prettier-ignore
+        face(piece(p).flat, at(p, e * a, 0), at(q, e * a, 0), at(q, e * a, 0.16), at(p, e * a, 0.16), [-p.rx * e, 0, -p.rz * e], "concrete", [0.8, 0.78, 0.72]); // prettier-ignore
+        if (i % 9 === 4 && w[0] > C.half + 3) {
+          const [x, , z] = at(p, e * (C.half + 2.4));
+          const S = KIND.shady * (0.42 + rnd(i, 140) * 0.2);
+          tree(piece(p).leaf, "shady", x, z, S, 1);
+          shade(piece(p).dark, x, z, S * 0.2, S * 0.4, S * 0.18);
+        }
+      }
+    }
+  }
   // lamps over the middle of the road, on a wire from house to house
   for (let i = 10; i < n - 6; i += 17) {
     const p = P[i];

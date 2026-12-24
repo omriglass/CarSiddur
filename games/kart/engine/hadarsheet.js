@@ -80,7 +80,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   });
   // a balcony: its door and window in the shade behind an iron rail, washing on the line, a cooler
   on("loggia", (w, h) => {
-    plaster(w, h, "#d8cbae");
+    plaster(w, h, "#c4b492");
     g.fillStyle = "#4a443a";
     g.fillRect(16, 26, w - 32, h - 26);
     slats(34, 44, 66, h - 44, "#c9c2ae", 8);
@@ -98,7 +98,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   });
   // a balcony that was closed long ago: a wide row of plastic blinds over a low wall
   on("salon", (w, h) => {
-    plaster(w, h, "#cfc3a8");
+    plaster(w, h, "#bcae90");
     g.fillStyle = "#6d6555";
     g.fillRect(10, 40, w - 20, 112);
     ["#e6e2d6", "#d9d4c6", "#efece2", "#dcd7c9"].forEach((c, i) => {
@@ -112,6 +112,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
     cooler(166, 182);
   });
   on("ashlar", (w, h) => rough(w, h, "#bbad8c"));
+  on("coop", (w, h) => rough(w, h, "#cbbd9e", 0.66)); // sawn stone; nobody keeps hens in Hadar
   // offices of the forties: sawn stone, a pair of square windows with white blinds
   on("clad", (w, h) => {
     rough(w, h, "#c2ad84", 0.66);
@@ -124,7 +125,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   });
   // plaster with two small windows, one of them the kitchen's
   on("white", (w, h) => {
-    plaster(w, h, "#ddd3bd");
+    plaster(w, h, "#c9bda2");
     for (const [x, y, a, b, c] of [
       [34, 62, 70, 92, "#e9e5da"],
       [168, 62, 46, 54, "#7f8d86"],
@@ -141,7 +142,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   });
   // from far away: three floors, three windows across
   on("tower", (w, h) => {
-    plaster(w, h, "#d2c6aa");
+    plaster(w, h, "#c0b293");
     for (let y = 0; y < 3; y++)
       for (let x = 0; x < 3; x++) {
         const [a, b] = [x * 85 + 12, y * 85 + 18];

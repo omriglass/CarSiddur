@@ -1315,7 +1315,7 @@ export function buildToy(R, T, photos, shared) {
     box2.z1 = Math.max(box2.z1, p.z);
   }
   const far = (c) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]);
-  const seen = (c, r) => R.sees(c.x, c.z, CELL * 0.75) && far(c) < r;
+  const seen = (c, r) => R.sees(c.x, c.z, CELL * 0.75) && far(c) < (R.frugal ? r * 0.65 : r);
   const each = (n, o, r = 1500) => {
     for (const c of cells.values()) if (seen(c, r)) R.draw(c.m[n], o);
   };
@@ -1397,6 +1397,7 @@ export function buildToy(R, T, photos, shared) {
       each("glass", { ...wall, alpha: 0.34, clear: true }, 900);
     },
     shadows() {
+      if (R.frugal) return;
       for (const c of cells.values()) if (seen(c, 460)) R.draw(c.m.out, { mat: MAT.cast, alpha: 0.42, both: true });
     },
     free() {

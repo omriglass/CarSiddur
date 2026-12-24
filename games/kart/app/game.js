@@ -16,7 +16,7 @@ import arkana from "../cars/arkana.js";
 import combo from "../cars/combo.js";
 import tiggo8 from "../cars/tiggo8.js";
 import { tidy } from "../net/mp.js";
-import { $, stage, Q, clamp, store, touch, S } from "./page.js";
+import { $, stage, Q, clamp, store, touch, S, LIGHT } from "./page.js";
 
 export const CAM = { dist: 8.2, height: 3.7, ahead: 7, lag: 6.5, fov: 0.98 };
 export const F = { ...FEEL, ...(Q.has("tune") ? store.get("feel", {}) : {}) };
@@ -49,7 +49,8 @@ $("msg").textContent = "טוען…";
 const photos = await loadPhotos().catch(() => null);
 export let R;
 try {
-  R = createRenderer($("gl"), photos);
+  R = createRenderer($("gl"), photos, !LIGHT, LIGHT);
+  if (LIGHT) S.q = 0.62;
   $("msg").textContent = "";
 } catch (e) {
   $("msg").textContent = photos ? "המכשיר לא תומך בתלת־ממד" : "הטעינה נכשלה. כדאי לרענן";
@@ -155,6 +156,7 @@ export async function useTrack(id, night = false, rain = false) {
         ? { far: 1500, deep: 9000 }
         : { far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560, deep: 1100 },
     );
+    if (LIGHT) env.far *= def.toy ? 0.7 : def.land?.style === "hadar" ? 0.5 : 0.62; // what is not drawn is in the mist
     G.onTrack?.(); // the little map measures itself again
   } finally {
     loading = null;

@@ -264,7 +264,7 @@ function pose(c, i, dt) {
       spin: vis.spin,
       t: G.t + i,
       wind: clamp(c.v / 30, 0, 1.3),
-      far: far > 27,
+      far: far > (R.frugal ? 11 : 27),
       dirt: clamp(c.mud / 1.2, 0, 1),
       door: vis.door,
       dmg: vis.dmg,

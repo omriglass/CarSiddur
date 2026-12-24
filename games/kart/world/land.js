@@ -2018,9 +2018,12 @@ export function buildLand(R, T, photos, shared) {
       for (const w of new Set(m.leaf.v.slice(i))) w.o[1] += 0.6;
       shade(m.dark, X, Z, S * 0.16, S * 0.3, S * 0.14);
     };
-    put("oak", 0.6, rim * 0.16, 0.6);
-    put("oak", 2.7, rim * 0.42, 0.46);
-    put("oak", 4.8, rim * 0.42, 0.5);
+    // a sculpture stands alone on its island
+    if (!(M.marks || []).some((k) => k.kind === "brothers" && hyp(k.at[0] - x, k.at[1] - z) < r0)) {
+      put("oak", 0.6, rim * 0.16, 0.6);
+      put("oak", 2.7, rim * 0.42, 0.46);
+      put("oak", 4.8, rim * 0.42, 0.5);
+    }
     for (let i = 0; i < 16; i++) put("bush", i * 0.3927, rim * (0.74 + rnd(i, 71) * 0.1), 0.24 + rnd(i, 72) * 0.14);
     level(m.solid, x, z, (mb) => {
       for (let i = 0; i < 7; i++) {
@@ -2874,7 +2877,8 @@ export function buildLand(R, T, photos, shared) {
   }
   const seen = (c, r) =>
       R.sees(c.x, c.z, r) &&
-      hyp(c.x - R.camPos[0], c.z - R.camPos[2]) - r < Math.min(SEE, T.def.night ? 430 : T.def.laps > 1 ? 500 : SEE), // no further than the mist
+      hyp(c.x - R.camPos[0], c.z - R.camPos[2]) - r <
+        (R.frugal ? (hadar ? 0.5 : 0.62) : 1) * Math.min(SEE, T.def.night ? 430 : T.def.laps > 1 ? 500 : SEE), // no further than the mist
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
@@ -2938,7 +2942,10 @@ export function buildLand(R, T, photos, shared) {
         R.draw(c.m.built, wall);
         if (!mirrored) R.draw(c.m.board, { ...wall, tex: names, both: false });
         if (!mirrored) R.draw(c.m.flat, wall); // pavements and strips: they lie on the ground and throw no shadow
-        R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < (R.fx <= 1 ? 190 : NEAR) ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
+        R.draw(
+          hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < (R.frugal ? 105 : R.fx <= 1 ? 190 : NEAR) ? c.m.close : c.m.afar,
+          wall,
+        ); // fences and detailed fronts only where one can see them
         if (own) for (const n of mirrored ? ["giva"] : ["giva", "wire"]) R.draw(c.m[n], { ...wall, tex: own });
         R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
       }
@@ -2961,10 +2968,11 @@ export function buildLand(R, T, photos, shared) {
       each("cast", { mat: MAT.shade, tex: shared.tree, alpha: 0.6 });
       this.drawTall();
       for (const o of movers) o.draw();
-      for (const c of chunks) if (seen(c, c.r) && close(c, 40)) drawVerge(R, c.m.tuft, shared.grass);
+      if (!R.frugal) for (const c of chunks) if (seen(c, c.r) && close(c, 40)) drawVerge(R, c.m.tuft, shared.grass);
     },
     /** The shadows of houses, signs and poles near the camera, pressed flat on the ground. */
     shadows() {
+      if (R.frugal) return; // the soft ones under trees and houses are enough
       const flat = { mat: MAT.cast, alpha: 0.5, both: true };
       for (const c of chunks)
         if (seen(c, c.r) && close(c, 20)) for (const n of ["built", "close", "solid", "giva"]) R.draw(c.m[n], flat);

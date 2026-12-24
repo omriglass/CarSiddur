@@ -142,7 +142,8 @@ function clearance(T, p) {
 /** The roundabouts the race passes: centre, island r0, outer edge r1, and where the race road comes in (a) and leaves (b). */
 export function findRings(T) {
   const rings = [];
-  for (const [x, z, r0, r1] of T.def.land?.rounds || []) {
+  for (const [x, z, r0, r1, by] of T.def.land?.rounds || []) {
+    if (by) continue; // the race turns off before it: nobody is to drive round that one, or he never comes out again
     const inside = T.pts.filter((p) => hyp(p.x - x, p.z - z) < r1);
     const runs = [];
     for (const p of inside) {

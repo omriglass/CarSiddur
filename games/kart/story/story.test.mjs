@@ -43,7 +43,7 @@ assert.equal(chaptersDone(Object.fromEntries(CHAPTERS[0].items.map((q) => [q.id,
   assert.equal(chaptersDone(all), CHAPTERS.length);
   assert.equal(LIST[open(all) - 1].id, "nabil");
 }
-assert.deepEqual(judge(LIST.find((q) => q.id === "nabil"), { ...tally(), place: 1, beaten: true, leaps: 3 }), [true, true, true]); // prettier-ignore
+assert.deepEqual(judge(LIST.find((q) => q.id === "nabil"), { ...tally(), place: 1, beaten: true, leaps: 5 }), [true, true, true]); // prettier-ignore
 // a hard knock counts once, not in every step of it
 const n = tally();
 count(

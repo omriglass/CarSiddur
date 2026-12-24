@@ -20,6 +20,10 @@ export const store = {
     }
   },
 };
+/** How much the pictures may cost: "auto", "light" (for old phones, on every track) or "full". LIGHT = what this page was loaded with; another choice loads it again.
+ *  auto becomes light by itself on a phone that was too slow even with everything else given up (loop.js). */
+export const GFX = Q.has("light") ? "light" : store.get("gfx", "auto");
+export const LIGHT = GFX === "light" || (GFX === "auto" && store.get("weak", false));
 export const touch = matchMedia("(pointer: coarse)").matches;
 // ---------- the stage: always sideways ----------
 export const S = { w: 0, h: 0, turned: false, q: 1 };

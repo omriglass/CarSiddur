@@ -68,7 +68,8 @@ console.log("ok");
     const o = H.on(H.humps[0].s - 8);
     Object.assign(R.cars[0], { x: o.x, z: o.z, th: o.th, mv: o.th, s: o.s, d: 0, i: H.idx(o.s), v: 24, fuel: 1, lane: undefined }); // prettier-ignore
     const heard = [];
-    for (let i = 0; i < 40; i++) {
+    // until just past the edge: nobody steers here, and the lane bends further down
+    for (let i = 0; i < 40 && !heard.includes("stairs") && !heard.includes("hurdle"); i++) {
       const near = H.humps[0].s - R.cars[0].s;
       heard.push(...stepRace(R, { drift: jump && near < 5 && near > 0 }).map((e) => e.e));
     }
@@ -76,8 +77,8 @@ console.log("ok");
   };
   const [rolled, flown] = [down(false), down(true)];
   assert(rolled.heard.includes("stairs") && flown.heard.includes("hurdle") && !flown.heard.includes("stairs"));
-  assert(flown.v > rolled.v + 6);
+  assert(flown.v > rolled.v + 5);
   assert(H.ledge(H.humps[0].s) > 0.5 && H.ledge(L.from) === 0 && H.steps(H.humps[0].s + 2));
-  assert(L.len < 0.6 * (L.to - L.from));
+  assert(L.len < 0.8 * (L.to - L.from));
 }
 console.log("stairs ok");

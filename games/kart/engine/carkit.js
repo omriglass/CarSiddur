@@ -693,6 +693,11 @@ function wearing(R, M, mods, color) {
  *  wipe = { z, from, soft }: it is just being painted: behind the place z along the car it still looks as in the mods "from"; fit = { k, at: [x, y, z], wide }: the part k is on its way,
  *  so far from its place; wheelsOut = metres the wheels stand beside the car; mods (what the garage did to it), bay = { groups, tint(name) } draws an engine to look into */
 export function drawCarModel(R, M, o) {
+  R.stiff(o.x || 0, o.z || 0);
+  model(R, M, o);
+  R.stiff();
+}
+function model(R, M, o) {
   const s = o.s ?? 1,
     yaw = o.yaw || 0,
     roll = o.roll || 0,

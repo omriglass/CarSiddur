@@ -6,7 +6,7 @@ import { randomCode, tidy } from "../net/mp.js";
 import { drawQr } from "../net/qr.js";
 import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
-import { $, clamp, store, touch, toStage, hex, ui } from "./page.js";
+import { $, clamp, GFX, LIGHT, store, touch, toStage, hex, ui } from "./page.js";
 import { LISTED, models, G, canNight, useTrack, flagBy } from "./game.js";
 import { CAREER } from "./career.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
@@ -168,6 +168,21 @@ const damageUi = () => {
   $("damageBtn").setAttribute("aria-pressed", DAMAGE.on);
   $("damageBtn").textContent = DAMAGE.on ? "פועלים" : "כבויים";
 };
+// how much the pictures cost, on every track: by itself, light for an old phone, or always everything
+const GRAPHICS = { auto: LIGHT ? "אוטומטית · קלה" : "אוטומטית", light: "קלה", full: "מלאה" };
+$("gfxBtn").textContent = GRAPHICS[GFX] || GRAPHICS.auto;
+$("gfxBtn").onclick = () => {
+  const L = Object.keys(GRAPHICS);
+  store.set("gfx", L[(L.indexOf(GFX) + 1) % L.length]);
+  store.set("weak", false);
+  store.set("given", 0);
+  store.set("prefs", true); // the page is loaded again, and goes on here
+  location.reload();
+};
+if (store.get("prefs", false)) {
+  store.set("prefs", false);
+  $("prefs").classList.add("open");
+}
 $("damageBtn").onclick = () => {
   setDamage(!DAMAGE.on);
   damageUi();

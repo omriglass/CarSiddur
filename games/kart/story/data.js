@@ -323,15 +323,15 @@ export const CHAPTERS = [
         track: "hadar",
         bots: 5,
         level: "hard",
-        rival: { skill: 0.88, top: 0.98, wait: 0.04, rush: 0.025 }, // prettier-ignore
+        rival: { skill: 0.84, top: 0.962, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
-        extra: G("leaps", 3, "לקפוץ מעל שלושה גרמי מדרגות"),
+        extra: G("leaps", 5, "לקפוץ מעל חמישה גרמי מדרגות"),
         pay: 2700,
         gift: ["o", "falafel"],
         intro: [
           ["zvika", "רשמתי אתכם על חיפה. שתי הקפות בהדר, ולחזור לפני שהבאים בתור מחכים בחניה.", "happy"],
-          ["nabil", "הרצל הלוך, החלוץ חזור, שמונה כדורים בפיתה, והטחינה לא נשפכת. ככה נוסעים בהדר."],
-          ["nabil", "ויש את המדרגות. מי שמכיר, קופץ. מי שלא מכיר, סופר אותן עם הגלגלים.", "smug"],
+          ["nabil", "הרצל, החלוץ, מסביב לגן הזיכרון, שמונה כדורים בפיתה, והטחינה לא נשפכת. ככה נוסעים בהדר."],
+          ["nabil", "ויש את המדרגות של הלל יפה. מי שמכיר, קופץ. מי שלא מכיר, סופר אותן עם הגלגלים.", "smug"],
         ],
         ahead: ["עם חריף או בלי?", "הפיתה עוד חמה, ואתם עוד בהרצל!"],
         behind: ["נשפכה לי הטחינה!", "רגע, יש לי פה תור!"],
@@ -345,7 +345,7 @@ export const CHAPTERS = [
         rain: true,
         bots: 5,
         level: "hard",
-        rival: { skill: 0.9, top: 1, wait: 0.04, rush: 0.025 }, // prettier-ignore
+        rival: { skill: 0.85, top: 0.962, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         extra: G("drift", 10, "10 שניות של החלקות בגשם"),
         pay: 2800,
@@ -368,9 +368,9 @@ export const CHAPTERS = [
         rain: true,
         bots: 6,
         level: "hard",
-        rival: { skill: 0.92, top: 1.002, wait: 0.03, rush: 0.025 }, // prettier-ignore
+        rival: { skill: 0.88, top: 0.978, wait: 0.04, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
-        extra: G("clean", 12, "עד שתים־עשרה מכות, בחושך ובגשם"),
+        extra: G("clean", 14, "עד ארבע־עשרה מכות, בחושך ובגשם"),
         pay: 2900,
         gift: ["o", "boar"],
         intro: [

@@ -177,8 +177,8 @@ function envPicture(sky) {
 }
 
 /** photos: from loadPhotos(). post: bloom, light shafts and grading over the finished picture (off in the workbench). */
-export function createRenderer(canvas, photos, post = true) {
-  const opt = { antialias: !post, alpha: false, stencil: true, powerPreference: "high-performance" },
+export function createRenderer(canvas, photos, post = true, frugal = false) {
+  const opt = { antialias: !post && !frugal, alpha: false, stencil: true, powerPreference: "high-performance" },
     gl = canvas.getContext("webgl2", opt);
   if (!gl) throw new Error("no webgl 2");
   const progs = {},
@@ -210,6 +210,7 @@ export function createRenderer(canvas, photos, post = true) {
     tris: 0,
     time: 0,
     fx: post ? 3 : 1,
+    frugal, // for old phones: whoever draws something asks how much of it
     rush: 0,
     cold: 0,
     hole: null,
@@ -475,6 +476,18 @@ export function createRenderer(canvas, photos, post = true) {
       box: [g.x0 - g.step / 2, g.z0 - g.step / 2, 1 / (g.nx * g.step), 1 / (g.nz * g.step)],
       map: [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)],
     };
+  };
+  /** What is drawn from now on is stiff and stands at x, z: all of it is lifted by one even slope, that of the ground there. No place = everything follows the ground again. */
+  R.stiff = (x, z) => {
+    R.rigid = null;
+    if (x === undefined || !V.land || R.lift) return;
+    const [a, b, c, d] = [
+      R.groundAt(x + 1.5, z),
+      R.groundAt(x - 1.5, z),
+      R.groundAt(x, z + 1.5),
+      R.groundAt(x, z - 1.5),
+    ];
+    R.rigid = [x, z, (a + b + c + d) / 4, 1, (a - b) / 3, (c - d) / 3];
   };
   /** How high the ground is at a place, as the shader sees it. */
   R.groundAt = (x, z) => (R.lift ? R.lift(x, z) : L ? baseAt(x, z) + bankAt(x, z) : 0);
@@ -1007,6 +1020,10 @@ export function createRenderer(canvas, photos, post = true) {
     if (mat === MAT.road)
       gl.uniform2f(U.uLane, env.lanes === 3 && !o.half ? 2 : 0.5, env.lanes === 3 && !o.half ? (env.half - 2) / 3 : 0);
     gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);
+    if (R.rigid && !o.loose) {
+      gl.uniform4f(U.uRigid, R.rigid[0], R.rigid[1], R.rigid[2], 1);
+      gl.uniform2f(U.uSlope, R.rigid[4], R.rigid[5]);
+    } else gl.uniform4f(U.uRigid, 0, 0, 0, 0);
     if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
     if (mat === MAT.car) wear(U, o.skin, o);
     gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);

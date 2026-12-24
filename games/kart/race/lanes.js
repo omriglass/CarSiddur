@@ -33,7 +33,7 @@ export function findHumps(T) {
   };
   /** Is this place on a flight of stairs? */
   T.steps = (s) => s > T.len && T.cuts.some((C) => C.flights?.some(([a, b]) => s > C.s0 + a && s < C.s0 + b));
-  for (const C of T.cuts) if (C.name && !C.avenue) for (const p of C.pts) p.calm = LANE.calm;
+  for (const C of T.cuts) if (C.name && !C.avenue) for (const p of C.pts) p.calm = C.calm || LANE.calm;
 }
 
 export function stepLanes(R) {

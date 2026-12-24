@@ -878,3 +878,22 @@ best slide or jump. While it was being built: the מדעטק, בית הקרנו�
   up the hill).
 - **No parked cars** in Hadar (owner: odd on the pavement, and on the road they would be in the way). With that the track draws about as much as in 5.0: 354 thousand triangles against 343 (effect level 1,
   twelve places).
+
+## 33. Version 5.2 (2026-12-24): Hadar as a loop through its real streets, and a light version for old phones
+
+**Asked by the owner:** the rivals of Haifa a little slower; the MadaTech, the Carmelit and the city hall did not stand as they really do, and the street was not to be recognised; less straight on: through Hassan
+Shukri, round the Memorial Garden, down Ma'ale HaShichrur (מסדה would have been fine too: it lies on the other side of Balfour and would add about 1.5 km, better a track of its own); החלוץ was bumpy and twisted
+the cars; a less flashy version for old phones, for every track (lower priority).
+
+- **The loop** (2.85 km, two laps, 50 m between its lowest and highest place, up to 14% steep): Herzl, Balfour past the MadaTech, Pevzner, Haim Weizmann, Herzl, Yehiel at the Talpiot market, HeHalutz, Baerwald, the
+  roundabout with the brothers, Hassan Shukri before the city hall, Ma'ale HaShichrur, up beside the Memorial Garden (steps in reality, the one invented piece of road: 54 m), Omar al-Khayyam, Hassan Shukri,
+  HaNevi'im. Everything of section 32 that had been moved stands in its real place and looks the way it really looks: outlines from the map, fronts after about 50 photographs of the streets on Wikimedia Commons.
+- **The short cut** is now the real stairs named after Hillel Yaffe: Jerusalem street, four flights down across Nordau, along Herzl past the Ora: 442 m instead of 596, 1.8 s quicker for computer drivers.
+- **New:** the Clock House, the Memorial Garden with its pool, the old ficus trees of Hassan Shukri, the stone wall and the blue board on Ma'ale HaShichrur, the towers on the skyline, painted dinosaurs before the museum.
+  Streets where people only live (`quiet`) have garden walls and hedges instead of shops. Not in it any more: the great synagogue and בית התעשייה (off the loop), the מסדה station (350 m up the hill).
+- **Bumps:** terraces and side streets pulled at points of the ground that also carry the race road. Now nothing moves a point nearer than `clearOf`; the ground of Hadar is measured every 8 m instead of 12.5, and inside
+  a bend its height is a mean (`profAt`). And cars are stiff: `R.stiff` lifts a whole car by one plane, where every corner of it used to follow the ground by itself (all tracks).
+- **A roundabout the race only passes** (`by`) is not driven round: a computer driver once went round it for ever.
+- **Light version** (`LIGHT` in `page.js`, `R.frugal`; preferences: גרפיקה אוטומטית / קלה / מלאה): no effects over the picture, no smoothed edges, 0.62 of the resolution, about two thirds of the distance, a third of the
+  sparks, no shadows of houses. Automatic switches to it by itself, from the next time on, where a phone stayed too slow with everything else given up. Measured: 40 to 60% fewer triangles, 62% fewer points. Not tried on an old phone.
+- **Rivals:** נביל, תמר and דודו about 2 to 4% slower, and less skilled.
