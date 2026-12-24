@@ -599,7 +599,7 @@ export const HAIFA = {
     level(m.built, X, Z, (mb) => {
       for (let i = 0; i < N; i++) {
         const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
-        for (const [y0, y1] of [[-1.5, 2], [2, 5.4]]) face(mb, P(a, R, y0), P(b, R, y0), P(b, R, y1), P(a, R, y1), [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], "clad", [0.95, 0.93, 0.9]); // prettier-ignore
+        for (const [y0, y1] of [[-1.5, 2], [2, 5.4]]) face(mb, P(a, R, y0), P(b, R, y0), P(b, R, y1), P(a, R, y1), [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], "coop", [0.95, 0.93, 0.9]); // prettier-ignore
       }
     });
     const way = Math.atan2(f[0] - at[0], f[1] - at[1]);
@@ -1006,18 +1006,28 @@ export const HAIFA = {
   },
 
   /** The blue board where Hadar begins, with the ship of the city on top. */
-  welcome(c, { from: s, side }) {
+  welcome(
+    c,
+    {
+      from: s,
+      side,
+      text = "הדר|هدار|Hadar",
+      style = { bg: "#1f4f9c", fg: "#ffffff", edge: "#ffffff", weight: 900 },
+      ship = true,
+    },
+  ) {
     const p = c.T.on(s, side * (c.T.def.half + 3.6));
     const back = c.T.on(s - 30, 0);
     const F = front([p.x, p.z], [back.x, back.z]);
     const m = c.home(p.x, p.z);
     level(m.solid, p.x, p.z, (mb) => {
       for (const u of [-1.35, 1.35]) stick(mb, F.Q(u, 0, -0.3), F.Q(u, 0, 5), 0.08, [0.72, 0.74, 0.76], 6);
+      if (!ship) return;
       const E = easel(mb, F);
       E.rect(0, 0.03, 5.05, 0.9, 0.16, [0.07, 0.15, 0.36]);
       for (const [u, h] of [[-0.45, 0.5], [0, 0.85], [0.45, 0.5]]) mb.tri(F.Q(u, 0.03, 5.2), F.Q(u + 0.42, 0.03, 5.25), F.Q(u, 0.03, 5.2 + h), [0.07, 0.15, 0.36], null, F.n(0, 1)); // prettier-ignore
     });
-    level(m.board, p.x, p.z, (mb) => c.boards.panel(mb, F.Q(-1.5, 0.06, 2.5), F.Q(1.5, 0.06, 2.5), F.Q(1.5, 0.06, 4.95), F.Q(-1.5, 0.06, 4.95), F.n(0, 1), "הדר|هدار|Hadar", { bg: "#1f4f9c", fg: "#ffffff", edge: "#ffffff", weight: 900 })); // prettier-ignore
+    level(m.board, p.x, p.z, (mb) => c.boards.panel(mb, F.Q(-1.5, 0.06, 2.5), F.Q(1.5, 0.06, 2.5), F.Q(1.5, 0.06, 4.95), F.Q(-1.5, 0.06, 4.95), F.n(0, 1), text, style)); // prettier-ignore
   },
 
   /** Brotherhood (Yosl Bergner, 2013), on the roundabout before the city hall: one carries the other. */

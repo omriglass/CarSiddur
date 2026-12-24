@@ -156,7 +156,7 @@ export async function useTrack(id, night = false, rain = false) {
         ? { far: 1500, deep: 9000 }
         : { far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560, deep: 1100 },
     );
-    if (LIGHT) env.far *= def.toy ? 0.7 : def.land?.style === "hadar" ? 0.5 : 0.62; // what is not drawn is in the mist
+    if (LIGHT) env.far *= def.toy ? 0.7 : def.land?.style === "hadar" ? 0.44 : 0.62; // what is not drawn is in the mist
     G.onTrack?.(); // the little map measures itself again
   } finally {
     loading = null;

@@ -897,3 +897,21 @@ the cars; a less flashy version for old phones, for every track (lower priority)
 - **Light version** (`LIGHT` in `page.js`, `R.frugal`; preferences: גרפיקה אוטומטית / קלה / מלאה): no effects over the picture, no smoothed edges, 0.62 of the resolution, about two thirds of the distance, a third of the
   sparks, no shadows of houses. Automatic switches to it by itself, from the next time on, where a phone stayed too slow with everything else given up. Measured: 40 to 60% fewer triangles, 62% fewer points. Not tried on an old phone.
 - **Rivals:** נביל, תמר and דודו about 2 to 4% slower, and less skilled.
+
+## 34. Version 5.3 (2026-12-24): the lower town, a net of real streets, road 6, everything loaded once
+
+**Asked by the owner:** at Beit HaKranot the road to Balfour looked as if it were Herzl; the house itself was mirrored; the way up beside the Memorial Garden out, on instead through HaMeginim, HaTsiyonut and Khoury
+street (an alley); the net of roads better; enough glass on the tower of the prophets; road 6: the acoustic wall towards Harish, and something wrong at the interchange; everything loaded at the start and kept, with a splash picture.
+
+- **The loop** is now 4.1 km (two laps, about 3:20), 83 m between its lowest and highest place: as in section 33 as far as Ma'ale HaShichrur, then down to Shivat Zion, HaMeginim, round the roundabout to Ein Dor, HaTsiyonut,
+  Khoury, HaNevi'im. No invented piece of road any more. The real junction of Herzl and Balfour is driven (it used the slip road before), so Herzl is seen to go straight on.
+- **Net of streets** (`sideStreets` in `world/hadar.js`; `trim`, `wide`, `narrow`, `parts` in `tools/map/build.mjs`): pavements, kerbs, crossings, parked cars and trees on every side street; short pieces are no longer
+  dropped; a house in the way is cut along the street and not pushed into the street behind it; main streets have their real width (`wide`); a roundabout drawn in several pieces is one (also without a name); Khoury is a
+  lane (`narrow`: 7.8 m of asphalt, houses close by, no middle line); the ground of the city is concrete with a garden here and there.
+- **By hand** (`world/downtown.js`, `haifa.js`; about 90 more photographs on Wikimedia Commons looked at, none shipped): Beit HaKranot in its three real parts (high block and round hall at the HaNevi'im end, long wing with
+  its gallery, wing on Balfour); the tower of the prophets in steps of mirror glass (`dirt: -1` in the paint shader = a wall of mirrors); St. Elijah, St. John, St. Louis, St. Luke; Beit Salim Bey; Beit Magdalani's turret; palms on
+  the squares; a mural, a mosaic wall, washing, pots and stalls in Khoury; old quarters (`old`) with arched windows and shutters; the Shrine of the Bab and the Panorama towers on a Carmel of its true height.
+- **Road 6:** the wall (`acoustic`), a bridge with a real roadway, ramps that run along and merge. The bridge to Harish was called מחלף עירון; that name now stands at the real one. By OpenStreetMap there are still no ramps at Harish.
+- **Loading** (`boot.js`, `sw.js`, `tools/files.mjs`): the page fetches every file once (5 MB) with a bar over `img/splash.webp`, keeps them by the hash of their content and starts from the phone after that, also offline; a new
+  version fetches only what changed and is used only when complete. The same picture stands while a road is being built. Over plain http (home network) and on old TVs nothing is kept. `splash.webp` is a stand-in out of the game: the owner makes the real one (1600 × 900 or larger, same name).
+- **Cost:** small things (`fine`) are only drawn close by: 560k triangles on average in Hadar, as before.

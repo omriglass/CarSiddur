@@ -433,6 +433,19 @@
       0.86
      ],
      "shops": false
+    },
+    {
+     "at": [
+      95,
+      528
+     ],
+     "floors": 4,
+     "skin": "stone",
+     "tint": [
+      1.08,
+      1.02,
+      0.9
+     ]
     }
    ],
    "clear": [
@@ -1040,6 +1053,46 @@
      ],
      "from": 3834,
      "side": 1
+    },
+    {
+     "kind": "turret",
+     "at": [
+      87,
+      532
+     ]
+    },
+    {
+     "kind": "welcome",
+     "at": [
+      -150,
+      634
+     ],
+     "from": 2264,
+     "side": 1,
+     "text": "עיר תחתית|البلدة التحتى|Downtown",
+     "style": {
+      "bg": "#f4f4f0",
+      "fg": "#1f4f9c",
+      "edge": "#1f4f9c",
+      "weight": 900
+     }
+    },
+    {
+     "kind": "welcome",
+     "at": [
+      430,
+      905
+     ],
+     "from": 3212,
+     "side": 1,
+     "text": "← הדר|هدار|Hadar",
+     "style": {
+      "bg": "#0d5c3a",
+      "fg": "#ffffff",
+      "edge": "#ffffff",
+      "weight": 900
+     },
+     "ship": false
     }
    ],
    "names": [

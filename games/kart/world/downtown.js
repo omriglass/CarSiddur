@@ -411,7 +411,7 @@ export const DOWNTOWN = {
     ]) {
       const g = F.a + (k * Math.PI) / 2;
       const O = front([at[0] + Math.sin(g) * deep, at[1] + Math.cos(g) * deep], [at[0] + Math.sin(g) * 60, at[1] + Math.cos(g) * 60]); // prettier-ignore
-      level(m.built, ...at, (mb) => face(mb, O.Q(-half, 0, -2), O.Q(half, 0, -2), O.Q(half, 0, high), O.Q(-half, 0, high), O.n(0, 1), "clad", BROWN)); // prettier-ignore
+      level(m.built, ...at, (mb) => face(mb, O.Q(-half, 0, -2), O.Q(half, 0, -2), O.Q(half, 0, high), O.Q(-half, 0, high), O.n(0, 1), "coop", BROWN)); // prettier-ignore
       level(m.solid, ...at, (mb) => {
         const E = easel(mb, O);
         gate(mb, O, 0, 0.04, 0, half * 0.55, high * 0.5, half * 0.5, [0.4, 0.31, 0.21], [0.62, 0.5, 0.35], false, 0.3);
@@ -535,6 +535,39 @@ export const DOWNTOWN = {
     c.shade(m.dark, ...at, 16, 13, 8);
     for (const p of L) c.mark(...p, 3);
     c.mark(...at, 8);
+  },
+
+  /** Beit Magdalani (Yavne 1): at the corner of its house a round turret of pale stone with portholes, and on it a white cap like a chess piece. */
+  turret(c, { at, r = 2.3, high = 17 }) {
+    const [x, z] = at;
+    const m = c.home(x, z);
+    const N = 14;
+    const night = !!c.T.def.night;
+    level(m.built, x, z, (mb) => {
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
+        const P = (g, y) => [x + Math.sin(g) * r, y, z + Math.cos(g) * r];
+        face(mb, P(a, -1), P(b, -1), P(b, high), P(a, high), [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], "ashlar", [1.12, 1.04, 0.9]); // prettier-ignore
+      }
+    });
+    level(m.solid, x, z, (mb) => {
+      const WHITE = [0.94, 0.94, 0.92];
+      const PALE = [0.82, 0.76, 0.64];
+      for (const y of [4.2, 8, 11.8]) mb.cyl(x, y, z, r + 0.16, 0.3, PALE, "y", r + 0.16, N);
+      for (let k = 0; k < 8; k++) {
+        const g = (k / 8) * 6.2832;
+        const F = front([x + Math.sin(g) * r, z + Math.cos(g) * r], [x + Math.sin(g) * 30, z + Math.cos(g) * 30]);
+        archWindow(mb, F, 0, 0.02, 5.2, 0.42, 1.9, { lit: night && k % 2, frame: PALE });
+        archWindow(mb, F, 0, 0.02, 9, 0.42, 1.9, { lit: night && k % 3, frame: PALE });
+        for (const [q, col, o] of [[0.62, PALE, 0.05], [0.44, night ? LIT : DARK, 0.09]]) for (let i = 0; i < 10; i++) { const [a, b] = [(i / 10) * 6.2832, ((i + 1) / 10) * 6.2832]; mb.tri(F.Q(0, o, 14), F.Q(Math.cos(a) * q, o, 14 + Math.sin(a) * q), F.Q(Math.cos(b) * q, o, 14 + Math.sin(b) * q), col, null, F.n(0, 1)); } // prettier-ignore
+      }
+      mb.cyl(x, high + 0.2, z, r + 0.4, 0.45, PALE, "y", r + 0.4, N);
+      mb.sphere(x, high + 0.5, z, r * 0.95, 1.9, r * 0.95, WHITE, 14, 8);
+      mb.cyl(x, high + 2.7, z, 0.75, 1.1, WHITE, "y", 0.6, 10);
+      mb.cyl(x, high + 3.4, z, 0.95, 0.25, WHITE, "y", 0.95, 10);
+      mb.sphere(x, high + 3.9, z, 0.5, 0.5, 0.5, WHITE, 8, 6);
+    });
+    c.mark(x, z, 4);
   },
 
   /** Palms on the island of a roundabout, on a mound with a rim of stone. */

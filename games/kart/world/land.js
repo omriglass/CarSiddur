@@ -369,14 +369,14 @@ function paintMap(M, x0, x1, z0, z1, G) {
   for (const w of M.roads) {
     const dirt = w[0] < 0;
     path(w, 1, 10);
-    g.strokeStyle = css(dirt ? [0.66, 0.55, 0.39] : [0.52, 0.48, 0.36]);
-    g.lineWidth = (dirt ? -w[0] * 2 : w[0] * 2 + 4) * kx;
+    g.strokeStyle = css(M.style === "hadar" ? FLAT.city : dirt ? [0.66, 0.55, 0.39] : [0.52, 0.48, 0.36]);
+    g.lineWidth = (dirt ? -w[0] * 2 : w[0] * 2 + (M.style === "hadar" ? 9 : 4)) * kx;
     g.stroke();
   }
   for (const h of M.houses) {
     path(h, 2, 10);
     g.closePath();
-    g.strokeStyle = css(h[0] === "coop" ? [0.62, 0.54, 0.42] : [0.58, 0.55, 0.48]);
+    g.strokeStyle = css(M.style === "hadar" ? FLAT.city : h[0] === "coop" ? [0.62, 0.54, 0.42] : [0.58, 0.55, 0.48]);
     g.lineWidth = 5 * kx;
     g.stroke();
     g.fillStyle = css([0.4, 0.4, 0.38]);
@@ -990,12 +990,21 @@ export function buildLand(R, T, photos, shared) {
         }
         const ea = Math.max(Math.min(h, g0 || h), end(p, a, g0)),
           eb = Math.max(Math.min(h, g1 || h), end(q, b, g1)),
-          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i),
+          ka = both
+            ? 3
+            : hadar
+              ? 9 -
+                a /* asphalt from kerb to kerb and beyond: the picture of the road is pushed so far aside that its verges are never reached */
+              : kerbed[i][k]
+                ? 0.75
+                : met[i][k] || ((B.lane || h) - h) * slimAt(i),
           kb = both
             ? 3
-            : kerbed[i + 1][k]
-              ? 0.75
-              : met[i + 1][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i + 1),
+            : hadar
+              ? 9 - b
+              : kerbed[i + 1][k]
+                ? 0.75
+                : met[i + 1][k] || ((B.lane || h) - h) * slimAt(i + 1),
           col = p.dirt
             ? EARTH
             : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
@@ -2942,7 +2951,7 @@ export function buildLand(R, T, photos, shared) {
   const seen = (c, r) =>
       R.sees(c.x, c.z, r) &&
       hyp(c.x - R.camPos[0], c.z - R.camPos[2]) - r <
-        (R.frugal ? (hadar ? 0.5 : 0.62) : 1) * Math.min(SEE, T.def.night ? 430 : T.def.laps > 1 ? 500 : SEE), // no further than the mist
+        (R.frugal ? (hadar ? 0.44 : 0.62) : 1) * Math.min(SEE, T.def.night ? 430 : T.def.laps > 1 ? 500 : SEE), // no further than the mist
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
