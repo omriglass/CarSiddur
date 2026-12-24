@@ -2,6 +2,8 @@
 // jacarandas on the pavement, lamps hung on wires from house to house. The map gives every house its place and outline; how it looks is made by rule, after photographs (none is shipped).
 import { block, face, level } from "./land.js";
 import { person, put } from "./people.js";
+import { parkedCar } from "./parkedcar.js";
+import { oldFront, oldRoof } from "./downtown.js";
 import { ROOFS } from "../engine/roof.js";
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
@@ -37,14 +39,17 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   const beside = q.d < 48;
   // a house of note is dressed by hand: { at, floors, skin, tint, name }
   const D = c.M.dress?.find(({ at: [x, z] }) => c.inside(x, z, [0, ...L.flat()]));
+  // old = [[polygon, floors, "ruin"?] …]: quarters of low stone houses with arched windows
+  const old = !D && area < 600 && (c.M.old || []).find(([L2]) => c.inside(cx, cz, [0, ...L2.flat()]));
   const n =
     D?.floors ||
+    (old && Math.min(old[1] - 1 + Math.floor(rnd(seed, 3) * 2), 4)) ||
     Math.min(
       kind === "home" ? 2 : 14,
       floors || (area < 130 ? 2 : 3) + Math.floor(rnd(seed, 3) * (area > 220 ? 3 : 2)),
     );
   const tint = D?.tint || TINT[Math.floor(rnd(seed, 1) * TINT.length)];
-  const stone = D ? D.skin !== "blank" : rnd(seed, 2) < 0.45; // rough stone, or plaster
+  const stone = D ? D.skin !== "blank" : rnd(seed, 2) < (old ? 0.72 : 0.45); // rough stone, or plaster
   const zero = R.groundAt(cx, cz);
   const lie = (x, z) => R.groundAt(x, z) - zero;
   const low = Math.min(...L.map((p) => lie(...p)));
@@ -54,7 +59,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
     const nn = [(B[1] - A[1]) / (l || 1), 0, -(B[0] - A[0]) / (l || 1)];
     let street = false;
     let faces = false; // does it look towards the road at all?
-    if (beside && l > 3 && D?.shops !== false) {
+    if (beside && l > (old ? 2.4 : 3) && D?.shops !== false) {
       const mid = [(A[0] + B[0]) / 2 + nn[0], (A[1] + B[1]) / 2 + nn[2]];
       let g = T.locate(...mid);
       let road = h;
@@ -70,7 +75,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
       faces = far < 40 && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > -0.2;
       street = far < road + (D?.reach || 13) && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > 0.62;
     }
-    return { A, B, l, n: nn, i, street, faces, shop: street && !quiet };
+    return { A, B, l, n: nn, i, street, faces, shop: street && !quiet && !(old && rnd(seed + i, 217) > 0.16) };
   });
   const shops = walls.filter((w) => w.shop);
   const base = Math.max(0, ...walls.filter((w) => w.street).flatMap((w) => [w.A, w.B].map(([x, z]) => lie(x, z)))); // the first floor lies over the highest corner of the pavement
@@ -82,6 +87,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   };
   const skinOf = (w, b, k) => {
     if (D?.skin) return D.skin;
+    if (old && (w.faces || w.street)) return stone ? "ashlar" : "blank";
     const r = rnd(seed + b * 5 + w.i * 11, w.street ? 7 : k + 3); // on the street a column of balconies runs from floor to floor
     if (w.street) return r < 0.46 ? "loggia" : r < 0.66 ? "salon" : stone ? "stone" : "white";
     return r < 0.3 ? "white" : r < 0.62 ? (stone ? "stone" : "white") : r < 0.76 ? "salon" : stone ? "ashlar" : "blank";
@@ -114,7 +120,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
           const [a0, a1] = [b * wide, (b + 1) * wide];
           const narrow = wide < 2.4;
           // the ground floor
-          if (quiet && beside && !narrow) {
+          if (quiet && beside && !narrow && !old) {
             // somebody lives on the ground floor too
             wall(a0, a1, low - 0.3, first - FLOOR, stone ? "ashlar" : "blank", stone ? tint : blank);
             wall(a0, a1, first - FLOOR, first, stone ? "stone" : "white");
@@ -191,6 +197,13 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
         face(mb, [A[0], top, A[1]], [B[0], top, B[1]], [D[0], top, D[1]], [D[0], top, D[1]], UP, "roof");
       }
       if (!near) return;
+      if (old) {
+        level(m.fine, cx, cz, (mb2) => {
+          const painted = (w) => (c.M.marks || []).some(({ wall: o }) => o && hyp((o[0][0] + o[1][0] - w.A[0] - w.B[0]) / 2, (o[0][1] + o[1][1] - w.A[1] - w.B[1]) / 2) < 1.5); // a mural covers it
+          for (const w of walls) if (w.faces && w.l > 2.2 && !painted(w)) oldFront(c, mb2, w, { first: base + SHOP, floors: n, shop: w.shop, FLOOR, seed: seed * 7 + w.i, ruin: old[2], base }); // prettier-ignore
+          if (area < 240 && L.length < 7 && rnd(seed, 218) < (old[2] ? 0.3 : 0.42)) level(m.solid, cx, cz, (mb3) => oldRoof(mb3, L, top + 0.86, cx, cz)); // prettier-ignore
+        });
+      }
       // on the roof: water boilers with their glass, tanks, the hut of the stair
       const turn = Math.atan2(walls[0].n[0], walls[0].n[2]);
       const place = (k) => {
@@ -264,7 +277,7 @@ export function hadarStreet(c) {
   const strip = (p, q, a0, a1, b0, b1, y, skin, col) => face(piece(p).flat, at(p, a0, y), at(q, b0, y), at(q, b1, y), at(p, a1, y), UP, skin, col); // prettier-ignore
   const wallAt = (p, e) => {
     // how far is it to the houses on this side?
-    for (let d = h + 4; d < h + 19; d += 0.5) {
+    for (let d = h + (p.ex[e > 0 ? 1 : 0] < -0.3 ? -0.4 : 4); d < h + 19; d += 0.5) {
       const [x, , z] = at(p, e * d);
       if (inHouse(x, z)) return d;
     }
@@ -298,7 +311,7 @@ export function hadarStreet(c) {
         i % 2 === 0 &&
         !onPad(p) &&
         !bay(p) &&
-        p.ex[k] < 0.3 &&
+        Math.abs(p.ex[k]) < 0.3 &&
         rnd(Math.floor(i / 8) + k * 50, 97) < 0.82 &&
         free(p, e * (h + 4.6), 0.3)
       ) {
@@ -324,7 +337,7 @@ export function hadarStreet(c) {
         }
         continue;
       }
-      if (onPad(p) || p.ex[k] > 0.3 || bay(p) || !free(p, e * (h + 4), 2.4)) continue;
+      if (onPad(p) || Math.abs(p.ex[k]) > 0.3 || bay(p) || !free(p, e * (h + 4), 2.4)) continue;
       // trees, beds and bollards; no parked cars: on the pavement they looked wrong, and on the road they would be in the way (owner)
       const stretch = Math.floor(i / 22);
       const [mx, , mz] = at(p, e * (h + 6));
@@ -362,14 +375,14 @@ export function hadarStreet(c) {
     for (let i = 6; i < n; i += 5) {
       const p = P[i];
       const d = wall[i];
-      if (!d || d < h + 5.6 || onPad(p) || p.ex[k] > 0.3) continue;
+      if (!d || d < h + 5.2 || onPad(p) || Math.abs(p.ex[k]) > 0.3) continue;
       const r = rnd(i, 100 + k);
       const [x, , z] = at(p, e * (d - 1.1));
       if (taken(x, z, 0.8)) continue;
       const m = piece(p);
       const yaw = p.th;
       if (r < 0.26)
-        level(m.solid, x, z, (mb) => {
+        level(m.fine, x, z, (mb) => {
           const Q = (t, y, o = 0) => [x + p.tx * t + p.rx * o, y, z + p.tz * t + p.rz * o];
           for (const t of [-1, 1]) mb.box(...Q(t, 0.95), 0.05, 1.7, 0.05, DARK);
           for (let j = 0; j < 9; j++) {
@@ -379,7 +392,7 @@ export function hadarStreet(c) {
           }
         });
       else if (r < 0.42)
-        level(m.solid, x, z, (mb) => {
+        level(m.fine, x, z, (mb) => {
           for (let j = 0; j < 6; j++) {
             const t = -0.8 + (j % 3) * 0.8;
             const o = j < 3 ? 0.3 : -0.3;
@@ -393,11 +406,12 @@ export function hadarStreet(c) {
         for (let j = 0; j < (two ? 2 : 1); j++) {
           const [X, , Z] = at(p, e * (d - 1.5 - j * 0.7));
           const y = R.groundAt(X, Z) - R.groundAt(x, z);
-          level(m.solid, x, z, (mb) => person(mb, { x: X, z: Z, y: y + 0.18, yaw: yaw + rnd(i, 120 + j) * 6.28, s: 0.95 + rnd(i, 121 + j) * 0.12, shirt: [0, 1, 2].map((s) => 0.12 + rnd(i + j, 122 + s) * 0.75), skin: i + j, hair: i * 3 + j, pose: rnd(i, 126 + j) < 0.14 ? "wave" : "stand" })); // prettier-ignore
+          level(m.fine, x, z, (mb) => person(mb, { x: X, z: Z, y: y + 0.18, yaw: yaw + rnd(i, 120 + j) * 6.28, s: 0.95 + rnd(i, 121 + j) * 0.12, shirt: [0, 1, 2].map((s) => 0.12 + rnd(i + j, 122 + s) * 0.75), skin: i + j, hair: i * 3 + j, pose: rnd(i, 126 + j) < 0.14 ? "wave" : "stand" })); // prettier-ignore
         }
       }
     }
   }
+  sideStreets(c, inHouse);
   if (T.def.night) boars(c, 1186, 1);
   // the pavements of a short cut through real streets; where it goes down stairs these are its own
   for (const C of T.cuts) {
@@ -439,6 +453,111 @@ export function hadarStreet(c) {
       mb.box(x, 7.67, z, 0.36, 0.06, 0.36, [2.2, 2, 1.5]);
     });
   }
+}
+
+const PAINT = [[0.86, 0.86, 0.84], [0.12, 0.13, 0.15], [0.45, 0.47, 0.5], [0.62, 0.64, 0.66], [0.5, 0.06, 0.07], [0.1, 0.18, 0.36], [0.78, 0.76, 0.7], [0.2, 0.3, 0.28]]; // prettier-ignore
+/** The net of streets round the race: each has pavements from its kerb to the houses, a crossing where it meets the race, cars parked along it and trees. */
+function sideStreets(c, inHouse) {
+  const { R, T, M, h, taken, onPad, rnd, shade, tree, KIND, home, nearest } = c;
+  const REACH = 125;
+  M.roads.forEach((w, n) => {
+    const bit = M.bits[n];
+    if (w[0] < 2.5 || bit & (2 | 16) || n >= M.roads.length - T.cuts.length) return;
+    // points every 3 m: place, direction, metres from its beginning
+    const L = [];
+    let s = 0;
+    for (let i = 1; i + 3 < w.length; i += 2) {
+      const [ax, az, bx, bz] = [w[i], w[i + 1], w[i + 2], w[i + 3]].map((v) => v / 10);
+      const l = hyp(bx - ax, bz - az);
+      if (l < 0.01) continue;
+      const k = Math.max(1, Math.round(l / 3));
+      for (let j = i === 1 ? 0 : 1; j <= k; j++) L.push({ x: ax + ((bx - ax) * j) / k, z: az + ((bz - az) * j) / k, tx: (bx - ax) / l, tz: (bz - az) / l, s: s + (l * j) / k }); // prettier-ignore
+      s += l;
+    }
+    if (L.length < 2) return;
+    // at a bend both pieces share the direction in the middle
+    for (let i = 1; i + 1 < L.length; i++) {
+      const [x, z] = [L[i + 1].x - L[i - 1].x, L[i + 1].z - L[i - 1].z];
+      const l = hyp(x, z) || 1;
+      [L[i].tx, L[i].tz] = [x / l, z / l];
+    }
+    const total = s;
+    const near = L.map((p) => nearest(p.x, p.z).d);
+    if (Math.min(...near) > REACH) return;
+    const Q = (p, d, y = 0) => [p.x - p.tz * d, y, p.z + p.tx * d];
+    /** Metres to the next mouth of this street. */
+    const mouth = (p) => Math.min(bit & 4 ? p.s : 99, bit & 8 ? total - p.s : 99);
+    const half = (p) => {
+      const u = Math.max(0, 1 - mouth(p) / 9);
+      return w[0] + u * u * 3.2;
+    };
+    const race = (x, z, more) => nearest(x, z).d < h + more;
+    const clear = (p, d) => {
+      const [x, , z] = Q(p, d);
+      return !race(x, z, 0.6) && !taken(x, z, 0.5, n) && !onPad({ x, z });
+    };
+    for (const e of [-1, 1]) {
+      const deep = L.map((p, i) => {
+        if (near[i] > REACH) return 0;
+        const a = half(p) + 0.35;
+        if (!clear(p, e * (a + 0.4))) return 0;
+        let d = a + 1;
+        while (d < a + 5.5 && !inHouse(...[0, 2].map((k) => Q(p, e * d)[k])) && clear(p, e * d)) d += 0.5;
+        return d;
+      });
+      for (let i = 0; i + 1 < L.length; i++) {
+        if (!deep[i] || !deep[i + 1]) continue;
+        const [p, q] = [L[i], L[i + 1]];
+        if (hyp(p.x - q.x, p.z - q.z) < 0.05) continue;
+        const m = home(p.x, p.z);
+        const [a, b] = [half(p) + 0.05, half(q) + 0.05];
+        const up = [0, 1, 0];
+        const flat = (o0, o1, u0, u1, y, skin, col) => face(m.flat, Q(p, e * o0, y), Q(q, e * u0, y), Q(q, e * u1, y), Q(p, e * o1, y), up, skin, col); // prettier-ignore
+        flat(a + 0.28, deep[i], b + 0.28, deep[i + 1], 0.165, "paving", (i >> 4) % 2 ? [0.8, 0.77, 0.72] : [0.74, 0.7, 0.65]); // prettier-ignore
+        const tone = mouth(p) < 14 && i % 2 ? [0.72, 0.12, 0.09] : mouth(p) < 14 ? [0.93, 0.92, 0.88] : i % 2 ? [0.72, 0.71, 0.68] : [0.66, 0.65, 0.62]; // prettier-ignore
+        flat(a, a + 0.3, b, b + 0.3, 0.17, "plain", tone);
+        face(m.flat, Q(p, e * a, -0.05), Q(q, e * b, -0.05), Q(q, e * b, 0.17), Q(p, e * a, 0.17), [p.tz * e, 0.2, -p.tx * e], "plain", tone); // prettier-ignore
+      }
+      // cars along the kerb on one side, or on both where there is room; none close to a corner
+      let last = -9;
+      for (let i = 1; i + 1 < L.length; i++) {
+        const p = L[i];
+        const r = rnd(n * 31 + i, e > 0 ? 201 : 202);
+        if (near[i] > REACH || !deep[i] || mouth(p) < 15 || p.s < 9 || total - p.s < 9 || p.s - last < 5.6) continue;
+        if (e < 0 && w[0] < 3.7 ? true : r > 0.72) continue;
+        const [x, , z] = Q(p, e * (half(p) - 1.05));
+        if (race(x, z, 4)) continue;
+        last = p.s;
+        const m = home(x, z);
+        level(m.fine, x, z, (mb) => parkedCar(mb, x, z, Math.atan2(p.tx, p.tz) + (e > 0 ? Math.PI : 0), PAINT[Math.floor(rnd(n + i * 7, 203) * PAINT.length)], n + i)); // prettier-ignore
+        shade(m.dark, x, z, 0.9, 2.3, 1.1);
+      }
+      // a tree now and then
+      for (let i = 3; i + 1 < L.length; i += 6) {
+        const p = L[i];
+        if (near[i] > REACH || !deep[i] || deep[i] < half(p) + 3 || mouth(p) < 12 || rnd(n * 7 + i, 204) > 0.5) continue; // prettier-ignore
+        const [x, , z] = Q(p, e * (half(p) + 1.1));
+        const S = KIND.shady * (0.4 + rnd(i + n, 205) * 0.2);
+        tree(home(x, z).leaf, "shady", x, z, S, 1);
+        shade(home(x, z).dark, x, z, S * 0.2, S * 0.4, S * 0.18);
+      }
+    }
+    // a crossing at its mouth: where the pavement of the race road goes on
+    for (const end of [bit & 4 ? 1 : 0, bit & 8 ? -1 : 0]) {
+      if (!end) continue;
+      const K = end > 0 ? L : [...L].reverse();
+      const p = K.find((q) => nearest(q.x, q.z).d > h + 4.6);
+      if (!p || mouth(p) > 16 || onPad(p) || taken(p.x, p.z, 1.5, n)) continue;
+      const m = home(p.x, p.z);
+      const wide = half(p) - 0.5;
+      level(m.solid, p.x, p.z, (mb) => {
+        for (let u = -wide; u + 0.55 < wide; u += 1.05) {
+          const V = (d, t) => [p.x - p.tz * d + p.tx * t, R.groundAt(p.x - p.tz * d + p.tx * t, p.z + p.tx * d + p.tz * t) - R.groundAt(p.x, p.z) + 0.05, p.z + p.tx * d + p.tz * t]; // prettier-ignore
+          mb.quad(V(u, -1.4), V(u + 0.55, -1.4), V(u + 0.55, 1.4), V(u, 1.4), [0.82, 0.81, 0.77], null, [0, 1, 0]);
+        }
+      });
+    }
+  });
 }
 
 /** After ten at night they come down from the wadi and look into the bins: Moshe has it open already, and the other six wait. */

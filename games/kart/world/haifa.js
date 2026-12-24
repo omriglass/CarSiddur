@@ -15,7 +15,7 @@ const LIT = [2.5, 1.9, 1.05];
 const IRON = [0.13, 0.15, 0.17];
 
 /** Painting with quads on the front of something: everything in its own metres. */
-function easel(mb, F, night = false) {
+export function easel(mb, F, night = false) {
   const n = F.n(0, 1);
   const E = {
     /** A flat rectangle: its middle, its foot, half its width, its height. */
@@ -98,7 +98,7 @@ function dinosaur(mb, k) {
   for (const e of [-1, 1]) mb.sphere(e * 0.17, 4.45, 2.6, 0.06, 0.06, 0.06, [0.03, 0.03, 0.03], 5, 4);
 }
 /** A lamp that lights a front from below, only by night. */
-const flood = (c, F, u, t, y = 1.2, r = 24, col = [2.6, 1.8, 0.85], pull = 0) => {
+export const flood = (c, F, u, t, y = 1.2, r = 24, col = [2.6, 1.8, 0.85], pull = 0) => {
   if (!c.T.def.night) return;
   const [x, z] = F.P(u, t);
   c.lamps.push({ x, y: c.R.groundAt(x, z) + y, z, r, c: col, size: 0.5, pull });
@@ -567,8 +567,121 @@ export const HAIFA = {
     for (let u = -24; u <= 24; u += 4) for (let t = -20; t < 56; t += 4) c.mark(...F.P(u, t), 2.6);
   },
 
-  /** Beit HaKranot (Joseph Klarwein, 1937): the walk behind columns along its front, the round hall at its corner, red sunshades and the old drinking fountain on the square. */
-  kranot(c, { at, face: f, half, corner }) {
+  /** Beit HaKranot (Joseph Klarwein, 1937), its high end at Herzl 16: four floors of sawn stone with small windows, and before its right end the round hall with its portal towards the junction. */
+  kranot(c, { at, face: f, half }) {
+    const F = front(at, f);
+    const m = c.home(...at);
+    const night = !!c.T.def.night;
+    const zero = c.R.groundAt(...at);
+    const lie = (u, t) => c.R.groundAt(...F.P(u, t)) - zero;
+    const [R, U, T0] = [8.4, half - 8.6, 4]; // the hall: its radius, and where its middle stands
+    level(m.solid, ...at, (mb) => {
+      const E = easel(mb, F, night);
+      const y = Math.max(...[-half, 0, half].map((u) => lie(u, 0))) + 3.7;
+      // three rows of square windows, deep in the wall, many with their shutter half down
+      for (let k = 0; k < 3; k++)
+        for (let i = 0; i * 2.32 < 2 * half - 2; i++) {
+          const u = -half + 1.35 + i * 2.32;
+          const v = Math.sin(i * 5.1 + k * 9.7) * 43758.5;
+          const r = v - Math.floor(v);
+          const Y = y + 1.05 + k * 3.15;
+          E.pane(u, 0.1, Y, 0.74, 1.4, { frame: [0.74, 0.65, 0.5], bars: 1, rows: 0, seed: i });
+          if (k && r > 0.35) E.rect(u, 0.2, Y + 1.4 * (1 - r * 0.8), 0.74, 1.4 * r * 0.8, [0.86, 0.85, 0.8]);
+          if (k && r < 0.07) mb.box(...F.Q(u, 0.42, Y - 0.6), 0.42, 0.55, 0.42, [0.9, 0.9, 0.88]);
+        }
+      E.slab(0, 0, y + 9.75, half, 0.4, 0.3, [0.8, 0.7, 0.53]);
+      stick(mb, F.Q(3, 0.15, y), F.Q(3, 0.15, y + 10), 0.06, [0.7, 0.68, 0.62], 6);
+    });
+    const [X, Z] = F.P(U, T0);
+    const g = c.R.groundAt(X, Z);
+    const N = 30;
+    const P = (a, r, h) => [X + Math.sin(a) * r, h, Z + Math.cos(a) * r];
+    level(m.built, X, Z, (mb) => {
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
+        for (const [y0, y1] of [[-1.5, 2], [2, 5.4]]) face(mb, P(a, R, y0), P(b, R, y0), P(b, R, y1), P(a, R, y1), [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], "clad", [0.95, 0.93, 0.9]); // prettier-ignore
+      }
+    });
+    const way = Math.atan2(f[0] - at[0], f[1] - at[1]);
+    // u to the right of whoever stands before it is a smaller angle: the portal looks to the left, up Herzl
+    const spot = (a) => front([X + Math.sin(a) * R, Z + Math.cos(a) * R], [X + Math.sin(a) * 30, Z + Math.cos(a) * 30]);
+    level(m.solid, X, Z, (mb) => {
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
+        const n = [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)];
+        mb.quad(P(a, R + 0.3, 5.4), P(b, R + 0.3, 5.4), P(b, R + 0.3, 5.75), P(a, R + 0.3, 5.75), [0.84, 0.74, 0.57], null, n); // prettier-ignore
+        mb.tri(P(a, 0, 5.75), P(a, R + 0.3, 5.75), P(b, R + 0.3, 5.75), [0.5, 0.46, 0.4], null, UP);
+        mb.quad(P(a, R, 5.4), P(b, R, 5.4), P(b, R + 0.3, 5.4), P(a, R + 0.3, 5.4), [0.4, 0.34, 0.25], null, DOWN);
+      }
+      for (const [k, da] of [
+        [0, 0.5],
+        [1, 0],
+        [2, -0.3],
+        [3, -0.6],
+        [4, -0.9],
+        [5, 0.94],
+        [6, 1.2],
+        [7, 1.46],
+      ]) {
+        const E = easel(mb, spot(way + da), night);
+        const door = !k;
+        E.slab(
+          0,
+          -0.12,
+          door ? 0 : 0.95,
+          door ? 1.6 : 0.92,
+          door ? 4.1 : 2.75,
+          door ? 0.75 : 0.2,
+          door ? [0.8, 0.71, 0.55] : [0.66, 0.57, 0.42],
+        );
+        E.rect(
+          0,
+          door ? 0.66 : 0.21,
+          door ? 0.05 : 1.1,
+          door ? 1.2 : 0.78,
+          door ? 3.6 : 2.45,
+          night ? LIT : [0.08, 0.11, 0.14],
+        );
+        E.rect(0, door ? 0.68 : 0.23, door ? 0.05 : 1.1, 0.05, door ? 3.6 : 2.45, [0.3, 0.27, 0.22]);
+        if (!door && k < 5)
+          E.rect(
+            0,
+            0.225,
+            1.15,
+            0.7,
+            1.2,
+            [
+              [0.2, 0.55, 0.25],
+              [0.85, 0.84, 0.8],
+              [0.15, 0.45, 0.22],
+            ][k % 3],
+          );
+      }
+      // the bed of white roses before it, behind a low iron fence
+      const rose = spot(way + 0.1);
+      for (let k = 0; k < 16; k++) {
+        const [x, z] = rose.P(-9 + k * 1.2, 5.6 + Math.sin(k * 0.4) * 0.5);
+        if (c.nearest(x, z).d < c.T.def.half + 3.4) continue;
+        const y = c.R.groundAt(x, z) - g;
+        mb.sphere(x, y + 0.5, z, 0.8, 0.6, 0.75, [0.16, 0.32, 0.1], 7, 5);
+        for (let j = 0; j < 4; j++) mb.sphere(x + Math.sin(k * 3 + j * 1.7) * 0.6, y + 0.85 + (j % 2) * 0.15, z + Math.cos(k * 3 + j * 1.7) * 0.6, 0.11, 0.1, 0.11, [0.95, 0.94, 0.88], 5, 4); // prettier-ignore
+      }
+    });
+    level(m.board, X, Z, (mb) => {
+      const O = spot(way + 0.5);
+      c.boards.panel(mb, O.Q(-3.3, 0.55, 4.35), O.Q(3.3, 0.55, 4.35), O.Q(3.3, 0.55, 6.15), O.Q(-3.3, 0.55, 6.15), O.n(0, 1), "בית הקרנות", { bg: "#0f5c46", fg: "#ffffff", weight: 900 }); // prettier-ignore
+    });
+    for (const u of [-15, -4]) flood(c, F, u, 6, 1.4, 19);
+    if (night)
+      c.lamps.push({ x: spot(way).P(0, 7)[0], y: g + 3, z: spot(way).P(0, 7)[1], r: 17, c: [2.4, 1.8, 1], size: 0.5 });
+    c.T.solids.circle(X, Z, R);
+    c.shade(m.dark, X, Z, 9, 9, 2);
+    for (let u = -10; u <= 10; u += 4) for (let t = -10; t <= 10; t += 4) c.mark(X + u, Z + t, 2.4);
+    for (let u = -half; u <= half; u += 3) for (const t of [2, 5]) c.mark(...F.P(u, t), 2);
+  },
+
+  /** Its long low wing, askew to the street: shops, over them an open gallery behind pillars, offices; on the square before it ficus trees, palms, chairs under red sunshades, the old fountain. */
+  arcade(c, { at, face: f, half }) {
     const F = front(at, f);
     const m = c.home(...at);
     const night = !!c.T.def.night;
@@ -576,61 +689,41 @@ export const HAIFA = {
     const lie = (u, t) => c.R.groundAt(...F.P(u, t)) - zero;
     level(m.solid, ...at, (mb) => {
       const E = easel(mb, F, night);
-      // the walk: columns of stone, a roof over it with a lit edge
       const y = Math.max(...[-half, 0, half].map((u) => lie(u, 0))) + 3.65;
-      for (let u = -half + 1; u < half; u += 4.3) mb.cyl(...F.Q(u, 3.1, (y + lie(u, 3.1)) / 2), 0.27, y - lie(u, 3.1), [0.7, 0.6, 0.45], "y", 0.27, 12); // prettier-ignore
-      E.slab(0, 0, y, half, 0.42, 3.7, [0.82, 0.72, 0.55]);
-      E.rect(0, 3.74, y + 0.1, half, 0.2, night ? LIT : [0.62, 0.52, 0.37]);
-      // four rows of windows, each with its frame, some with the white shutter half down
-      for (let k = 0; k < 3; k++)
-        for (let i = 0; i * 2.62 < 2 * half - 2.4; i++) {
-          const u = -half + 1.9 + i * 2.62;
-          const v = Math.sin(i * 5.1 + k * 9.7) * 43758.5;
-          const r = v - Math.floor(v);
-          E.pane(u, 0.1, y + 1.35 + k * 3.15, 0.86, 1.45, { frame: [0.78, 0.68, 0.51], bars: 1, rows: 0, seed: i });
-          if (r > 0.45)
-            E.rect(u, 0.2, y + 1.35 + k * 3.15 + 1.45 * (1 - r * 0.8), 0.86, 1.45 * r * 0.8, [0.88, 0.87, 0.83]);
-          if (r < 0.09) mb.box(...F.Q(u, 0.42, y + 0.75 + k * 3.15), 0.42, 0.55, 0.42, [0.9, 0.9, 0.88]);
-        }
-      E.slab(0, 0, y + 10.3, half, 0.4, 0.35, [0.8, 0.7, 0.53]);
+      const STONE = [0.8, 0.71, 0.55];
+      const n = Math.round((2 * half) / 5.4);
+      const step = (2 * half) / n;
+      for (let i = 0; i < n; i++) {
+        const u = -half + step * (i + 0.5);
+        // the gallery: dark behind its pillars, a rail of iron
+        E.rect(u, 0.1, y + 0.1, step / 2 - 0.35, 2.7, night && i % 3 ? [1.2, 0.85, 0.42] : [0.1, 0.095, 0.09]);
+        for (const e of [-1, 0, 1]) E.rect(u + e * step * 0.27, 0.12, y + 0.9, 0.6, 1.5, [0.2, 0.26, 0.3]);
+        for (let k = 0; k < 9; k++)
+          E.rect(u - step / 2 + 0.5 + (k * (step - 1)) / 8, 0.34, y + 0.1, 0.025, 0.95, [0.16, 0.2, 0.3]);
+        E.rect(u, 0.35, y + 1.02, step / 2 - 0.3, 0.06, [0.16, 0.2, 0.3]);
+        for (const e of [-1, 1])
+          E.pane(u + e * step * 0.24, 0.1, y + 3.95, 0.95, 1.35, { frame: STONE, bars: 1, rows: 0, seed: i });
+      }
+      for (let i = 0; i <= n; i++) {
+        const u = -half + step * i + (i ? (i === n ? -0.35 : 0) : 0.35);
+        E.slab(u, 0, y + 0.02, 0.35, 2.85, 0.45, STONE);
+        mb.cyl(...F.Q(u, 2.6, (y + lie(u, 2.6)) / 2), 0.25, y - lie(u, 2.6), STONE, "y", 0.25, 10);
+      }
+      E.slab(0, 0, y - 0.25, half, 0.34, 3, STONE);
+      E.slab(0, 0, y + 2.85, half, 0.28, 0.6, STONE);
+      E.rect(0, 3.03, y - 0.18, half, 0.16, night ? LIT : [0.62, 0.52, 0.37]);
     });
-    // the round hall at the corner: one high floor of the same stone, a portal, windows, letters on its edge
-    const [X, Z] = corner;
-    const g = c.R.groundAt(X, Z);
-    const N = 26;
-    const R = 7.4;
-    const P = (a, r, h) => [X + Math.sin(a) * r, h, Z + Math.cos(a) * r];
-    level(m.built, X, Z, (mb) => {
-      for (let i = 0; i < N; i++) {
-        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
-        for (const [y0, y1] of [[-1.5, 1.4], [1.4, 4.3], [4.3, 5.6]]) face(mb, P(a, R, y0), P(b, R, y0), P(b, R, y1), P(a, R, y1), [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], "ashlar", KURKAR); // prettier-ignore
-      }
-    });
-    level(m.solid, X, Z, (mb) => {
-      for (let i = 0; i < N; i++) {
-        const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832];
-        const n = [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)];
-        mb.quad(P(a, R + 0.35, 5.6), P(b, R + 0.35, 5.6), P(b, R + 0.35, 6.05), P(a, R + 0.35, 6.05), [0.84, 0.74, 0.57], null, n); // prettier-ignore
-        mb.tri(P(a, 0, 6.05), P(a, R + 0.35, 6.05), P(b, R + 0.35, 6.05), [0.5, 0.46, 0.4], null, UP);
-        mb.quad(P(a, R, 5.6), P(b, R, 5.6), P(b, R + 0.35, 5.6), P(a, R + 0.35, 5.6), [0.4, 0.34, 0.25], null, DOWN);
-      }
-      const way = Math.atan2(f[0] - at[0], f[1] - at[1]);
-      for (let k = -2; k <= 3; k++) {
-        const a = way + k * 0.42 - 0.2;
-        const O = front([X + Math.sin(a) * R, Z + Math.cos(a) * R], [X + Math.sin(a) * 30, Z + Math.cos(a) * 30]);
-        const E = easel(mb, O, night);
-        const door = k === 0;
-        E.slab(0, -0.1, door ? 0 : 1, door ? 1.55 : 1.05, door ? 4.2 : 2.7, 0.32, [0.88, 0.8, 0.64]);
-        E.rect(0, 0.26, door ? 0.05 : 1.15, door ? 1.2 : 0.86, door ? 3.8 : 2.4, night ? LIT : [0.08, 0.11, 0.14]);
-        E.rect(0, 0.29, door ? 0.05 : 1.15, 0.05, door ? 3.8 : 2.4, [0.3, 0.27, 0.22]);
-      }
-      // red sunshades with chairs, and the fountain: a stone bowl on three feet
+    const Q0 = F.P(-6, 11);
+    level(m.solid, ...Q0, (mb) => {
+      const g = c.R.groundAt(...Q0);
       for (const [u, t, k] of [
-        [-19, 10.5, 0],
-        [-14, 12, 1],
-        [-9.5, 10, 2],
+        [-22, 8, 0],
+        [-17, 9.5, 1],
+        [-12.5, 7.6, 2],
+        [6, 8.4, 3],
       ]) {
         const [x, z] = F.P(u, t);
+        if (c.nearest(x, z).d < c.T.def.half + 5) continue;
         const y = c.R.groundAt(x, z) - g + 0.16;
         mb.cyl(x, y + 1.35, z, 0.05, 2.7, [0.9, 0.9, 0.88], "y", 0.05, 6);
         const Q = (i, r, h) => [x + Math.cos(i * 1.5708 + 0.785) * r, h, z + Math.sin(i * 1.5708 + 0.785) * r];
@@ -640,33 +733,37 @@ export const HAIFA = {
           mb.box(...Q(i, 1.15, y), 0.24, 0.48, 0.24, [0.16, 0.17, 0.18]);
         }
         mb.cyl(x, y + 0.72, z, 0.5, 0.05, [0.92, 0.9, 0.86], "y", 0.5, 12);
-        person(mb, { x: x + 1, z: z - 0.4, y, yaw: 4.6 + k, pose: "sit", shirt: [[0.9, 0.9, 0.86], [0.15, 0.4, 0.62], [0.3, 0.5, 0.25]][k], skin: k, hair: k + 1 }); // prettier-ignore
+        person(mb, { x: x + 1, z: z - 0.4, y, yaw: 4.6 + k, pose: "sit", shirt: [[0.9, 0.9, 0.86], [0.15, 0.4, 0.62], [0.3, 0.5, 0.25]][k % 3], skin: k, hair: k + 1 }); // prettier-ignore
       }
-      {
-        const [x, z] = F.P(4, 12.5);
-        const y = c.R.groundAt(x, z) - g + 0.16;
-        for (let k = 0; k < 3; k++) mb.box(x + Math.sin(k * 2.1) * 0.7, y, z + Math.cos(k * 2.1) * 0.7, 0.24, 0.5, 0.24, [0.72, 0.64, 0.5]); // prettier-ignore
-        mb.cyl(x, y + 0.78, z, 1.15, 0.6, [0.8, 0.71, 0.55], "y", 1.35, 16);
-        mb.cyl(x, y + 1.09, z, 1.1, 0.04, [0.35, 0.6, 0.72], "y", 1.1, 16);
-      }
+      const [x, z] = F.P(14, 9);
+      const y = c.R.groundAt(x, z) - g + 0.16;
+      for (let k = 0; k < 3; k++) mb.box(x + Math.sin(k * 2.1) * 0.7, y, z + Math.cos(k * 2.1) * 0.7, 0.24, 0.5, 0.24, [0.72, 0.64, 0.5]); // prettier-ignore
+      mb.cyl(x, y + 0.78, z, 1.15, 0.6, [0.8, 0.71, 0.55], "y", 1.35, 16);
+      mb.cyl(x, y + 1.09, z, 1.1, 0.04, [0.35, 0.6, 0.72], "y", 1.1, 16);
     });
-    level(m.board, X, Z, (mb) => {
-      const a = Math.atan2(f[0] - at[0], f[1] - at[1]) + 0.3;
-      const O = front(
-        [X + Math.sin(a) * (R + 0.5), Z + Math.cos(a) * (R + 0.5)],
-        [X + Math.sin(a) * 30, Z + Math.cos(a) * 30],
-      );
-      c.boards.panel(mb, O.Q(-4, 0, 5.75), O.Q(4, 0, 5.75), O.Q(4, 0, 8.2), O.Q(-4, 0, 8.2), O.n(0, 1), "בית הקרנות", { bg: "#0f5c46", fg: "#ffffff", weight: 900 }); // prettier-ignore
-    });
+    // three palms before the high end, big ficus trees along the shops
+    for (const [u, t, tree, S] of [
+      [half - 3, 8, "palm", 9.5],
+      [half - 8, 11, "palm", 8.6],
+      [half - 12, 7.4, "palm", 9],
+      [half - 19, 9, "shady", 9.5],
+      [half - 28, 8, "shady", 8.8],
+    ]) {
+      const [x, z] = F.P(u, t);
+      if (c.nearest(x, z).d < c.T.def.half + 3.6) continue;
+      c.tree(c.home(x, z).leaf, tree, x, z, S, 1);
+      c.shade(c.home(x, z).dark, x, z, S * 0.24, S * 0.4, S * 0.18);
+      c.mark(x, z, 2);
+    }
     level(m.solid, ...at, (mb) => {
-      for (const [u, city] of [[-27, false], [-23.4, true], [25, false]]) flag(mb, F, u, 9.5, lie(u, 9.5), 9, city); // prettier-ignore
+      for (const [u, city] of [
+        [-half + 5, false],
+        [-half + 9, true],
+      ])
+        flag(mb, F, u, 9.5, lie(u, 9.5), 9, city);
     });
     for (const u of [-26, -9, 9, 26]) flood(c, F, u, 6, 1.4, 19);
-    if (night) c.lamps.push({ x: X, y: g + 3, z: Z + 9, r: 15, c: [2.4, 1.8, 1], size: 0.5 });
-    c.T.solids.circle(X, Z, R);
-    c.shade(m.dark, X, Z, 9, 9, 2);
-    for (let u = -8; u <= 8; u += 4) for (let t = -8; t <= 8; t += 4) c.mark(X + u, Z + t, 2.4);
-    for (let u = -half; u <= half; u += 3) for (const t of [2, 5]) c.mark(...F.P(u, t), 2);
+    for (let u = -half; u <= half; u += 3) for (const t of [2, 5, 8]) c.mark(...F.P(u, t), 2);
   },
 
   /** The Ora cinema: a salmon box with two long slits, and what the evening needs: a tower of neon, a roof with bulbs over the entrance, posters. */

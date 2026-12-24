@@ -23,6 +23,7 @@ import { juiceYard, fuelYard } from "./yards.js";
 import { parkedCar } from "./parkedcar.js";
 import { HADAR } from "./hadarsights.js";
 import { HAIFA } from "./haifa.js";
+import { DOWNTOWN } from "./downtown.js";
 import { stonePicture, STONE_TILE } from "../engine/stone.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
@@ -33,6 +34,43 @@ const EARTH = [-3, 0, 0],
   SEE = 760,
   KIND = { euca: 14, acacia: 12, cypress: 13, oak: 11, bush: 3.4, shady: 14, pine: 13, palm: 8 },
   hyp = Math.hypot;
+/** The mountain over Hadar: woods, and up to its ridge the white houses of the Carmel; by night their windows. The two round towers stand on top of it. */
+function carmel(ring, RAD, K, top, night) {
+  const P = (t, r, y) => [Math.cos(t) * r, y, Math.sin(t) * r];
+  const at = (t) => { const i = Math.floor((t / 6.28318) * K); const u = (t / 6.28318) * K - i; return top(i) * (1 - u) + top(i + 1) * u; }; // prettier-ignore
+  const n = K * 2;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [(i / n) * 6.28318, ((i + 1) / n) * 6.28318];
+    const N = [-Math.cos(a) * 0.6, 0.6, -Math.sin(a) * 0.6];
+    for (let k = 0; k < 4; k++) {
+      const [u, v] = [k / 4, (k + 1) / 4];
+      const shade = 0.92 + 0.1 * Math.sin(i * 0.31) * Math.sin(k * 1.7 + i * 0.13);
+      const col = [0.25 + 0.07 * u, 0.32 + 0.05 * u, 0.27 + 0.1 * u].map((q) => q * shade);
+      const y = (t, w) => -60 + (at(t) + 60) * w;
+      ring.quad(P(a, RAD, y(a, u)), P(b, RAD, y(b, u)), P(b, RAD, y(b, v)), P(a, RAD, y(a, v)), col, null, N);
+    }
+  }
+  for (let i = 0; i < 1500; i++) {
+    const t = rnd(i, 401) * 6.28318;
+    const high = at(t);
+    if (high < 34) continue;
+    const y = high * (0.12 + 0.86 * Math.sqrt(rnd(i, 402)));
+    const w = 2.2 + rnd(i, 403) * 4;
+    const h = 1.8 + rnd(i, 404) * 3.4;
+    if (y + h > high + 3) continue;
+    const d = w / RAD;
+    const lit = night && rnd(i, 405) < 0.5;
+    const col = lit ? [1.6, 1.2, 0.7] : [0.66, 0.64, 0.6].map((q) => q * (0.8 + rnd(i, 406) * 0.35));
+    ring.quad(P(t - d, RAD - 4, y), P(t + d, RAD - 4, y), P(t + d, RAD - 4, y + h), P(t - d, RAD - 4, y + h), col, null, [-Math.cos(t) * 0.7, 0.5, -Math.sin(t) * 0.7]); // prettier-ignore
+  }
+  for (const o of [0, 0.021]) {
+    const t = -0.51 + 6.28318 + o; // where the towers of the Panorama stand, from the middle of the lap
+    const [x, , z] = P(t, RAD - 6, 0);
+    const y = at(t);
+    ring.cyl(x, y + 13, z, 7, 34, [0.62, 0.64, 0.68], "y", 7, 14);
+    for (let k = 0; k < 9; k++) ring.cyl(x, y - 1 + k * 3.6, z, 7.2, 1.3, night && k % 2 ? [1.5, 1.2, 0.7] : [0.8, 0.8, 0.8], "y", 7.2, 14); // prettier-ignore
+  }
+}
 /** Rain far away over the sea: once in a while the clouds light up, softly, for less than half a second. The same moments for whoever listens (sound/places.js). */
 export const BOLT = 23;
 export const boltAt = (n) => n * BOLT + 9 + rnd(n, 5) * 11;
@@ -175,7 +213,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
   const FLAT = {
     meadow: [0.6, 0.57, 0.3],
     forest: [0.36, 0.36, 0.2],
-    city: M.style === "hadar" ? [0.5, 0.47, 0.42] : [0.44, 0.49, 0.29],
+    city: M.style === "hadar" ? [0.6, 0.592, 0.584] : [0.44, 0.49, 0.29],
     orchard: [0.44, 0.42, 0.25],
     town: [0.5, 0.52, 0.32],
     campus: [0.43, 0.53, 0.26],
@@ -300,6 +338,25 @@ function paintMap(M, x0, x1, z0, z1, G) {
     g.fillStyle = css([0.36, 0.55, 0.22]);
     poly(G.lawn);
   }
+  if (M.style === "hadar")
+    // courtyards are concrete; behind some houses there is a garden
+    M.houses.forEach((a, n) => {
+      if (rnd(n, 211) > 0.42) return;
+      const [x, z] = [(a[2] + a[6]) / 20, (a[3] + a[7]) / 20];
+      const [u, v] = [5 + rnd(n, 212) * 9, rnd(n, 213) * 6.28];
+      g.beginPath();
+      g.ellipse(
+        (x + Math.cos(v) * 9 - x0) * kx,
+        (z + Math.sin(v) * 9 - z0) * kz,
+        u * kx,
+        (4 + rnd(n, 214) * 5) * kz,
+        0,
+        0,
+        7,
+      );
+      g.fillStyle = css(rnd(n, 215) < 0.6 ? [0.36, 0.46, 0.22] : [0.5, 0.48, 0.28]);
+      g.fill();
+    });
   for (const w of M.streams) {
     path(w, 1);
     g.strokeStyle = css([0.34, 0.4, 0.19]);
@@ -566,6 +623,7 @@ export function buildLand(R, T, photos, shared) {
       "giva",
       "wire",
       "board",
+      "fine", // small things, plain colours: only drawn where one can make them out
     ],
     chunkAt = (s) => {
       const p = T.at(s);
@@ -912,7 +970,7 @@ export function buildLand(R, T, photos, shared) {
             );
         const slim = slimAt(i) + slimAt(i + 1) > 0,
           m0 = slim ? 2 : T.def.lanes === 3 ? h - 2.6 : h - 0.9,
-          dash = both && !race && Math.min(g0, g1) < 4.5 ? 0 : 1;
+          dash = (both && !race && Math.min(g0, g1) < 4.5) || p.ex[k] < -0.4 ? 0 : 1; // no line down the middle of a lane
         quad(
           mb,
           p,
@@ -1683,7 +1741,9 @@ export function buildLand(R, T, photos, shared) {
   buildLanes(ctx);
   for (const k of M.marks || [])
     if (k.kind !== "cars")
-      (k.kind === "train" ? train : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind])(ctx, k);
+      (k.kind === "train"
+        ? train
+        : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -2809,18 +2869,20 @@ export function buildLand(R, T, photos, shared) {
     RAD = 980,
     sky = M.sky,
     K = sky.length,
-    top = (i) => 4 + (sky[((i % K) + K) % K] / 1e4) * RAD * 2.6;
-  for (let i = 0; i < K; i++) {
-    const a = (i / K) * 6.2832,
-      b = ((i + 1) / K) * 6.2832,
-      p = (t, y) => [Math.cos(t) * RAD, y, Math.sin(t) * RAD],
-      c = [0.33, 0.38, 0.36].map((q) => q * (0.94 + rnd(i, 2) * 0.1));
-    ring.quad(p(a, -60), p(b, -60), p(b, top(i + 1)), p(a, top(i)), c, null, [
-      -Math.cos(a) * 0.6,
-      0.6,
-      -Math.sin(a) * 0.6,
-    ]);
-  }
+    top = (i) => 4 + (sky[((i % K) + K) % K] / 1e4) * RAD * (hadar ? 1.35 : 2.6); // the Carmel is close: there it is as high as it is
+  if (hadar) carmel(ring, RAD, K, top, !!T.def.night);
+  else
+    for (let i = 0; i < K; i++) {
+      const a = (i / K) * 6.2832,
+        b = ((i + 1) / K) * 6.2832,
+        p = (t, y) => [Math.cos(t) * RAD, y, Math.sin(t) * RAD],
+        c = [0.33, 0.38, 0.36].map((q) => q * (0.94 + rnd(i, 2) * 0.1));
+      ring.quad(p(a, -60), p(b, -60), p(b, top(i + 1)), p(a, top(i)), c, null, [
+        -Math.cos(a) * 0.6,
+        0.6,
+        -Math.sin(a) * 0.6,
+      ]);
+    }
   for (const f of M.far) {
     const dx = f.at[0] - M.mid[0],
       dz = f.at[1] - M.mid[1],
@@ -2964,6 +3026,7 @@ export function buildLand(R, T, photos, shared) {
       each("side", { mat: MAT.road, gloss: 0, half: 4.2, both: true });
       each("land", { mat: MAT.land, gloss: 0 }, "wide");
       each("solid", { gloss: 0, both: true });
+      if (hadar) for (const c of chunks) if (seen(c, c.r) && close(c, R.frugal ? 45 : R.fx <= 1 ? 80 : 130)) R.draw(c.m.fine, { gloss: 0, both: true }); // prettier-ignore
       each("dark", { mat: MAT.shade, tex: shared.round, alpha: 0.6 });
       each("cast", { mat: MAT.shade, tex: shared.tree, alpha: 0.6 });
       this.drawTall();
@@ -2975,7 +3038,8 @@ export function buildLand(R, T, photos, shared) {
       if (R.frugal) return; // the soft ones under trees and houses are enough
       const flat = { mat: MAT.cast, alpha: 0.5, both: true };
       for (const c of chunks)
-        if (seen(c, c.r) && close(c, 20)) for (const n of ["built", "close", "solid", "giva"]) R.draw(c.m[n], flat);
+        if (seen(c, c.r) && close(c, 20))
+          for (const n of ["built", "close", "solid", "fine", "giva"]) R.draw(c.m[n], flat);
     },
     free() {
       for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);
