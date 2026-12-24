@@ -30,6 +30,7 @@ const KEYS = [
   "safe",
   "rest",
   "slow",
+  "back",
   "boost",
   "bk",
   "band",
@@ -171,7 +172,7 @@ export function see(R, m, F) {
             ? undefined
             : k === "tempo" || k === "band" || k === "bk"
               ? 1
-              : k === "done" || k === "held"
+              : k === "done" || k === "held" || k === "back"
                 ? false
                 : 0);
     c.q = o.q || {};

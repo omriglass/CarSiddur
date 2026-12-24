@@ -134,6 +134,7 @@ export function start(solo = false, m = null, slot = 0) {
   G.ended = false;
   press.item = press.fuel = false;
   G.cam.a = G.me.th;
+  document.activeElement?.blur?.(); // or a key would press the button one came from
   G.was.clear();
   clearMarks();
   G.warn = null;

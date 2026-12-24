@@ -166,6 +166,18 @@ canvas#gl {
 #speed small {
   display: none;
 }
+/* in reverse */
+#speed[data-gear="R"]::after {
+  content: "R";
+  position: absolute;
+  top: 17px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 900 17px/1 system-ui;
+  color: #ff5a3c;
+  text-shadow: 0 0 8px #ff3a1c;
+}
 #speed.hot b {
   color: #bfe0ff;
   text-shadow: 0 0 12px #4b9bff;
@@ -425,6 +437,70 @@ canvas#gl {
 #item *,
 #fuel * {
   pointer-events: none;
+}
+/* what each of them is on the keyboard or on the controller */
+#stage:not([data-with="touch"]) :is(#drift, #item, #fuel)::before {
+  position: absolute;
+  z-index: 2;
+  bottom: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px 4px;
+  border-radius: 7px;
+  background: #f4f2ea;
+  color: #15181b;
+  font:
+    800 13px/1 system-ui,
+    sans-serif;
+  text-shadow: none;
+  white-space: nowrap;
+  box-shadow:
+    0 2px 0 #9a978c,
+    0 3px 6px #000a;
+}
+#stage:not([data-with="touch"]) #drift::before {
+  content: var(--key-drift);
+}
+#stage:not([data-with="touch"]) #item::before {
+  content: var(--key-item);
+}
+#stage:not([data-with="touch"]) #fuel::before {
+  content: var(--key-fuel);
+  top: -4px;
+  bottom: auto;
+}
+/* which key does what */
+.binds {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+.binds > b {
+  text-align: center;
+  font-size: 14px;
+  opacity: 0.75;
+}
+.binds > i {
+  text-align: center;
+  font-size: 13px;
+  font-style: normal;
+  opacity: 0.7;
+}
+.binds button {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-weight: 800;
+}
+.binds button.wait {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+/* where one stands in a menu with a controller */
+.onpad {
+  outline: 4px solid #ffd34d !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 22px 4px #ffb52e99 !important;
 }
 #item.gold {
   background: linear-gradient(135deg, #fff0bd, #d9971f 40%, #fff3c9 58%, #a86a0c);

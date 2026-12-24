@@ -1,3 +1,4 @@
+import { rumble } from "./pad.js";
 import { damageBy } from "./damage.js";
 import { POWERS } from "../race/powers.js";
 import { RULES } from "../race/rules.js";
@@ -248,6 +249,7 @@ export function react(ev) {
     if (G.tv && e.c === G.tv.focus()) A.sfx[e.e]?.(e);
     if (!mine) continue;
     A.sfx[e.e]?.(e);
+    if (/^(boost[12]|nitro|pad|sling)$/.test(e.e)) rumble(0.3, 220);
     if (e.e === "lap") say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
     if (e.e === "finish") {
       say("סיום!", 1300);
@@ -258,10 +260,12 @@ export function react(ev) {
     if (e.e === "bump" || (e.e === "knock" && e.f > 6)) {
       G.shake = Math.max(G.shake, 0.22);
       navigator.vibrate?.(20);
+      rumble(0.45, 130);
     }
     if (e.e === "hit") {
       G.shake = e.soft ? 0.25 : 0.4;
       navigator.vibrate?.(e.soft ? 30 : 60);
+      rumble(e.soft ? 0.5 : 1, e.soft ? 160 : 320);
     }
     if (e.e in NOW) say(NOW[e.e], 1200, true);
     else if (e.e in JOY) say(JOY[e.e], 1000, true);

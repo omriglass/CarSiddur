@@ -85,7 +85,7 @@ function drawPodium(dt, aside) {
 // ---------- drawing ----------
 function camera(dt, c) {
   const K = G.cam,
-    aim = c.th + angDiff(c.mv, c.th) * 0.55;
+    aim = c.th + (c.back ? 0 : angDiff(c.mv, c.th) * 0.55); // backwards one still looks forward
   K.a += angDiff(aim, K.a) * (1 - Math.exp(-CAM.lag * dt));
   const fast = clamp((c.v - 20) / 22, 0, 1),
     fov = CAM.fov + 0.1 * fast + (c.boost > 0 ? 0.12 : 0.12 * clamp((c.v - F.top - 2) / 8, 0, 1));
@@ -220,7 +220,7 @@ function pose(c, i, dt) {
     vis = G.vis[i];
   vis.pose = null;
   springs(vis, c, dt);
-  vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832;
+  vis.spin = (vis.spin + (c.back ? -c.v : c.v) * dt * 2.2 * (c.tempo || 1)) % 6.2832;
   let place = { x: c.x, y: highY(c, F), z: c.z },
     tilt = 0;
   const stand = ledge(c);

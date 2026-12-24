@@ -1,7 +1,7 @@
 // The moment of the race: the longest slide or the best jump, kept while one drives and shown once more after the finish, slowly and from close by. A touch skips it.
 import { DT } from "../race/sim.js";
 import * as A from "../sound/audio.js";
-import { clamp, stage } from "./page.js";
+import { clamp, stage, ui } from "./page.js";
 import { G, R, T, land } from "./game.js";
 import { draw } from "./view.js";
 import { trails } from "./particles.js";
@@ -62,6 +62,7 @@ function offer(o) {
 /** Is there something to show? Not where it would be in the way: the test ground, a measurement. */
 export const canReplay = () => !!V.best && V.best.frames.length > 20 && !LAB.on && !benching && !G.solo;
 export const replaying = () => !!V.on;
+ui.filming = replaying;
 /** Show it; then = what comes after it, also when somebody skips it. */
 export function play(then) {
   const { frames, kind, text } = V.best;

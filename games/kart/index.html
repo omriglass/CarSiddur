@@ -42,19 +42,97 @@
     <title>המרוץ להגשמה</title>
     <style>
       /* the first thing one sees, before anything else is there: always sideways, like the stage */
-      html, body { margin: 0; background: #0d1420; }
-      #splash { position: fixed; z-index: 90; inset: 0; overflow: hidden; background: linear-gradient(#f0a35a, #c9563b 45%, #1a2233 46%, #0d1420); color: #fff; font-family: system-ui, Arial, sans-serif; text-align: center; transition: opacity 0.45s; }
-      #splash.gone { opacity: 0; pointer-events: none; }
-      #splash img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
-      #splash::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; background: linear-gradient(transparent, rgba(8, 12, 20, 0.82)); }
-      #splash h1 { position: absolute; z-index: 1; inset: auto 0 4.4rem; margin: 0; font-size: 2.6rem; font-weight: 900; text-shadow: 0 2px 0 #7a2415, 0 6px 22px rgba(0, 0, 0, 0.7); }
-      #splash .bar { position: absolute; z-index: 1; bottom: 2.9rem; left: 50%; width: min(24rem, 62%); height: 0.6rem; margin-left: calc(min(24rem, 62%) / -2); border-radius: 9px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
-      #splash .bar i { display: block; height: 100%; transform: scaleX(0); transform-origin: 100% 50%; border-radius: 9px; background: linear-gradient(90deg, #ffd34d, #ff7a2f); transition: transform 0.25s; }
-      #splash.quick { transition: none; }
-      #splash.slow .bar i { transition: transform 5s cubic-bezier(0.1, 0.6, 0.3, 1); }
-      #splash p { position: absolute; z-index: 1; inset: auto 0 1.2rem; margin: 0; font-size: 0.95rem; opacity: 0.85; min-height: 1.2em; }
+      html,
+      body {
+        margin: 0;
+        background: #0d1420;
+      }
+      #splash {
+        position: fixed;
+        z-index: 90;
+        inset: 0;
+        overflow: hidden;
+        background: linear-gradient(#f0a35a, #c9563b 45%, #1a2233 46%, #0d1420);
+        color: #fff;
+        font-family: system-ui, Arial, sans-serif;
+        text-align: center;
+        transition: opacity 0.45s;
+      }
+      #splash.gone {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #splash img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 45%;
+      }
+      #splash::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        height: 45%;
+        background: linear-gradient(transparent, rgba(8, 12, 20, 0.82));
+      }
+      #splash h1 {
+        position: absolute;
+        z-index: 1;
+        inset: auto 0 4.4rem;
+        margin: 0;
+        font-size: 2.6rem;
+        font-weight: 900;
+        text-shadow:
+          0 2px 0 #7a2415,
+          0 6px 22px rgba(0, 0, 0, 0.7);
+      }
+      #splash .bar {
+        position: absolute;
+        z-index: 1;
+        bottom: 2.9rem;
+        left: 50%;
+        width: min(24rem, 62%);
+        height: 0.6rem;
+        margin-left: calc(min(24rem, 62%) / -2);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.22);
+        overflow: hidden;
+      }
+      #splash .bar i {
+        display: block;
+        height: 100%;
+        transform: scaleX(0);
+        transform-origin: 100% 50%;
+        border-radius: 9px;
+        background: linear-gradient(90deg, #ffd34d, #ff7a2f);
+        transition: transform 0.25s;
+      }
+      #splash.quick {
+        transition: none;
+      }
+      #splash.slow .bar i {
+        transition: transform 5s cubic-bezier(0.1, 0.6, 0.3, 1);
+      }
+      #splash p {
+        position: absolute;
+        z-index: 1;
+        inset: auto 0 1.2rem;
+        margin: 0;
+        font-size: 0.95rem;
+        opacity: 0.85;
+        min-height: 1.2em;
+      }
       @media (orientation: portrait) and (pointer: coarse) {
-        #splash { inset: 0 auto auto 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translate(100vw, 0) rotate(90deg); }
+        #splash {
+          inset: 0 auto auto 0;
+          width: 100vh;
+          width: 100dvh;
+          height: 100vw;
+          transform-origin: 0 0;
+          transform: translate(100vw, 0) rotate(90deg);
+        }
       }
     </style>
     <link rel="stylesheet" href="./style.css" />
@@ -109,7 +187,9 @@
           </div>
           <div class="row">
             <button class="alt" id="castBtn">שידור לטלוויזיה</button
-            ><button class="alt" id="garageBtn">מוסך <small>₪ <b></b></small></button>
+            ><button class="alt" id="garageBtn">
+              מוסך <small>₪ <b></b></small>
+            </button>
           </div>
         </div>
         <div class="row" id="lobby">
@@ -156,6 +236,7 @@
             <label class="set"
               ><b>הכינוי שלך</b><input class="nick" id="nick2" maxlength="14" autocomplete="off" placeholder="פפו המלך"
             /></label>
+            <div class="set" id="keysSet"><b>מקשים ושלט</b><button class="alt" id="keysBtn">בחירה</button></div>
             <div class="set" id="steerSet"><b>איך פונים</b><button class="alt" id="steerBtn"></button></div>
             <div class="set">
               <b>צליל</b
@@ -173,6 +254,17 @@
             <div class="set"><b>החפצים והכוחות</b><button class="alt" id="howBtn">איך משחקים</button></div>
             <div class="set"><b>לנסות כל רכב</b><button class="alt" id="labBtn">מגרש ניסויים</button></div>
           </div>
+        </div>
+      </div>
+      <div id="keymap" class="sheet">
+        <div>
+          <div class="row">
+            <h2>מקשים ושלט</h2>
+            <button class="alt" id="keysReset">איפוס</button>
+            <button class="alt" id="keysX">סגירה</button>
+          </div>
+          <div id="keysBody"></div>
+          <p class="state" id="keysState"></p>
         </div>
       </div>
       <div id="steer" class="sheet">
@@ -274,8 +366,8 @@
           <div class="row">
             <h2>בחירת מסלול</h2>
             <div class="row">
-              <button class="alt" id="nightBtn">לילה</button><button class="alt" id="rainBtn">גשם</button><button class="alt" id="flyBtn">סיור מהאוויר</button
-              ><button class="alt" id="tracksX">סגירה</button>
+              <button class="alt" id="nightBtn">לילה</button><button class="alt" id="rainBtn">גשם</button
+              ><button class="alt" id="flyBtn">סיור מהאוויר</button><button class="alt" id="tracksX">סגירה</button>
             </div>
           </div>
           <div id="trackList"></div>

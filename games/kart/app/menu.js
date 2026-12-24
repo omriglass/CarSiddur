@@ -10,7 +10,9 @@ import { $, clamp, GFX, LIGHT, store, touch, toStage, hex, ui } from "./page.js"
 import { LISTED, models, G, canNight, useTrack, flagBy } from "./game.js";
 import { CAREER } from "./career.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
-import { keys, STEERING, steerBy, steering } from "./input.js";
+import { keys, paintNames, STEERING, steerBy, steering } from "./input.js";
+import { pad } from "./pad.js";
+import { ACTIONS, bind, bound, mine, nameFor, unbind } from "./bindings.js";
 import { leave, LESSON, startLesson } from "./tutorial.js";
 import { VERSION } from "./version.js";
 import { LIST } from "../story/data.js";
@@ -69,12 +71,15 @@ $("toRace").onclick = () => {
   pickTrack(G.track);
   if (!ROOM.code && ROOMS) sheet("room", true);
 };
-$("toPrefs").onclick = () => sheet("prefs", true);
+$("toPrefs").onclick = () => {
+  $("keysSet").style.display = touch && !pad.on ? "none" : "";
+  sheet("prefs", true);
+};
 $("prefsX").onclick = () => sheet("prefs", false);
 $("roomSolo").onclick = () => sheet("room", false);
 const ROOMS = !location.pathname.startsWith("/extras/"); // the app's own address has no rooms
 addEventListener("keydown", (e) => {
-  if (e.code !== "Escape" || G.mode !== "menu" || e.repeat) return;
+  if (e.code !== "Escape" || G.mode !== "menu" || e.repeat || choosing) return;
   e.stopImmediatePropagation();
   const open = [...document.querySelectorAll(".sheet.open, #help.open")].at(-1);
   if (open) open.classList.remove("open");
@@ -102,8 +107,9 @@ export function help(on) {
   const own = Object.fromEntries(CARS.map((c) => [SPECIALS[c.id], c.name])),
     row = (k) =>
       `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
+  const [K, P] = ["keys", "pad"].map((kind) => (a) => nameFor(kind, a));
   $("helpBody").innerHTML =
-    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: החלקה), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה ומדרגות: קופצים. בגשם הצמיגים מחזיקים פחות, אבל החלקה נטענת מהר יותר. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : `<b>מקלדת:</b> ${K("gas")} גז, ${K("brake")} בלם, ואחרי העצירה רוורס, ${K("left")} ו־${K("right")} הגה. ${K("drift")}: קפיצה, ולחיצה ארוכה בפנייה: החלקה. ${K("item")} פריט, ${K("fuel")} דלק.</p><p><b>שלט:</b> ${P("gas")} גז, ${P("brake")} בלם ורוורס, המקל השמאלי הגה. ${P("drift")} קפיצה והחלקה, ${P("item")} פריט, ${P("fuel")} דלק. אפשר לשנות הכול בהעדפות.`}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה ומדרגות: קופצים. בגשם הצמיגים מחזיקים פחות, אבל החלקה נטענת מהר יותר. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
 }
 $("howBtn").onclick = () => help(true);
 $("helpX").onclick = () => help(false);
@@ -217,6 +223,65 @@ $("steerBtn").onclick = () => {
   sheet("steer", true);
 };
 $("steerX").onclick = () => sheet("steer", false);
+// ---------- which key does what ----------
+let choosing = null; // { kind, a }: the next key, or the next button, is for this
+function paintKeys() {
+  const cell = (kind, a) => {
+    if (!bound[kind][a]) return "<i>המקל השמאלי</i>";
+    const now = choosing && choosing.kind === kind && choosing.a === a;
+    return `<button data-kind="${kind}" data-a="${a}" class="alt ${now ? "wait" : ""}">${now ? "לחצו…" : nameFor(kind, a)}</button>`;
+  };
+  $("keysBody").innerHTML = `<div class="binds"><span></span><b>מקלדת</b><b>שלט</b>${Object.entries(ACTIONS)
+    .map(([a, he]) => `<span>${he}</span>${cell("keys", a)}${cell("pad", a)}`)
+    .join("")}</div>`;
+  $("keysState").textContent = choosing
+    ? choosing.kind === "pad"
+      ? pad.on
+        ? "לחצו על כפתור בשלט. Esc: ביטול"
+        : "חברו שלט ולחצו על כפתור כלשהו בו. Esc: ביטול"
+      : "לחצו על מקש. Esc: ביטול"
+    : "";
+  $("keysReset").style.visibility = mine("keys") || mine("pad") ? "" : "hidden";
+}
+function chooseKey(kind, a) {
+  choosing = kind ? { kind, a } : null;
+  pad.take =
+    kind === "pad"
+      ? (k) => {
+          if (/^(left|right|view)$/.test(k)) return;
+          bind("pad", a, k);
+          chooseKey();
+          paintNames();
+        }
+      : null;
+  paintKeys();
+}
+addEventListener("keydown", (e) => {
+  if (!choosing || !e.isTrusted) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  if (e.repeat || (choosing.kind === "pad" && e.code !== "Escape") || /^(Meta|F\d|ContextMenu)/.test(e.code) || !e.code) return; // prettier-ignore
+  if (e.code !== "Escape") bind("keys", choosing.a, e.code);
+  chooseKey();
+  paintNames();
+}, true); // prettier-ignore
+$("keysBtn").onclick = () => {
+  chooseKey();
+  sheet("keymap", true);
+};
+$("keysX").onclick = () => {
+  chooseKey();
+  sheet("keymap", false);
+};
+$("keysReset").onclick = () => {
+  unbind();
+  chooseKey();
+  paintNames();
+};
+$("keysBody").onclick = (e) => {
+  const b = e.target.closest("[data-kind]");
+  if (b) chooseKey(b.dataset.kind, b.dataset.a);
+};
 $("steerWays").onclick = async (e) => {
   const way = e.target.closest("[data-way]")?.dataset.way;
   if (way) paintSteering((await steerBy(way)) === way ? "" : "הטלפון לא נותן גישה לחיישן ההטיה");

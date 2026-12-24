@@ -75,7 +75,7 @@ export function makeDirector({ G, T, R, hopY, highY, angDiff, fmt, title, people
     if (cut.t > SHOTS[cut.kind]) next();
     const c = cars[cut.i],
       up = highY(c) - hopY(c);
-    cut.a += angDiff(c.mv, cut.a) * (1 - Math.exp(-5 * dt));
+    cut.a += angDiff(c.back ? c.th : c.mv, cut.a) * (1 - Math.exp(-5 * dt));
     V.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : 0) - V.cold) * Math.min(1, dt * 6);
     R.cold = V.cold;
     const sh = (G.shake || 0) * 0.5,

@@ -919,3 +919,15 @@ street (an alley); the net of roads better; enough glass on the tower of the pro
 **5.3.1 (same day).** The MadaTech, the city hall, the Memorial Garden and the Talpiot market lay 32 m under the ground: the height of a terrace was counted from the lowest place of the race, and that moved when the race went
 down to the lower town. Heights of terraces and marks are now metres above the sea (`asl`), and the build stops if a terrace is more than 9 m off its ground. The Baha'i gardens ran down the wrong diagonal: now they stand
 in line with Ben Gurion avenue on the real slope (`slope`, 40 × 80 m), with terraces, arcade, drum and dome after photographs, woods and houses beside them.
+
+## 35. Version 5.4 (2026-12-25): a keyboard and a controller drive for real
+
+**Asked by the owner:** WASD on a computer, a controller, therefore no automatic gas there, and a reverse gear; keys that one can choose.
+
+- **What one plays with** (`by.with` in `app/input.js`: touch, keys, pad) is whatever was touched last. On a phone nothing has changed: the gas is always down (`input.gas` is missing). With keys or a controller `input.gas`
+  is 0 … 1: it stands, rolls when the pedal is let go, brakes, and a brake kept down puts it in reverse (`gear` in `race/sim.js`: th = where it looks, mv = th + half a turn, v stays above zero; 9 m/s at most). Full gas is the
+  same race as a phone's, to the last digit (`race/pedals.test.mjs`). A push (fuel, pad, drift) carries the car without gas. Who has pedals is only put back on the road after 2.4 s of useless gas.
+- **Keys:** W A S D or the arrows, space = jump and drift, E = item (X, Enter too), Shift = fuel (Q too). **Controller** (`app/pad.js`): RT gas, LT brake and reverse, left stick or cross, A (RB) jump and drift, X (LB) item,
+  B (Y) fuel, half a second of View leaves the race; it shakes on hits. In the menus: stick or cross, A, B = back, LB / RB = another car. PlayStation controllers show their own signs.
+- **Choosing** (`app/bindings.js`, preferences: מקשים ושלט): a key that did something else swaps with it; kept on the computer (`kart.bind.keys`, `kart.bind.pad`).
+- The display shows which key a button is, and who has not found the gas is told. The camera did not change (backwards it keeps looking forward).

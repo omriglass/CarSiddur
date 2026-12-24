@@ -5,6 +5,7 @@ import { R, T, layout, G } from "./game.js";
 import { ROOM, CAST, FILM, LAB } from "./services.js";
 import { say } from "./messages.js";
 import { off, step } from "./rounds.js";
+import { hearPad } from "./input.js";
 import { benchFrame, benching } from "./bench.js";
 import { draw } from "./view.js";
 import { hud } from "./hud.js";
@@ -37,6 +38,7 @@ export function frame(now) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   G.t += dt;
+  if (!G.tv) hearPad(dt);
   if (G.tv) G.tv.frame(dt);
   else if (G.mode === "race" || G.mode === "end") {
     if (G.net) G.count = ROOM.left();

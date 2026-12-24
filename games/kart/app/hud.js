@@ -4,7 +4,7 @@ import { INFO, ITEMS, POWERS } from "../race/powers.js";
 import { buildDash } from "./dash.js";
 import { $, clamp, fmt, hex } from "./page.js";
 import { T, G } from "./game.js";
-import { inp } from "./input.js";
+import { by, inp, nameOfKey } from "./input.js";
 import { say } from "./messages.js";
 import { ghostAt, ghostTimeAt } from "./rounds.js";
 import { wipe } from "./windscreen.js";
@@ -12,6 +12,7 @@ import { ICON } from "./view.js";
 
 let DASH = buildDash($("speed"));
 let dashFor = 180;
+let still = 0;
 /** The name of the place one comes to, for a few seconds. */
 function whereSign() {
   const c = G.me;
@@ -117,8 +118,13 @@ export function hud() {
   );
   set("time", fmt(c.t));
   DASH.speed(c.v * 3.6, c.boost > 0);
+  set("speed", c.back ? "R" : "", (el, v) => (el.dataset.gear = v));
   set("drift", (inp.drift ? "on" : "") + (c.level ? " l" + c.level : ""), (el, v) => (el.className = "hud " + v));
+  // who has a gas pedal and has not found it yet is told which one it is
+  still = by.with !== "touch" && G.count <= 0 && !c.done && c.v < 1 && !inp.gas && !inp.brake ? still + 1 : 0;
+  const pedal = still > 50 ? `${nameOfKey("gas")} · גז` : "";
   if (G.solo) {
+    if (pedal) say(pedal, 300, true);
     if (!c.done && c.t > 3 && G.t - G.gapT > 0.3) {
       G.gapT = G.t;
       const d = c.t - ghostTimeAt(c.prog),
@@ -145,7 +151,7 @@ export function hud() {
     );
     // only what the thumb has to do, and only when it is time to do it
     const looks = race.fishes.some((h) => h.by !== race.me && h.t > RULES.fish.chant - 0.5);
-    const w = looks ? "לא לזוז!" : G.warn && callFor(G.warn);
+    const w = looks ? "לא לזוז!" : (G.warn && callFor(G.warn)) || pedal;
     set("warn", w || "", (el) => {
       el.className = "hud" + (w ? " on now" : "");
       if (w) el.querySelector("b").textContent = w;

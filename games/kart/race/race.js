@@ -466,7 +466,7 @@ function stepOwn(R, c, i, input, person) {
   }
 
   // drive
-  if (R.own) c.in = { steer: q.steer || 0, drift: !!q.drift, brake: !!q.brake };
+  if (R.own) c.in = { steer: q.steer || 0, drift: !!q.drift, brake: !!q.brake, ...(q.gas === undefined ? {} : { gas: q.gas }) };
   const was = c.prog;
   for (const e of stepCar(c, q, T, F, DT * c.tempo)) {
     act.say(e, i, e === "finish" ? { t: R.t } : undefined);

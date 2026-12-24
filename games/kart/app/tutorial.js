@@ -2,9 +2,9 @@
 // three ways to steer. A lesson is an ordinary race with one patient rival, no traffic and no end.
 import { ahead, newRace } from "../race/race.js";
 import { CARS } from "../race/sim.js";
-import { $, stage, store, touch, ui } from "./page.js";
+import { $, stage, store, ui } from "./page.js";
 import { T, G, flagBy, useTrack } from "./game.js";
-import { STEERING, steerBy, steering } from "./input.js";
+import { by, nameOfKey, STEERING, steerBy, steering } from "./input.js";
 import { start } from "./rounds.js";
 import { say } from "./messages.js";
 
@@ -13,13 +13,19 @@ export const LESSON = L;
 
 /** Put something on the road, m metres before the car. */
 const before = (m, d = 0) => T.on(G.me.s + m, d);
-const right = touch ? "בצד ימין" : "(רווח)";
+/** Which button, on what one plays with now. */
+const right = () => (by.with === "touch" ? "בצד ימין" : `(${nameOfKey("drift")})`);
 
 /** say = what to do; begin = what the lesson lays on the road; done = when it has been done; again = lay it once more when it was missed. */
 const STEPS = [
   {
     title: "ההגה",
-    say: () => (touch ? "בחרו איך לפנות ונסו: פעם ימינה, פעם שמאלה" : "חיצים ימינה ושמאלה. הגז אוטומטי"),
+    say: () =>
+      by.with === "touch"
+        ? "בחרו איך לפנות ונסו: פעם ימינה, פעם שמאלה"
+        : by.with === "pad"
+          ? `${nameOfKey("gas")} גז, ${nameOfKey("brake")} בלם ורוורס, והמקל השמאלי הגה. נסו פעם ימינה, פעם שמאלה`
+          : "W גז, S בלם ורוורס, A ו־D הגה. נסו פעם ימינה, פעם שמאלה",
     choose: true,
     done: ({ seen, me }) => {
       if (me.st > 0.55) seen.right = true;
@@ -30,22 +36,22 @@ const STEPS = [
   },
   {
     title: "קפיצה",
-    say: () => `נגיעה קצרה ${right}: קפיצה. לפניכם בור`,
+    say: () => `נגיעה קצרה ${right()}: קפיצה. לפניכם בור`,
     begin: () => hole(),
     done: ({ ev }) => ev.some((e) => e.e === "dodge" && e.why === "hole"),
     again: () => !G.race.hazards.some((h) => h.kind === "hole" && ahead(T, G.me.s, h.s) > -4) && hole(),
   },
   {
     title: "החלקה",
-    say: () => `בפנייה: לחיצה ארוכה ${right} ומחליקים. כשהכפתור נדלק משחררים, ומקבלים דחיפה`,
+    say: () => `בפנייה: לחיצה ארוכה ${right()} ומחליקים. כשהכפתור נדלק משחררים, ומקבלים דחיפה`,
     done: ({ ev }) => ev.some((e) => e.e === "boost1" || e.e === "boost2"),
   },
   {
     title: "דלק",
     say: () =>
-      touch
+      by.with === "touch"
         ? "נגיעה במיכל הדלק: דחיפה חזקה. גם החלקות והתחמקויות ממלאות אותו"
-        : "חץ למעלה: שורפים דלק. גם החלקות והתחמקויות ממלאות את המיכל",
+        : `${nameOfKey("fuel")}: שורפים דלק. גם החלקות והתחמקויות ממלאות את המיכל`,
     begin: () => (G.me.fuel = 2),
     done: ({ ev }) => ev.some((e) => e.e === "nitro"),
     again: () => (G.me.fuel = Math.max(1, G.me.fuel)),
@@ -53,9 +59,9 @@ const STEPS = [
   {
     title: "ארגזים",
     say: () =>
-      touch
+      by.with === "touch"
         ? "קיבלתם כדור בוץ. מכוונים אל הרכב שלפניכם ונוגעים בכפתור הפריט"
-        : "קיבלתם כדור בוץ. מכוונים אל הרכב שלפניכם, ו־X",
+        : `קיבלתם כדור בוץ. מכוונים אל הרכב שלפניכם, ו־${nameOfKey("item")}`,
     begin: () => {
       G.me.item = "mud";
       G.me.roll = 0;
@@ -96,7 +102,7 @@ function paint() {
   const ready = step.manual && L.seen.ok;
   $("lesson").innerHTML =
     `<div class="card"><p><b>${L.step + 1}/${STEPS.length} · ${step.title}</b> ${step.say()}</p>` +
-    (step.choose && touch ? `<div class="ways">${cards}</div>` : "") +
+    (step.choose && by.with === "touch" ? `<div class="ways">${cards}</div>` : "") +
     `<div class="row"><button class="metal" data-go="skip">${L.step === STEPS.length - 1 ? "" : "דילוג על ההדרכה"}</button>` +
     `<button class="go" data-go="next" ${step.manual ? "" : 'style="display:none"'} ${ready ? "" : "disabled"}>${L.step === STEPS.length - 1 ? "למרוץ!" : "נוח לי, הלאה"}</button></div></div>`;
 }
@@ -116,6 +122,10 @@ export function lesson(ev) {
   if (!L.on) return;
   const step = STEPS[L.step];
   const mine = ev.filter((e) => e.c === G.race.me);
+  if (L.with !== by.with) {
+    L.with = by.with; // another hand: other names of buttons
+    paint();
+  }
   L.t += 1 / 60;
   G.me.lap = Math.min(G.me.lap, 1); // it never ends
   if (G.me.prog > T.run * 0.98) for (const c of G.race.cars) c.prog -= T.run * 0.9;

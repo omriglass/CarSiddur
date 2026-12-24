@@ -219,7 +219,7 @@ function button(c, input, F, dt, ev, track, K) {
     ev.push("hop");
   }
   c.held = down;
-  if (!c.drift && down && Math.abs(c.st) > 0.22 && c.v > 12 && !c.rug && c.hit <= 0) {
+  if (!c.drift && down && !c.back && Math.abs(c.st) > 0.22 && c.v > 12 && !c.rug && c.hit <= 0) {
     c.drift = Math.sign(c.st);
     c.charge = c.level = 0;
   }
@@ -241,6 +241,29 @@ function button(c, input, F, dt, ev, track, K) {
   }
 }
 
+/** Backwards: the car looks the way it looked (th) and goes the other way (mv = th + half a turn), v stays above zero. Only for who works the pedals (input.gas is a number): a
+ *  brake kept down once the car stands puts it in reverse, gas brings it to a stand and then forward again. Answers what the wheels do now. */
+const REVERSE = { top: 9, pull: 11, turn: 0.62 };
+function gear(c, input, gas, F, dt) {
+  // something else has turned it round meanwhile: a wall, a swap, a push
+  if (c.back && Math.abs(angDiff(c.mv, c.th + Math.PI)) > 1.7) c.back = false;
+  if (!c.back) {
+    if (!(input.gas < 0.05) || !input.brake || c.v > 0.6 || c.hit > 0 || c.hop > 0 || c.air > 0 || c.done) return false;
+    c.back = true;
+    c.mv = c.th + Math.PI;
+    c.drift = c.charge = c.level = 0;
+  }
+  const on = input.brake && input.gas < 0.05 && !(c.boost > 0);
+  if (on) c.v = c.v < REVERSE.top ? Math.min(REVERSE.top, c.v + REVERSE.pull * dt) : c.v - F.coast * dt;
+  else c.v = Math.max(0, c.v - (gas > 0 ? F.brake : 5) * dt);
+  if (!on && c.v < 0.3) {
+    c.back = false;
+    c.mv = c.th;
+    c.v = 0;
+  }
+  return true;
+}
+
 /** Light and direct (version 1): the wheel turns the nose, the movement follows it, no tyre ever lets go. */
 function drive(c, input, K, F, dt, rain) {
   const soft = c.soft || 0; // 0 on the road … 1 in a field
@@ -248,18 +271,24 @@ function drive(c, input, K, F, dt, rain) {
   const into = c.st * c.drift; // 1 = steering into the drift, -1 = steering out
   const wheel = c.drift ? c.drift * F.driftTurn * (1 - F.driftHold + F.driftHold * into) : c.st;
   const lazy = Math.min(1, c.v / 9) * (1 - 0.16 * Math.min(1, c.v / F.top)) * Math.min(1, 40 / Math.max(1, c.v)); // no turning on the spot, a little calmer at speed
-  c.yr = wheel * K.turn * lazy;
+  // input.gas is missing on a phone (and for the computer): there the gas is always down. What throws the car on needs no foot on it
+  const carried = c.boost > 0 || c.skyway > 0 || c.leap > 0 || c.alt > 0.3 || c.air > 0.3;
+  const gas = input.gas === undefined || carried ? 1 : clamp(input.gas, 0, 1);
+  const back = gear(c, input, gas, F, dt);
+  c.yr = back ? -wheel * K.turn * REVERSE.turn * Math.min(1, c.v / 4) : wheel * K.turn * lazy;
   c.th -= c.yr * dt;
   const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : rain ? (c.drift ? F.rainDrift : F.rain) : 1) * (1 - 0.3 * soft);
-  c.mv += angDiff(c.th, c.mv) * Math.min(1, follow * dt);
+  c.mv += angDiff(back ? c.th + Math.PI : c.th, c.mv) * Math.min(1, follow * dt);
 
   c.boost = Math.max(0, c.boost - dt);
   if (c.boost <= 0) c.bk = 1;
   const field = 1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1);
   const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk * K.push : 1) * field;
-  const top = K.top * c.band * (c.calm || 1) * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
-  if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
-  else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * (1.15 - c.v / top)) * dt);
+  if (back) return;
+  const top = K.top * c.band * (c.calm || 1) * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st)) * (gas < 1 ? 0.4 + 0.6 * gas : 1);
+  if (!input.brake && gas < 0.05) c.v = Math.max(0, c.v - (2 + 0.13 * c.v + (c.v > top ? 6 * soft : 0)) * dt); // it rolls
+  else if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
+  else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * gas * (1.15 - c.v / top)) * dt);
   else {
     const hard = c.hit > 0 || c.slow > 0 ? 26 : soft > 0.2 ? 26 : c.mud > 0 || c.slowed > 0 || c.boost > 0 ? 11 : 0;
     c.v = Math.max(top, c.v - (hard || F.coast + 0.35 * (c.v - top)) * dt);
@@ -269,6 +298,7 @@ function drive(c, input, K, F, dt, rain) {
 /** Something solid with its face towards (nx, nz): slide along it, lose what went into it, never stick to it. way = which way the race goes here: whoever hits a wall head-on
  *  is turned along it in that direction, with almost half of the speed: a wall leads on, it does not stop anybody. */
 function crash(c, nx, nz, depth, F, ev, way) {
+  if (c.back) way = null; // backwards into something: it stops there
   c.x += nx * depth;
   c.z += nz * depth;
   let vx = Math.sin(c.mv) * c.v;
@@ -372,6 +402,7 @@ function goBack(c, track, ev) {
     still: 0,
     astray: 0,
     lost: 0,
+    back: false,
     rug: false,
   });
   c.safe = Math.max(c.safe, 1.6);
@@ -417,7 +448,7 @@ function floating(c, track) {
   return Math.max(0.5, 1 - c.flown * 2.5, 1 - c.air / 14);
 }
 
-/** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool }. Returns event names for sound and effects. */
+/** input: { steer: -1 (left) … 1 (right), drift: bool, brake: bool, gas: 0 … 1, or missing = always full }. Returns event names for sound and effects. */
 export function stepCar(c, input, track, F = FEEL, dt = DT) {
   // a shorter dt = slow motion for this car alone
   if (track.high) dt *= floating(c, track);
@@ -454,15 +485,17 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
     c.s = Math.min(c.s, track.len - 4);
   } // the end of the road
 
-  const lazy = !input.brake && !c.held && c.hit <= 0 && !c.done && c.t > 1;
+  // who has pedals may stand still, and has a reverse gear: only when gas gives nothing for a good while is the car put back
+  const pedals = input.gas !== undefined;
+  const lazy = !input.brake && !c.held && c.hit <= 0 && !c.done && c.t > 1 && !(pedals && (input.gas < 0.5 || c.back));
   c.stuck = lazy && c.v < 3 ? (c.stuck || 0) + dt : 0;
   // a car that shakes in a corner is not slow, but it gets nowhere either
   if (!lazy || !(Math.hypot(c.x - c.nx, c.z - c.nz) < 5)) Object.assign(c, { nx: c.x, nz: c.z, still: 0 });
   else c.still += dt;
   // a computer driver that goes backwards, however slowly and whichever way it looks
   c.astray = lazy && move < 0 ? (c.astray || 0) + dt : 0;
-  if ((c.lost || c.stuck > 0.9 || c.still > 1.8 || (c.bot && c.astray > 2)) && !c.done) goBack(c, track, ev);
-  const facing = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 && !q.ring;
+  if ((c.lost || c.stuck > (pedals ? 2.4 : 0.9) || c.still > (pedals ? 3.5 : 1.8) || (c.bot && c.astray > 2)) && !c.done) goBack(c, track, ev);
+  const facing = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 && !q.ring && !c.back;
   c.wrong = facing ? c.wrong + dt : 0;
   if (!c.done) countLaps(c, track, ev);
   return ev;
