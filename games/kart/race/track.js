@@ -18,6 +18,7 @@ import {
 import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
 import { withAvenues } from "./avenue.js";
+import { along, findPumps, wallPumps } from "./pumps.js";
 import { TOYTRACKS, makeToy } from "./toy.js";
 
 export const TRACKS = {
@@ -180,6 +181,7 @@ export function buildTrack(def, step = 2) {
       goal: start + run,
       part: open ? run / 3 : len,
     };
+  findPumps(T);
   // Short cuts: def.cuts = [{ half, verge, from, to, line }]. A car in one has a progress s beyond the end of the road (from s0 on) and a point index from i0 on, so
   // whatever is thrown, laid or aimed in there stays in there; T.flat turns such an s into the same amount of progress on the road itself.
   const FAR = 8000, // a way of its own may be up to half as long
@@ -467,6 +469,8 @@ export function buildTrack(def, step = 2) {
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
     const end = pts[N - 1];
+    const beside = road(b.x, b.z);
+    if (beside.i < N && pts[beside.i]?.bay && T.pumps.some((k) => k.side * beside.d > 0 && Math.abs(along(T, k, beside.s)) < k.long + k.taper)) return false; // a station lies across it
     // the yard at the end is all paved
     if (def.land?.yard && (Math.hypot(b.x - end.x, b.z - end.z) < 50 || (def.land.lot && within(def.land.lot, b.x, b.z)))) return false; // prettier-ignore
     const q = road(b.x, b.z);
@@ -499,6 +503,7 @@ export function buildTrack(def, step = 2) {
       });
   }
   smoothSides(T);
+  wallPumps(T);
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
   return T;

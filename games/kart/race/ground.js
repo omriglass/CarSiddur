@@ -341,7 +341,7 @@ function barrierLine(T, b) {
     wide = Math.min(16, b.half / Math.max(0.35, across) + 3.4);
     place = (u, o) => {
       const q = L[Math.max(0, Math.min(L.length - 1, i + Math.round(u / T.ds)))];
-      const far = Math.max(Math.abs(off), q.half + Math.min(8, q.ex[side > 0 ? 1 : 0]) + 1.7) + o;
+      const far = Math.max(Math.abs(off), q.half + Math.min(q.bay ? 99 : 8, q.ex[side > 0 ? 1 : 0]) + 1.7) + o;
       return [q.x + q.rx * side * far, q.z + q.rz * side * far];
     };
   }
@@ -415,7 +415,7 @@ function mapped(T, blocks = T.def.land?.blocks || [], exact = false) {
 /** How far a place is from the edge of anything that is driven on: the race road and its short cuts. Below 0 = on it. */
 function beside(T, x, z) {
   const q = T.locate(x, z);
-  let far = hyp(q.p.x - x, q.p.z - z) - q.p.half - Math.min(8, q.p.ex[q.d > 0 ? 1 : 0]);
+  let far = hyp(q.p.x - x, q.p.z - z) - q.p.half - Math.min(q.p.bay ? 99 : 8, q.p.ex[q.d > 0 ? 1 : 0]);
   // from one point to the next it cannot change by more than the way between them: whatever is too far to matter is skipped
   for (const C of T.cuts)
     for (let i = 0; i < C.N;) {

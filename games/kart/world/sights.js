@@ -370,6 +370,32 @@ export const SIGHT = {
     for (let t = -24; t < 0; t += 4) for (let u = -18; u <= 18; u += 4) c.mark(...F.P(u, t), 3);
   },
 
+  /** Where road 6 takes its toll: a bridge of steel over the lanes with a row of cameras that flash. */
+  toll(c, { at }) {
+    const { T, boards, home, h } = c;
+    const p = T.locate(...at).p;
+    const [x, z] = [p.x, p.z];
+    const m = home(x, z);
+    const Q = (d, y, t = 0) => [x + p.rx * d + p.tx * t, y, z + p.rz * d + p.tz * t];
+    const [l, r] = [-h - 1.4, h + 2.2];
+    const back = [-p.tx, 0, -p.tz];
+    level(m.built, x, z, (mb) => {
+      for (const d of [l, r]) for (const t of [-0.9, 0.9]) block(mb, ...Q(d, 0, t), 0.2, 8.4, 0.2, p.th, "plain", STEEL);
+      for (const y of [7, 8.2]) for (const t of [-0.9, 0.9]) block(mb, ...Q((l + r) / 2, y, t), (r - l) / 2, 0.18, 0.09, p.th, "plain", STEEL); // prettier-ignore
+      for (let d = l; d < r - 1; d += 1.2) for (const t of [-0.9, 0.9]) face(mb, Q(d, 7, t), Q(d + 0.12, 7, t), Q(d + 1.2, 8.3, t), Q(d + 1.08, 8.3, t), back, "plain", STEEL); // prettier-ignore
+      for (let d = l + 1.4, i = 0; d < r - 0.6; d += 1.75, i++) {
+        block(mb, ...Q(d, 6.35, -0.9), 0.24, 0.5, 0.42, p.th, "plain", [0.2, 0.22, 0.25]);
+        const lamp = (y0, y1, col) => face(mb, Q(d - 0.17, y0, -1.36), Q(d + 0.17, y0, -1.36), Q(d + 0.17, y1, -1.36), Q(d - 0.17, y1, -1.36), back, "plain", col); // prettier-ignore
+        lamp(6.42, 6.78, i % 2 ? [2.6, 2.7, 3] : [0.4, 0.7, 1.6]);
+      }
+    });
+    level(m.board, x, z, (mb) => {
+      const on = (a, b, text, style) => boards.panel(mb, Q(a, 8.5, -0.95), Q(b, 8.5, -0.95), Q(b, 10.6, -0.95), Q(a, 10.6, -0.95), back, text, style); // prettier-ignore
+      on(-6.4, -0.2, "שער אגרה|כביש 6", { bg: "#1f4f9c", fg: "#fff", edge: "#fff" });
+      on(0.2, 6.4, "חייכו|מצלמים אתכם", { bg: "#1f4f9c", fg: "#ffd21f", edge: "#fff" });
+    });
+  },
+
   /** Cars in a row on a car park, side by side from one end to the other. */
   cars(c, { at, to, full = 0.7 }) {
     const l = Math.hypot(to[0] - at[0], to[1] - at[1]);

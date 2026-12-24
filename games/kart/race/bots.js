@@ -6,6 +6,7 @@ import { otherWay } from "./ground.js";
 import { ahead, clamp, dist, RULES, tollGate } from "./rules.js";
 import { reaches } from "./things.js";
 import { sweet } from "./duels.js";
+import { pumpLane } from "./pumps.js";
 
 /** Something is about to happen to car i: its kind, the seconds left and whether a jump helps; or null. */
 export function threat(R, i) {
@@ -378,7 +379,9 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   }
   const ring = T.rings.find((g) => c.s > g.a - 45 && c.s < g.b);
   if (ring && R.rounds.some((v) => v.g === ring)) want = Math.max(want, 0.5); // keep to the outside of whoever goes round there
-  want = clamp(want, -half + 1.2, half - 1.2);
+  const pump = c.done || off ? null : pumpLane(R, i, skill);
+  if (pump !== null) quick = 5;
+  want = pump ?? clamp(want, -half + 1.2, half - 1.2);
   m.d = (m.d ?? c.d) + (want - (m.d ?? c.d)) * Math.min(1, DT * quick);
 
   // steer there

@@ -21,7 +21,7 @@ export function guardRails({ T, ways, at, piece, taken, GOAL }) {
       const outer = -w.e;
       const k = outer > 0 ? 1 : 0;
       const [a, b] = [outer * (p.lim[k] + 0.9), outer * (q.lim[k] + 0.9)];
-      if (!onBridge && Math.abs(a) < 40 && !taken(...pick(at(p, a)), 0.6, w.road)) {
+      if (!onBridge && !p.bay && Math.abs(a) < 40 && !taken(...pick(at(p, a)), 0.6, w.road)) {
         const n = [-p.rx * outer, 0, -p.rz * outer];
         const band = (y0, y1, o0, o1, col) =>
           face(mb, at(p, a + outer * o0, y0), at(q, b + outer * o0, y0), at(q, b + outer * o1, y1), at(p, a + outer * o1, y1), n, "plain", col); // prettier-ignore

@@ -19,6 +19,7 @@ import {
   stepShots,
   stepWaves,
 } from "./things.js";
+import { stepPumps } from "./pumps.js";
 import { clean, STOCK } from "./mods.js";
 import { dealScenes, hearScene, stepScenes } from "./scenes.js";
 import {
@@ -44,6 +45,7 @@ const inRace = (k, slot, skill, bot) => ({
   item: null,
   roll: 0,
   fuel: RULES.startFuel,
+  poured: 0, // has been at the pumps of the station it is in
   urea: CARS[k].fuel === "diesel" ? 1 : null,
   smoke: 0,
   rest: 0, // seconds in which nobody can hurt it again
@@ -238,6 +240,7 @@ export function stepRace(R, input, F = FEEL) {
   stepPortals(R);
   stepBoxes(R);
   stepCans(R);
+  stepPumps(R);
   stepHazards(R);
   stepRallies(R);
   stepFishes(R);

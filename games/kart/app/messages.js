@@ -43,6 +43,7 @@ const JOY = {
   found: "הרכב האבוד!",
   perfect: "מושלם!",
   start: "זינוק!",
+  filled: "מיכל מלא!",
 };
 /** What is explained when it is used. */
 const START = { pool: "poolStart", tremp: "trempStart", fish: "fishStart", vortex: "aim", barrage: "aim" };

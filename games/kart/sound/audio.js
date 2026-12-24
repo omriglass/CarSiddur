@@ -306,6 +306,12 @@ export const sfx = {
     play("can", 0.28, 1.5, 0.05);
     bell(880, 0.25, 0.1, 0.06);
   },
+  /** A whole tank at the station. */
+  filled: () => {
+    play("plop", 0.6, 0.8);
+    play("can", 0.3, 1.2, 0.05);
+    run([523, 659, 784, 1047], 0.07, 0.4, 0.15);
+  },
   wrong: () => {
     play("thud", 0.6, 0.8);
     play("thud", 0.5, 0.7, 0.16);

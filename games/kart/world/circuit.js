@@ -636,13 +636,13 @@ export function buildBits(R) {
     gold: mk((m) => block(m, 0, 0, 0, 0.78, 1.56, 0.78, 0, "gold", "gold")),
     // petrol = a jerrycan with a handle and a spout; diesel = a steel barrel; urea = a blue drum with a neck
     petrol: mk((m) => {
-      const red = [0.62, 0.12, 0.09];
+      const green = [0.07, 0.5, 0.19];
       block(m, 0, 0, 0, 0.62, 1.3, 0.27, 0, "petrol", "plain", W);
       m.v.forEach((q) => {
-        if (q.n[1] > 0.5) q.c = red;
+        if (q.n[1] > 0.5) q.c = green;
       });
-      for (const u of [-0.42, -0.05]) block(m, u, 1.3, 0, 0.05, 0.22, 0.07, 0, "plain", "plain", red);
-      block(m, -0.235, 1.48, 0, 0.24, 0.08, 0.08, 0, "plain", "plain", red);
+      for (const u of [-0.42, -0.05]) block(m, u, 1.3, 0, 0.05, 0.22, 0.07, 0, "plain", "plain", green);
+      block(m, -0.235, 1.48, 0, 0.24, 0.08, 0.08, 0, "plain", "plain", green);
       block(m, 0.4, 1.3, 0, 0.13, 0.26, 0.13, 0, "plain", "plain", plain);
     }),
     diesel: mk((m) => {

@@ -796,3 +796,23 @@ that is of no use can be thrown away; bends for drifting on the roof of אולם
 - **Campus:** seven bends on the roof of the Golan hall (6.76 m), about two seconds each; sliding through them is about 11% faster than steering. A race there takes about 75 s longer (time goal now 4:58).
 - **Powers:** pressed with nobody to use it on, a person's power is thrown away (`drop`); a computer driver keeps it. **Rivals of the story** hurry half as much when they are behind. Roni's slide: 8 s.
 - **Speed:** streaks of air that hang still in the world, from 90 km/h on.
+
+## 29. Version 4.8 (2026-12-24): two shopping centres as they are, and filling stations to drive through
+
+**Asked by the owner:** דוכן גן שמואל more like the real one; the אלונית of עין שמר, north-west of צומת כרכור; filling stations beside the road that one can drive through, with a petrol and a diesel lane between
+pumps that fill the tank to the top, only where that is convenient.
+
+- **Looks of shopping centres** (`world/centres.js`; `looks` in the place files says which stands where). `arcade` = Gan Shmuel: halls of grey metal, a covered walk with a bent cream roof on white ribs, a band
+  of crimson slats with oval signs, leaning salmon-red walls over a yellow beam. `cream` = Alon Ein Shemer: two storeys of cream plaster between grey pillars, arches, iron balconies, sails over the street.
+  Built after photographs on public pages (the cladding company of Gan Shmuel, Harish Hayom, flashnet); none is shipped.
+- **Finish** (`finish.path`, `finish.after`): the last 120 m run through the car park along the arcade; the race ends facing the דוכן (`SIGHT.duchan`). Where exactly the supermarket stands in the centre is not on
+  the map: its place at the western end is a guess.
+- **The Alonit** (`SIGHT.alonit`) stands north of the big car park, by road 6502. The fuel point of OpenStreetMap is in the wrong place (between the shops); the place comes from the outline of the old
+  building and from photographs, and the owner said so too.
+- **Stations** (`race/pumps.js` rules, `world/pumps.js` looks, `pumps` per track in the place files). The paving widens on one side by 18.4 m: a green strip, the petrol lane, the pumps, the diesel lane; then
+  the shop. Passing the pumps in the lane of one's own fuel fills the tank (`filled`), once a visit; the other lane is the wrong fuel, as with cans. Islands come to a point and are solid; behind the lanes is
+  a wall one does not see. Computer drivers go in the sooner the emptier they are (`pumpLane`), and never into the wrong lane. Measured, 48 passes each: Harish ring 42 went in, Metzer 33, road 6 26;
+  going in costs 0 to 0.4 s.
+- **Where:** road 6 (Dor Alon, Magal), the ring of Harish (road 6353), צומת מצר (Delek). Not: Sonol on road 65 (on the side of those who come the other way), Sonol in Gan Shmuel and the Alonit in Karkur (off the road).
+- **Road 6** used to end in that station, where fuel is of no use. It goes on for 1.3 km and ends at a toll gate with cameras (`SIGHT.toll`). Maxim's time goal 2:52 → 3:14, the same average speed.
+- **Colours:** petrol is green everywhere (lane, boards, hoses, the cans on the road, the gauge), diesel yellow (owner: petrol is usually green, not red).

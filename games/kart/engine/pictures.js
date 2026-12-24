@@ -250,10 +250,10 @@ export function surfaceSheet(photos) {
       }
     };
   on("petrol", (w, h) => {
-    base("#b8221b", w, h, 300, 0.1);
+    base("#15903d", w, h, 300, 0.1);
     for (const [o, col] of [
       [3, "rgba(0,0,0,.45)"],
-      [0, "rgba(255,130,110,.5)"],
+      [0, "rgba(150,255,170,.5)"],
     ]) {
       g.strokeStyle = col;
       g.lineWidth = 9;
@@ -266,7 +266,7 @@ export function surfaceSheet(photos) {
       g.strokeRect(17, 17 + o, w - 34, h - 34);
     }
     wear(w, h, 60);
-    label(w, 92, 72, "#f4eee0", "#a81a14", "בנזין", 60);
+    label(w, 92, 72, "#f4eee0", "#0d6b2c", "בנזין", 60);
   });
   on("diesel", (w, h) => {
     base("#1d2124", w, h, 300, 0.12);

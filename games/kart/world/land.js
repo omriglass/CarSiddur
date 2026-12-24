@@ -9,6 +9,7 @@ import { barrierRow, closeRoads, townRailing } from "./closures.js";
 import { makeBoards } from "./boards.js";
 import { store, mallYard } from "./shops.js";
 import { SIGHT } from "./sights.js";
+import { buildPumps } from "./pumps.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
@@ -327,6 +328,7 @@ export function buildLand(R, T, photos, shared) {
       T.cuts.some((C) => C.avenue) ||
       !!M.over?.length ||
       /juice|fuel|mall/.test(M.yard || "") ||
+      M.pumps ||
       M.houses.some((q) => q[0] === "store"), // the second sheet of pictures is needed
     GOAL = T.open ? T.goal : 1e9, // a closed lap has no end
     streets = /[1-9]/.test(M.town || ""),
@@ -832,8 +834,8 @@ export function buildLand(R, T, photos, shared) {
           both = g0 > 0 && Math.min(g0, g1) < h + 0.55; // here the two halves are still one strip of asphalt
         if (!race && both && Math.min(g0, g1) < 0.4) continue;
         const k = e > 0 ? 1 : 0,
-          a = p.ex[k],
-          b = q.ex[k],
+          a = p.bay ? 0 : p.ex[k], // a filling station has its own paving
+          b = q.bay ? 0 : q.ex[k],
           far = v + 3;
         if (
           a + b < 0.05 &&
@@ -1594,6 +1596,7 @@ export function buildLand(R, T, photos, shared) {
       shade(m.dark, x, z, 30, 9, 4);
     }
 
+  buildPumps(ctx);
   for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
