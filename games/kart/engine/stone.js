@@ -20,7 +20,9 @@ function noise(n, r) {
   };
 }
 /** Stones in courses, no two alike: hewn with a point, so that each bulges out of its joints and has faces and edges of its own. */
-export function stonePicture() {
+let kept = null; // always the same one
+export const stonePicture = () => (kept ||= carve());
+function carve() {
   const r = rng(29);
   const H = new Float32Array(S * S);
   const tone = new Float32Array(S * S);

@@ -39,7 +39,7 @@ export function stick(m, a, b, r, col, seg = 5) {
 /** One person. pose: stand, cheer (both arms up), wave, thumb (hitch-hiking), sit, ring (arms on the neighbours' shoulders). */
 export function person(
   m,
-  { x = 0, z = 0, y = 0, yaw = 0, s = 1, shirt, legs, pose = "stand", hat, skin = 0, hair = 0 },
+  { x = 0, z = 0, y = 0, yaw = 0, s = 1, shirt, legs, long, pose = "stand", hat, skin = 0, hair = 0 },
 ) {
   return put(
     m,
@@ -54,10 +54,10 @@ export function person(
       for (const e of [-1, 1]) {
         if (sit) {
           stick(t, [e * 0.11, hip, 0], [e * 0.13, hip, 0.42], 0.085, trousers);
-          stick(t, [e * 0.13, hip, 0.42], [e * 0.13, 0.04, 0.46], 0.065, flesh);
+          stick(t, [e * 0.13, hip, 0.42], [e * 0.13, 0.04, 0.46], 0.065, long ? trousers : flesh);
         } else {
           stick(t, [e * 0.1, hip, 0], [e * 0.13, 0.42, 0], 0.085, trousers);
-          stick(t, [e * 0.13, 0.42, 0], [e * 0.13, 0, 0.02], 0.06, flesh);
+          stick(t, [e * 0.13, 0.42, 0], [e * 0.13, 0, 0.02], long ? 0.078 : 0.06, long ? trousers : flesh);
         }
       }
       t.box(0, hip - 0.05, 0, 0.19, 0.6, 0.12, shirt, 0.24, 0.13);

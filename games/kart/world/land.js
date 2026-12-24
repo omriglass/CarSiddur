@@ -25,6 +25,7 @@ import { HADAR } from "./hadarsights.js";
 import { HAIFA } from "./haifa.js";
 import { DOWNTOWN } from "./downtown.js";
 import { DAN, done as doneTowers } from "./towers.js";
+import { GIVATAYIM } from "./danstreets.js";
 import { stonePicture, STONE_TILE } from "../engine/stone.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
@@ -390,8 +391,8 @@ function paintMap(M, x0, x1, z0, z1, G) {
   return { width: S, height: H, data: new Uint8Array(im.data.buffer) }; // as plain bytes: a canvas would forget the colour where alpha is 0
 }
 
-/** shared = { tree, round, car }: pictures of the other world, used here too. */
-export function buildLand(R, T, photos, shared) {
+/** shared = { tree, round, car }: pictures of the other world, used here too. A generator: at every yield it can wait for the next picture on the screen (app/worlds.js). */
+export function* buildLand(R, T, photos, shared) {
   const D = T.def,
     M = D.land,
     P = T.pts,
@@ -515,6 +516,7 @@ export function buildLand(R, T, photos, shared) {
           if (u > bank[o]) bank[o] = u;
         }
     };
+  yield;
   {
     let k = 1;
     const gone = Math.min(GOAL + 6, lotAt);
@@ -535,7 +537,9 @@ export function buildLand(R, T, photos, shared) {
         raise(p.x + p.rx * e * 8, p.z + p.rz * e * 8, 6.4);
       }
   }
+  yield;
   for (const w of ways.slice(1)) {
+    yield;
     let k = 0;
     w.L.forEach((p, i) => {
       k += Math.max(-0.07, Math.min(0.07, (w.town[i] ? 0 : 1) - k));
@@ -544,11 +548,15 @@ export function buildLand(R, T, photos, shared) {
         for (let d = h; d < (w.inn[i] || 0) - h + 1; d += 4) raise(p.x + p.rx * d, p.z + p.rz * d, 4, k); // the strip lies as high as both
     });
   }
+  yield;
   for (const [x, z, , r] of M.rounds) raise(x, z, r + SH);
+  yield;
   for (const L of pads) {
+    yield;
     const c = [0, 1].map((i) => L.reduce((s, p) => s + p[i], 0) / L.length);
     raise(c[0], c[1], Math.max(...L.map((p) => hyp(p[0] - c[0], p[1] - c[1]))));
   }
+  yield;
   M.roads.forEach((w, n) => {
     if (w[0] < 0 || M.bits[n] & 16) return;
     const L = [];
@@ -575,6 +583,7 @@ export function buildLand(R, T, photos, shared) {
     return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[o + M.nx] * (1 - a) + H[o + M.nx + 1] * a) * b;
   };
   const spans = new Map();
+  yield;
   for (const w of ways)
     w.L.forEach((p, i) => {
       if (p.deck === undefined) return;
@@ -590,6 +599,7 @@ export function buildLand(R, T, photos, shared) {
         }
       }
     });
+  yield;
   for (const [o, q] of spans) bank[o] = Math.max(bank[o], q);
   /** How much higher the picture lies here than what is under a bridge: things below take it off again. */
   const lifted = (x, z) => {
@@ -600,6 +610,7 @@ export function buildLand(R, T, photos, shared) {
     return 0;
   };
   const paint = paintMap(M, x0, x1, z0, z1, G);
+  yield;
   R.setLand({ nx: M.nx, nz: M.nz, step: M.step, x0: M.x0, z0: M.z0, h: H }, paint, [x0, x1, z0, z1], {
     nx: bw,
     nz: bh,
@@ -635,6 +646,7 @@ export function buildLand(R, T, photos, shared) {
     own0 = new Map();
   const lane0 = chunks.length - 1; // a fork has chunks of its own; the other half of a road shares those of the road
   const apart = (C) => C.fork || (C.name && !C.avenue && !C.hall); // it runs far from the road
+  yield;
   for (const C of T.cuts)
     if (apart(C)) {
       own0.set(C, chunks.length);
@@ -677,7 +689,9 @@ export function buildLand(R, T, photos, shared) {
       return { p: b, d: Math.sqrt(d) };
     },
     home = (x, z) => piece(nearest(x, z).p);
+  yield;
   for (const p of coarse) {
+    yield;
     const k = Math.floor(p.x / BLOCK) * 65536 + Math.floor(p.z / BLOCK);
     if (blocks.has(k)) blocks.get(k).push(p);
     else blocks.set(k, [p]);
@@ -685,6 +699,7 @@ export function buildLand(R, T, photos, shared) {
   const piece = (p) => chunks[chunkOf(p.s)].m;
   // on which side of the race road does another road join at p?
   const joins = [];
+  yield;
   M.roads.forEach((w, n) => {
     for (const [b, i] of [
       [4, 1],
@@ -712,7 +727,9 @@ export function buildLand(R, T, photos, shared) {
       j = Math.floor((z - z0) / 2);
     return i >= 0 && j >= 0 && i < gw && j < gh && !busy[j * gw + i];
   };
+  yield;
   for (const C of T.cuts) if (apart(C)) for (const p of C.pts) mark(p.x, p.z, C.half + C.verge + 1.5);
+  yield;
   for (const w of ways) for (const p of w.L) mark(p.x, p.z, p.deck === undefined ? v + 0.5 : v + 8);
   const E = T.nth(N - 1),
     yard = M.yard && ((f, r, y = 0) => [E.x + E.tx * f + E.rx * r, y, E.z + E.tz * f + E.rz * r]);
@@ -722,14 +739,18 @@ export function buildLand(R, T, photos, shared) {
         const [x, , z] = yard(f, r);
         mark(x, z, 2);
       }
+  yield;
   // no trees on the car park at the end, nor where they would hide what is worth seeing
   for (const L of [M.lot, ...(M.bare || [])].filter(Boolean)) {
+    yield;
     const [xs, zs] = [0, 1].map((k) => L.map((q) => q[k]));
     for (let x = Math.min(...xs); x < Math.max(...xs); x += 2)
       for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) if (inside(x, z, [0, ...L.flat()])) mark(x, z, 1);
   }
+  yield;
   for (const L of pads) for (const [x, z] of L) mark(x, z, 3);
   const paved = new Set(); // squares of 2 m on which another road lies: no grass there
+  yield;
   for (const w of M.roads)
     walk(w, 1, 10, 2, (x, z) => {
       mark(x, z, Math.abs(w[0]) + 1);
@@ -738,19 +759,24 @@ export function buildLand(R, T, photos, shared) {
           for (let b = -Math.abs(w[0]); b <= Math.abs(w[0]) + 1; b += 2)
             paved.add(Math.floor((x + a) / 2) * 1e5 + Math.floor((z + b) / 2));
     });
+  yield;
   for (const [x, z, , r] of M.rounds) mark(x, z, r + 1);
   const polys = M.houses.map((a) => {
     const L = [];
     for (let i = 2; i + 1 < a.length; i += 2) L.push([a[i] / 10, a[i + 1] / 10]);
     return L;
   });
+  yield;
   for (const L of polys) {
+    yield;
     const a = [0, 1].map((c) => Math.min(...L.map((p) => p[c]))),
       b = [0, 1].map((c) => Math.max(...L.map((p) => p[c])));
     for (let x = a[0] - 1; x <= b[0] + 1; x += 2) for (let z = a[1] - 1; z <= b[1] + 1; z += 2) mark(x, z, 1);
   }
+  yield;
   // room for the scenes of a race
   for (const q of T.sites) {
+    yield;
     if (q.kind === "field") mark(q.x, q.z, ROOM - 1);
     if (q.kind === "strip")
       for (let m = -STRIP.long / 2; m <= STRIP.long / 2; m += 4) {
@@ -818,7 +844,9 @@ export function buildLand(R, T, photos, shared) {
       for (const k of a1 > a0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) mb.v.push(V[k]);
     };
   const lit = [];
+  yield;
   for (const [x, z] of M.lights) {
+    yield;
     const q = T.locate(x, z);
     if (hyp(q.p.x - x, q.p.z - z) < 26 && !lit.some((s) => Math.abs(s - q.s) < 30)) lit.push(q.s);
   }
@@ -832,6 +860,7 @@ export function buildLand(R, T, photos, shared) {
   const LANES = T.cuts.filter(apart).filter((C) => !C.avenue);
   const laneAt = new Set();
   const laneKey = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+  yield;
   for (const C of LANES) for (const q of C.pts) for (const a of [-8, 0, 8]) for (const b of [-8, 0, 8]) laneAt.add(laneKey(q.x + a, q.z + b)); // prettier-ignore
   const onLane = (x, z) => laneAt.has(laneKey(x, z)) && LANES.some((C) => C.pts.some((q) => hyp(q.x - x, q.z - z) < C.half + 2.4)); // prettier-ignore
   /** What kind of kerb there is beside point i of a way on side e: 0 none, 2 and 3 red and white (yellow at a bus stop), 4 grey. */
@@ -861,6 +890,7 @@ export function buildLand(R, T, photos, shared) {
     if (!kind || (!race && nearMouth(p))) return 0;
     return near(edge, 2.4) || onPad({ x: p.x + p.rx * e * edge, z: p.z + p.rz * e * edge }) ? 0 : kind;
   };
+  yield;
   for (const w of ways) w.kerbed = w.L.map((_, i) => [-1, 1].map((e) => kerbOf(w, i, e)));
   /** Does a road other than number own lie within more metres (at most 3) of this place? The pieces of road are kept by squares, so that only the near ones are measured. */
   function taken(X, Z, more = 2.4, own = -1) {
@@ -1037,9 +1067,15 @@ export function buildLand(R, T, photos, shared) {
       }
     }
   };
-  for (const w of ways) surface(w);
+  yield;
+  for (const w of ways) {
+    yield;
+    surface(w);
+  }
+  yield;
   // where one road becomes two, or two become one, there is one piece of asphalt over the seam
   for (const w of ways) {
+    yield;
     if (w.e > 0 || T.def.fast) continue;
     for (let i = 0; i < w.L.length - 1; i++) {
       const [a, b] = [w.inn[i], w.inn[i + 1]];
@@ -1050,6 +1086,7 @@ export function buildLand(R, T, photos, shared) {
       quad(piece(p).side, p, q, -a / 2 - wide(a), -a / 2 + ka, -b / 2 - wide(b), -b / 2 + kb, 0, 0, [-1, 0, 0], 0.03);
     }
   }
+  yield;
   for (const { L, kerbed } of ways)
     for (let i = 0; i < L.length - 1; i++)
       for (const e of [-1, 1]) {
@@ -1097,6 +1134,7 @@ export function buildLand(R, T, photos, shared) {
           [0.7, 0.66, 0.6],
         );
       }
+  yield;
   // in open country the strip between the two halves is paved in the colour of sand, with a post here and there and a bush where it is wide
   for (const w of ways)
     if (w.e < 0)
@@ -1148,10 +1186,14 @@ export function buildLand(R, T, photos, shared) {
       };
     for (let i = 0; i < tris.length; i += 3) cut(L[tris[i]], L[tris[i + 1]], L[tris[i + 2]]);
   };
+  yield;
   for (const L of pads) pave(L, 0.035);
+  yield;
   for (const L of M.asphalt || []) pave(L, 0.045); // where the lines of two roads would lie across each other
+  yield;
   // where a short cut leaves the road and comes back the narrow corner between the two is paved
   for (const C of T.cuts) {
+    yield;
     if (C.avenue) continue;
     const corner = C.pts.map((q) => {
       const p = P.reduce((a, o) => (hyp(o.x - q.x, o.z - q.z) < hyp(a.x - q.x, a.z - q.z) ? o : a));
@@ -1179,6 +1221,7 @@ export function buildLand(R, T, photos, shared) {
       if (inn[i] && inn[i + 1]) pave([S(p, 1 - h), S(q, 1 - h), S(q, h - 1 - inn[i + 1]), S(p, h - 1 - inn[i])], 0.04);
     }
   }
+  yield;
   // stripes for people on foot, and the line where one waits, on both sides of a junction with lights
   for (const s of lit)
     for (const e of [-1, 1]) {
@@ -1203,6 +1246,7 @@ export function buildLand(R, T, photos, shared) {
       else strip(-h + 0.6, -0.3, 3, 3.4);
     }
   const half = 4.2; // all side roads are drawn as if this wide and squeezed, so that one draw does for all
+  yield;
   M.roads.forEach((w, n) => {
     if (w[0] < 0 || M.bits[n] & 16) return;
     const bit = M.bits[n],
@@ -1260,6 +1304,7 @@ export function buildLand(R, T, photos, shared) {
         });
   // under a side road on uneven ground they are smaller too, or it would come up through its asphalt
   const under = new Set();
+  yield;
   M.roads.forEach((w, n) => {
     if (w[0] > 2.4 && !(M.bits[n] & 18)) walk(w, 1, 10, 6, (x, z, a, b) => { for (const u of [-w[0], 0, w[0]]) under.add(key(x - b * u, z + a * u)); }); // prettier-ignore
   });
@@ -1316,6 +1361,7 @@ export function buildLand(R, T, photos, shared) {
         ].map(([X, Z]) => ({ p: [X, y - lifted(X, Z), Z], n: UP, c: W }));
       for (const i of [0, 2, 1, 0, 3, 2]) mb.v.push(V[i]);
     };
+  yield;
   for (let x = base.x0; x < base.x1; x += 128) for (let z = base.z0; z < base.z1; z += 128) cellOf(x, z, 128);
 
   // ---------- houses ----------
@@ -1367,12 +1413,14 @@ export function buildLand(R, T, photos, shared) {
     sideOf,
     joins,
   };
+  yield;
   // the pictures of signs are few: the end of the race and the boards over the lanes come first
   for (const t of {
     juice: ["גן שמואל|מיצים", "מיץ|100%"],
     fuel: ["דור אלון|כביש 6", "אלונית|קפה ומאפה", "95: 7.42|סולר 7.98"],
   }[M.yard] || [])
     sign(t, t[0] === "ד" ? "g" : t[0] === "9" ? "b" : "y");
+  yield;
   for (const [, , ...texts] of M.signs || []) for (const t of texts) sign(t, "g");
   const placed =
     G &&
@@ -1389,7 +1437,7 @@ export function buildLand(R, T, photos, shared) {
   const shopNames = M.shops || [];
   const TINT = [W, [1, 0.97, 0.9], [0.97, 0.98, 1], [1, 0.94, 0.86], [0.95, 0.9, 0.84]],
     groundLow = (L) => Math.min(...L.map(([x, z]) => R.groundAt(x, z)));
-  M.houses.forEach((a, n) => {
+  const oneHouse = (a, n) => {
     if (a[0] === "place") return; // buildGiva draws it
     const L = polys[n],
       floors = a[1],
@@ -1733,7 +1781,14 @@ export function buildLand(R, T, photos, shared) {
           2.5,
         );
       }
-  });
+  };
+  yield;
+  for (const [n, a] of M.houses.entries()) {
+    yield;
+    yield;
+    oneHouse(a, n);
+  }
+  yield;
   for (const [k, x, z] of M.high)
     if (/tower/.test(k)) {
       const q = nearest(x, z),
@@ -1748,18 +1803,27 @@ export function buildLand(R, T, photos, shared) {
       shade(m.dark, x, z, 30, 9, 4);
     }
 
+  yield;
   buildPumps(ctx);
+  yield;
   buildLanes(ctx);
-  for (const k of M.marks || [])
+  yield;
+  for (const k of M.marks || []) {
+    yield;
     if (k.kind !== "cars")
       (k.kind === "train"
         ? train
         : k.kind === "acoustic"
           ? acoustic
-          : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind] || DAN[k.kind])(
-        ctx,
-        k,
-      );
+          : LANDMARK[k.kind] ||
+            SIGHT[k.kind] ||
+            HADAR[k.kind] ||
+            HAIFA[k.kind] ||
+            DOWNTOWN[k.kind] ||
+            DAN[k.kind] ||
+            GIVATAYIM[k.kind])(ctx, k);
+  }
+  yield;
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -1771,8 +1835,10 @@ export function buildLand(R, T, photos, shared) {
       if (clear) grow(kind, x, z, tall * (0.85 + rnd(i, 83) * 0.35), 2);
       if (open(x, z) && !taken(x, z, 2.5)) grow(kind, x, z, tall * (0.85 + rnd(i, 83) * 0.35), 2);
     }
+  yield;
   // ponds and reservoirs: still water, level, a little below its banks
   for (const a of M.areas) {
+    yield;
     if (a[0] !== "water") continue;
     const L = [];
     for (let i = 1; i + 1 < a.length; i += 2) L.push([a[i], a[i + 1]]);
@@ -1819,7 +1885,9 @@ export function buildLand(R, T, photos, shared) {
         if (inside(X, Z, a)) f(X, Z, s);
       }
   };
+  yield;
   for (const a of M.areas) {
+    yield;
     if (a[0] === "forest")
       fill(a, 7.5, (x, z, s) => {
         const d = nearest(x, z).d;
@@ -1893,6 +1961,7 @@ export function buildLand(R, T, photos, shared) {
         }
     }
   }
+  yield;
   for (const w of M.streams)
     walk(w, 1, 1, 4, (x, z, a, b) => {
       for (const e of [-1, 1]) {
@@ -1901,7 +1970,9 @@ export function buildLand(R, T, photos, shared) {
         if (rnd(s, 3) < 0.07) plant("euca", x - b * e * 9, z + a * e * 9, 0.7 + rnd(s, 4) * 0.4, 3);
       }
     });
+  yield;
   for (const w of M.rows) walk(w, 0, 1, 8, (x, z) => plant("cypress", x, z, 0.8, 2));
+  yield;
   for (const w of M.roads)
     if (w[0] > 0 && w[0] < 3.5)
       walk(w, 1, 10, 17, (x, z, a, b) => {
@@ -1916,6 +1987,7 @@ export function buildLand(R, T, photos, shared) {
             3,
           );
       });
+  yield;
   for (const { L, town, inn, e } of ways)
     for (let i = 4; i < L.length; i += 3)
       for (const s of [-1, 1]) {
@@ -1936,7 +2008,9 @@ export function buildLand(R, T, photos, shared) {
           );
         }
       }
+  yield;
   for (let i = 0; i < 2600; i++) {
+    yield;
     const x = x0 + rnd(i, 11) * (x1 - x0),
       z = z0 + rnd(i, 12) * (z1 - z0),
       grove = rnd(Math.floor(x / 70) * 13 + Math.floor(z / 70), 4);
@@ -1952,13 +2026,8 @@ export function buildLand(R, T, photos, shared) {
       }
       return false;
     };
-  const water = [];
-  for (const w of M.streams)
-    walk(w, 1, 1, 2, (x, z) => {
-      const q = T.locate(x, z);
-      if (Math.abs(q.d) < 2 && hyp(q.p.x - x, q.p.z - z) < 4 && !water.some((o) => Math.abs(o.s - q.s) < 40))
-        water.push({ s: q.s, name: w[0] });
-    });
+  const water = T.waters;
+  yield;
   for (const way of ways)
     for (let i = 0; i < way.L.length - 1; i++)
       for (const e of [-1, 1]) {
@@ -2006,8 +2075,10 @@ export function buildLand(R, T, photos, shared) {
         } else if (i % 12 === 0 && !known(p.x, p.z))
           block(mb, ...at(p, d), 0.06, 0.95, 0.05, p.th, "plain", [0.94, 0.94, 0.92]);
       }
+  yield;
   // roundabouts: a kerb in black and white, a paved rim, a low green hill with olives, stones and lavender, and arrow boards
   for (const [x, z, r0] of M.rounds) {
+    yield;
     const m = home(x, z),
       n = Math.round((r0 * 5.2) / 2) * 2,
       p = (t, r, y) => [x + Math.cos(t) * r, y, z + Math.sin(t) * r],
@@ -2151,6 +2222,7 @@ export function buildLand(R, T, photos, shared) {
       });
     }
   }
+  yield;
   for (const w of ways)
     plantVerge(
       {
@@ -2165,8 +2237,10 @@ export function buildLand(R, T, photos, shared) {
         !onPad({ x, z }) &&
         !T.rings.some((g) => hyp(x - g.x, z - g.z) < g.r1 + 1),
     );
+  yield;
   closeRoads(ctx, level, shade);
   if (!hadar) for (const w of ways) townRailing({ ...ctx, P: w.L, way: w }, face);
+  yield;
   // straw in rolls, left on the fields that were painted as cut wheat
   for (const a of M.areas)
     if (a[0] === "farm") {
@@ -2193,8 +2267,10 @@ export function buildLand(R, T, photos, shared) {
           if (w.d < 110) shade(m.dark, X, Z, 0.9, 1.5, 1);
         }
     }
+  yield;
   // electricity poles with wires between them
   for (const w of M.poles) {
+    yield;
     let was = null;
     for (let i = 0; i + 1 < w.length; i += 2) {
       const x = w[i],
@@ -2289,16 +2365,22 @@ export function buildLand(R, T, photos, shared) {
       return { s: q.s, d: q.d, far: hyp(q.p.x - x, q.p.z - z) };
     },
     spots = [];
+  yield;
   for (const [x, z, name] of M.stops) {
+    yield;
     const q = where(x, z);
     if (q.far < 70 && name) spots.push({ ...q, name });
   }
+  yield;
   for (const name of new Set(spots.filter((q) => /^צומת/.test(q.name)).map((q) => q.name))) {
+    yield;
     const L = spots.filter((q) => q.name === name),
       s = L.reduce((a, q) => a + q.s, 0) / L.length;
     if (s - 110 > T.start + 60) board(s - 110, 1, v + 1.8, name, "g", 2.7);
   }
+  yield;
   for (const C of T.cuts) {
+    yield;
     if (C.avenue) {
       if (C.fork) {
         // before the roundabout, and where it begins
@@ -2363,9 +2445,13 @@ export function buildLand(R, T, photos, shared) {
       for (const u of [-0.8, 0.8]) block(mb, ...Q(u, 0, 0.1), 0.05, 1.5, 0.05, p.th, "tin");
     });
   }
+  yield;
   board(T.start + 24, 1, v + 2, `${D.name.split("–").pop().trim()}|${(T.run / 1000).toFixed(1)} ק״מ`, "g", 2.7);
+  yield;
   for (const w of water) if (w.name) board(w.s - 26, 1, v + 1.4, w.name, "b", 1.7, 1.6);
+  yield;
   for (const [x, z, name, kind] of M.labels) {
+    yield;
     const q = where(x, z);
     if (
       /[א-ת]/.test(name) &&
@@ -2375,8 +2461,10 @@ export function buildLand(R, T, photos, shared) {
     )
       board(Math.max(T.start + 40, q.s - 30), Math.sign(q.d) || 1, v + 2.2, name, "w", 2, 1.7);
   }
+  yield;
   // bus stops: a shelter with a bench, on the side where the map has it
   for (const [s, side, name] of M.bays) {
+    yield;
     const shelter = [-2.2, 2.2].map((a) =>
       at(T.at(s), side * (h + T.at(s).ex[side > 0 ? 1 : 0] + 2.4)).map(
         (v, k) => v + [T.at(s).tx, 0, T.at(s).tz][k] * a,
@@ -2447,6 +2535,7 @@ export function buildLand(R, T, photos, shared) {
     });
     shade(piece(p).dark, x, z, 4, 4.5, 1.6);
   }
+  yield;
   // traffic lights: one pole on the right before every junction that has them
   for (const s of lit)
     for (const e of [1, -1]) {
@@ -2686,12 +2775,18 @@ export function buildLand(R, T, photos, shared) {
     }
   }
 
+  yield;
   doneTowers(ctx);
-  if (hadar) hadarStreet(ctx);
-  else if (streets) cityStreet(ctx, parked);
+  yield;
+  if (hadar) yield* hadarStreet(ctx);
+  else if (streets) yield* cityStreet(ctx, parked);
+  yield;
   guardRails(ctx);
+  yield;
   bridges(ctx);
+  yield;
   decks(ctx);
+  yield;
   for (const [x, z, ...texts] of M.signs || [])
     gantry(
       ctx,
@@ -2699,14 +2794,17 @@ export function buildLand(R, T, photos, shared) {
       texts.map((t) => sign(t, "g")),
     );
   const yardKit = { ...ctx, board, sign, parked };
+  yield;
   for (const k of M.marks || []) if (k.kind === "cars") SIGHT.cars(yardKit, k);
   if (M.yard === "mall") mallYard(yardKit);
   if (M.yard === "school") schoolYard(yardKit);
   if (M.yard === "juice") juiceYard(yardKit);
   if (M.yard === "fuel") fuelYard(yardKit);
 
+  yield;
   // ---------- start and goal ----------
   for (const [s, k] of [[T.start, name], ...(T.open ? [[T.goal, over]] : [])]) {
+    yield;
     const p = T.at(s),
       c = Math.cos(p.th),
       n = Math.sin(p.th),
@@ -2900,7 +2998,9 @@ export function buildLand(R, T, photos, shared) {
         -Math.sin(a) * 0.6,
       ]);
     }
+  yield;
   for (const f of M.far) {
+    yield;
     const dx = f.at[0] - M.mid[0],
       dz = f.at[1] - M.mid[1],
       d = hyp(dx, dz),
@@ -2921,24 +3021,35 @@ export function buildLand(R, T, photos, shared) {
       }
   }
 
-  const own = G && R.texture(givaSheet(photos), true),
-    walls = R.texture(townSheet(photos, signs, urban, M.style), true),
-    names = R.texture(boards.paint(), true),
-    stone = hadar && { t: R.texture(stonePicture(), false, true), wide: STONE_TILE },
-    up = (m) => {
-      const b = R.upload(m);
-      m.v = null;
-      return b;
-    },
-    horizon = up(ring),
-    byName = {};
+  const own = G && R.texture(givaSheet(photos), true);
+  yield;
+  const sheet = townSheet(photos, signs, urban, M.style);
+  yield;
+  const walls = R.texture(sheet, true);
+  yield;
+  const names = R.texture(boards.paint(), true);
+  yield;
+  const bond = hadar && stonePicture();
+  yield;
+  const stone = bond && { t: R.texture(bond, false, true), wide: STONE_TILE };
+  yield;
+  const up = (m) => {
+    const b = R.upload(m);
+    m.v = null;
+    return b;
+  };
+  const horizon = up(ring);
+  const byName = {};
   let count = 0;
+  yield;
   for (const c of chunks) {
+    yield;
     for (const n of ["road", "built", "afar", "leaf", "side", "giva"])
       for (const q of c.m[n].v) c.r = Math.max(c.r, hyp(q.p[0] - c.x, q.p[2] - c.z));
     c.wide = c.r;
     for (const q of c.m.land.v) c.wide = Math.max(c.wide, hyp(q.p[0] - c.x, q.p[2] - c.z));
     for (const n of NAMES) {
+      yield;
       count += c.m[n].v.length;
       byName[n] = (byName[n] || 0) + c.m[n].v.length;
       c.m[n] = up(c.m[n]);
@@ -2948,7 +3059,9 @@ export function buildLand(R, T, photos, shared) {
     bx1 = -1e9,
     bz0 = 1e9,
     bz1 = -1e9;
+  yield;
   for (const p of P) {
+    yield;
     bx0 = Math.min(bx0, p.x);
     bx1 = Math.max(bx1, p.x);
     bz0 = Math.min(bz0, p.z);
@@ -2961,7 +3074,7 @@ export function buildLand(R, T, photos, shared) {
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
-  R.stone = stone || null;
+  R.stone = stone || null; // goes up when this world does
   const close = (c, more) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < CH / 2 + more;
   return {
     stand: (() => {
@@ -3057,22 +3170,6 @@ export function buildLand(R, T, photos, shared) {
       for (const c of chunks)
         if (seen(c, c.r) && close(c, 20))
           for (const n of ["built", "close", "solid", "fine", "giva"]) R.draw(c.m[n], flat);
-    },
-    free() {
-      for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);
-      R.free(horizon);
-      for (const o of movers) o.free();
-      R.gl.deleteTexture(walls);
-      R.gl.deleteTexture(names);
-      if (stone) R.gl.deleteTexture(stone.t);
-      R.stone = null;
-      if (own) R.gl.deleteTexture(own);
-      R.setLand(null);
-      R.day = [1, 1, 1];
-      R.wet = 0;
-      R.dark = null;
-      R.head = null;
-      R.lampCount = 0;
     },
   };
 }

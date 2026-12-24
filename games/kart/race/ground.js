@@ -14,19 +14,21 @@ const townOf = (T) => {
 };
 
 /** Open the country: no wall where nothing stands. p.lim (how far a car may go, [left, right]) stays close only in towns, on bridges and in the yard at the end. */
-export function openCountry(T) {
+export function* openCountry(T) {
   const inTown = townOf(T);
-  const bridges = bridgesOf(T);
+  const bridges = (T.waters = bridgesOf(T));
   for (const C of T.cuts)
     for (const p of C.pts) {
+      yield;
       p.lim = p.over ? [REACH, REACH] : p.wall;
       if (C.avenue && !p.town && !T.def.fast) p.lim = [REACH, REACH].map((m) => Math.min(m, awayFrom(T, C, p)));
     }
   for (const p of T.pts) {
+    yield;
     p.lim = p.wall;
     if (T.def.toy) continue; // a toy track has an edge all the way
     p.town = inTown(p.s);
-    p.bridge = bridges.some((s) => Math.abs(s - p.s) < 16);
+    p.bridge = bridges.some((o) => Math.abs(o.s - p.s) < 16);
     if (p.town || p.bridge) continue;
     if (T.open && (p.s < T.start - 2 || p.s > T.goal + 4)) continue;
     if (T.def.fast) {
@@ -39,6 +41,7 @@ export function openCountry(T) {
   }
   railDecks(T);
   for (const p of T.pts) p.wide = [...p.lim]; // the open country itself, before anything leads round a bend
+  yield;
   leadTurns(T);
 }
 
@@ -109,9 +112,12 @@ function awayFrom(T, C, p) {
   return Math.max(T.def.half + 3, far / 2 - 1);
 }
 
-/** Where a stream passes under the road: there the road has parapets. */
+/** Where a stream passes under the road: there the road has parapets. [{ s, name }] */
 export function bridgesOf(T) {
   const out = [];
+  // most of a stream is far away from the road: those points are not worth asking about
+  const some = T.pts.filter((_, i) => i % 8 === 0);
+  const far = 9 * T.ds;
   for (const w of T.def.land?.streams || [])
     for (let i = 1; i + 3 < w.length; i += 2) {
       const [x, z, u, v] = [w[i], w[i + 1], w[i + 2], w[i + 3]];
@@ -119,9 +125,10 @@ export function bridgesOf(T) {
       for (let k = 0; k < n; k++) {
         const X = x + ((u - x) * k) / n;
         const Z = z + ((v - z) * k) / n;
+        if (!some.some((p) => Math.abs(p.x - X) < far && Math.abs(p.z - Z) < far)) continue;
         const q = T.locate(X, Z);
-        if (Math.abs(q.d) < 2 && hyp(q.p.x - X, q.p.z - Z) < 4 && !out.some((s) => Math.abs(s - q.s) < 40))
-          out.push(q.s);
+        if (Math.abs(q.d) < 2 && hyp(q.p.x - X, q.p.z - Z) < 4 && !out.some((o) => Math.abs(o.s - q.s) < 40))
+          out.push({ s: q.s, name: w[0] });
       }
     }
   return out;
@@ -479,7 +486,7 @@ export function smoothSides(T) {
 }
 
 /** Everything solid that the map itself knows: closed side roads and the walls of houses near the road. Trees come from the picture (land.js). */
-export function fillSolids(T) {
+export function* fillSolids(T) {
   const L = T.def.land;
   if (!L) return;
   for (const b of T.closed) wallOf(T, b.line);
@@ -491,6 +498,7 @@ export function fillSolids(T) {
     for (let k = 0; k < 20; k++) T.solids.line(...at(k), ...at(k + 1));
   }
   for (const h of L.houses) {
+    yield;
     const x = h[2] / 10;
     const z = h[3] / 10;
     const q = T.locate(x, z);

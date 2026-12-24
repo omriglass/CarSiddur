@@ -148,8 +148,8 @@ function toyCamera(dt, c, K, back, sh) {
   soft("view", onGlass ? 1 : 0, 1.6);
   // the great jump: the camera swings round to the side while the car is in the air, and comes back behind it on the way down
   soft("film", c.air > 2 && c.s > T.leap.a && c.s < T.leap.b ? 1 : 0, c.air > 2 ? 5 : 3.2);
-  T.eye = T.high(c.s);
-  env.far = lerp(1500, 7000, soft("haze", clamp((T.eye - 45) / 60, 0, 1), 1.5));
+  T.eye.y = T.high(c.s);
+  env.far = lerp(1500, 7000, soft("haze", clamp((T.eye.y - 45) / 60, 0, 1), 1.5));
   const swing = K.film * -1.75; // from the side of the garden, so that one looks at the houses and the grass
   const far = back + K.view * 5 + K.film * 9;
   const shake = () => (Math.random() - 0.5) * sh;

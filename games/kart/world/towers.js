@@ -15,7 +15,7 @@ const PX = 256;
 /** The fronts. glass = the colour behind the mirror; paint draws what is not glass: x to the right in metres of 12, y upwards in floors of 4. */
 const FRONTS = {
   // blue curtain walls: thin bars, a darker band at every floor
-  glass: { glass: [0.08, 0.2, 0.36], paint(b) { for (let f = 0; f < 4; f++) b(0, f, 12, 0.22, "rgba(16,34,54,.75)"); for (let i = 0; i < 8; i++) b(i * 1.5, 0, 0.07, 4, "#18222c"); for (let f = 0; f < 4; f++) b(0, f + 0.22, 12, 0.03, "#8fa4b4"); } }, // prettier-ignore
+  glass: { glass: [0.05, 0.12, 0.21], paint(b) { for (let f = 0; f < 4; f++) b(0, f, 12, 0.22, "rgba(16,34,54,.75)"); for (let i = 0; i < 8; i++) b(i * 1.5, 0, 0.07, 4, "#18222c"); for (let f = 0; f < 4; f++) b(0, f + 0.22, 12, 0.03, "#8fa4b4"); } }, // prettier-ignore
   // nearly black, with fine silver lines
   dark: { glass: [0.025, 0.035, 0.05], paint(b) { for (let f = 0; f < 4; f++) b(0, f, 12, 0.05, "#5d6a74"); for (let i = 0; i < 8; i++) b(i * 1.5, 0, 0.05, 4, "#46525c"); for (let f = 0; f < 4; f++) for (let i = 0; i < 8; i++) if ((i * 7 + f * 5) % 6 === 0) b(i * 1.5 + 0.1, f + 0.08, 1.3, 0.3, "rgba(120,140,155,.5)"); } }, // prettier-ignore
   // homes: white slabs, balconies of glass, a wall now and then
@@ -24,12 +24,20 @@ const FRONTS = {
   grid: { glass: [0.05, 0.08, 0.11], paint(b) { b(0, 0, 12, 4, "#cfc2a8"); for (let f = 0; f < 4; f++) for (let i = 0; i < 6; i++) b(i * 2 + 0.42, f + 0.3, 1.16, 0.52, null); } }, // prettier-ignore
   // bands: a wall and a window all along, as offices were built in the eighties
   bands: { glass: [0.06, 0.09, 0.12], paint(b) { for (let f = 0; f < 4; f++) { b(0, f, 12, 0.5, "#c9c0ae"); b(0, f + 0.46, 12, 0.04, "#8d8676"); } for (let i = 0; i < 4; i++) b(i * 3, 0, 0.16, 4, "#b9b09e"); } }, // prettier-ignore
+  // the brown towers of the eighties in the exchange: stone, and small windows two by two
+  stone: { glass: [0.04, 0.05, 0.065], paint(b) { b(0, 0, 12, 4, "#b79f80"); for (let f = 0; f < 4; f++) { b(0, f + 0.94, 12, 0.06, "#94805f"); for (let i = 0; i < 6; i++) { b(i * 2 + 0.22, f + 0.24, 0.72, 0.58, null); b(i * 2 + 1.06, f + 0.24, 0.72, 0.58, null); } } } }, // prettier-ignore
+  // pink granite with square windows, as over the park
+  granite: { glass: [0.05, 0.06, 0.08], paint(b) { b(0, 0, 12, 4, "#b98f7c"); for (let f = 0; f < 4; f++) for (let i = 0; i < 5; i++) b(i * 2.4 + 0.62, f + 0.27, 1.16, 0.5, null); } }, // prettier-ignore
+  // white ribbons round a dark tower
+  rings: { glass: [0.05, 0.09, 0.14], paint(b) { for (let f = 0; f < 4; f++) { b(0, f, 12, 0.44, "#ecedea"); b(0, f + 0.42, 12, 0.03, "#a9adac"); } for (let i = 0; i < 6; i++) b(i * 2, 0, 0.05, 4, "#8d9294"); } }, // prettier-ignore
+  // green glass, thin silver lines
+  teal: { glass: [0.02, 0.17, 0.17], paint(b) { for (let f = 0; f < 4; f++) { b(0, f, 12, 0.05, "#7fa3a0"); b(0, f + 0.05, 12, 0.24, "rgba(10,60,58,.55)"); } for (let i = 0; i < 8; i++) b(i * 1.5, 0, 0.05, 4, "#5f8683"); } }, // prettier-ignore
   // Amot Atrium: panes in black and white, thrown about
   mosaic: { glass: [0.05, 0.08, 0.1], paint(b) { for (let f = 0; f < 4; f++) for (let i = 0; i < 12; i++) if ((i * 37 + f * 53 + ((i * f) % 5) * 11) % 7 < 3) b(i, f + 0.06, 0.94, 0.9, i % 3 ? "#dfe3e2" : "#8f9a9c"); for (let f = 0; f < 4; f++) b(0, f, 12, 0.05, "#2c3438"); } }, // prettier-ignore
   // white stripes from the ground to the roof, a dark window between two and two
   stripes: { glass: [0.05, 0.1, 0.15], paint(b) { b(0, 0, 12, 4, "#e4e5e2"); for (let i = 0; i < 6; i++) for (let f = 0; f < 4; f++) b(i * 2 + 0.55, f + 0.14, 0.95, 0.74, null); } }, // prettier-ignore
 };
-const KINDS = ["glass", "white", "grid", "white", "dark", "bands"];
+const KINDS = ["white", "grid", "stone", "white", "bands", "rings", "white", "granite", "glass"];
 
 /** Everything that is mirrored, by its front: made while the houses are, drawn as one thing each (see done). */
 const meshOf = (c, kind) => ((c.fronts ||= {})[kind] ||= new MB());

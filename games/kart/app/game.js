@@ -1,9 +1,8 @@
 // What the whole page shares: the track, the pictures and models, and G, the state of the game.
 import { createRenderer, loadPhotos, rgb } from "../engine/gl.js";
-import { TRACKS, buildTrack, roadOf } from "../race/track.js";
+import { TRACKS, buildTrack } from "../race/track.js";
 import { ROADS } from "../maps/index.js";
-import { buildLand } from "../world/land.js";
-import { buildToy } from "../world/toy.js";
+import { makeWorlds } from "./worlds.js";
 import { CARS, FEEL, DT } from "../race/sim.js";
 import { buildWorld, buildBits } from "../world/circuit.js";
 import { buildCarModel } from "../engine/carkit.js";
@@ -113,57 +112,54 @@ export const G = {
   t: 0,
   auto: Q.has("auto"),
 };
-/** Make a track the one that is driven. A real road is loaded and its world built, which takes a moment; one at a time is kept. */
-let loading = null;
+/** The worlds that are ready, and the one that is being built. Nothing is built while somebody drives. */
+export const WORLDS = makeWorlds({ R, photos, shared: world.tex, busy: () => G.mode === "race" || G.mode === "fly" });
+let wish = 0; // the last one asked for is the one that comes
 /** Which roads can be driven in the dark or in the rain by choice; the toy tracks have their own hour, and a roof. */
 export const canNight = (id) => id !== "mat1" && !TRACKS[id]?.toy;
-/** night = the same road in the dark: lamps and headlights are all there is; rain = it is wet, and the tyres hold less (race/sim.js). */
-export async function useTrack(id, night = false, rain = false) {
+/** Make a track the one that is driven; what was built before stands there at once. rush = somebody is waiting for it.
+ *  night = the same road in the dark: lamps and headlights are all there is; rain = it is wet, and the tyres hold less (race/sim.js). */
+export async function useTrack(id, night = false, rain = false, rush = false) {
   if (!LISTED.some((t) => t.id === id)) id = "mat1";
   night = !!night && canNight(id);
   rain = !!rain && canNight(id);
-  while (loading) await loading;
+  const mine = ++wish;
   if (id === trackId && night === dark && rain === wet) return;
-  let done;
-  loading = new Promise((r) => (done = r));
-  try {
-    let def = TRACKS[id] || roadOf((await import(`../maps/${id}.js`)).default);
-    if (night || rain) def = { ...def, night, rain };
-    await new Promise((r) => setTimeout(r, 30));
-    land?.free();
-    land = null;
-    Object.assign(T, { home: undefined }, buildTrack(def));
-    if (id === "mat1") world.stand();
-    else if (def.toy) land = buildToy(R, T, photos, world.tex);
-    else land = buildLand(R, T, photos, world.tex);
-    trackId = id;
-    dark = night;
-    wet = rain;
-    env.half = def.half;
-    env.lanes = def.lanes || 2;
-    // the mist takes the colour of the hour
-    Object.assign(
-      env,
-      def.night
-        ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) }
-        : def.rain
-          ? { fog: rgb(0x8b949c), fogSun: rgb(0x8b949c) }
-          : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
-    );
-    Object.assign(
-      env,
-      def.toy
-        ? { far: 1500, deep: 9000 }
-        : {
-            far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560,
-            deep: def.land?.style === "hadar" ? 2300 : 1100,
-          },
-    );
-    if (LIGHT) env.far *= def.toy ? 0.7 : def.land?.style === "hadar" ? 0.44 : 0.62; // what is not drawn is in the mist
-    G.onTrack?.(); // the little map measures itself again
-  } finally {
-    loading = null;
-    done();
+  const w = id === "mat1" ? null : await WORLDS.get(id, night, rain, rush);
+  if (mine !== wish || (!w && id !== "mat1")) return; // meanwhile another one was chosen
+  Object.assign(T, { home: undefined }, w ? w.track : buildTrack(TRACKS.mat1));
+  const def = T.def;
+  land = w?.land || null;
+  WORLDS.now = WORLDS.keyOf(id, night, rain);
+  if (w) w.desk.use();
+  else {
+    R.plain();
+    world.stand();
   }
+  trackId = id;
+  dark = night;
+  wet = rain;
+  env.half = def.half;
+  env.lanes = def.lanes || 2;
+  // the mist takes the colour of the hour
+  Object.assign(
+    env,
+    def.night
+      ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) }
+      : def.rain
+        ? { fog: rgb(0x8b949c), fogSun: rgb(0x8b949c) }
+        : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
+  );
+  Object.assign(
+    env,
+    def.toy
+      ? { far: 1500, deep: 9000 }
+      : {
+          far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560,
+          deep: def.land?.style === "hadar" ? 2300 : 1100,
+        },
+  );
+  if (LIGHT) env.far *= def.toy ? 0.7 : def.land?.style === "hadar" ? 0.44 : 0.62; // what is not drawn is in the mist
+  G.onTrack?.(); // the little map measures itself again
 }
 export const flagBy = (id) => FLAGS.find((f) => f.id === id);

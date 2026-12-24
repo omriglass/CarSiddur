@@ -411,15 +411,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
   };
   /** The ground of a real place: { nx, nz, step, x0, z0, h: heights in metres }, and the picture of the map with the box it covers. null = flat again.
    *  bank = { nx, nz, box: [x0, x1, z0, z1], h: metres, v: bytes }: what lies higher, like the road on its bank. */
-  let L = null;
-  R.setLand = (g, picture, box, bank) => {
-    if (L) {
-      gl.deleteTexture(L.h);
-      gl.deleteTexture(L.b);
-      gl.deleteTexture(L.p);
-      L = null;
-    }
-    if (!g) return;
+  const makeLand = (g, picture, box, bank) => {
     gl.activeTexture(gl.TEXTURE11);
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -466,7 +458,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     ])
       gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
-    L = {
+    return {
       g,
       b,
       bank,
@@ -476,6 +468,59 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
       box: [g.x0 - g.step / 2, g.z0 - g.step / 2, 1 / (g.nx * g.step), 1 / (g.nz * g.step)],
       map: [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)],
     };
+  };
+  let L = null; // the ground that is stood on now
+  const dropLand = (l) => l && [l.h, l.b, l.p].forEach((t) => gl.deleteTexture(t));
+  /** A second desk for building a world while another one is on the screen: the same renderer, but with a ground of its own, and it remembers what was made on it.
+   *  use() = this world is the one that is drawn from now on; clear() = all of it goes. What a world sets while it is drawn (the hour, the rain, the lamps) reaches the real one. */
+  R.bench = () => {
+    const B = Object.create(R);
+    let mine = null;
+    const made = new Set();
+    const pictures = new Set();
+    B.bytes = 0;
+    B.lift = null;
+    B.stone = null;
+    const pits = [];
+    for (const k of ["day", "wet", "dark", "head", "lampCount", "lights", "pits"])
+      Object.defineProperty(B, k, { get: () => R[k], set: (v) => (R[k] = v) });
+    B.setLand = (...a) => (mine = makeLand(...a));
+    B.groundAt = (x, z) => (B.lift ? B.lift(x, z) : mine ? baseAt(x, z, mine) + bankAt(x, z, mine) : 0);
+    const note = (m) => {
+      made.add(m);
+      B.bytes += m.count * BYTES;
+      return m;
+    };
+    B.upload = (mb) => note(R.upload(mb));
+    B.free = (m) => {
+      made.delete(m);
+      R.free(m);
+    };
+    B.texture = (picture, ...a) => {
+      const t = R.texture(picture, ...a);
+      pictures.add(t);
+      B.bytes += (picture.width || 256) * (picture.height || 256) * 5.3;
+      return t;
+    };
+    B.use = () => {
+      L = mine;
+      Object.assign(R, { stone: B.stone, lift: B.lift, pits, day: [1, 1, 1], wet: 0, dark: null, head: null, lampCount: 0 }); // prettier-ignore
+    };
+    B.clear = () => {
+      for (const m of made) R.free(m);
+      for (const t of pictures) gl.deleteTexture(t);
+      if (L === mine) L = null;
+      dropLand(mine);
+      mine = null;
+      made.clear();
+      pictures.clear();
+    };
+    return B;
+  };
+  /** No world at all: flat ground by day. */
+  R.plain = () => {
+    L = null;
+    Object.assign(R, { stone: null, lift: null, pits: [], day: [1, 1, 1], wet: 0, dark: null, head: null, lampCount: 0 }); // prettier-ignore
   };
   /** What is drawn from now on is stiff and stands at x, z: all of it is lifted by one even slope, that of the ground there. No place = everything follows the ground again. */
   R.stiff = (x, z) => {
@@ -490,9 +535,9 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     R.rigid = [x, z, (a + b + c + d) / 4, 1, (a - b) / 3, (c - d) / 3];
   };
   /** How high the ground is at a place, as the shader sees it. */
-  R.groundAt = (x, z) => (R.lift ? R.lift(x, z) : L ? baseAt(x, z) + bankAt(x, z) : 0);
+  R.groundAt = (x, z) => (R.lift ? R.lift(x, z) : L ? baseAt(x, z, L) + bankAt(x, z, L) : 0);
   R.lift = null; // on a toy track: the height of the road at a place, asked for everything that has a place of its own
-  const bankAt = (x, z) => {
+  const bankAt = (x, z, L) => {
     const { bank: k, bankBox: q } = L,
       u = (x - q[0]) * q[2] * k.nx - 0.5,
       v = (z - q[1]) * q[3] * k.nz - 0.5;
@@ -507,7 +552,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
       k.h
     );
   };
-  const baseAt = (x, z) => {
+  const baseAt = (x, z, L) => {
     const { g } = L,
       u = Math.max(0, Math.min(g.nx - 1.001, (x - g.x0) / g.step)),
       v = Math.max(0, Math.min(g.nz - 1.001, (z - g.z0) / g.step)),

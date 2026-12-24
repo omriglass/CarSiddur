@@ -35,7 +35,7 @@ const PAINT = {
   rug_blue: [0.32, 0.42, 0.6],
 };
 
-export function buildToy(R, T, photos, shared) {
+export function* buildToy(R, T, photos, shared) {
   const { toToy, fromToy } = T.def.frame;
   const first = T.def.id === "toy";
   const campus = T.def.scene === "campus"; // among the big buildings of the Giva instead of the houses of Nevo
@@ -117,6 +117,7 @@ export function buildToy(R, T, photos, shared) {
   })();
   const lushAt = (x, z) => groundTone(x, z).map((v, k) => v + ([0.31, 0.5, 0.18][k] - v) * green(x, z));
   const [gx0, gx1, gz0, gz1] = campus ? CAMPUS_BOX : [225, 345, -40, 112];
+  yield;
   for (let x = gx0; x < gx1; x += 8)
     for (let z = gz0; z < gz1; z += 8)
       lay(
@@ -132,6 +133,7 @@ export function buildToy(R, T, photos, shared) {
       );
   const LAWN = campus ? [] : NEVO.lawn;
   if (LAWN.length) lay(LAWN, 0.31, [0.3, 0.52, 0.18]);
+  yield;
   LAWN.forEach((p, i) => {
     const q = LAWN[(i + 1) % LAWN.length];
     write(p, "out");
@@ -160,6 +162,7 @@ export function buildToy(R, T, photos, shared) {
       0,
     );
   });
+  yield;
   for (const [, w, ...L] of campus ? [] : NEVO.walks)
     for (let i = 0; i + 3 < L.length; i += 2) {
       const F = frame([L[i], L[i + 1]], [L[i + 2], L[i + 3]]);
@@ -176,7 +179,9 @@ export function buildToy(R, T, photos, shared) {
           [0.79, 0.81, 0.83],
         );
     }
+  yield;
   for (const [i, [x, z]] of (campus ? [] : NEVO.rocks).entries()) {
+    yield;
     write([x, z], "out");
     for (const [r, y, s] of [
       [0.42, 0, 0.34],
@@ -485,8 +490,10 @@ export function buildToy(R, T, photos, shared) {
     } else B(-U, 0, -D, w, high || 0.5, d, "planks", [0.92, 0.8, 0.68], 0.8);
     K.tone = 1;
   }
-  HOUSES.forEach(house);
+  yield;
+  for (const h of HOUSES) house(h);
 
+  yield;
   // ---------- fences of the place, trees, grass ----------
   for (const [kind, high, ...L] of campus ? [] : NEVO.fences)
     for (let i = 0; i + 3 < L.length; i += 2) {
@@ -520,7 +527,9 @@ export function buildToy(R, T, photos, shared) {
     const V = [q(-foot, 0, u0, v1), q(1 - foot, 0, u1, v1), q(1 - foot, 1, u1, v0), q(-foot, 1, u0, v0)];
     for (const k of [0, 1, 2, 0, 2, 3]) mb.v.push(V[k]);
   };
+  yield;
   for (const tree of toyTrees(T)) {
+    yield;
     if (!tree) continue;
     const [x, z, kind, high] = tree;
     const [name, s] = PICTURE[kind];
@@ -588,8 +597,10 @@ export function buildToy(R, T, photos, shared) {
         ...h.extras.filter((e) => /deck|lean/.test(e.kind)).map((e) => e.rect),
       ].some((q) => x > q[0] - 0.1 && x < q[2] + 0.1 && y > q[1] - 0.1 && y < q[3] + 0.1);
     });
+  yield;
   // blades as high as a car: on the lawn everywhere, elsewhere in dry bunches
   for (let i = 0; i < 9000 && !first; i++) {
+    yield;
     // elsewhere: in bunches beside the way
     const s = T.pts[Math.floor(dice(i, 1) * T.N)];
     const e = dice(i, 2) < 0.5 ? -1 : 1;
@@ -604,7 +615,9 @@ export function buildToy(R, T, photos, shared) {
     const [X, Z] = toToy(p);
     upright(cellAt(X, Z).tuft, X, -0.2, Z, 1.6 + dice(i, 6) ** 2 * 3.6, [(kind + 0.02) / 4, 0.002, (kind + 0.98) / 4, 0.249], 0.9 + dice(i, 7) * 0.3); // prettier-ignore
   }
+  yield;
   for (let i = 0; i < 9000 && first; i++) {
+    yield;
     const lush = i < 5200;
     const p = lush ? [294 + dice(i, 1) * 15, 52 + dice(i, 2) * 22] : [262 + dice(i, 3) * 48, 24 + dice(i, 4) * 54];
     if (lush !== inLawn(p)) continue;
@@ -664,7 +677,9 @@ export function buildToy(R, T, photos, shared) {
     ...T.cuts.flatMap((C) => C.pts.slice(1).map((q, i) => [C.pts[i], q, C.half, i])),
   ];
   const h = T.def.half;
+  yield;
   for (const [p, q, h, i] of parts) {
+    yield;
     if (p.within) continue; // the short cut is still a part of the road there
     /** Where the road and the short cut meet there is no edge between them. */
     const open = (e) => p.ex[e > 0 ? 1 : 0] > 0;
@@ -905,9 +920,12 @@ export function buildToy(R, T, photos, shared) {
       raw(flat, [at(p, -h, 0.02), at(p, h, 0.02), at(q, h, 0.02), at(q, -h, 0.02)], UP, "concrete", [0.8, 0.82, 0.84]);
   }
   const pipes = buildPipes({ T, raw, at, meshAt: (p) => cellAt(p.x, p.z), dice });
+  yield;
   lamps.push(...pipes.lamps);
+  yield;
   // over the short cut stands a cardboard box without ends
   for (const C of T.cuts) {
+    yield;
     const m = (s) => {
       const q = T.on(s);
       return { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th) };
@@ -953,6 +971,7 @@ export function buildToy(R, T, photos, shared) {
       raw(mb, [at(a, -0.9, tall + 0.18), at(a, 0.9, tall + 0.18), at(b, 0.9, tall + 0.18), at(b, -0.9, tall + 0.18)], UP, "plain", [0.88, 0.78, 0.55]); // prettier-ignore
     }
   }
+  yield;
   // strips that push, the line, and the gate of two crayons
   for (const o of T.pads)
     for (let k = 0; k < 3; k++) {
@@ -969,8 +988,10 @@ export function buildToy(R, T, photos, shared) {
         [1.2, 1.2, 1.2],
       );
     }
+  yield;
   // the end of the ramp: whoever presses the button on this stripe leaps with a push
   for (let k = 0; k < 6; k++) {
+    yield;
     const [a, b] = [k, k + 1].map((u) => {
       const q = T.on(T.lip + ((T.edge - 0.6 - T.lip) * u) / 6);
       return { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th) };
@@ -982,6 +1003,7 @@ export function buildToy(R, T, photos, shared) {
     }
   }
   const S0 = { ...T.on(0), rx: -Math.cos(T.on(0).th), rz: Math.sin(T.on(0).th), s: 0 };
+  yield;
   {
     const n = 10;
     for (let a = 0; a < n; a++)
@@ -1087,8 +1109,10 @@ export function buildToy(R, T, photos, shared) {
     onRoof("cat", "13-15", 0, 3, -9.4, 60, 0.3);
     onRoof("cat", "12", 0, 6.6, 1.2, 10, 0.3);
   } else for (const [name, x, z, turn, room, k] of T.def.bits || []) drop(name, [x, z], 0, turn, room, k);
+  yield;
   // toys in the rooms, on the decks and in the grass
   for (let i = 0, n = 0; i < 900 && n < 130; i++) {
+    yield;
     const p = T.pts[Math.floor(dice(i, 31) * T.N)];
     const kind = T.kind(p.s);
     if (/[ovtpr]/.test(kind)) continue;
@@ -1102,6 +1126,7 @@ export function buildToy(R, T, photos, shared) {
   }
   // the swing hangs from the beam of the courtyard's frame, between the houses 10 and 12
   const swing = new MB();
+  yield;
   {
     const K2 = makeKit(([x, z]) => [-x * TOY, -z * TOY], TOY);
     K2.mb = swing;
@@ -1123,6 +1148,7 @@ export function buildToy(R, T, photos, shared) {
     const { m } = views.get(k);
     return { ...m, wire: m.giva };
   };
+  yield;
   {
     const ours = campus ? () => false : ([x, z]) => x > 238 && x < 325 && z > -40 && z < 108; // built above, better
     const planted = campus ? inCampusBox : ours; // its trees stand above
@@ -1285,6 +1311,7 @@ export function buildToy(R, T, photos, shared) {
     }
   }
   const hills = new MB();
+  yield;
   skyline(hills);
   const horizon = R.upload(hills);
   const swinging = R.upload(swing);
@@ -1292,6 +1319,7 @@ export function buildToy(R, T, photos, shared) {
   // ---------- upload ----------
   const tex = R.texture(givaSheet(photos), true);
   let count = 0;
+  yield;
   for (const c of cells.values())
     for (const n of NAMES) {
       count += c.m[n].v.length;
@@ -1299,6 +1327,7 @@ export function buildToy(R, T, photos, shared) {
       c.m[n].v = null;
       c.m[n] = b;
     }
+  yield;
   for (const c of views.values())
     for (const n of Object.keys(c.m)) {
       count += c.m[n].v.length;
@@ -1308,7 +1337,9 @@ export function buildToy(R, T, photos, shared) {
     }
   R.lift = T.lift;
   const box2 = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+  yield;
   for (const p of T.pts) {
+    yield;
     box2.x0 = Math.min(box2.x0, p.x);
     box2.x1 = Math.max(box2.x1, p.x);
     box2.z0 = Math.min(box2.z0, p.z);
@@ -1399,18 +1430,6 @@ export function buildToy(R, T, photos, shared) {
     shadows() {
       if (R.frugal) return;
       for (const c of cells.values()) if (seen(c, 460)) R.draw(c.m.out, { mat: MAT.cast, alpha: 0.42, both: true });
-    },
-    free() {
-      for (const c of cells.values()) for (const n of NAMES) R.free(c.m[n]);
-      for (const c of views.values()) for (const n of Object.keys(c.m)) R.free(c.m[n]);
-      R.free(horizon);
-      R.free(swinging);
-      R.gl.deleteTexture(tex);
-      R.lift = null;
-      R.pits = [];
-      R.day = [1, 1, 1];
-      R.head = null;
-      R.lampCount = 0;
     },
   };
 }

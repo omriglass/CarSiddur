@@ -20,7 +20,7 @@ import { EPILOGUE, WEEK } from "../story/data.js";
 import { face } from "../story/faces.js";
 import * as A from "../sound/audio.js";
 import { $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
-import { G, LISTED, R, env, flagBy, models } from "./game.js";
+import { G, LISTED, R, WORLDS, env, flagBy, models, useTrack } from "./game.js";
 import { CAREER, LEVEL_PAY, earn, gift, has, modsOf, prize, save } from "./career.js";
 import { SHOP, openGarage, pull } from "./garage.js";
 import { setMode, start } from "./rounds.js";
@@ -48,8 +48,11 @@ const onTable = (who) => {
   if (V.car?.id !== next.id || V.car?.flag !== next.flag) V.a = 0.9;
   V.car = next;
 };
+/** The road of the challenge that waits, and of the one after it: built before anybody asks. */
+export const waiting = () => LIST.slice(Math.max(0, open(CAREER.done) - 1)).slice(0, 2).map((q) => [q.track, !!q.night, !!q.rain]); // prettier-ignore
 export function openStory() {
   G.tale = null;
+  WORLDS.soon(waiting());
   talk.classList.remove("open");
   card.classList.remove("open");
   onTable(null);
@@ -122,6 +125,7 @@ function next() {
 // ---------- a challenge, and what it is about ----------
 export function challenge(id) {
   const q = LIST.find((o) => o.id === id);
+  useTrack(q.track, q.night, q.rain).catch(() => {}); // while they talk
   if (CAREER.seen[id]) return contract(q);
   speak(q.intro, () => {
     CAREER.seen[id] = 1;

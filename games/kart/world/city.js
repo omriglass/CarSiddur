@@ -25,7 +25,7 @@ const COLUMN = 5,
   BACK = 12.6,
   HIGH = 4.2;
 
-export function cityStreet(c, parked) {
+export function* cityStreet(c, parked) {
   const {
       T,
       M,
@@ -70,7 +70,9 @@ export function cityStreet(c, parked) {
       return !taken(x, z, more, S.road) && !onPad({ x, z });
     },
     done = (S, p, m) => S.race && p.s > GOAL - m;
+  yield;
   for (const S of sides) {
+    yield;
     // on which metres does a big house stand close behind the pavement? there the main street has its arcade
     const { L, e } = S,
       n = L.length,
@@ -198,7 +200,9 @@ export function cityStreet(c, parked) {
     else shade(m.dark, x, z, S * 0.16, S * 0.34, S * 0.14);
   };
   // ---- the outer sides: pavement, then shops, or a hedge and a lawn
+  yield;
   for (const S of sides) {
+    yield;
     const { L, e } = S;
     for (let i = 0; i < L.length - 1; i++) {
       const p = L[i],
@@ -234,7 +238,9 @@ export function cityStreet(c, parked) {
     }
   }
   // ---- the planted strip between the two halves, the same on both sides of its middle
+  yield;
   for (const w of ways) {
+    yield;
     if (w.e > 0) continue;
     const { L } = w;
     for (let i = 0; i < L.length - 1; i++) {
@@ -273,7 +279,9 @@ export function cityStreet(c, parked) {
     }
   }
   // zebra crossings: before and after every roundabout, where the pavements meet; the same on both halves
+  yield;
   for (const w of ways) {
+    yield;
     const { L } = w,
       race = w === ways[0],
       spots = [];
@@ -306,6 +314,7 @@ export function cityStreet(c, parked) {
   // ---- arcades: stone columns, a band with the names of the shops, lit windows behind, and a planted terrace on the roof
   T.arcade = sides.reduce((sum, S) => S.seg.reduce((s, [a, b]) => s + S.L[b].s - S.L[a].s, sum), 0);
   let shop = 0;
+  yield;
   for (const { L: P, e, seg } of sides)
     for (const [a, b] of seg)
       for (let i = a; i < b; i += 2) {

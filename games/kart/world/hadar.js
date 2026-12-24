@@ -5,6 +5,7 @@ import { person, put } from "./people.js";
 import { parkedCar } from "./parkedcar.js";
 import { oldFront, oldRoof } from "./downtown.js";
 import { highrise } from "./towers.js";
+import { cooler, furnish, poles, styleAt } from "./danstreets.js";
 import { ROOFS } from "../engine/roof.js";
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
@@ -13,7 +14,7 @@ const SHOP = 3.7;
 const TALL = 2.95; // a shop from the pavement to its awning
 const DARK = [0.13, 0.14, 0.15];
 const TINT = [[0.84, 0.82, 0.78], [0.8, 0.74, 0.65], [0.74, 0.72, 0.69], [0.79, 0.74, 0.65], [0.77, 0.67, 0.58], [0.71, 0.73, 0.74], [0.88, 0.86, 0.82]]; // prettier-ignore
-const PLASTER = [[1.02, 1.01, 0.98], [0.95, 0.93, 0.89], [0.9, 0.91, 0.92], [1, 0.96, 0.88], [0.86, 0.84, 0.8], [0.97, 0.9, 0.8]]; // prettier-ignore
+const PLASTER = [[1.02, 1.06, 1.2], [0.95, 0.99, 1.12], [0.88, 0.93, 1.07], [1, 0.99, 1.02], [0.84, 0.86, 0.95], [0.97, 0.93, 0.92]]; // prettier-ignore
 const AWNING = [[0.45, 0.07, 0.1], [0.1, 0.12, 0.14], [0.12, 0.3, 0.2], [0.78, 0.74, 0.66], [0.13, 0.22, 0.42], [0.72, 0.35, 0.1]]; // prettier-ignore
 /** Shops of the street: made up, but it could be any of them. */
 const NAMES = ["נעלי הדר", "הכול בעשר", "בורקס הרצל", "תיקון סלולר", "אופטיקה", "חמוצי הכרמל", "מאפיית הדר", "בגדי ילדים", "צורפות", "פאות ומגבעות", "כלי בית", "השעון המדויק", "פלאפל הנביאים", "חייט", "ספרים ישנים", "קפה טורקי", "סנדלרייה", "תבלינים", "עולם הכפתורים", "ג׳ינס 1+1", "מזוודות", "גלידת הרצל", "מתנות", "המכבסה", "דגים", "פיצוחים", "חשמל ותאורה", "שווארמה"]; // prettier-ignore
@@ -76,7 +77,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   if (D?.high || (dan && !D && floors >= 12)) return highrise(c, { L, cx, cz, floors, seed, m, area }, D);
   if (dan && !D && area > 750 && kind !== "school") {
     // offices and halls: as wide as a street, a few floors high
-    const front = ["bands", "grid", "glass", "stripes"][Math.floor(rnd(seed, 24) * 4)];
+    const front = ["bands", "grid", "white", "stripes", "bands"][Math.floor(rnd(seed, 24) * 5)];
     return highrise(c, { L, cx, cz, floors, seed, m, area }, { kind: front, high: (floors || 4 + Math.floor(rnd(seed, 25) * 3)) * 3.4, flat: true }); // prettier-ignore
   }
   const n =
@@ -152,7 +153,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
         if (!near) {
           wall(0, w.l, low - 0.3, first, stone ? "ashlar" : "blank", stone ? tint : blank);
           for (let y = first; y < top - 0.1; y += FLOOR * 3)
-            for (let b = 0; b < bays; b++) wall(b * wide, (b + 1) * wide, y, Math.min(top, y + FLOOR * 3), "tower");
+            for (let b = 0; b < bays; b++) wall(b * wide, (b + 1) * wide, y, Math.min(top, y + FLOOR * 3), "tower", dan ? tint : undefined);
           wall(0, w.l, top, top + 0.8, "blank", blank);
           continue;
         }
@@ -307,7 +308,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
 }
 
 /** Pavements and all that stands on them. */
-export function hadarStreet(c) {
+export function* hadarStreet(c) {
   const { R, T, P, h, at, taken, onPad, piece, rnd, shade, tree, KIND, polys, town, home } = c;
   const free = (p, d, more = 0.8) => {
     const [x, , z] = at(p, d);
@@ -337,6 +338,7 @@ export function hadarStreet(c) {
         if (L[i][1] > z !== L[j][1] > z && x < ((L[j][0] - L[i][0]) * (z - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) hit = !hit; // prettier-ignore
       return hit;
     });
+  const onLandmark = ([x, , z], r) => (c.M.marks || []).find((o) => o.at && o.kind !== "stalls" && o.kind !== "trees" && o.kind !== "memory" && hyp(o.at[0] - x, o.at[1] - z) < (o.clear || r)); // prettier-ignore
   const strip = (p, q, a0, a1, b0, b1, y, skin, col) => face(piece(p).flat, at(p, a0, y), at(q, b0, y), at(q, b1, y), at(p, a1, y), UP, skin, col); // prettier-ignore
   const wallAt = (p, e) => {
     // how far is it to the houses on this side?
@@ -352,6 +354,7 @@ export function hadarStreet(c) {
     const wall = P.map((p) => (town[Math.round(p.s / T.ds) % n] ? wallAt(p, e) : 0));
     const bay = (p) => c.M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 20.5);
     for (let i = 0; i < n; i++) {
+      yield;
       const [p, q] = [P[i], P[(i + 1) % n]];
       const kerb = [p, q].every((o) => free(o, e * (h + o.ex[k] + 2.2)));
       if (!kerb) continue;
@@ -365,8 +368,24 @@ export function hadarStreet(c) {
       };
       const [a, b] = [h + p.ex[k] + (bay(p) ? 3.6 : 0.5), h + q.ex[k] + (bay(q) ? 3.6 : 0.5)];
       const quiet = quietAt(c, p);
+      const st = styleAt(c, p); // a street with a face of its own (danstreets.js)
       const open = (c.M.open || []).some(([a, b, o]) => o === e && p.s >= a && p.s <= b); // where one is to see what stands there
-      const most = (d) => (quiet && !open ? Math.min(d, h + 4.1) : d);
+      const near = open || (st && onLandmark(at(p, e * (h + 5)), 11));
+      const most = (d) => {
+        if (!st) return quiet && !open ? Math.min(d, h + 4.1) : d;
+        if (near?.pave) return Math.min(d, h + near.pave);
+        return st.wall && !near ? Math.min(d, h + (st.wide || 9) + 0.1) : d;
+      };
+      const paint = (j) => (st.check ? st.pave[(Math.floor(i / 3) + j) % 2] : st.pave[(i >> 4) % 2]);
+      if (st && deep(i) > a) {
+        // two strips of slabs: along the kerb, and along the houses
+        const [w0, w1] = [most(deep(i)), most(deep(i + 1))];
+        const [m0, m1] = [Math.min(w0, h + 3.2), Math.min(w1, h + 3.2)];
+        strip(p, q, e * a, e * m0, e * b, e * m1, 0.18, "paving", paint(0));
+        if (w0 > m0 + 0.05) strip(p, q, e * m0, e * w0, e * m1, e * w1, 0.18, "paving", paint(1));
+        if (!onPad(p) && !bay(p) && Math.abs(p.ex[k]) < 0.3 && Math.abs(q.ex[k]) < 0.3) furnish(c, st, { i, p, e, k, d: wall[i], near, fits: (o, r) => free(p, e * (h + o), r) && (o < 4 || !inHouse(...[0, 2].map((j) => at(p, e * (h + o))[j]))) }); // prettier-ignore
+        continue;
+      }
       if (deep(i) > a) strip(p, q, e * a, e * most(deep(i)), e * b, e * most(deep(i + 1)), 0.18, "paving", (i >> 4) % 3 ? [0.86, 0.82, 0.76] : [0.78, 0.72, 0.66]); // prettier-ignore
       if (
         quiet &&
@@ -436,6 +455,7 @@ export function hadarStreet(c) {
     }
     // what stands before the shops: racks of clothes, boxes of fruit, and people
     for (let i = 6; i < n; i += 5) {
+      yield;
       const p = P[i];
       const d = wall[i];
       if (!d || d < h + 5.2 || onPad(p) || Math.abs(p.ex[k]) > 0.3) continue;
@@ -474,13 +494,15 @@ export function hadarStreet(c) {
       }
     }
   }
-  sideStreets(c, inHouse);
+  yield* poles(c, (p, d, r) => free(p, d, r) && !onLandmark(at(p, d), 9));
+  yield* sideStreets(c, inHouse);
   if (T.def.night) boars(c, 1186, 1);
   // the pavements of a short cut through real streets; where it goes down stairs these are its own
   for (const C of T.cuts) {
     if (!C.name || C.avenue) continue;
     const stairs = (u) => C.flights && u > C.ledge[0][0] - 4 && u < C.ledge.at(-1)[0] + 4;
     for (let i = 0; i + 1 < C.N; i++) {
+      yield;
       const [p, q] = [C.pts[i], C.pts[i + 1]];
       if (stairs(p.s - C.s0) || p.gate || q.gate) continue;
       for (const e of [-1, 1]) {
@@ -499,6 +521,7 @@ export function hadarStreet(c) {
   }
   // lamps over the middle of the road, on a wire from house to house
   for (let i = 10; i < n - 6; i += 17) {
+    yield;
     const p = P[i];
     if (Math.abs(p.k) > 0.03) continue;
     const [a, , b] = at(p, 0);
@@ -520,12 +543,15 @@ export function hadarStreet(c) {
 
 const PAINT = [[0.86, 0.86, 0.84], [0.12, 0.13, 0.15], [0.45, 0.47, 0.5], [0.62, 0.64, 0.66], [0.5, 0.06, 0.07], [0.1, 0.18, 0.36], [0.78, 0.76, 0.7], [0.2, 0.3, 0.28]]; // prettier-ignore
 /** The net of streets round the race: each has pavements from its kerb to the houses, a crossing where it meets the race, cars parked along it and trees. */
-function sideStreets(c, inHouse) {
+function* sideStreets(c, inHouse) {
   const { R, T, M, h, taken, onPad, rnd, shade, tree, KIND, home, nearest } = c;
   const REACH = R.frugal ? 55 : 125;
-  M.roads.forEach((w, n) => {
+  /** Its slabs: those of the race road it runs into. */
+  const slab = (j, p) => styleAt(c, nearest(p.x, p.z).p)?.pave[j] || (j ? [0.8, 0.77, 0.72] : [0.74, 0.7, 0.65]);
+  for (const [n, w] of M.roads.entries()) {
+    yield;
     const bit = M.bits[n];
-    if (w[0] < 2.5 || bit & (2 | 16) || n >= M.roads.length - T.cuts.length) return;
+    if (w[0] < 2.5 || bit & (2 | 16) || n >= M.roads.length - T.cuts.length) continue;
     // points every 3 m: place, direction, metres from its beginning
     const L = [];
     let s = 0;
@@ -537,7 +563,7 @@ function sideStreets(c, inHouse) {
       for (let j = i === 1 ? 0 : 1; j <= k; j++) L.push({ x: ax + ((bx - ax) * j) / k, z: az + ((bz - az) * j) / k, tx: (bx - ax) / l, tz: (bz - az) / l, s: s + (l * j) / k }); // prettier-ignore
       s += l;
     }
-    if (L.length < 2) return;
+    if (L.length < 2) continue;
     // at a bend both pieces share the direction in the middle
     for (let i = 1; i + 1 < L.length; i++) {
       const [x, z] = [L[i + 1].x - L[i - 1].x, L[i + 1].z - L[i - 1].z];
@@ -546,7 +572,7 @@ function sideStreets(c, inHouse) {
     }
     const total = s;
     const near = L.map((p) => nearest(p.x, p.z).d);
-    if (Math.min(...near) > REACH) return;
+    if (Math.min(...near) > REACH) continue;
     const Q = (p, d, y = 0) => [p.x - p.tz * d, y, p.z + p.tx * d];
     /** Metres to the next mouth of this street. */
     const mouth = (p) => Math.min(bit & 4 ? p.s : 99, bit & 8 ? total - p.s : 99);
@@ -560,6 +586,7 @@ function sideStreets(c, inHouse) {
       return !race(x, z, 0.6) && !taken(x, z, 0.5, n) && !onPad({ x, z });
     };
     for (const e of [-1, 1]) {
+      yield;
       const deep = L.map((p, i) => {
         if (near[i] > REACH) return 0;
         const a = half(p) + 0.35;
@@ -576,7 +603,7 @@ function sideStreets(c, inHouse) {
         const [a, b] = [half(p) + 0.05, half(q) + 0.05];
         const up = [0, 1, 0];
         const flat = (o0, o1, u0, u1, y, skin, col) => face(m.flat, Q(p, e * o0, y), Q(q, e * u0, y), Q(q, e * u1, y), Q(p, e * o1, y), up, skin, col); // prettier-ignore
-        flat(a + 0.28, deep[i], b + 0.28, deep[i + 1], 0.165, "paving", (i >> 4) % 2 ? [0.8, 0.77, 0.72] : [0.74, 0.7, 0.65]); // prettier-ignore
+        flat(a + 0.28, deep[i], b + 0.28, deep[i + 1], 0.165, "paving", slab((i >> 4) % 2, p)); // prettier-ignore
         const tone = mouth(p) < 14 && i % 2 ? [0.72, 0.12, 0.09] : mouth(p) < 14 ? [0.93, 0.92, 0.88] : i % 2 ? [0.72, 0.71, 0.68] : [0.66, 0.65, 0.62]; // prettier-ignore
         flat(a, a + 0.3, b, b + 0.3, 0.17, "plain", tone);
         face(m.flat, Q(p, e * a, -0.05), Q(q, e * b, -0.05), Q(q, e * b, 0.17), Q(p, e * a, 0.17), [p.tz * e, 0.2, -p.tx * e], "plain", tone); // prettier-ignore
@@ -620,7 +647,7 @@ function sideStreets(c, inHouse) {
         }
       });
     }
-  });
+  }
 }
 
 /** After ten at night they come down from the wadi and look into the bins: Moshe has it open already, and the other six wait. */

@@ -345,13 +345,13 @@ export function makeToy(T, cum) {
         near.get(k).push(p);
       }
   for (const p of all) p.y = T.high(p.s);
-  T.eye = 0;
+  T.eye = { y: 0 }; // how high the camera is: the same thing for every copy of this track
   T.lift = (x, z) => {
     let best = null;
     let d = 30 * 30;
     for (const p of near.get(key(x, z)) || []) {
       // where the spiral passes over itself: the storey on which the camera is
-      const q = (p.x - x) ** 2 + (p.z - z) ** 2 + (Math.abs(p.y - T.eye) > 14 ? 150 : 0);
+      const q = (p.x - x) ** 2 + (p.z - z) ** 2 + (Math.abs(p.y - T.eye.y) > 14 ? 150 : 0);
       if (q < d) [d, best] = [q, p];
     }
     return best ? T.high(best.s + (x - best.x) * best.tx + (z - best.z) * best.tz) : 0;

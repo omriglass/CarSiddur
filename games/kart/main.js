@@ -6,7 +6,7 @@ import { highY } from "./race/race.js";
 import { makeTv } from "./net/tv.js";
 import * as A from "./sound/audio.js";
 import { $, stage, Q, S, fmt } from "./app/page.js";
-import { CAM, F, T, land, R, G, useTrack, flagBy } from "./app/game.js";
+import { CAM, F, T, land, R, G, WORLDS, useTrack, flagBy } from "./app/game.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./app/services.js";
 import { setMode, start, podium, before, step } from "./app/rounds.js";
 import { say, react } from "./app/messages.js";
@@ -17,7 +17,7 @@ import "./app/tuning.js";
 import { frame } from "./app/loop.js";
 import { bench, benching } from "./app/bench.js";
 import "./app/garage.js";
-import "./app/story.js";
+import { waiting } from "./app/story.js";
 import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
 if (Q.has("tv"))
@@ -55,6 +55,7 @@ if (invited) {
   history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?"));
 }
 window.__kart = {
+  WORLDS,
   paint: draw,
   FILM,
   ROADSIDE,
@@ -79,6 +80,8 @@ if (benching) bench();
 else if (!G.tv) {
   menu(invited || Q.has("track") ? "lobby" : "home");
   pickTrack(Q.get("track") || G.track);
+  WORLDS.all();
+  WORLDS.soon(waiting());
 }
 if (Q.has("fly")) fly();
 if (Q.has("lab")) useTrack("mat1").then(() => LAB.start());

@@ -6,7 +6,7 @@ import { tidy } from "../net/mp.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, stage, clamp, lerp, store, fmt, ui } from "./page.js";
-import { F, T, trackId, dark, wet, G, canNight, useTrack, flagBy } from "./game.js";
+import { F, T, trackId, dark, wet, G, canNight, useTrack, flagBy, WORLDS } from "./game.js";
 import { FRIENDS, LEVEL_PAY, earn, modsOf, prize } from "./career.js";
 import { dressUp } from "../race/mods.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
@@ -69,8 +69,9 @@ export function start(solo = false, m = null, slot = 0) {
   const night = !!(m ? m.night : G.night) && canNight(want);
   const rain = !!(m ? m.rain : G.rain) && canNight(want);
   if ((want !== trackId || night !== dark || rain !== wet) && !LAB.on) {
-    return void Promise.resolve(window.splash?.on(ui.shortName?.(want)))
-      .then(() => useTrack(want, night, rain))
+    const ready = want === "mat1" || WORLDS.has(want, night, rain);
+    return void Promise.resolve(ready ? 0 : window.splash?.on(ui.shortName?.(want)))
+      .then(() => useTrack(want, night, rain, true))
       .catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true))
       .finally(() => window.splash?.off())
       .then(() => {

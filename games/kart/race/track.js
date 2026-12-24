@@ -134,6 +134,14 @@ function curve(P, open, step, half) {
 }
 /** The road as the race uses it: progress, width, edges, and its short cuts. */
 export function buildTrack(def, step = 2) {
+  const steps = trackSteps(def, step);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+/** The same, a piece at a time: at every yield it can wait (app/worlds.js). */
+export function* trackSteps(def, step = 2) {
   const P = def.pts,
     n = P.length,
     open = !!def.open,
@@ -182,6 +190,7 @@ export function buildTrack(def, step = 2) {
       goal: start + run,
       part: open ? run / 3 : len,
     };
+  yield;
   findPumps(T);
   // Short cuts: def.cuts = [{ half, verge, from, to, line }]. A car in one has a progress s beyond the end of the road (from s0 on) and a point index from i0 on, so
   // whatever is thrown, laid or aimed in there stays in there; T.flat turns such an s into the same amount of progress on the road itself.
@@ -259,6 +268,7 @@ export function buildTrack(def, step = 2) {
       C.hand = e;
       return C;
     }));
+  yield;
   {
     let i = N;
     for (const C of cuts) {
@@ -266,8 +276,11 @@ export function buildTrack(def, step = 2) {
       i += C.N;
     }
   }
+  yield;
   marry(T, def);
+  yield;
   crossOver(T);
+  yield;
   findHumps(T);
   const cutAt = (s) =>
       s > len + FAR / 2 ? cuts[Math.min(cuts.length - 1, Math.floor((s - len - FAR / 2) / FAR))] : null,
@@ -286,6 +299,7 @@ export function buildTrack(def, step = 2) {
       L = C.to - C.from;
     return C.from + (u < SAME ? u : u > M - SAME ? L - (M - u) : SAME + ((u - SAME) * (L - 2 * SAME)) / (M - 2 * SAME));
   };
+  yield;
   for (const C of cuts) {
     if (!C.mate || !C.pts.some((p) => p.soft)) continue;
     const base = C.base < 0 ? pts : cuts[C.base].pts;
@@ -494,25 +508,36 @@ export function buildTrack(def, step = 2) {
     return q;
   };
   T.rings = [];
+  yield;
   Object.assign(T, { high: null, names: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
   if (def.toy) makeToy(T, cum);
-  openCountry(T);
+  yield;
+  yield* openCountry(T);
   T.rings = findRings(T);
+  yield;
   speedProfile(T);
   T.bends = findBends(T);
+  yield;
   for (const C of cuts) if (C.name && !C.avenue) C.bends = findBends(C);
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
     const end = pts[N - 1];
     const beside = road(b.x, b.z);
-    if (beside.i < N && pts[beside.i]?.bay && T.pumps.some((k) => k.side * beside.d > 0 && Math.abs(along(T, k, beside.s)) < k.long + k.taper)) return false; // a station lies across it
+    if (
+      beside.i < N &&
+      pts[beside.i]?.bay &&
+      T.pumps.some((k) => k.side * beside.d > 0 && Math.abs(along(T, k, beside.s)) < k.long + k.taper)
+    )
+      return false; // a station lies across it
     // the yard at the end is all paved
     if (def.land?.yard && (Math.hypot(b.x - end.x, b.z - end.z) < 50 || (def.land.lot && within(def.land.lot, b.x, b.z)))) return false; // prettier-ignore
     const q = road(b.x, b.z);
     return !cuts.some((C) => C.base === -1 && C.mates[q.i] >= 0 && q.d < 0 && -q.d < C.off[q.i]);
   });
   T.solids = makeSolids();
-  fillSolids(T);
+  yield;
+  yield* fillSolids(T);
+  yield;
   // where the strip of a divided road begins at a roundabout stands something that stops a car: { line: [x, z, x, z] across it, end, base point }
   for (const C of cuts) {
     if (!C.avenue || C.fork) continue;
@@ -537,7 +562,9 @@ export function buildTrack(def, step = 2) {
         return { line, bow, end, s: a.s };
       });
   }
+  yield;
   smoothSides(T);
+  yield;
   wallPumps(T);
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
