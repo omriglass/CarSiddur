@@ -20,7 +20,7 @@ export const benching = B.on;
 export async function bench() {
   const lines = [];
   for (const id of TRACKS) {
-    await useTrack(id);
+    await useTrack(id, false, false, true);
     G.track = id;
     G.auto = true;
     S.q = 1;

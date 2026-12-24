@@ -147,7 +147,7 @@ ok("no wave and no aim goes across the strip");
 let other = 0;
 let forked = 0;
 let coming = 0;
-for (let seed = 1; seed <= 5; seed++) {
+for (let seed = 1; seed <= 10; seed++) {
   const R = newRace(T, { seed });
   const on = R.traffic.filter((v) => v.a > T.len);
   coming += on.length;
@@ -163,5 +163,5 @@ for (let seed = 1; seed <= 5; seed++) {
   assert.equal(R.done.length, 8, `everyone finishes (seed ${seed})`);
 }
 assert(other > 600 && forked > 600 && coming > 50);
-ok(`the computer drives there too; ${Math.round(coming / 5)} vehicles come towards it in a race`);
+ok(`the computer drives there too; ${Math.round(coming / 10)} vehicles come towards it in a race`);
 console.log("ok");

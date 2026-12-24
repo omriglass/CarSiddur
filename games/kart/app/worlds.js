@@ -7,7 +7,9 @@ import { buildToy } from "../world/toy.js";
 import { LIGHT, touch } from "./page.js";
 
 const MB = 1e6;
-const ROOM = LIGHT ? 150 * MB : touch ? 380 * MB : 1500 * MB; // of the memory of the graphics card
+const SMALL = (navigator.deviceMemory || 8) <= 4;
+const ROOM = LIGHT || SMALL ? 190 * MB : touch ? 360 * MB : 1500 * MB; // of the memory of the graphics card
+const NEXT = 130 * MB; // what one more needs, about
 const SLICE = 7; // milliseconds of work in one picture while somebody looks at something else …
 const RUSH = 45; // … and while somebody waits for it
 
@@ -29,7 +31,7 @@ export function makeWorlds({ R, photos, shared, busy }) {
   async function work() {
     const me = job;
     while (job === me) {
-      if (!me.rush && busy()) {
+      if (!me.asked && busy()) {
         await new Promise((ok) => setTimeout(ok, 400)); // nobody builds during a race
         continue;
       }
@@ -48,22 +50,25 @@ export function makeWorlds({ R, photos, shared, busy }) {
     return null;
   }
   const full = () => [...shelf.values()].reduce((s, w) => s + w.desk.bytes, 0);
-  function tidy(keep) {
+  /** Makes room: the ones that were not driven for the longest time go. */
+  function tidy(keep, more = 0) {
     const old = [...shelf].filter(([k, w]) => k !== keep && k !== api.now).sort((a, b) => a[1].used - b[1].used);
-    while (full() > ROOM && old.length) {
+    while (full() + more > ROOM && old.length) {
       const [k, w] = old.shift();
       w.desk.clear();
       shelf.delete(k);
     }
   }
-  function begin(id, night, rain, rush) {
+  function begin(id, night, rain, rush, asked) {
     const key = keyOf(id, night, rain);
     if (job?.key === key) {
       job.rush ||= rush;
+      job.asked ||= asked;
       return job.ready;
     }
+    tidy(key, NEXT);
     const desk = R.bench();
-    job = { key, desk, rush, steps: build(id, night, rain, desk) };
+    job = { key, desk, rush, asked, steps: build(id, night, rain, desk) };
     const me = job;
     me.ready = work().then(
       (w) => {
@@ -89,8 +94,8 @@ export function makeWorlds({ R, photos, shared, busy }) {
     while (queue.length) {
       const [id, ...o] = queue.shift();
       if (id === "mat1" || shelf.has(keyOf(id, ...o))) continue;
-      if (full() > ROOM * 0.62) return void (queue = []);
-      return void begin(id, ...o, false).catch(() => {});
+      if (full() + NEXT > ROOM) return void (queue = []);
+      return void begin(id, ...o, false, false).catch(() => {});
     }
   }
   const api = {
@@ -101,7 +106,7 @@ export function makeWorlds({ R, photos, shared, busy }) {
     /** The world of a road; rush = somebody is waiting. null = meanwhile another one was asked for. */
     async get(id, night, rain, rush) {
       const key = keyOf(id, night, rain);
-      const w = shelf.get(key) || (await begin(id, night, rain, rush));
+      const w = shelf.get(key) || (await begin(id, night, rain, rush, true));
       if (w) w.used = ++clock;
       return w;
     },
@@ -110,8 +115,9 @@ export function makeWorlds({ R, photos, shared, busy }) {
       queue = [...list, ...queue.filter((o) => !list.some((q) => keyOf(...q) === keyOf(...o)))];
       setTimeout(next, 600);
     },
-    /** All of them, when there is time and room. */
+    /** All of them, when there is time and room; not on a phone, which has better things to do with its battery. */
     all() {
+      if (touch || LIGHT) return;
       api.soon([...ROADS.map((t) => [t.id, false, false]), ...["toy", "night", "campus"].map((id) => [id, false, false])]); // prettier-ignore
     },
     stats: () => [...shelf].map(([k, w]) => [k, Math.round(w.desk.bytes / MB)]),
