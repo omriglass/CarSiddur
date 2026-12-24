@@ -161,7 +161,9 @@ function layCrates(R) {
     ? Array.from({ length: Math.round(T.run / every) }, (_, i) => T.start + 130 + i * every).filter(
         (s) => s < T.goal - 120,
       )
-    : [0.1, 0.34, 0.58, 0.83].map((f) => f * T.len);
+    : T.def.land
+      ? Array.from({ length: Math.round(T.len / (every * 1.2)) }, (_, i, n = Math.round(T.len / (every * 1.2))) => ((i + 0.4) / n) * T.len) // a ring of real streets
+      : [0.1, 0.34, 0.58, 0.83].map((f) => f * T.len);
   const across = T.def.half < 7 ? [-4, 0, 4] : [-5.4, -1.8, 1.8, 5.4];
   R.row = across.length;
   // on the other side of a divided street too: whoever goes there gives up nothing
@@ -185,7 +187,7 @@ function layCrates(R) {
 function layCans(R) {
   const { T } = R;
   const wide = T.def.half / 8;
-  const lots = T.open ? Math.round(T.run / 140) : 8;
+  const lots = T.open || T.def.land ? Math.round(T.run / 140) : 8;
   R.cans = [];
   for (let i = 0; i < lots; i++) {
     const s = T.start + ((i + 0.6) / lots) * T.run;

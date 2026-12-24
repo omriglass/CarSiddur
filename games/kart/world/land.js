@@ -19,6 +19,9 @@ import { givaSheet } from "./givasheet.js";
 import { placeFrame, within } from "../race/place.js";
 import { guardRails, gantry, bridges, decks, nearBridge } from "./highway.js";
 import { juiceYard, fuelYard } from "./yards.js";
+import { parkedCar } from "./parkedcar.js";
+import { HADAR } from "./hadarsights.js";
+import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
@@ -162,7 +165,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
   const FLAT = {
     meadow: [0.6, 0.57, 0.3],
     forest: [0.36, 0.36, 0.2],
-    city: [0.44, 0.49, 0.29],
+    city: M.style === "hadar" ? [0.5, 0.47, 0.42] : [0.44, 0.49, 0.29],
     orchard: [0.44, 0.42, 0.25],
     town: [0.5, 0.52, 0.32],
     campus: [0.43, 0.53, 0.26],
@@ -331,6 +334,7 @@ export function buildLand(R, T, photos, shared) {
       /juice|fuel|mall/.test(M.yard || "") ||
       M.pumps ||
       M.houses.some((q) => q[0] === "store"), // the second sheet of pictures is needed
+    hadar = M.style === "hadar", // streets that look like Haifa and not like a new town
     GOAL = T.open ? T.goal : 1e9, // a closed lap has no end
     streets = /[1-9]/.test(M.town || ""),
     town = P.map((p) => +(M.town?.[Math.min(M.town.length - 1, Math.round((p.s / T.len) * (M.town.length - 1)))] ?? 0)),
@@ -913,8 +917,8 @@ export function buildLand(R, T, photos, shared) {
         }
         const ea = Math.max(Math.min(h, g0 || h), end(p, a, g0)),
           eb = Math.max(Math.min(h, g1 || h), end(q, b, g1)),
-          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || ((B.lane || h) - h) * slimAt(i),
-          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || ((B.lane || h) - h) * slimAt(i + 1),
+          ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i),
+          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i + 1),
           col = p.dirt
             ? EARTH
             : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
@@ -1130,7 +1134,7 @@ export function buildLand(R, T, photos, shared) {
         return 1 + u * u * (3.2 / w[0]);
       },
       paint = (i) => [w[0] > 2.8 && !ring ? Math.min(1, Math.max(0, (end(i) - 5) / 4)) : 0, 1, bit & 1 ? 0 : 1],
-      bare = (i) => (ring ? 0.7 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
+      bare = (i) => (ring || hadar ? 0.72 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
       o = ring ? half : half + 1.1,
       y = ring ? 0.015 : 0.02;
     for (let i = 1; i < L.length; i++) {
@@ -1231,7 +1235,7 @@ export function buildLand(R, T, photos, shared) {
       signs.push([text, kind]);
       return "sign" + (signs.length - 1);
     };
-  const boards = makeBoards(T.cuts.some((C) => C.boards?.length));
+  const boards = makeBoards(hadar || T.cuts.some((C) => C.boards?.length));
   const lamps = []; // street lamps of a night road: { x, y, z, r, c }
   const ctx = {
     mark,
@@ -1394,13 +1398,14 @@ export function buildLand(R, T, photos, shared) {
       shade(m.dark, cx, cz, r * 1.6, r * 1.6, r);
       return;
     }
-    if (kind === "store") {
+    if (kind === "store" && !hadar) {
       const mine = shopNames.filter(
         ([x, z]) => inside(x, z, [0, ...L.flat()]) || L.some((p) => hyp(p[0] - x, p[1] - z) < 5),
       );
       return store(ctx, { L, E, tris, cx, cz, q, m, seed, area, near: q.d < 330 }, mine);
     }
     if (kind === "mall") return mallHouse(Object.assign(ctx, { sign }), { L, E, tris, cx, cz, q, m, seed, area });
+    if (hadar && /flats|home|public|school|store/.test(kind)) return hadarHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
     if (urban && (kind === "flats" || kind === "school"))
       return cityHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
     if (area < 9) return;
@@ -1650,7 +1655,7 @@ export function buildLand(R, T, photos, shared) {
 
   buildPumps(ctx);
   buildLanes(ctx);
-  for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
+  for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -2049,7 +2054,7 @@ export function buildLand(R, T, photos, shared) {
         !T.rings.some((g) => hyp(x - g.x, z - g.z) < g.r1 + 1),
     );
   closeRoads(ctx, level, shade);
-  for (const w of ways) townRailing({ ...ctx, P: w.L, way: w }, face);
+  if (!hadar) for (const w of ways) townRailing({ ...ctx, P: w.L, way: w }, face);
   // straw in rolls, left on the fields that were painted as cut wheat
   for (const a of M.areas)
     if (a[0] === "farm") {
@@ -2381,25 +2386,7 @@ export function buildLand(R, T, photos, shared) {
       [0.75, 0.73, 0.66],
     ],
     parked = (m, x, z, yaw, i) => {
-      level(m.built, x, z, (mb) => {
-        block(mb, x, 0.32, z, 0.86, 0.55, 2.05, yaw, "plain", COL[i % 6]);
-        block(mb, x, 0.87, z, 0.74, 0.5, 1.1, yaw, "plain", [0.07, 0.09, 0.1]);
-        block(mb, x, 1.37, z, 0.7, 0.05, 0.95, yaw, "plain", COL[i % 6]);
-        for (const a of [-1, 1])
-          for (const b of [-1.3, 1.3])
-            block(
-              mb,
-              x + Math.cos(yaw) * a * 0.74 + Math.sin(yaw) * b,
-              0,
-              z - Math.sin(yaw) * a * 0.74 + Math.cos(yaw) * b,
-              0.13,
-              0.62,
-              0.31,
-              yaw,
-              "plain",
-              [0.05, 0.05, 0.05],
-            );
-      });
+      level(m.solid, x, z, (mb) => parkedCar(mb, x, z, yaw, COL[i % COL.length], i));
       shade(m.dark, x, z, 2.6, 4.6, 1.6);
     };
   // ---------- a plant nursery where the race ends: the road goes down into its parking lot, a greenhouse stands behind it ----------
@@ -2580,7 +2567,8 @@ export function buildLand(R, T, photos, shared) {
     }
   }
 
-  if (streets) cityStreet(ctx, parked);
+  if (hadar) hadarStreet(ctx, parked);
+  else if (streets) cityStreet(ctx, parked);
   guardRails(ctx);
   bridges(ctx);
   decks(ctx);
@@ -2812,7 +2800,7 @@ export function buildLand(R, T, photos, shared) {
   }
 
   const own = G && R.texture(givaSheet(photos), true),
-    walls = R.texture(townSheet(photos, signs, urban), true),
+    walls = R.texture(townSheet(photos, signs, urban, M.style), true),
     names = R.texture(boards.paint(), true),
     up = (m) => {
       const b = R.upload(m);

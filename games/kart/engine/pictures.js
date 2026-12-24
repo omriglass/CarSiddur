@@ -1,4 +1,5 @@
 // Pictures painted in code: walls and roofs (over photographs of plaster and tiles), signs, cans and soft shadows.
+import { paintHadar } from "./hadarsheet.js";
 const rnd = (seed) => () => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
@@ -419,7 +420,7 @@ export const SHOPS = [
   ["אופניים", "#e0a21a", "#1c1c1c"],
 ];
 Object.assign(TOWN, CITY);
-export function townSheet(photos, signs, city = false) {
+export function townSheet(photos, signs, city = false, look = "") {
   const [c, g] = canvas(1024, city ? 2048 : 1024),
     r = rnd(41),
     on = (k, f) => {
@@ -844,5 +845,6 @@ export function townSheet(photos, signs, city = false) {
       g.fill();
     }
   });
+  if (look === "hadar") paintHadar({ on, g, r, base, grit, streak });
   return c;
 }

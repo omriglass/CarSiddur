@@ -834,3 +834,18 @@ the race; a higher top speed on road 6. While it was being built: the house of t
 - **Menu** (`app/menu.js`, `G.at`): `home` = title and three buttons, `lobby` = a race alone or with friends, `choose` = the car right before a challenge. Everything that can be set is in one sheet, `#prefs`.
 - **Road 6:** `fast` 1.75 → 2.2 (basic top speed 207 → 261 km/h). Maxim's time goal 3:14 → 2:37, his own speed × 0.97, and he is now called 300.
 - **Loading** is quicker: the nearest place of a road is looked for in squares (`nearest`) and in two steps (`anywhere`). גן שמואל 3.4 → 3.0 s on the same computer.
+
+## 31. Version 5.0 (2026-12-24): Herzl street in Haifa
+
+**Asked by the owner:** a level in Hadar HaCarmel, about Herzl street, after pictures.
+
+- **The ring** (`places/hadar.json`, a region of its own round 32.81, 34.998; build with `build.mjs hadar`): Herzl from הנביאים to בית התעשייה, back on יל״ג and החלוץ, 2.8 km, two laps. The real streets, slopes
+  and outlines of 1,736 houses. `close` = how far the houses stand from the asphalt (6.4 m; in Harish 12), `style: "hadar"` = what they look like, `dress` = a house of note: floors, wall, tint, name.
+- **Look** after about 35 free photographs on Wikimedia Commons (none shipped): `engine/hadarsheet.js` paints old stone, shutters, iron balconies, blinds and shops into the cells that a new town uses for its
+  walls; `world/hadar.js` builds the houses flat along the street (shops that go down with the pavement, awnings, balconies, boilers) and what stands on the pavement (cars, jacarandas, beds, racks of
+  clothes, people), and hangs the lamps on wires over the road. Names of shops are made up.
+- **Landmarks** (`world/hadarsights.js`): the orange arch of the Carmelit, בית הקרנות and its square, the first house of the Technion on the slope behind it, קולנוע אורה, the great synagogue, שוק תלפיות with
+  its stalls, city hall at the end of Bialik, בית התעשייה. Two are guesses: which house was the cinema (the place of the photographer is known, not the house), and that the arches of the synagogue look at
+  Herzl street (one source says it is the side of Rabbi Herzog street).
+- **For all tracks:** parked cars have a real shape (`world/parkedcar.js`); rings of real streets have as many crates and cans as the open roads (also the ring of Harish).
+- **Cost:** 311 thousand triangles a picture on average at effect level 1, the most of all tracks (Harish 247). Not measured on a phone.
