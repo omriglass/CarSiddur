@@ -70,9 +70,9 @@ export function findSites(T) {
     const q = T.locate(x, z);
     return hyp(q.p.x - x, q.p.z - z) > edge + r - 0.6;
   };
-  const wild = (s, side) => {
+  const wild = (s, side, lim = "lim") => {
     const p = T.at(s);
-    return !(p.lim[side > 0 ? 1 : 0] <= 40) && !T.rings.some((g) => s > g.a - 40 && s < g.b + 40);
+    return !(p[lim][side > 0 ? 1 : 0] <= 40) && !T.rings.some((g) => s > g.a - 40 && s < g.b + 40);
   };
   const first = T.start + 110;
   const last = T.open ? T.goal - 90 : T.len - 40;
@@ -80,7 +80,7 @@ export function findSites(T) {
     const s = b.to + 10;
     const side = b.turn > 0 ? -1 : 1; // the outside of the bend, where one looks when leaving it
     const q = spot("bend", s, side, T.def.half + 5);
-    if (s < first || s > last || Math.abs(b.turn) < 0.6 || !wild(s, side) || !free(q.x, q.z, 3)) continue;
+    if (s < first || s > last || Math.abs(b.turn) < 0.6 || !wild(s, side, "wide") || !free(q.x, q.z, 3)) continue;
     if (!alone(q.x, q.z, 5 - T.verge)) continue;
     q.th += side * 0.6;
     out.push({ ...q, from: b.from, to: b.to });

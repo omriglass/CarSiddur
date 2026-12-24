@@ -12,6 +12,8 @@ import {
   closures,
   makeSolids,
   fillSolids,
+  smoothSides,
+  wallOf,
 } from "./ground.js";
 import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
@@ -481,10 +483,21 @@ export function buildTrack(def, step = 2) {
         const a = T.on(D ? (end ? D.s0 + D.len - 26 : D.s0 + 26) : end ? C.to - 16 : C.from + 16, -def.half - 1.3);
         const p = C.pts.reduce((m, q) => (Math.hypot(q.x - a.x, q.z - a.z) < Math.hypot(m.x - a.x, m.z - a.z) ? q : m));
         const line = [a.x, a.z, p.x + p.rx * (C.half + 0.7), p.z + p.rz * (C.half + 0.7)];
-        T.solids.line(...line);
-        return { line, end, s: a.s };
+        // it comes to a point towards the roundabout, so that it parts the traffic and stops nobody
+        const g = C.rings[end];
+        const [mx, mz] = [(line[0] + line[2]) / 2, (line[1] + line[3]) / 2];
+        const far = Math.hypot(g.x - mx, g.z - mz);
+        const long = 2 * Math.max(1.5, Math.min(7, far - g.r - 3));
+        const tip = [mx + ((g.x - mx) / far) * long, mz + ((g.z - mz) / far) * long];
+        const bow = Array.from({ length: 11 }, (_, k) => {
+          const u = k / 10;
+          return [0, 1].map((c) => (1 - u) ** 2 * line[c] + 2 * u * (1 - u) * tip[c] + u * u * line[2 + c]);
+        });
+        wallOf(T, bow);
+        return { line, bow, end, s: a.s };
       });
   }
+  smoothSides(T);
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
   return T;

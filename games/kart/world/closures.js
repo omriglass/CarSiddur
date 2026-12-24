@@ -24,11 +24,18 @@ function frame(b, T) {
   return { at, normal: [out[0], 0, out[1]], arrow: go * toRight };
 }
 
-/** Red and white barriers of plastic, side by side. */
-function barriers(mb, F, half) {
-  const n = Math.max(1, Math.round((half * 2) / 1.5));
-  const w = (half * 2) / n / 2 - 0.03;
-  const back = F.normal.map((v) => -v);
+/** Red and white barriers of plastic, side by side along a line. at = the workshop's level(): each stands on its own piece of ground. */
+export function barrierRow(mesh, line, level) {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const n = Math.max(2, Math.round(cum.at(-1) / 1.55));
+  const spot = (s) => {
+    let i = 1;
+    while (i < line.length - 1 && cum[i] < s) i++;
+    const u = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+    return [0, 1].map((c) => line[i - 1][c] + (line[i][c] - line[i - 1][c]) * u);
+  };
   const profile = [
     [0.3, 0],
     [0.3, 0.16],
@@ -36,32 +43,20 @@ function barriers(mb, F, half) {
     [0.11, 0.98],
   ];
   for (let i = 0; i < n; i++) {
-    const u = (i - (n - 1) / 2) * ((half * 2) / n);
+    const [a, b] = [spot((cum.at(-1) * (i + 0.02)) / n), spot((cum.at(-1) * (i + 0.98)) / n)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const out = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
     const col = i % 2 ? WHITE : RED;
-    for (const [e, normal] of [
-      [1, F.normal],
-      [-1, back],
-    ])
-      for (let k = 0; k < 3; k++) {
-        const [t0, y0] = profile[k];
-        const [t1, y1] = profile[k + 1];
-        const face = [
-          F.at(u - w, y0, t0 * e),
-          F.at(u + w, y0, t0 * e),
-          F.at(u + w, y1, t1 * e),
-          F.at(u - w, y1, t1 * e),
-        ];
-        mb.quad(...face, col, null, [normal[0], k === 1 ? 0.5 : 0.08, normal[2]]);
-      }
-    mb.quad(
-      F.at(u - w, 0.98, -0.11),
-      F.at(u + w, 0.98, -0.11),
-      F.at(u + w, 0.98, 0.11),
-      F.at(u - w, 0.98, 0.11),
-      col,
-      null,
-      UP,
-    );
+    const at = (p, y, t) => [p[0] + out[0] * t, y, p[1] + out[1] * t];
+    level(mesh, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (mb) => {
+      for (const e of [1, -1])
+        for (let k = 0; k < 3; k++) {
+          const [t0, y0] = profile[k];
+          const [t1, y1] = profile[k + 1];
+          mb.quad(at(a, y0, t0 * e), at(b, y0, t0 * e), at(b, y1, t1 * e), at(a, y1, t1 * e), col, null, [out[0] * e, k === 1 ? 0.5 : 0.08, out[1] * e]); // prettier-ignore
+        }
+      mb.quad(at(a, 0.98, -0.11), at(b, 0.98, -0.11), at(b, 0.98, 0.11), at(a, 0.98, 0.11), col, null, UP);
+    });
   }
 }
 
@@ -123,8 +118,8 @@ export function closeRoads({ T, home }, level, shade) {
   for (const b of T.closed) {
     const F = frame(b, T);
     const m = home(b.x, b.z);
+    barrierRow(m.solid, b.line, level);
     level(m.solid, b.x, b.z, (mb) => {
-      barriers(mb, F, b.half);
       if (b.half > 1.6) arrowBoard(mb, F, Math.min(2.4, b.half - 0.5));
       for (const u of b.half > 2.6 ? [-b.half + 0.3, b.half - 0.3] : [b.half - 0.3]) noEntry(mb, F, u);
     });

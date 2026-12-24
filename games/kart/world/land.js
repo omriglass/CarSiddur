@@ -5,7 +5,7 @@
 import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { TREES, TOWN, townSheet } from "../engine/pictures.js";
 import { LANDMARK } from "./landmarks.js";
-import { closeRoads, townRailing } from "./closures.js";
+import { barrierRow, closeRoads, townRailing } from "./closures.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
@@ -986,6 +986,24 @@ export function buildLand(R, T, photos, shared) {
     for (let i = 0; i < tris.length; i += 3) cut(L[tris[i]], L[tris[i + 1]], L[tris[i + 2]]);
   };
   for (const L of pads) pave(L, 0.035);
+  // where a short cut leaves the road and comes back the narrow corner between the two is paved
+  for (const C of T.cuts) {
+    if (C.avenue) continue;
+    const corner = C.pts.map((q) => {
+      const p = P.reduce((a, o) => (hyp(o.x - q.x, o.z - q.z) < hyp(a.x - q.x, a.z - q.z) ? o : a));
+      const D = (q.x - p.x) * p.rx + (q.z - p.z) * p.rz;
+      const [e, gore] = [Math.sign(D), Math.abs(D) - h - C.half];
+      if (gore < -1 || gore > 7) return null;
+      const a = at(p, e * (h - 0.4));
+      const l = hyp(a[0] - q.x, a[2] - q.z);
+      const k = (C.half - 0.4) / l;
+      return { a: [a[0], a[2]], b: [q.x + (a[0] - q.x) * k, q.z + (a[2] - q.z) * k] };
+    });
+    for (let j = 0; j + 1 < corner.length; j++) {
+      const [u, w] = [corner[j], corner[j + 1]];
+      if (u && w && hyp(u.a[0] - w.a[0], u.a[1] - w.a[1]) < 8) pave([u.a, w.a, w.b, u.b], 0.03, -1);
+    }
+  }
   // stripes for people on foot, and the line where one waits, on both sides of a junction with lights
   for (const s of lit)
     for (const e of [-1, 1]) {
@@ -1985,30 +2003,15 @@ export function buildLand(R, T, photos, shared) {
       }
       if (C.rings[0]) board(T.at(C.s0 + 9), -1, C.half + 2.6, "נגד התנועה", "y", 2, 1.6);
       // the end of the strip between the two roadways: a low wall in red and white, and a board with arrows over it
-      C.noses.forEach(({ line: [ax, az, bx, bz], end, s }) => {
-        const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+      C.noses.forEach(({ line: [ax, az, bx, bz], bow, end, s }) => {
+        const [x, z] = [(bow[5][0] + (ax + bx) / 2) / 2, (bow[5][1] + (az + bz) / 2) / 2];
         const l = hyp(bx - ax, bz - az);
         const [tx, tz] = [(bx - ax) / l, (bz - az) / l];
         const g = C.rings[end];
         const away = (g.x - x) * tz - (g.z - z) * tx > 0 ? 1 : -1; // it looks towards the roundabout
         const n = [tz * away, 0, -tx * away];
+        barrierRow(piece({ s }).solid, bow, level);
         level(piece({ s }).built, x, z, (mb) => {
-          const parts = Math.max(2, Math.round(l / 1.1));
-          for (let i = 0; i < parts; i++) {
-            const u = -l / 2 + (l * (i + 0.5)) / parts;
-            block(
-              mb,
-              x + tx * u,
-              0,
-              z + tz * u,
-              l / parts / 2,
-              0.7,
-              0.22,
-              Math.atan2(-tz, tx),
-              "plain",
-              i % 2 ? [0.95, 0.94, 0.9] : [0.8, 0.12, 0.1],
-            );
-          }
           const w = Math.min(1.7, l / 2 - 0.2);
           for (const e of [-1, 1]) {
             const Q = (u, y) => [x + tx * u + n[0] * 0.05 * e, y, z + tz * u + n[2] * 0.05 * e];

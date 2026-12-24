@@ -42,6 +42,11 @@ vHigh = max(0.0, w.y - uGround); w.xz -= uLight.xz / uLight.y * vHigh; w.y = uGr
   foot += aOff.xz; // a house stands level: all of it is lifted by the ground under one point
 #endif
   float g = ground(foot); vUp = w.y; vW = vec3(w.x, w.y + g, w.z); vec3 to = vW - uCam; vDist = length(to); gl_Position = uProj * uView * vec4(w.x, w.y * uFlip + g, w.z, 1.0);
+#if M == 11
+  // the ground of a real place is made of large pieces and roads of small ones: where a hollow or a crest lies between, the ground must not come up through the asphalt, so it
+  // counts as if it lay a little further away than it does
+  { vec4 behind = uProj * uView * vec4(vec3(w.x, w.y + g, w.z) + to / max(vDist, 0.1) * min(1.6, vDist * 0.12), 1.0); gl_Position.z = behind.z / behind.w * gl_Position.w; }
+#endif
 #if M == 10
   gl_Position.z -= 0.05 * min(1.0, 14.0 / vDist); // over kerbs and pavements, which stand a little higher than the road
 #endif

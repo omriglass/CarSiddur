@@ -38,6 +38,32 @@ export function openCountry(T) {
     p.lim = [room, room];
   }
   railDecks(T);
+  for (const p of T.pts) p.wide = [...p.lim]; // the open country itself, before anything leads round a bend
+  leadTurns(T);
+}
+
+/** Where the road turns sharply there is a wall one does not see on the outside, and a wider one inside: whoever comes too fast slides round the bend instead of ending up in what
+ *  stands behind it. It closes in slowly, so that nobody runs into its beginning. */
+const LEADS = { sharp: 0.55, tight: 34, out: 4, in: 9, before: 34, after: 26, open: 40 };
+function leadTurns(T) {
+  const turns = [];
+  for (const p of T.pts) {
+    if (Math.abs(p.k) < 1 / LEADS.tight) continue;
+    const last = turns.at(-1);
+    if (last && p.s - last.to < 10 && Math.sign(p.k) === last.sign)
+      Object.assign(last, { to: p.s, turn: last.turn + Math.abs(p.k) * T.ds }); // prettier-ignore
+    else turns.push({ from: p.s, to: p.s, sign: Math.sign(p.k), turn: Math.abs(p.k) * T.ds });
+  }
+  for (const b of turns) {
+    if (b.turn < LEADS.sharp) continue;
+    const out = b.sign > 0 ? 1 : 0; // a bend to the left leads out to the right
+    for (const p of T.pts) {
+      const far = Math.max(b.from - LEADS.before - p.s, p.s - b.to - LEADS.after, 0);
+      if (far > LEADS.open) continue;
+      const wide = (far / LEADS.open) ** 2 * REACH;
+      p.lim = p.lim.map((v, k) => (v > 60 ? v : Math.min(v, T.def.half + p.ex[k] + (k === out ? LEADS.out : LEADS.in) + wide))); // prettier-ignore
+    }
+  }
 }
 
 /** On a bridge, and on the bank that leads up to it, the edge of the road is a rail: right of the race road, left of it or of its other half. */
@@ -222,6 +248,12 @@ export function makeSolids() {
         for (const dx of [-2.5, 0, 2.5]) for (const dz of [-2.5, 0, 2.5]) put(X + dx, Z + dz, o);
       }
     },
+    /** Everything within r metres of a place, for tests and plans. */
+    near(x, z, r) {
+      const out = new Set();
+      for (let a = -r; a <= r; a += CELL) for (let b = -r; b <= r; b += CELL) for (const o of cells.get(Math.floor((x + a) / CELL) * 65536 + Math.floor((z + b) / CELL)) || []) out.add(o); // prettier-ignore
+      return [...out];
+    },
     /** What touches a ball of radius r at x, z? hit(nx, nz, depth, soft): n points out of the thing. */
     touch(x, z, r, hit) {
       const list = cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
@@ -278,7 +310,54 @@ function forgotten(T, closed) {
 export function closures(T) {
   const out = mapped(T);
   const more = forgotten(T, out).map((o) => [o.x * 10, o.z * 10, o.th * 100, o.r]);
-  return [...out, ...mapped(T, more, true)];
+  const all = [...out, ...mapped(T, more, true)];
+  for (const b of all) b.line = barrierLine(T, b);
+  return all;
+}
+/** The line on which the barrier of a closed road stands: wider than its mouth, bent like the road (or the roundabout) it stands at, and with both ends turned away from it, so that
+ *  whoever touches it slides along and nobody meets the end of a fence. */
+function barrierLine(T, b) {
+  const FLARE = 4; // metres at each end that lead away from the road
+  const free = (p) => beside(T, p[0], p[1]) > 1;
+  const middle = [b.x, b.z];
+  let place; // u metres along the road from the middle of the barrier, o metres further away from the road
+  let wide = b.half + 3.4;
+  if (b.ring) {
+    const away = (o) => hyp(o.x - b.x, o.z - b.z) - o.r1;
+    const g = T.rings.reduce((m, o) => (away(o) < away(m) ? o : m));
+    const [R, a] = [hyp(b.x - g.x, b.z - g.z), Math.atan2(b.z - g.z, b.x - g.x)];
+    place = (u, o) => [g.x + Math.cos(a + u / R) * (R + o), g.z + Math.sin(a + u / R) * (R + o)];
+  } else {
+    let [L, i, d] = [null, 0, 1e9];
+    for (const list of [T.pts, ...T.cuts.map((C) => C.pts)])
+      list.forEach((p, k) => {
+        const m = hyp(p.x - b.x, p.z - b.z) - p.half;
+        if (m < d) [L, i, d] = [list, k, m];
+      });
+    const p = L[i];
+    const off = (b.x - p.x) * p.rx + (b.z - p.z) * p.rz;
+    const side = Math.sign(off);
+    const across = Math.abs(Math.cos(b.th) * p.tx - Math.sin(b.th) * p.tz);
+    wide = Math.min(16, b.half / Math.max(0.35, across) + 3.4);
+    place = (u, o) => {
+      const q = L[Math.max(0, Math.min(L.length - 1, i + Math.round(u / T.ds)))];
+      const far = Math.max(Math.abs(off), q.half + Math.min(8, q.ex[side > 0 ? 1 : 0]) + 1.7) + o;
+      return [q.x + q.rx * side * far, q.z + q.rz * side * far];
+    };
+  }
+  const arm = (e) => {
+    const out = [];
+    for (let u = 2; u <= wide + FLARE; u += 2) {
+      const p = place(e * u, Math.max(0, u - wide) * 0.75);
+      if (!free(p)) break;
+      out.push(p);
+    }
+    return out;
+  };
+  const line = [...arm(-1).reverse(), place(0, 0), ...arm(1)];
+  if (line.length < 3 || !free(place(0, 0))) return [b.ends.slice(0, 2), middle, b.ends.slice(2)];
+  [b.x, b.z] = place(0, 0);
+  return line;
 }
 function mapped(T, blocks = T.def.land?.blocks || [], exact = false) {
   const out = [];
@@ -347,11 +426,62 @@ function beside(T, x, z) {
   return far;
 }
 
+/** A wall along a line of points. */
+export function wallOf(T, line) {
+  for (let i = 1; i < line.length; i++) T.solids.line(...line[i - 1], ...line[i]);
+}
+
+/** In front of whatever stands close to the road (fences with gaps, corners of houses) runs a smooth wall that one does not see: nobody gets caught between two pieces of a fence. */
+export function smoothSides(T) {
+  if (T.def.toy) return;
+  const LOOK = 9; // so far beyond the asphalt something is close
+  const SLOPE = 0.3; // this fast the wall comes and goes, per metre
+  const n = T.pts.length;
+  const cone = Math.ceil(LOOK / SLOPE / T.ds);
+  for (const k of [0, 1]) {
+    const e = k ? 1 : -1;
+    const near = T.pts.map((p) => {
+      const from = p.half + p.ex[k];
+      if (p.lim[k] > 90) return 99;
+      let d = 99;
+      for (const o of T.solids.near(p.x + p.rx * e * from, p.z + p.rz * e * from, LOOK)) {
+        if (!o.l) continue;
+        for (let u = 0; u <= o.l; u += Math.min(1, Math.max(0.2, o.l / 2))) {
+          const [x, z] = [o.ax + o.dx * u - p.x, o.az + o.dz * u - p.z];
+          if (Math.abs(x * p.tx + z * p.tz) > T.ds) continue;
+          const side = (x * p.rx + z * p.rz) * e;
+          if (side > from - 0.5 && side < d) d = side;
+        }
+      }
+      return d < from + LOOK ? Math.max(from + 0.3, d - 1.4) : 99;
+    });
+    const lim = T.pts.map((p) => p.lim[k]);
+    for (let i = 0; i < n; i++) {
+      if (near[i] > 90) continue;
+      for (let j = -cone; j <= cone; j++) {
+        const q = T.open ? i + j : (i + j + n) % n;
+        if (q < 0 || q >= n || lim[q] > 90) continue;
+        lim[q] = Math.min(lim[q], Math.max(T.pts[q].half + T.pts[q].ex[k] + 0.3, near[i] + Math.abs(j) * T.ds * SLOPE));
+      }
+    }
+    // no steps: where the wall is close it is evened out
+    T.pts.forEach((p, i) => {
+      if (lim[i] > 20) return;
+      let [sum, m] = [0, 0];
+      for (let j = -4; j <= 4; j++) {
+        const v = lim[T.open ? Math.max(0, Math.min(n - 1, i + j)) : (i + j + n) % n];
+        if (v < 24) [sum, m] = [sum + v, m + 1];
+      }
+      p.lim = p.lim.map((v, q) => (q === k ? sum / m : v));
+    });
+  }
+}
+
 /** Everything solid that the map itself knows: closed side roads and the walls of houses near the road. Trees come from the picture (land.js). */
 export function fillSolids(T) {
   const L = T.def.land;
   if (!L) return;
-  for (const b of T.closed) T.solids.line(...b.ends);
+  for (const b of T.closed) wallOf(T, b.line);
   for (const r of L.rails || []) if (beside(T, r[0], r[1]) < REACH && beside(T, r[2], r[3]) > 0.9) T.solids.line(...r); // fences of a known place
   // the island of a roundabout that only a fork passes
   for (const [x, z, r0] of L.rounds || []) {

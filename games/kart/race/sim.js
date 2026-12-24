@@ -2,6 +2,7 @@
 // A car only depends on its own state, its input and the track, so another phone can own another car (docs/KART_DESIGN_2026-12.md D2).
 import { angDiff } from "./track.js";
 import { power } from "./mods.js";
+import { REACH } from "./ground.js";
 export const DT = 1 / 60;
 
 /** Every number that decides how driving feels. The tuning panel (?tune=1) edits a copy of this. */
@@ -262,8 +263,9 @@ function drive(c, input, K, F, dt) {
   }
 }
 
-/** Something solid with its face towards (nx, nz): slide along it, lose what went into it, never stick to it. */
-function crash(c, nx, nz, depth, F, ev) {
+/** Something solid with its face towards (nx, nz): slide along it, lose what went into it, never stick to it. way = which way the race goes here: whoever hits a wall head-on
+ *  is turned along it in that direction, with almost half of the speed: a wall leads on, it does not stop anybody. */
+function crash(c, nx, nz, depth, F, ev, way) {
   c.x += nx * depth;
   c.z += nz * depth;
   let vx = Math.sin(c.mv) * c.v;
@@ -272,12 +274,23 @@ function crash(c, nx, nz, depth, F, ev) {
   if (into <= 0) return;
   vx += (1 + F.bounce) * into * nx;
   vz += (1 + F.bounce) * into * nz;
+  if (into > 3 && way) {
+    const slide = vx * -nz + vz * nx;
+    const least = Math.min(LEAD.most, LEAD.keep * c.v);
+    if (Math.abs(slide) < least) {
+      const on = Math.sin(way.th) * -nz + Math.cos(way.th) * nx;
+      const side = Math.abs(slide) > 0.25 * c.v ? Math.sign(slide) : Math.sign(on) || 1;
+      vx += (side * least - slide) * -nz;
+      vz += (side * least - slide) * nx;
+    }
+  }
   const rub = 1 - 0.3 * Math.min(1, into / 18);
   c.v = Math.hypot(vx, vz) * rub;
   if (c.v > 0.05) c.mv = Math.atan2(vx, vz);
   // the nose comes round along the wall, the shorter way
   const wall = Math.atan2(nz, -nx);
-  const along = Math.abs(angDiff(wall, c.th)) < Math.PI / 2 ? wall : wall + Math.PI;
+  const goes = way && into > 3 ? c.mv : c.th;
+  const along = Math.abs(angDiff(wall, goes)) < Math.PI / 2 ? wall : wall + Math.PI;
   c.th += angDiff(along, c.th) * Math.min(0.5, 0.06 + into * 0.02);
   if (into > 5 && c.bump <= 0) {
     ev.push("bump");
@@ -286,6 +299,8 @@ function crash(c, nx, nz, depth, F, ev) {
     c.boost *= 0.4;
   } else if (into > 0.8 && c.v > 8) c.scrape = 0.12;
 }
+
+const LEAD = { keep: 0.45, most: 15 };
 
 /** What the place itself has standing there, and what this race has put there. */
 function touch(track, x, z, r, hit) {
@@ -301,7 +316,7 @@ function obstacles(c, q, track, F, dt, ev) {
   if (low || c.alt < 3)
     for (const u of [nose, -nose])
       touch(track, c.x + Math.sin(c.th) * u, c.z + Math.cos(c.th) * u, body, (nx, nz, depth, soft) => {
-        if (!soft) return crash(c, nx, nz, depth, F, ev);
+        if (!soft) return crash(c, nx, nz, depth, F, ev, q.p);
         if (!low || c.v < 6) return;
         c.v -= c.v * 1.6 * dt;
         if (c.bump <= 0) {
@@ -314,17 +329,17 @@ function obstacles(c, q, track, F, dt, ev) {
     const g = q.ring;
     const nx = (c.x - g.x) / q.dist;
     const nz = (c.z - g.z) / q.dist;
-    if (q.dist < g.r0 + body) crash(c, nx, nz, g.r0 + body - q.dist, F, ev);
-    else if (g.town && q.off !== undefined && q.dist > g.r1 + 2.2) crash(c, -nx, -nz, q.dist - g.r1 - 2.2, F, ev);
+    if (q.dist < g.r0 + body) crash(c, nx, nz, g.r0 + body - q.dist, F, ev, q.p);
+    else if (g.town && q.off !== undefined && q.dist > g.r1 + 2.2) crash(c, -nx, -nz, q.dist - g.r1 - 2.2, F, ev, q.p);
     if (q.off !== undefined) return;
   }
   const hand = q.d > 0 ? 1 : 0;
   const over = Math.abs(q.d) - q.p.lim[hand];
   if (over <= 0) return;
   const side = Math.sign(q.d);
-  if (q.p.lim[hand] > 16)
+  if (q.p.lim[hand] > REACH - 1)
     c.lost = 1; // open country: too far away, see goBack
-  else crash(c, -q.p.rx * side, -q.p.rz * side, over, F, ev);
+  else crash(c, -q.p.rx * side, -q.p.rz * side, over, F, ev, q.p);
 }
 
 /** Put a car back on the road where it left it: after straying too far, or when it is stuck somewhere. */
@@ -442,7 +457,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   else c.still += dt;
   // a computer driver that goes backwards, however slowly and whichever way it looks
   c.astray = lazy && move < 0 ? (c.astray || 0) + dt : 0;
-  if ((c.lost || c.stuck > 1.4 || c.still > 3 || (c.bot && c.astray > 2)) && !c.done) goBack(c, track, ev);
+  if ((c.lost || c.stuck > 0.9 || c.still > 1.8 || (c.bot && c.astray > 2)) && !c.done) goBack(c, track, ev);
   const facing = Math.abs(angDiff(c.mv, q.p.th)) > 2 && c.v > 5 && !q.ring;
   c.wrong = facing ? c.wrong + dt : 0;
   if (!c.done) countLaps(c, track, ev);
