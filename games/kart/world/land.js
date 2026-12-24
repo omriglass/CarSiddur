@@ -24,6 +24,7 @@ import { parkedCar } from "./parkedcar.js";
 import { HADAR } from "./hadarsights.js";
 import { HAIFA } from "./haifa.js";
 import { DOWNTOWN } from "./downtown.js";
+import { DAN, done as doneTowers } from "./towers.js";
 import { stonePicture, STONE_TILE } from "../engine/stone.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
@@ -1755,7 +1756,10 @@ export function buildLand(R, T, photos, shared) {
         ? train
         : k.kind === "acoustic"
           ? acoustic
-          : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind])(ctx, k);
+          : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind] || DAN[k.kind])(
+        ctx,
+        k,
+      );
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -2682,6 +2686,7 @@ export function buildLand(R, T, photos, shared) {
     }
   }
 
+  doneTowers(ctx);
   if (hadar) hadarStreet(ctx);
   else if (streets) cityStreet(ctx, parked);
   guardRails(ctx);
@@ -2881,8 +2886,8 @@ export function buildLand(R, T, photos, shared) {
     RAD = hadar ? 1650 : 980, // behind the gardens on the slope
     sky = M.sky,
     K = sky.length,
-    top = (i) => 4 + (sky[((i % K) + K) % K] / 1e4) * RAD * (hadar ? 1.35 : 2.6); // the Carmel is close: there it is as high as it is
-  if (hadar) carmel(ring, RAD, K, top, !!T.def.night);
+    top = (i) => 4 + (sky[((i % K) + K) % K] / 1e4) * RAD * (hadar && !M.look ? 1.35 : 2.6); // the Carmel is close: there it is as high as it is
+  if (hadar && !M.look) carmel(ring, RAD, K, top, !!T.def.night);
   else
     for (let i = 0; i < K; i++) {
       const a = (i / K) * 6.2832,

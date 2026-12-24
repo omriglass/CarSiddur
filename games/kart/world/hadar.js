@@ -4,6 +4,7 @@ import { block, face, level } from "./land.js";
 import { person, put } from "./people.js";
 import { parkedCar } from "./parkedcar.js";
 import { oldFront, oldRoof } from "./downtown.js";
+import { highrise } from "./towers.js";
 import { ROOFS } from "../engine/roof.js";
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
@@ -12,9 +13,11 @@ const SHOP = 3.7;
 const TALL = 2.95; // a shop from the pavement to its awning
 const DARK = [0.13, 0.14, 0.15];
 const TINT = [[0.84, 0.82, 0.78], [0.8, 0.74, 0.65], [0.74, 0.72, 0.69], [0.79, 0.74, 0.65], [0.77, 0.67, 0.58], [0.71, 0.73, 0.74], [0.88, 0.86, 0.82]]; // prettier-ignore
+const PLASTER = [[1.02, 1.01, 0.98], [0.95, 0.93, 0.89], [0.9, 0.91, 0.92], [1, 0.96, 0.88], [0.86, 0.84, 0.8], [0.97, 0.9, 0.8]]; // prettier-ignore
 const AWNING = [[0.45, 0.07, 0.1], [0.1, 0.12, 0.14], [0.12, 0.3, 0.2], [0.78, 0.74, 0.66], [0.13, 0.22, 0.42], [0.72, 0.35, 0.1]]; // prettier-ignore
 /** Shops of the street: made up, but it could be any of them. */
 const NAMES = ["נעלי הדר", "הכול בעשר", "בורקס הרצל", "תיקון סלולר", "אופטיקה", "חמוצי הכרמל", "מאפיית הדר", "בגדי ילדים", "צורפות", "פאות ומגבעות", "כלי בית", "השעון המדויק", "פלאפל הנביאים", "חייט", "ספרים ישנים", "קפה טורקי", "סנדלרייה", "תבלינים", "עולם הכפתורים", "ג׳ינס 1+1", "מזוודות", "גלידת הרצל", "מתנות", "המכבסה", "דגים", "פיצוחים", "חשמל ותאורה", "שווארמה"]; // prettier-ignore
+const NAMES_DAN = ["מאפיית בורוכוב", "הכול בעשר", "פלאפל הראשונים", "תיקון סלולר", "אופטיקה", "קפה הבורסה", "פיצה שניידרמן", "בגדי ילדים", "יהלומים", "מספרה", "כלי בית", "שעונים", "מכולת ברכה", "חייט", "ספרים ישנים", "בית מרקחת", "סנדלרייה", "גלידה בגינה", "סושי", "פרחים", "מזוודות", "קפה המעיין", "מתנות", "המכבסה", "ירקות", "פיצוחים", "מיצים", "שווארמה"]; // prettier-ignore
 const STYLE = [
   { bg: "#c8202c", fg: "#ffffff", weight: 900 },
   { bg: "#17191c", fg: "#f3d27a", weight: 900 },
@@ -41,6 +44,8 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   const D = c.M.dress?.find(({ at: [x, z] }) => c.inside(x, z, [0, ...L.flat()]));
   // old = [[polygon, floors, "ruin"?] …]: quarters of low stone houses with arched windows
   const old = !D && area < 600 && (c.M.old || []).find(([L2]) => c.inside(cx, cz, [0, ...L2.flat()]));
+  const dan = c.M.look === "dan"; // the houses of Givatayim: white and grey plaster, no stone
+  if (D?.high || (dan && !D && floors >= 12)) return highrise(c, { L, cx, cz, floors, seed, m, area }, D);
   const n =
     D?.floors ||
     (old && Math.min(old[1] - 1 + Math.floor(rnd(seed, 3) * 2), 4)) ||
@@ -48,8 +53,9 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
       kind === "home" ? 2 : 14,
       floors || (area < 130 ? 2 : 3) + Math.floor(rnd(seed, 3) * (area > 220 ? 3 : 2)),
     );
-  const tint = D?.tint || TINT[Math.floor(rnd(seed, 1) * TINT.length)];
-  const stone = D ? D.skin !== "blank" : rnd(seed, 2) < (old ? 0.72 : 0.45); // rough stone, or plaster
+  const tones = c.M.look === "dan" ? PLASTER : TINT;
+  const tint = D?.tint || tones[Math.floor(rnd(seed, 1) * tones.length)];
+  const stone = D ? D.skin !== "blank" : !dan && rnd(seed, 2) < (old ? 0.72 : 0.45); // rough stone, or plaster
   const zero = R.groundAt(cx, cz);
   const lie = (x, z) => R.groundAt(x, z) - zero;
   const low = Math.min(...L.map((p) => lie(...p)));
@@ -92,7 +98,8 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
     if (w.street) return r < 0.46 ? "loggia" : r < 0.66 ? "salon" : stone ? "stone" : "white";
     return r < 0.3 ? "white" : r < 0.62 ? (stone ? "stone" : "white") : r < 0.76 ? "salon" : stone ? "ashlar" : "blank";
   };
-  const blank = [0.98, 0.93, 0.83].map((v, i) => v * tint[i]);
+  const blank = (dan ? [0.98, 0.99, 1.03] : [0.98, 0.93, 0.83]).map((v, i) => v * tint[i]);
+  const stilts = dan && !D && kind === "flats" && rnd(seed, 23) < 0.62; // it stands on pillars, with cars and bicycles under it
 
   for (const [mb0, near] of close
     ? [
@@ -120,7 +127,15 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
           const [a0, a1] = [b * wide, (b + 1) * wide];
           const narrow = wide < 2.4;
           // the ground floor
-          if (quiet && beside && !narrow && !old) {
+          if (stilts && beside && w.faces && !w.shop && !narrow) {
+            // open between the pillars: a dark ceiling, a wall far back
+            wall(a0, a1, low - 0.3, first - 0.5, "plain", [0.3, 0.29, 0.27].map((v) => v * (0.75 + 0.2 * ((b * 7) % 3))));
+            wall(a0, a1, first - 0.5, first, "blank", blank);
+            for (const t of [a0 + 0.25, a1 - 0.25]) {
+              const [x, , z] = P(t, 0, 0.14);
+              block(mb, x, low - 0.3, z, 0.17, first - 0.4 - low, 0.17, 0, "blank", blank);
+            }
+          } else if (quiet && beside && !narrow && !old) {
             // somebody lives on the ground floor too
             wall(a0, a1, low - 0.3, first - FLOOR, stone ? "ashlar" : "blank", stone ? tint : blank);
             wall(a0, a1, first - FLOOR, first, stone ? "stone" : "white");
@@ -244,7 +259,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
       // the wall runs from the right of the reader to the left, or the other way round: the board finds out by itself which side it shows
       const right = (w.B[0] - w.A[0]) * w.n[2] - (w.B[1] - w.A[1]) * w.n[0] > 0;
       const [a, b] = right ? [mid - half, mid + half] : [mid + half, mid - half];
-      level(m.board, cx, cz, (mb) => boards.panel(mb, P(a, y0), P(b, y0), P(b, y0 + 0.95), P(a, y0 + 0.95), w.n, NAMES[k], STYLE[k % STYLE.length])); // prettier-ignore
+      level(m.board, cx, cz, (mb) => boards.panel(mb, P(a, y0), P(b, y0), P(b, y0 + 0.95), P(a, y0 + 0.95), w.n, (dan ? NAMES_DAN : NAMES)[k], STYLE[k % STYLE.length])); // prettier-ignore
     }
   }
   if (close) {

@@ -487,7 +487,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
 
   // who has pedals may stand still, and has a reverse gear: only when gas gives nothing for a good while is the car put back
   const pedals = input.gas !== undefined;
-  const lazy = !input.brake && !c.held && c.hit <= 0 && !c.done && c.t > 1 && !(pedals && (input.gas < 0.5 || c.back));
+  const lazy = !input.brake && (!c.held || c.bot) && c.hit <= 0 && !c.done && c.t > 1 && !(pedals && (input.gas < 0.5 || c.back));
   c.stuck = lazy && c.v < 3 ? (c.stuck || 0) + dt : 0;
   // a car that shakes in a corner is not slow, but it gets nowhere either
   if (!lazy || !(Math.hypot(c.x - c.nx, c.z - c.nz) < 5)) Object.assign(c, { nx: c.x, nz: c.z, still: 0 });

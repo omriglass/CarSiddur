@@ -260,7 +260,8 @@ void main(){
   #if M == 2 // clear coat: sharp sun, the evening sky in the bonnet and the windows
    c += SUNC * gloss * (1.6 * pow(nh, 420.0) + 0.12 * pow(nh, 28.0)) * step(0.001, s); vec3 rf = reflect(-v, n), e = env(rf); e *= e * 1.1; float fr = (0.10 + 0.16 * glass + 0.85 * pow(1.0 - nv, 4.0)) * gloss * mix(0.55, 1.0, ao); if (uDirt < 0.0) { fr = (0.62 + 0.3 * pow(1.0 - nv, 3.0)) * (1.0 - t.a); e /= 1.0 + 1.5 * dot(e, vec3(0.333)); e = e * vec3(0.42, 0.72, 1.12) + vec3(0.004, 0.015, 0.035); } // a wall of mirrors: only its bars do not shine
   
-   c = mix(c, e, min(fr, 0.85)); if (uGloss > 1.5) c = prism(n, v, e) * ao; // parts on a car of that paint
+   c = mix(c, e, min(fr, 0.85)); if (uGloss > 1.5) c = prism(n, v, e) * ao;
+   if (uDirt < -1.5) c += t.rgb * t.rgb * step(0.3, t.r - t.b) * 1.1; // by night: the windows behind which somebody is // parts on a car of that paint
   #else
    c += SUNC * 0.25 * gloss * pow(nh, 36.0);
   #endif

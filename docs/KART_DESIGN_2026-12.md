@@ -931,3 +931,15 @@ in line with Ben Gurion avenue on the real slope (`slope`, 40 × 80 m), with ter
   B (Y) fuel, half a second of View leaves the race; it shakes on hits. In the menus: stick or cross, A, B = back, LB / RB = another car. PlayStation controllers show their own signs.
 - **Choosing** (`app/bindings.js`, preferences: מקשים ושלט): a key that did something else swaps with it; kept on the computer (`kart.bind.keys`, `kart.bind.pad`).
 - The display shows which key a button is, and who has not found the gas is told. The camera did not change (backwards it keeps looking forward).
+
+## 36. Version 5.5 (2026-12-25): Givatayim, the quarter of the first ones and the diamond exchange
+
+**Asked by the owner:** a map round שכונת הראשונים that starts in דב פרידמן.
+
+- **The loop** (2.57 km, three laps, about 3:25, almost flat): Dov Fridman, HaRishonim, Schneiderman square, Borochov, Arvei Nahal, Ariel Sharon between the towers, under Jabotinsky along Begin, round the diamond exchange
+  (Tuval, HaYetsira, Abba Hillel past the Moshe Aviv tower), HaMaayan. One short piece is invented: 54 m where the real way dives under Jabotinsky. **Short cut:** through the Diamond Garden, 141 m instead of 182, with two humps.
+- **Region** `places/givatayim.json`, style `hadar` with `look: "dan"`: the same streets, pavements and parked cars, but houses of white and grey plaster, many on pillars, no stone, no Carmel; own names over the shops.
+- **Towers** (`world/towers.js`): every house of twelve floors or more has its outline and height from the map (or from `dress`), fronts of seven kinds; the glass is the mirror of 5.3, one picture of 12 m by four floors laid over
+  and over, so that forty towers are a few thousand triangles; by night windows are lit. By hand: Moshe Aviv (235 m, the rim lights up green), the Azrieli towers on the horizon, the house of Schneiderman, the glass bridge of the exchange.
+- About 420k triangles on average.
+- **Computer drivers** that lay against an island with the slide button down were never put back (all tracks): fixed in `stepCar`.
