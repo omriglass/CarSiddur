@@ -15,7 +15,7 @@ for (const [id, p] of Object.entries(PEOPLE)) {
   );
   assert.deepEqual(clean(p.mods), { e: p.mods.e, ...p.mods }, `the look of ${id} exists`);
 }
-assert.equal(LIST.length, 15);
+assert.equal(LIST.length, 18);
 for (const q of LIST) {
   assert(TRACKS[q.track] || existsSync(new URL(`../maps/${q.track}.js`, import.meta.url)), `${q.id} has a track`);
   for (const id of [...q.who, ...q.intro.map((l) => l[0])]) assert(PEOPLE[id], `${id} is somebody`);
@@ -37,6 +37,13 @@ assert.equal(WEEK.filter((d) => d[1] === "me").length, 1);
 assert.equal(open({}), 1);
 assert.equal(open({ noam: { stars: 1 }, dalia: { stars: 2 } }), 2);
 assert.equal(chaptersDone(Object.fromEntries(CHAPTERS[0].items.map((q) => [q.id, { stars: 1 }]))), 1);
+// a chapter that was added later closes nothing that had been won
+{
+  const all = Object.fromEntries(LIST.filter((q) => q.track !== "hadar").map((q) => [q.id, { stars: 1 }]));
+  assert.equal(chaptersDone(all), CHAPTERS.length);
+  assert.equal(LIST[open(all) - 1].id, "nabil");
+}
+assert.deepEqual(judge(LIST.find((q) => q.id === "nabil"), { ...tally(), place: 1, beaten: true, leaps: 3 }), [true, true, true]); // prettier-ignore
 // a hard knock counts once, not in every step of it
 const n = tally();
 count(
@@ -70,8 +77,8 @@ if (RACES) {
   const loaded = {};
   for (const [k, q] of LIST.entries()) {
     if (process.argv[4] && !process.argv[4].split(",").includes(q.id)) continue;
-    loaded[q.track] ||= buildTrack(TRACKS[q.track] || roadOf((await import(`../maps/${q.track}.js`)).default));
-    const T = loaded[q.track];
+    const road = async () => ({ ...roadOf((await import(`../maps/${q.track}.js`)).default), rain: q.rain });
+    const T = (loaded[q.track + !!q.rain] ||= buildTrack(TRACKS[q.track] || (await road())));
     // about what somebody has bought by then
     const up = Math.min(3, Math.floor((k + 1) / 4));
     let [stars, place, time, gap, bumps, drift, got] = [[0, 0, 0], 0, 0, 0, 0, 0, 0];

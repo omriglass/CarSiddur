@@ -54,7 +54,7 @@ export function setup(q, me, seed = 1, tries = 0) {
 }
 
 /** What is counted while driving. */
-export const tally = () => ({ bumps: 0, stars: 0, drift: 0, fuel: 0, last: -9 });
+export const tally = () => ({ bumps: 0, stars: 0, drift: 0, fuel: 0, leaps: 0, last: -9 });
 /** One step: the person's car, what happened (events of stepRace), the length of the step. */
 export function count(n, c, me, events, dt) {
   if (c.done) return n;
@@ -63,6 +63,7 @@ export function count(n, c, me, events, dt) {
     if (e.c !== me) continue;
     if (e.e === "star") n.stars++;
     if (e.e === "nitro") n.fuel++;
+    if (e.e === "hurdle") n.leaps++;
     const hard = e.e === "bump" || e.e === "hit" || (e.e === "knock" && e.f > 6);
     if (hard && c.t - n.last > 0.9) {
       n.bumps++;
@@ -90,6 +91,8 @@ export function met({ kind, n }, f) {
       return f.drift >= n;
     case "stars":
       return f.stars >= n;
+    case "leaps":
+      return f.leaps >= n;
     case "nofuel":
       return f.fuel === 0;
     default:
@@ -117,6 +120,7 @@ export function standing({ kind, n }, f, clock) {
   if (kind === "clean") return [`מכות ${f.bumps}/${n}`, f.bumps <= n];
   if (kind === "drift") return [`החלקות ${Math.floor(f.drift)}/${n} שנ׳`, f.drift >= n];
   if (kind === "stars") return [`כוכבים ${f.stars}/${n}`, f.stars >= n];
+  if (kind === "leaps") return [`קפיצות ${f.leaps}/${n}`, f.leaps >= n];
   if (kind === "nofuel") return [f.fuel ? "נשרף דלק" : "בלי דלק", !f.fuel];
   if (kind === "time") {
     const s = Math.ceil(left(n - clock));
@@ -125,13 +129,14 @@ export function standing({ kind, n }, f, clock) {
   return null;
 }
 
-/** Which challenges may be driven: everything won, and the one after it. */
+/** Which challenges may be driven: everything won, and the first that is not. */
 export function open(done) {
   const k = LIST.findIndex((q) => !(done[q.id]?.stars & 1));
   return k < 0 ? LIST.length : k + 1;
 }
 /** How many chapters are finished: that decides what the garage sells. */
 export function chaptersDone(done) {
+  if (done[LIST.at(-1).id]?.stars & 1) return CHAPTERS.length; // whoever was at the end before a chapter was added stays there
   const k = CHAPTERS.findIndex((c) => c.items.some((q) => !(done[q.id]?.stars & 1)));
   return k < 0 ? CHAPTERS.length : k;
 }

@@ -1,7 +1,8 @@
 // Herzl street and Hadar HaCarmel in Haifa (land.style = "hadar"): houses of three to five floors that stand flat along the street, each with shops below and balconies above, cars parked half on the
 // pavement, jacarandas, lamps hung on wires from house to house. The map gives every house its place and outline; how it looks is made by rule, after photographs (none is shipped).
 import { block, face, level } from "./land.js";
-import { person } from "./people.js";
+import { person, put } from "./people.js";
+import { ROOFS } from "../engine/roof.js";
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
 const FLOOR = 3.15;
@@ -30,7 +31,12 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   const beside = q.d < 48;
   // a house of note is dressed by hand: { at, floors, skin, tint, name }
   const D = c.M.dress?.find(({ at: [x, z] }) => c.inside(x, z, [0, ...L.flat()]));
-  const n = D?.floors || Math.min(kind === "home" ? 2 : 14, floors || (area < 130 ? 2 : 3) + Math.floor(rnd(seed, 3) * (area > 220 ? 3 : 2)));
+  const n =
+    D?.floors ||
+    Math.min(
+      kind === "home" ? 2 : 14,
+      floors || (area < 130 ? 2 : 3) + Math.floor(rnd(seed, 3) * (area > 220 ? 3 : 2)),
+    );
   const tint = D?.tint || TINT[Math.floor(rnd(seed, 1) * TINT.length)];
   const stone = D ? D.skin !== "blank" : rnd(seed, 2) < 0.45; // rough stone, or plaster
   const zero = R.groundAt(cx, cz);
@@ -64,7 +70,13 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   };
   const blank = [0.98, 0.93, 0.83].map((v, i) => v * tint[i]);
 
-  for (const [mb0, near] of close ? [[m.close, true], [m.afar, false]] : [[m.built, false]]) // prettier-ignore
+  for (const [mb0, near] of close
+    ? [
+        [m.close, true],
+        [m.afar, false],
+      ]
+    : [[m.built, false]])
+    // prettier-ignore
     level(mb0, cx, cz, (mb) => {
       for (const w of walls) {
         if (w.l < 0.3) continue;
@@ -194,7 +206,9 @@ export function hadarStreet(c, parked) {
   };
   const some = P.filter((_, i) => i % 6 === 0);
   const nearby = polys.filter((L) => some.some((p) => hyp(p.x - L[0][0], p.z - L[0][1]) < 75)); // only what can stand beside the road
-  const boxes = nearby.map((L) => [0, 1].map((k) => [Math.min(...L.map((p) => p[k])), Math.max(...L.map((p) => p[k]))]));
+  const boxes = nearby.map((L) =>
+    [0, 1].map((k) => [Math.min(...L.map((p) => p[k])), Math.max(...L.map((p) => p[k]))]),
+  );
   const inHouse = (x, z) =>
     boxes.some(([[a, b], [d, e]], n) => {
       if (x < a || x > b || z < d || z > e) return false;
@@ -314,6 +328,7 @@ export function hadarStreet(c, parked) {
       }
     }
   }
+  if (T.def.night) boars(c, 1186, 1);
   // lamps over the middle of the road, on a wire from house to house
   for (let i = 10; i < n - 6; i += 17) {
     const p = P[i];
@@ -333,4 +348,44 @@ export function hadarStreet(c, parked) {
       mb.box(x, 7.67, z, 0.36, 0.06, 0.36, [2.2, 2, 1.5]);
     });
   }
+}
+
+/** After ten at night they come down from the wadi and look into the bins: Moshe has it open already, and the other six wait. */
+function boars(c, s, e) {
+  const { T, at, home, shade } = c;
+  const p = T.at(s);
+  const D = Math.min(p.wall[e > 0 ? 1 : 0], T.def.half + 3.4) + 0.5;
+  const flat = { top: () => -0.01, z: () => 0, half: () => 1 };
+  const spots = [[0, 0.5, 2.6, 1.5], [-2.3, 0.8, 1.7, 2.4], [2.2, 0.9, 1.6, 0.6], [3.6, 0.2, 1.1, 1.9], [-4, 0.1, 1, 1.2], [4.6, 0.7, 1, 1.4], [-5, 0.6, 1.1, 2]]; // prettier-ignore
+  const Q = (t, d) => {
+    const [x, , z] = at(p, e * (D + d));
+    return [x + p.tx * t, z + p.tz * t];
+  };
+  const [X, Z] = Q(-0.6, 2);
+  const m = home(X, Z);
+  level(m.solid, X, Z, (mb) => {
+    // the bin, on its side, and what was in it
+    block(mb, X, 0.16, Z, 0.95, 1, 0.7, p.th + 0.3, "plain", [0.1, 0.34, 0.17]);
+    for (let i = 0; i < 9; i++) {
+      const [x, z] = Q(-1.6 + i * 0.5 + (i % 3) * 0.2, 0.9 + (i % 4) * 0.35);
+      mb.box(
+        x,
+        0.17,
+        z,
+        0.12,
+        0.08,
+        0.1,
+        [
+          [0.8, 0.76, 0.65],
+          [0.7, 0.15, 0.1],
+          [0.15, 0.35, 0.6],
+        ][i % 3],
+      );
+    }
+    for (const [t, d, size, turn] of spots) {
+      const [x, z] = Q(t, d);
+      put(mb, x, z, p.th + turn * e, (D2) => ROOFS.boar({ D: D2, M: flat, id: "mazda2" }), size, 0.17);
+    }
+  });
+  shade(m.dark, X, Z, 4.5, 2.2, 1.2);
 }

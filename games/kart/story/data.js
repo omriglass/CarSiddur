@@ -1,6 +1,6 @@
-// The story: who races against you, where, for what, and what they have to say about it. Five chapters of three challenges, each a little harder than the one before; app/story.js, story/rules.js
+// The story: who races against you, where, for what, and what they have to say about it. Six chapters of three challenges, each a little harder than the one before; app/story.js, story/rules.js
 // plays them. Nobody here is a real person.
-// A challenge: who = the rival (or several), track, night, bots = how many others drive along, level = of the others, rival = { skill, top, wait, rush } of the rival (race.js),
+// A challenge: who = the rival (or several), track, night, rain, bots = how many others drive along, level = of the others, rival = { skill, top, wait, rush } of the rival (race.js),
 // goal = { kind, n } for the first star; second = the same for the second star, where that is not the first place; extra = { kind, n, text } for the third.
 const G = (kind, n, text) => ({ kind, n, text });
 
@@ -20,6 +20,10 @@ export const PEOPLE = {
   roni: { name: "רוני", job: "המיצים", face: { hair: ["curly", "#e07a1c"], shirt: "#ffb31f", skin: "#f0b98e", cheeks: true }, car: "shrek", flag: "orange", mods: { g: ["yeush"], e: [2, 2, 2, 2, 3], p: "orange", f: "pearl", d: "flames", c: "lime", s: "twin", b: "race", r: "twin", k: "sport", w: "five", x: "green" } }, // prettier-ignore
   shira: { name: "שירה", job: "שידור חי, 41 צופים", face: { hair: ["long", "#e6c15a"], shirt: "#222", skin: "#f2c6a4", glasses: "dark" }, car: "silvia", flag: "pride", mods: { g: ["pagum"], e: [2, 3, 2, 2, 2], p: "purple", f: "pearl", d: "galaxy", c: "pink", s: "gt", k: "wide", w: "star", n: "white", l: "disco", x: "pink" } }, // prettier-ignore
   maxim: { name: "מקסים", job: "קוראים לי 300", face: { hair: ["short", "#d8cfae"], beard: "goatee", shirt: "#1b1d20", skin: "#eebb98", glasses: "dark" }, car: "marisa", flag: "black", mods: { g: ["hadash"], e: [3, 3, 3, 2, 3], p: "black", f: "chrome", s: "gt", b: "race", r: "quad", k: "wide", w: "blade", n: "red", t: "fire", l: "red", x: "blue" } }, // prettier-ignore
+  // Haifa
+  nabil: { name: "נביל", job: "פלאפל הנביאים", face: { hair: ["short", "#1d1815"], beard: "tache", shirt: "#2f7d3a", skin: "#cf9164", cheeks: true }, car: "bruno", flag: "green", mods: { g: ["achalti"], e: [2, 3, 3, 2, 2], p: "lime", f: "pearl", d: "stripes", c: "white", o: "falafel", s: "duck", w: "five", x: "green" } }, // prettier-ignore
+  tamar: { name: "תמר", job: "נהגת הכרמלית", face: { hair: ["bun", "#17130f"], hat: ["cap", "#1c3f94"], shirt: "#d8590e", skin: "#a9714a" }, car: "silvia", flag: "orange", mods: { g: ["merchak"], e: [3, 2, 3, 3, 2], p: "orange", f: "metal", d: "side", c: "blue", o: "cable", b: "light", l: "amber", w: "disc" } }, // prettier-ignore
+  dudu: { name: "דודו", job: "העירייה, אגף חזירי בר", face: { hair: ["none"], hat: ["beanie", "#4a5a34"], beard: "full", beardColor: "#6b4a30", shirt: "#6a6b3c", skin: "#d8a27a" }, car: "tosia", flag: "black", mods: { g: ["hayot"], e: [3, 3, 2, 3, 3], p: "green", f: "matte", d: "camo", c: "sand", b: "bull", o: "boar", r: "flaps", w: "gravel", l: "white" } }, // prettier-ignore
   sadran: { name: "הסדרן הגדול", job: "יש לך טופס?", face: { hair: ["ring", "#d6d3cc"], beard: "full", beardColor: "#dedbd4", glasses: "half", shirt: "#e9e4d6", skin: "#dba67e", hat: ["crown", "#e0a526"] }, car: "michel", flag: "israel", mods: { g: ["kulam", "delek", "shomer"], e: [3, 3, 3, 3, 3], p: "white", f: "chrome", d: "wheat", c: "yellow", s: "twin", b: "race", r: "quad", k: "wide", w: "star", n: "gold", l: "amber", o: "lights", t: "fire" } }, // prettier-ignore
 };
 
@@ -310,6 +314,77 @@ export const CHAPTERS = [
     ],
   },
   {
+    title: "העיר על ההר",
+    sub: "נסיעה ראשונה לחיפה. לקחת מעיל",
+    items: [
+      {
+        id: "nabil",
+        who: ["nabil"],
+        track: "hadar",
+        bots: 5,
+        level: "hard",
+        rival: { skill: 0.88, top: 0.98, wait: 0.04, rush: 0.025 }, // prettier-ignore
+        goal: G("beat"),
+        extra: G("leaps", 3, "לקפוץ מעל שלושה גרמי מדרגות"),
+        pay: 2700,
+        gift: ["o", "falafel"],
+        intro: [
+          ["zvika", "רשמתי אתכם על חיפה. שתי הקפות בהדר, ולחזור לפני שהבאים בתור מחכים בחניה.", "happy"],
+          ["nabil", "הרצל הלוך, החלוץ חזור, שמונה כדורים בפיתה, והטחינה לא נשפכת. ככה נוסעים בהדר."],
+          ["nabil", "ויש את המדרגות. מי שמכיר, קופץ. מי שלא מכיר, סופר אותן עם הגלגלים.", "smug"],
+        ],
+        ahead: ["עם חריף או בלי?", "הפיתה עוד חמה, ואתם עוד בהרצל!"],
+        behind: ["נשפכה לי הטחינה!", "רגע, יש לי פה תור!"],
+        win: "קחו פלאפל לגג. ותגידו בקיבוץ שהתור אצלי קצר יותר מהתור לרכב.",
+        lose: "תאכלו משהו ותחזרו. על קיבה ריקה לא יורדים במדרגות.",
+      },
+      {
+        id: "tamar",
+        who: ["tamar"],
+        track: "hadar",
+        rain: true,
+        bots: 5,
+        level: "hard",
+        rival: { skill: 0.9, top: 1, wait: 0.04, rush: 0.025 }, // prettier-ignore
+        goal: G("beat"),
+        extra: G("drift", 10, "10 שניות של החלקות בגשם"),
+        pay: 2800,
+        gift: ["o", "cable"],
+        intro: [
+          ["tamar", "שש תחנות, מסילה אחת, אחת־עשרה שנה. אף פעם לא פניתי ימינה. גם לא שמאלה."],
+          ["tamar", "היום יורד גשם והרכבת בטיפול, אז לקחתי אוטו. אל תדאגו, למדתי לפנות בדרך לפה.", "smug"],
+          ["zvika", "בגשם הצמיגים מחזיקים פחות, אבל החלקה נטענת מהר יותר. לנצל את זה!", "happy"],
+        ],
+        ahead: ["הדלתות נסגרות!", "התחנה הבאה: הסוף!"],
+        behind: ["מי משך בבלם החירום?!", "זו לא התחנה שלי!"],
+        win: "קחו רכבל לגג. יש אצלי במחסן גם שני פנסים שמישהו שלח מהקיבוץ לתיקון, לפני שנולדתי. אף אחד לא בא לקחת.",
+        lose: "נא להתרחק מהרציף. הרכבת הבאה בעוד עשר דקות.",
+      },
+      {
+        id: "dudu",
+        who: ["dudu"],
+        track: "hadar",
+        night: true,
+        rain: true,
+        bots: 6,
+        level: "hard",
+        rival: { skill: 0.92, top: 1.002, wait: 0.03, rush: 0.025 }, // prettier-ignore
+        goal: G("beat"),
+        extra: G("clean", 12, "עד שתים־עשרה מכות, בחושך ובגשם"),
+        pay: 2900,
+        gift: ["o", "boar"],
+        intro: [
+          ["dudu", "ששש. הם יורדים מהוואדי אחרי עשר. שבעה. לגדול קוראים משה.", "shock"],
+          ["dudu", "כל לילה אני רודף אחריהם בין הפחים, בגשם, בחושך. אתם רוצים לעבור אותי? משה עוד לא הצליח.", "smug"],
+        ],
+        ahead: ["תזוזו, משה מאחוריי!", "פח הפוך בסיבוב, זהירות!"],
+        behind: ["מי השאיר פה שקית?!", "הם אכלו לי את המפה!"],
+        win: "אפילו משה עצר להסתכל. קחו אחד לגג, קטן ומחונך. ועכשיו הביתה: מחר בשש הרכב רשום על מישהו אחר.",
+        lose: "לא נורא. גם אותי הם מנצחים. כל לילה, עד הבוקר.",
+      },
+    ],
+  },
+  {
     title: "ההגשמה",
     sub: "נשאר מפתח אחד",
     items: [
@@ -416,6 +491,7 @@ export const EPILOGUE = {
     ["dalia", "המצבר אצלי. ליד הגרביים.", "happy"],
     ["shlomi", "ארבעה גלגלים מהרפת. עם קצת ריח.", "happy"],
     ["avner", "הצופר! ידעתי שהוא שייך למשהו!", "shock"],
+    ["tamar", "הפנסים! הבאתי אותם מחיפה לבד. פניתי ימינה. פעמיים!", "happy"],
     ["safra", "וספר הרכב. הוא היה מושאל. לכולם.", "happy"],
     ["maxim", "אני… יכול לנסוע תשעים. אם מישהו צריך להגיע.", "happy"],
     ["noam", "היא מניעה! היא מניעה!! מי ראשון?", "happy"],

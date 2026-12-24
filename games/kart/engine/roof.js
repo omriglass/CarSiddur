@@ -102,6 +102,60 @@ export const ROOFS = {
     }
     tube(D, [0, y + 0.45, z - 0.28], [0, y + 0.56, z - 0.34], 0.022, dark, 6);
   },
+  /** One of the round cars that hang over the slope of the Carmel. */
+  cable({ D, G, M, id }) {
+    const S = top(M, id);
+    const y = rack(D, S, 0.3);
+    const [red, cream] = [rgb(0xd8481e), rgb(0xf3ead6)];
+    const [R0, h] = [0.37, y + 0.36];
+    const n = 18;
+    const P = (i, v) => {
+      const a = (i / n) * TAU;
+      return [Math.cos(a) * Math.cos(v) * R0, h + Math.sin(v) * R0, S.z + Math.sin(a) * Math.cos(v) * R0];
+    };
+    const rows = [[-1.5708, -0.75, red], [-0.75, -0.28, red], [-0.28, -0.16, cream], [-0.16, 0.62, null], [0.62, 0.74, cream], [0.74, 1.15, red], [1.15, 1.5708, red]]; // prettier-ignore
+    for (const [a, b, col] of rows) {
+      const m = Math.ceil((b - a) / 0.2);
+      for (let k = 0; k < m; k++) {
+        const [u, v] = [a + ((b - a) * k) / m, a + ((b - a) * (k + 1)) / m];
+        for (let i = 0; i < n; i++) D.quad(P(i, u), P(i + 1, u), P(i + 1, v), P(i, v), col || (i % 3 ? rgb(0x26394a) : cream), [0, h, S.z]); // prettier-ignore
+      }
+    }
+    pipes(D, [[0, h + R0 - 0.02, S.z], [0, h + R0 + 0.1, S.z], [0.12, h + R0 + 0.16, S.z], [0.12, h + R0 + 0.24, S.z]], 0.025, STEEL, 8); // prettier-ignore
+    for (const z of [-0.09, 0.09]) D.cyl(0.12, h + R0 + 0.24, S.z + z, 0.06, 0.03, SOFT, "x", 0.06, 12);
+    tube(D, [0.12, h + R0 + 0.31, S.z - 0.6], [0.12, h + R0 + 0.31, S.z + 0.6], 0.012, DARKSTEEL, 6);
+    lamp(G, 0, h - 0.3, S.z + R0 - 0.1, 0.045, LAMP);
+  },
+  /** He comes down from the wadi at night, and by now he knows the bins of Hadar by name. */
+  boar({ D, M, id }) {
+    const S = top(M, id);
+    const [y, z] = [S.y - 0.01, S.z];
+    const [fur, dark, snout, tusk] = [rgb(0x5a4636), rgb(0x2c211a), rgb(0x8d6a58), rgb(0xf4ead2)];
+    for (const a of [-1, 1]) for (const b of [-1, 1]) D.cyl(a * 0.11, y + 0.1, z + b * 0.2, 0.03, 0.2, dark, "y", 0.045, 7); // prettier-ignore
+    D.sphere(0, y + 0.34, z - 0.03, 0.19, 0.19, 0.34, fur, 14, 9);
+    D.sphere(0, y + 0.4, z + 0.14, 0.17, 0.18, 0.2, fur, 12, 8);
+    D.sphere(0, y + 0.37, z + 0.34, 0.12, 0.12, 0.17, fur, 12, 8);
+    D.cyl(0, y + 0.32, z + 0.5, 0.055, 0.14, snout, "z", 0.075, 10);
+    for (const e of [-1, 1]) {
+      D.sphere(e * 0.022, y + 0.325, z + 0.572, 0.012, 0.015, 0.006, dark, 5, 4);
+      spike(D, [e * 0.06, y + 0.29, z + 0.48], [e * 0.35, 0.9, 0.25], 0.09, 0.014, tusk);
+      spike(D, [e * 0.09, y + 0.47, z + 0.28], [e * 0.4, 0.9, -0.15], 0.11, 0.035, dark);
+      D.sphere(e * 0.075, y + 0.43, z + 0.44, 0.014, 0.014, 0.012, rgb(0x0a0a0a), 6, 4);
+    }
+    // the bristles on his back
+    for (let k = 0; k < 11; k++) spike(D, [0, y + 0.55 - Math.abs(k - 7) * 0.012, z + 0.26 - k * 0.055], [((k % 3) - 1) * 0.25, 1, -0.45], 0.1, 0.022, dark); // prettier-ignore
+    pipes(
+      D,
+      [
+        [0, y + 0.4, z - 0.36],
+        [0.03, y + 0.45, z - 0.41],
+        [0, y + 0.5, z - 0.4],
+      ],
+      0.012,
+      dark,
+      5,
+    );
+  },
   bags({ D, M, id }) {
     // everything for a week, although one goes for two days
     const S = top(M, id);

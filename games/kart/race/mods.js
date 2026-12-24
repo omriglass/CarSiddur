@@ -82,7 +82,7 @@ export const LOOKS = {
       paint("choco", "שוקו", 0x5a3623),
       paint("white", "לבן", 0xf6f5f1),
       paint("black", "שחור", 0x101114),
-      { ...paint(PRISM, "ההגשמה", 0xc7cdea, 2000), from: 5 }, // for whoever has finished the story: a mirror of many colours, and none of them yellow (the owner's wish)
+      { ...paint(PRISM, "ההגשמה", 0xc7cdea, 2000), from: 6 }, // for whoever has finished the story: a mirror of many colours, and none of them yellow (the owner's wish)
     ],
   },
   f: {
@@ -280,6 +280,8 @@ export const LOOKS = {
       part("dish", "צלחת לוויין", 550, "", 3),
       part("disco", "כדור דיסקו", 1100, "", 4),
       part("crown", "כתר", 1500, "", 4),
+      part("cable", "רכבל", 900, "", 5),
+      part("boar", "חזיר בר", 950, "", 5),
     ],
   },
 };

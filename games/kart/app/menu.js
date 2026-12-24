@@ -13,6 +13,7 @@ import { FLY, ROOM, CAST, LAB } from "./services.js";
 import { keys, STEERING, steerBy, steering } from "./input.js";
 import { leave, LESSON, startLesson } from "./tutorial.js";
 import { VERSION } from "./version.js";
+import { LIST } from "../story/data.js";
 import { setMode, start } from "./rounds.js";
 import { say } from "./messages.js";
 import { DAMAGE, setDamage } from "./damage.js";
@@ -102,7 +103,7 @@ export function help(on) {
     row = (k) =>
       `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
   $("helpBody").innerHTML =
-    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: החלקה), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה: קופצים מעליו. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: החלקה), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה ומדרגות: קופצים. בגשם הצמיגים מחזיקים פחות, אבל החלקה נטענת מהר יותר. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
 }
 $("howBtn").onclick = () => help(true);
 $("helpX").onclick = () => help(false);
@@ -385,7 +386,9 @@ export function roomUi() {
   $("toRace").lastElementChild.textContent = code && n ? `חדר ${code}, ${n + 1} בחדר` : ROOMS ? "או לבד, נגד המחשב" : "נגד המחשב"; // prettier-ignore
   $("garageBtn").querySelector("b").textContent = CAREER.money.toLocaleString("he-IL");
   const won = Object.values(CAREER.done).reduce((s, o) => s + (o.stars & 1) + ((o.stars >> 1) & 1) + (o.stars >> 2), 0);
-  $("toStory").lastElementChild.textContent = won ? `${won} מתוך 45 ★` : "15 יריבים, רכב אחד פנוי";
+  $("toStory").lastElementChild.textContent = won
+    ? `${won} מתוך ${LIST.length * 3} ★`
+    : `${LIST.length} מרוצים, רכב אחד פנוי`;
   const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q),
     wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length,
     row = ([p, q]) =>

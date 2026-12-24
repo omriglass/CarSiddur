@@ -1,4 +1,4 @@
-// The story mode: a map of five chapters, people who come and say that you cannot beat them, the race against them with a strip that counts towards the stars, and what it was worth.
+// The story mode: a map of six chapters, people who come and say that you cannot beat them, the race against them with a strip that counts towards the stars, and what it was worth.
 // The rules are in story/rules.js, the words in story/data.js, the faces in story/faces.js; money and progress in career.js.
 import { CARS, DT } from "../race/sim.js";
 import { LOOKS, PRISM, clean } from "../race/mods.js";
@@ -33,6 +33,8 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="m12 1.800 3.100 6.700 7.300.900-
 const stars = (bits) => `<span class="stars">${[1, 2, 4].map((b) => `<i class="${bits & b ? "on" : ""}">${STAR}</i>`).join("")}</span>`; // prettier-ignore
 const MOON = '<svg class="moon" viewBox="0 0 24 24" aria-label="בלילה"><path d="M20 14.500A9 9 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></svg>'; // prettier-ignore
 
+const RAIN = '<svg class="moon rainy" viewBox="0 0 24 24" aria-label="בגשם"><path d="M12 2.500c4 5.500 6.500 8.700 6.500 12.200a6.500 6.500 0 0 1-13 0C5.500 11.200 8 8 12 2.500z"/></svg>'; // prettier-ignore
+
 // ---------- the map ----------
 map.innerHTML = `<div class="gTop"><button class="alt" data-act="back">חזרה</button><h2>הדרך להגשמה</h2><div class="row"><button class="alt" data-act="shop">מוסך</button><div class="money"><i>₪</i><b></b></div></div></div><div class="way"></div>`;
 const way = map.querySelector(".way");
@@ -58,11 +60,11 @@ export function openStory() {
   way.innerHTML = CHAPTERS.map((c, n) => {
     const items = c.items.map((q) => {
       const at = k++;
-      const locked = at >= till;
+      const locked = at >= till && !(starsOf(q.id) & 1);
       const p = PEOPLE[q.who[0]];
       const more = q.who.length > 1 ? `<u>${face(PEOPLE[q.who[1]].face, "smug", 58)}</u>` : "";
       const name = against(q);
-      return `<button data-id="${q.id}" class="${locked ? "locked" : at === till - 1 ? "now" : ""}" ${locked ? "disabled" : ""}><span class="pic" style="--c:${p.face.shirt}">${face(p.face, starsOf(q.id) & 1 ? "happy" : "smug", 104)}${more}</span><b>${locked ? "???" : name}</b><small>${locked ? "" : (q.night ? MOON : "") + ui.shortName(q.track)}</small>${stars(starsOf(q.id))}</button>`;
+      return `<button data-id="${q.id}" class="${locked ? "locked" : at === till - 1 ? "now" : ""}" ${locked ? "disabled" : ""}><span class="pic" style="--c:${p.face.shirt}">${face(p.face, starsOf(q.id) & 1 ? "happy" : "smug", 104)}${more}</span><b>${locked ? "???" : name}</b><small>${locked ? "" : (q.night ? MOON : "") + (q.rain ? RAIN : "") + ui.shortName(q.track)}</small>${stars(starsOf(q.id))}</button>`;
     });
     return `<section class="${n > chaptersDone(CAREER.done) ? "far" : ""}"><h3><i>${n + 1}</i>${c.title}<small>${c.sub}</small></h3><div>${items.join("")}</div></section>`;
   }).join("");
@@ -135,7 +137,7 @@ function contract(q) {
   const long = `${t.laps > 1 ? `${t.laps} הקפות, ` : ""}${((t.length * t.laps) / 1000).toFixed(1)} ק״מ`;
   const names = against(q);
   talk.classList.add("open");
-  talk.innerHTML = `<div class="who still">${face(PEOPLE[q.who[0]].face, "smug", 200)}</div><div class="deal"><h3>${names} <em>נגד</em> ${G.nick ? G.nick : "אתם"}</h3><small>${q.night ? MOON : ""}${t.name} · ${long}</small><ul>${goalsOf(
+  talk.innerHTML = `<div class="who still">${face(PEOPLE[q.who[0]].face, "smug", 200)}</div><div class="deal"><h3>${names} <em>נגד</em> ${G.nick ? G.nick : "אתם"}</h3><small>${q.night ? MOON : ""}${q.rain ? RAIN : ""}${t.name} · ${long}</small><ul>${goalsOf(
     q,
   )
     .map((g, i) => `<li class="${bits & (1 << i) ? "on" : ""}"><i>${STAR}</i>${g}</li>`)
@@ -291,7 +293,7 @@ function result() {
   const p = PEOPLE[q.who[0]];
   const last = risen === CHAPTERS.length;
   const news = risen && !last ? Object.values(LOOKS).flatMap((l) => l.list.filter((o) => o.from === risen).map((o) => o.he)) : []; // prettier-ignore
-  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>+${shekel(money)}</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> ${news.length} דברים חדשים במוסך: ${pickSome(news, 3).join(", ")} ועוד</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="other">רכב אחר</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
+  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>+${shekel(money)}</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> ${news.length} דברים חדשים במוסך: ${pickSome(news, 3).join(", ")}${news.length > 3 ? " ועוד" : ""}</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="other">רכב אחר</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
   card.classList.add("open");
   refit();
   got.forEach((v, i) => v && setTimeout(() => card.classList.contains("open") && A.sfx.star(), 300 + i * 350));
