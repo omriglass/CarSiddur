@@ -774,3 +774,25 @@ second star, instead of the first place. A goal that stands in second (`second` 
 
 **Owner:** 22 seconds of sliding cannot be done on the road to Harish, it is too straight. Measured: the computer driver slides about 4 s there, and 19 s when it slides at every chance, at the cost of the race.
 Beating her is now enough; first place is the second star, 8 seconds of sliding the third.
+
+## 28. Version 4.7 (2026-12-24): the road to Gan Shmuel as it is, real bridges, and nobody gets stuck
+
+**Asked by the owner:** one did not know where one was on the way to גן שמואל; מחלף מגב must look like the trumpet it is, over road 65; Pardes Hanna and צומת כרכור recognisable; the finish in the
+shopping centre before the juice factory; the silos of Granot if there are pictures; an underpass below road 6 instead of a wall; no driving inside the ground; walls that lead instead of stopping; a power
+that is of no use can be thrown away; bends for drifting on the roof of אולם גולן; nothing between the nursery and the road. **The camera stays as it is** (owner: the best it can be).
+
+- **Crossings** (`tools/map/crossings.mjs`; settings per track in `crossing`: `dig`, `ramp`). Race over a road: its bank is real ground, the road below runs through in the open, and the race stands on a
+  deck. The picture of the bank (one byte per 2 m) carries the deck too (`land.decks`, up to 9.5 m), and what lies below it is drawn lower by the same amount (`lifted` in `land.js`). Race under a road:
+  the bridge is as long as the bend below it needs, with pillars only where there is room. What hangs below the road goes into the mesh `flat`: it must neither be mirrored in wet asphalt nor throw a shadow on it.
+- **Places** (`places/shared.json` = said once for all regions; `emek.json`, `haviva.json`): `marks` (`world/sights.js`: silos, factory, pylon, station, nursery, oak), shops from the map with their
+  names (`world/shops.js`), `clear` (no houses there), `alleys` (rows of trees), `soil: "hamra"`, `lot`, `asphalt`, `names` (shown for some seconds while one passes, `whereSign` in `hud.js`). Names on
+  buildings have a picture of their own (`world/boards.js`, 48 cells). Orchards are citrus in cut rows. Built after free photographs on Wikimedia Commons (Ambar feed mill, food factory, WikiAir
+  flights); none is shipped.
+- **Nobody gets stuck** (`race/ground.js`, `race/sim.js`): a wall hit head-on turns the car along it, in the direction of the race, with almost half its speed; round sharp turns and before fences runs a
+  smooth wall one does not see (`leadTurns`, `smoothSides`); barriers are wider than the mouth they close, bent like the road or the roundabout, with ends that turn away; the strip of a divided road
+  begins with a point. Measured with sloppy computer drivers who make a mistake every few seconds: halts per 10 km before / after: Harish 2.0 / 0.3, ring 1.6 / 0.1, Metzer 0.7 / 0, Ma'anit 4.3 / 0.3.
+- **Under the ground:** paving no longer covers the trenches (`dug`, four pieces per trench), the wide pipe is closed round its narrower mouth, the camera stays between the walls. The coarse ground counts
+  as a little further away than it is, so it does not come up through the asphalt.
+- **Campus:** seven bends on the roof of the Golan hall (6.76 m), about two seconds each; sliding through them is about 11% faster than steering. A race there takes about 75 s longer (time goal now 4:58).
+- **Powers:** pressed with nobody to use it on, a person's power is thrown away (`drop`); a computer driver keeps it. **Rivals of the story** hurry half as much when they are behind. Roni's slide: 8 s.
+- **Speed:** streaks of air that hang still in the world, from 90 km/h on.

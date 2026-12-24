@@ -61,7 +61,8 @@ const NIGHT = [
 ];
 
 const ROOF = 4.16; // of the Peace Library, over the ground
-/** The Giva: round the round library, over the roof of the Peace Library, a leap down, past the water tower and home through a drain. */
+const GOLAN = 6.76; // and of the Golan hall
+/** The Giva: past the round library, up to the roof of the Golan hall and over it in seven bends, over the roof of the Peace Library, a leap down, past the water tower and home through a drain. */
 const CAMPUS = [
   w(221.3, -26.3, 0.04, "e", "start"),
   w(217.4, -26.5, 0.04, "e"),
@@ -71,17 +72,70 @@ const CAMPUS = [
   w(204, -16.7, 0.04, "g"),
   w(200.6, -14.2, 0.04, "g"),
   w(196.6, -13.2, 0.04, "g"),
-  w(192, -13.4, 0.04, "g"),
-  w(187.4, -15.2, 0.04, "g"),
-  w(183.8, -18.4, 0.04, "g"),
-  w(181.8, -22.8, 0.04, "g"),
-  w(181.2, -27.6, 0.04, "g"),
-  w(181.2, -32.4, 0.05, "o", "climb"),
-  w(182, -36.8, 0.5, "o"),
-  w(184.2, -40.6, 1.24, "o"),
-  w(187.8, -43, 2.08, "o"),
-  w(192.2, -43.9, 2.98, "o"),
-  w(196.8, -43.7, 3.92, "o"),
+  w(192.2, -13.6, 0.05, "o", "climb"), // up beside the round library
+  w(187.4, -15.3, 0.75, "o"),
+  w(183, -17.9, 1.8, "o"),
+  w(179, -20.6, 2.95, "o"),
+  w(174.6, -22.6, 4.2, "o"),
+  w(170.7, -23.3, 5.35, "o"),
+  w(168.3, -25, 6.4, "o"),
+  w(167.9, -27.4, 7.2, "o"), // over the wall of the Golan hall
+  // seven bends on its roof, about two seconds each: room for a whole slide and its push
+  w(168.25, -29.66, GOLAN + 0.2, "r"),
+  w(168.31, -30.5, GOLAN + 0.04, "r", "slalom"),
+  w(167.99, -31.29, GOLAN + 0.04, "r"),
+  w(167.37, -31.86, GOLAN + 0.04, "r"),
+  w(166.55, -32.11, GOLAN + 0.04, "r"),
+  w(165.71, -31.98, GOLAN + 0.04, "r"),
+  w(164.6, -31.54, GOLAN + 0.04, "r"),
+  w(163.69, -31.4, GOLAN + 0.04, "r"),
+  w(162.81, -31.65, GOLAN + 0.04, "r"),
+  w(162.12, -32.25, GOLAN + 0.04, "r"),
+  w(161.74, -33.08, GOLAN + 0.04, "r"),
+  w(161.63, -33.67, GOLAN + 0.04, "r"),
+  w(161.21, -34.57, GOLAN + 0.04, "r"),
+  w(160.43, -35.17, GOLAN + 0.04, "r"),
+  w(159.46, -35.36, GOLAN + 0.04, "r"),
+  w(158.5, -35.09, GOLAN + 0.04, "r"),
+  w(157.63, -34.6, GOLAN + 0.04, "r"),
+  w(156.8, -34.32, GOLAN + 0.04, "r"),
+  w(155.94, -34.39, GOLAN + 0.04, "r"),
+  w(155.17, -34.78, GOLAN + 0.04, "r"),
+  w(154.6, -35.44, GOLAN + 0.04, "r"),
+  w(154.34, -36.27, GOLAN + 0.04, "r"),
+  w(154.41, -37.13, GOLAN + 0.04, "r"),
+  w(154.81, -37.9, GOLAN + 0.04, "r"),
+  w(155.48, -38.46, GOLAN + 0.04, "r"),
+  w(156.31, -38.72, GOLAN + 0.04, "r"),
+  w(157.17, -38.64, GOLAN + 0.04, "r"),
+  w(157.75, -38.47, GOLAN + 0.04, "r"),
+  w(158.5, -38.39, GOLAN + 0.04, "r"),
+  w(159.24, -38.58, GOLAN + 0.04, "r"),
+  w(159.86, -39.02, GOLAN + 0.04, "r"),
+  w(160.42, -39.59, GOLAN + 0.04, "r"),
+  w(161.26, -40.13, GOLAN + 0.04, "r"),
+  w(162.26, -40.24, GOLAN + 0.04, "r"),
+  w(163.2, -39.91, GOLAN + 0.04, "r"),
+  w(163.9, -39.2, GOLAN + 0.04, "r"),
+  w(164.42, -38.35, GOLAN + 0.04, "r"),
+  w(165, -37.72, GOLAN + 0.04, "r"),
+  w(165.78, -37.35, GOLAN + 0.04, "r"),
+  w(166.64, -37.32, GOLAN + 0.04, "r"),
+  w(167.46, -37.61, GOLAN + 0.04, "r"),
+  w(168.09, -38.19, GOLAN + 0.04, "r"),
+  w(168.57, -38.83, GOLAN + 0.04, "r"),
+  w(169.24, -39.43, GOLAN + 0.04, "r"),
+  w(170.09, -39.72, GOLAN + 0.04, "r"),
+  w(170.98, -39.64, GOLAN + 0.04, "r"),
+  w(171.82, -39.4, GOLAN + 0.04, "r"),
+  w(172.65, -39.15, GOLAN + 0.04, "r"),
+  w(173.48, -38.91, GOLAN + 0.04, "r"),
+  w(175.2, -38.4, 7.2, "o", "slalomEnd"), // and over it again
+  w(178.6, -38.7, 6.8, "o"),
+  w(182.4, -40.4, 6.2, "o"),
+  w(187, -42.8, 5.55, "o"),
+  w(192.2, -43.9, 5.1, "o"),
+  w(196.8, -43.7, 4.85, "o"),
   w(200.8, -43.5, 4.7, "o"), // over the wall round the roof,
   w(203.6, -44.4, 4.62, "o"),
   w(205.7, -46.6, 4.4, "o"),
@@ -122,7 +176,7 @@ const CAMPUS = [
 
 /** Trees of the campus near the way: [x, z, kind, height]. */
 const KIND = { p: "pine", o: "oak", j: "jacaranda", v: "olive", c: "cypress", b: "shrub", d: "palm", e: "eucalyptus" };
-export const CAMPUS_BOX = [160, 268, -98, 6];
+export const CAMPUS_BOX = [130, 268, -98, 6];
 const campusTrees = Object.entries(GIVA.trees).flatMap(
   ([k, L]) =>
   Array.from({ length: L.length / 3 }, (_, i) => [L[i * 3] / 10, L[i * 3 + 1] / 10, KIND[k] || "oak", L[i * 3 + 2] / 10]), // prettier-ignore
@@ -146,12 +200,15 @@ export const WAYS = {
     id: "campus",
     name: "הגבעה – מכוניות צעצוע",
     way: CAMPUS,
-    middle: [216, -44],
+    middle: [206, -44],
     laps: 2,
     scene: "campus",
     through: [],
     trees: campusTrees.filter(inCampusBox),
     stand: [231.5, -29.5, 150],
-    roofs: [{ id: 1514732358, high: ROOF - 0.06 }],
+    roofs: [
+      { id: 1514732358, high: ROOF - 0.06 },
+      { id: 1514732357, high: GOLAN - 0.06 },
+    ],
   },
 };
