@@ -1113,7 +1113,7 @@ export function buildLand(R, T, photos, shared) {
           at(q, o - b, 0.18),
           at(p, o - a, 0.18),
           UP,
-          ...(a > 2 * h + 16 ? ["grass", [0.95, 0.9, 0.62]] : ["paving", [0.98, 0.84, 0.7]]), // a wide one is planted
+          ...(a > 2 * h + 16 ? ["grass", [0.62, 0.6, 0.42]] : ["paving", [0.98, 0.84, 0.7]]), // a wide one is planted
         );
         for (let u = -a / 2 - 1; u <= -a / 2 + 1; u += 1)
           paved.add(Math.floor((p.x + p.rx * u) / 2) * 1e5 + Math.floor((p.z + p.rz * u) / 2));
@@ -1222,7 +1222,7 @@ export function buildLand(R, T, photos, shared) {
         return 1 + u * u * (3.2 / w[0]);
       },
       paint = (i) => [w[0] > 2.8 && !ring ? Math.min(1, Math.max(0, (end(i) - 5) / 4)) : 0, 1, bit & 1 ? 0 : 1],
-      bare = (i) => (ring || hadar ? 0.72 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
+      bare = (i) => (ring || hadar || T.def.fast ? 0.72 : 1 - 0.32 * Math.min(1, Math.max(0, (11 - end(i)) / 4))),
       o = ring ? half : half + 1.1,
       y = ring ? 0.015 : 0.02;
     for (let i = 1; i < L.length; i++) {

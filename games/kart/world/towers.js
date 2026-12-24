@@ -89,7 +89,7 @@ export function highrise(c, { L, cx, cz, floors, seed, m, area }, look = {}) {
   const high = look.high || floors * FLOOR;
   const kind = look.kind || KINDS[Math.floor(c.rnd(seed, 511) * KINDS.length)];
   const night = !!c.T.def.night;
-  const lobby = Math.min(9, high * 0.12);
+  const lobby = look.flat ? 4.4 : Math.min(9, high * 0.12);
   const low = Math.min(...L.map((p) => c.R.groundAt(...p))) - c.R.groundAt(cx, cz) - 1;
   body(c, m, cx, cz, look.foot || "dark", shrink(L, 0.985), low, lobby);
   const parts = look.top ? [[lobby, high * look.top[0], kind, 1], [high * look.top[0], high, look.top[1], 0.95]] : look.taper ? [[lobby, high * 0.78, kind, 1], [high * 0.78, high * 0.9, kind, 0.95], [high * 0.9, high * 0.97, kind, 0.85], [high * 0.97, high, kind, 0.68]] : [[lobby, high, kind, 1]]; // prettier-ignore
@@ -99,6 +99,7 @@ export function highrise(c, { L, cx, cz, floors, seed, m, area }, look = {}) {
     // a parapet, the machines on the roof, a red light for aeroplanes
     const P = shrink(L, last);
     P.forEach((p, i) => { const q = P[(i + 1) % P.length]; const n = [q[1] - p[1], 0, p[0] - q[0]]; mb.quad([p[0], high, p[1]], [q[0], high, q[1]], [q[0], high + 1.6, q[1]], [p[0], high + 1.6, p[1]], kind === "white" ? [0.86, 0.85, 0.82] : [0.45, 0.48, 0.5], null, n); }); // prettier-ignore
+    if (look.flat) return;
     const r = Math.sqrt(area) * 0.24 * last;
     mb.box(cx, high, cz, r, 4.2, r, [0.55, 0.56, 0.56], r, r);
     stick(mb, [cx + r * 0.6, high + 4, cz], [cx + r * 0.6, high + 12, cz], 0.12, [0.7, 0.7, 0.7], 5);

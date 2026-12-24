@@ -256,23 +256,6 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   });
   on("shopC", (w, h) => {
     slats(4, 8, w - 8, h - 8, "#a9aaa4", 11);
-    g.lineWidth = 9;
-    g.lineJoin = g.lineCap = "round";
-    for (const [c, k] of [
-      ["#2f7fb4", 0],
-      ["#15181c", 1],
-    ]) {
-      // prettier-ignore
-      g.strokeStyle = c;
-      g.lineWidth = k ? 4 : 13;
-      g.beginPath();
-      g.moveTo(40, 170);
-      g.bezierCurveTo(50, 80, 90, 90, 84, 150);
-      g.bezierCurveTo(100, 90, 140, 90, 130, 160);
-      g.bezierCurveTo(150, 80, 210, 100, 176, 146);
-      g.bezierCurveTo(160, 176, 220, 180, 224, 130);
-      g.stroke();
-    }
     streak(w, h, 6, 0.25);
   });
 }

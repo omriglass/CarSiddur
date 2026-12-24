@@ -34,6 +34,34 @@ const quietAt = (c, p) => {
   const s = C ? p.s - C.s0 : p.s;
   return (c.M.quiet || []).some(([a, b, cut]) => !!cut === !!C && s >= a && s <= b);
 };
+/** The light behind a shop window: each shop has its own, or a street is one long shelf. */
+const GOODS = [[1.25, 1.18, 1.05], [1.5, 1.12, 0.72], [0.95, 1.25, 1.4], [1.35, 1.38, 1.3], [1.45, 0.95, 0.95], [1, 1.3, 0.95]]; // prettier-ignore
+const SPRAY = [[0.1, 0.42, 0.7], [0.8, 0.12, 0.3], [0.95, 0.6, 0.08], [0.15, 0.55, 0.3], [0.5, 0.2, 0.6], [0.08, 0.09, 0.1], [0.92, 0.92, 0.9]]; // prettier-ignore
+/** What somebody has sprayed on a shutter: one line, never the same, in one colour with another round it. t0, y0 = its middle and its foot, half = half its width. */
+function scribble(mb, w, t0, y0, half, seed, rnd) {
+  const L = [];
+  const n = 13;
+  const waves = 1.5 + rnd(seed, 231) * 3;
+  const slant = (rnd(seed, 232) - 0.5) * 0.9;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    L.push([(u * 2 - 1) * half + Math.sin(u * waves * 6.28 + seed) * half * 0.22, 0.75 + Math.sin(u * waves * 6.28 + 1.3) * (0.3 + rnd(seed + i, 233) * 0.35) + (u - 0.5) * slant]); // prettier-ignore
+  }
+  const s = [(w.B[0] - w.A[0]) / w.l, (w.B[1] - w.A[1]) / w.l];
+  const P = (t, y, o) => [w.A[0] + s[0] * (t0 + t) + w.n[0] * o, y0 + y, w.A[1] + s[1] * (t0 + t) + w.n[2] * o];
+  const c1 = SPRAY[Math.floor(rnd(seed, 234) * SPRAY.length)];
+  const c2 = SPRAY[Math.floor(rnd(seed, 235) * SPRAY.length)];
+  for (const [col, wide, out] of [
+    [c1, 0.13, 0.05],
+    [c2 === c1 ? [0.95, 0.95, 0.93] : c2, 0.045, 0.07],
+  ])
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [L[i], L[i + 1]];
+      const l = hyp(b[0] - a[0], b[1] - a[1]) || 1;
+      const [x, y] = [(-(b[1] - a[1]) / l) * wide, ((b[0] - a[0]) / l) * wide];
+      mb.quad(P(a[0] - x, a[1] - y, out), P(b[0] - x, b[1] - y, out), P(b[0] + x, b[1] + y, out), P(a[0] + x, a[1] + y, out), col, null, w.n); // prettier-ignore
+    }
+}
 /** A house. */
 export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, area }) {
   if (area < 9) return;
@@ -46,6 +74,11 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
   const old = !D && area < 600 && (c.M.old || []).find(([L2]) => c.inside(cx, cz, [0, ...L2.flat()]));
   const dan = c.M.look === "dan"; // the houses of Givatayim: white and grey plaster, no stone
   if (D?.high || (dan && !D && floors >= 12)) return highrise(c, { L, cx, cz, floors, seed, m, area }, D);
+  if (dan && !D && area > 750 && kind !== "school") {
+    // offices and halls: as wide as a street, a few floors high
+    const front = ["bands", "grid", "glass", "stripes"][Math.floor(rnd(seed, 24) * 4)];
+    return highrise(c, { L, cx, cz, floors, seed, m, area }, { kind: front, high: (floors || 4 + Math.floor(rnd(seed, 25) * 3)) * 3.4, flat: true }); // prettier-ignore
+  }
   const n =
     D?.floors ||
     (old && Math.min(old[1] - 1 + Math.floor(rnd(seed, 3) * 2), 4)) ||
@@ -143,7 +176,8 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
             const [g0, g1] = [a0, a1].map((t) => lie(P(t, 0, 1.5)[0], P(t, 0, 1.5)[2]));
             const r = rnd(seed + b, 40 + w.i);
             const [t0, t1] = [g0, g1].map((g) => Math.min(first - 0.75, g + TALL)); // on a slope the shops go down with the pavement
-            face(mb, P(a0, g0 + 0.1), P(a1, g1 + 0.1), P(a1, t1), P(a0, t0), w.n, "shop" + (r < 0.45 ? "A" : r < 0.8 ? "B" : "C"), [1.25, 1.18, 1.05]); // prettier-ignore
+            face(mb, P(a0, g0 + 0.1), P(a1, g1 + 0.1), P(a1, t1), P(a0, t0), w.n, "shop" + (r < 0.45 ? "A" : r < 0.8 ? "B" : "C"), GOODS[Math.floor(rnd(seed + b * 13, 46 + w.i) * GOODS.length)]);
+            if (r >= 0.8 && rnd(seed + b * 3, 45) < 0.6) level(m.fine, cx, cz, (mb2) => scribble(mb2, w, (a0 + a1) / 2, (g0 + g1) / 2 + 0.55, Math.min(1.5, wide * 0.36), seed * 3 + b, rnd)); // prettier-ignore // prettier-ignore
             face(mb, P(a0, t0), P(a1, t1), P(a1, first), P(a0, first), w.n, stone ? "ashlar" : "blank", stone ? tint : blank); // prettier-ignore
           } else wall(a0, a1, low - 0.3, first, stone ? "ashlar" : "blank", stone ? tint : blank);
           for (let k = 1; k < n; k++) {
@@ -253,7 +287,11 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
       if (rnd(seed + u, 80) > 0.8 || w.l < 4) continue;
       const mid = (w.l * (u + 0.5)) / units;
       const half = Math.min(2.5, w.l / units / 2 - 0.4);
-      const k = Math.floor(rnd(seed * 3 + u, 81) * NAMES.length);
+      let k = Math.floor(rnd(seed * 3 + u, 81) * NAMES.length);
+      const [sx, sz] = [w.A[0] + ((w.B[0] - w.A[0]) * mid) / w.l, w.A[1] + ((w.B[1] - w.A[1]) * mid) / w.l];
+      const taken = (c.shopsAt ||= []).filter((o) => hyp(o.x - sx, o.z - sz) < 85).map((o) => o.k); // no two of the same name in one street
+      for (let t = 0; t < NAMES.length && taken.includes(k); t++) k = (k + 5) % NAMES.length;
+      c.shopsAt.push({ k, x: sx, z: sz });
       const P = (t, y) => [w.A[0] + ((w.B[0] - w.A[0]) * t) / w.l + w.n[0] * 0.14, y, w.A[1] + ((w.B[1] - w.A[1]) * t) / w.l + w.n[2] * 0.14]; // prettier-ignore
       const y0 = hangAt(P, mid - half, mid + half, base + SHOP) + 0.03;
       // the wall runs from the right of the reader to the left, or the other way round: the board finds out by itself which side it shows
@@ -484,7 +522,7 @@ const PAINT = [[0.86, 0.86, 0.84], [0.12, 0.13, 0.15], [0.45, 0.47, 0.5], [0.62,
 /** The net of streets round the race: each has pavements from its kerb to the houses, a crossing where it meets the race, cars parked along it and trees. */
 function sideStreets(c, inHouse) {
   const { R, T, M, h, taken, onPad, rnd, shade, tree, KIND, home, nearest } = c;
-  const REACH = 125;
+  const REACH = R.frugal ? 55 : 125;
   M.roads.forEach((w, n) => {
     const bit = M.bits[n];
     if (w[0] < 2.5 || bit & (2 | 16) || n >= M.roads.length - T.cuts.length) return;

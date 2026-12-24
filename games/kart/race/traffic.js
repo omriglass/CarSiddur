@@ -51,7 +51,13 @@ export function straights(T, least = 230) {
     from = null;
   };
   for (const p of T.pts) {
-    const ok = Math.abs(p.k) < 0.006 && p.ex[0] < 0.1 && p.ex[1] < 0.1 && p.s > T.start + 40 && p.s < T.goal - 15;
+    const ok =
+      Math.abs(p.k) < 0.006 &&
+      p.ex[0] < 0.1 &&
+      p.ex[1] < 0.1 &&
+      p.ex[0] > -0.4 && // nothing else fits into a lane
+      p.s > T.start + 40 &&
+      p.s < T.goal - 15;
     if (ok) from ??= p.s;
     else end(p.s);
   }
