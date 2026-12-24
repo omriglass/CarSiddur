@@ -915,3 +915,7 @@ street (an alley); the net of roads better; enough glass on the tower of the pro
 - **Loading** (`boot.js`, `sw.js`, `tools/files.mjs`): the page fetches every file once (5 MB) with a bar over `img/splash.webp`, keeps them by the hash of their content and starts from the phone after that, also offline; a new
   version fetches only what changed and is used only when complete. The same picture stands while a road is being built. Over plain http (home network) and on old TVs nothing is kept. `splash.webp` is a stand-in out of the game: the owner makes the real one (1600 × 900 or larger, same name).
 - **Cost:** small things (`fine`) are only drawn close by: 560k triangles on average in Hadar, as before.
+
+**5.3.1 (same day).** The MadaTech, the city hall, the Memorial Garden and the Talpiot market lay 32 m under the ground: the height of a terrace was counted from the lowest place of the race, and that moved when the race went
+down to the lower town. Heights of terraces and marks are now metres above the sea (`asl`), and the build stops if a terrace is more than 9 m off its ground. The Baha'i gardens ran down the wrong diagonal: now they stand
+in line with Ben Gurion avenue on the real slope (`slope`, 40 × 80 m), with terraces, arcade, drum and dome after photographs, woods and houses beside them.

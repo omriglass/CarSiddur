@@ -816,31 +816,168 @@ export const DOWNTOWN = {
     level(m.board, p.x, p.z, (mb) => c.boards.panel(mb, F.Q(-1.15, 0.06, 2.55), F.Q(1.15, 0.06, 2.55), F.Q(1.15, 0.06, 3.6), F.Q(-1.15, 0.06, 3.6), F.n(0, 1), text, { bg: "#1f4f9c", fg: "#ffffff", edge: "#ffffff", weight: 900 })); // prettier-ignore
   },
 
-  /** The golden dome of the Shrine of the Báb on the slope of the mountain, with its terraces: far away, seen over the roofs of the lower town. */
-  shrine(c, { pos: [x, z], y }) {
-    const { R } = c;
+  /** The Shrine of the Báb and its gardens, as one sees them from the lower town: nineteen terraces up the slope in one line with Ben Gurion avenue, woods on both sides, the white arcade, the drum, the golden dome.
+   *  pos = the shrine, y = its height, axis = which way is down, slope = real heights above the sea of the ground there: rows from the top to the bottom every step[0] metres (from = the first), every step[1] across. */
+  shrine(c, { pos: [X, Z], y, asl, axis: [dx, dz], slope, from, step: [st, su] }) {
+    const { R, rnd } = c;
     const mesh = new MB();
     const night = !!c.T.def.night;
-    const k = night ? 1.6 : 1;
-    const GOLD = [1.15 * k, 0.76 * k, 0.24 * k];
-    const PALE = [0.9 * k, 0.86 * k, 0.76 * k];
-    mesh.box(0, 0, 0, 34, 9, 34, PALE, 34, 34);
-    for (let i = 0; i < 7; i++) for (const e of [-1, 1]) mesh.box(e * 17.2, 0.5, -14 + i * 4.7, 0.5, 6.5, 2.4, [0.3, 0.28, 0.25], 0.5, 2.4); // prettier-ignore
-    for (let i = 0; i < 7; i++) for (const e of [-1, 1]) mesh.box(-14 + i * 4.7, 0.5, e * 17.2, 2.4, 6.5, 0.5, [0.3, 0.28, 0.25], 2.4, 0.5); // prettier-ignore
-    mesh.cyl(0, 14, 0, 11.5, 10, PALE, "y", 11.5, 8);
-    mesh.cyl(0, 23, 0, 8.6, 8, PALE, "y", 8.6, 18);
-    mesh.cyl(0, 27.4, 0, 9.6, 1, GOLD, "y", 9.6, 18);
-    mesh.sphere(0, 27.6, 0, 8.7, 11, 8.7, GOLD, 18, 12);
-    mesh.cyl(0, 40, 0, 0.8, 3, GOLD, "y", 1.1, 8);
-    // the terraces run down the slope towards the harbour
-    for (let i = 1; i <= 9; i++) {
-      const [d, h] = [18 + i * 14, -i * 7];
-      const out = [0.52, 0.85]; // north and a little west
-      mesh.box(out[0] * d, h - 8, out[1] * d, 46 - i, 8, 13, [0.2, 0.4, 0.14], 46 - i, 13);
-      mesh.box(out[0] * d, h, out[1] * d, 9, 0.6, 13, PALE, 9, 13);
-      for (const e of [-1, 1]) for (let j = 1; j < 4; j++) mesh.cyl(out[0] * d + e * j * 5.4, h + 3.5, out[1] * d, 0.9, 7, [0.1, 0.22, 0.09], "y", 0.2, 6); // prettier-ignore
+    const k = night ? 1.7 : 1;
+    const GOLD = [1.1 * k, 0.72 * k, 0.24 * k];
+    const PALE = [0.92 * k, 0.88 * k, 0.79 * k];
+    const [rows, cols] = [slope.length, slope[0].length];
+    /** t downhill, u across, h over the shrine's ground */
+    const Q = (u, t, h) => [dx * t - dz * u, h, dz * t + dx * u];
+    const N = (u, t, h = 0) => [dx * t - dz * u, h, dz * t + dx * u];
+    const mid = (cols - 1) / 2;
+    const high = (u, t) => {
+      const [a, b] = [
+        Math.max(0, Math.min(rows - 1.001, (t - from) / st)),
+        Math.max(0, Math.min(cols - 1.001, u / su + mid)),
+      ];
+      const [i, j] = [a | 0, b | 0];
+      const row = (q) => slope[q][j] + (slope[q][j + 1] - slope[q][j]) * (b - j);
+      return row(i) + (row(i + 1) - row(i)) * (a - i) - asl;
+    };
+    /** The line of the terraces: an even slope above and below the shrine, whatever the ground beside it does. */
+    const [top, end] = [from, from + (rows - 1) * st];
+    const path = (t) =>
+      Math.abs(t) < 26 ? 0 : t < 0 ? (high(0, top) * (-t - 26)) / (-top - 26) : (high(0, end) * (t - 26)) / (end - 26);
+    // the slope: woods, and near the middle it comes to meet the terraces
+    const land = (u, t) => { const w = Math.max(0, 1 - Math.max(0, Math.abs(u) - 30) / 34); return high(u, t) * (1 - w) + (path(t) - 1.5) * w; }; // prettier-ignore
+    const half = mid * su;
+    const [bx, , bz] = [c.M.box[1] - 30, 0, c.M.box[3]];
+    const there = (u, t) => {
+      const [x, , z] = Q(u, t, 0);
+      return X + x < bx && Z + z < bz;
+    }; // here the ground of the map itself begins
+    const WOOD = [0.215, 0.255, 0.165];
+    const cut = 40;
+    for (let t = top; t < end; t += cut)
+      for (let u = -half; u < half; u += cut) {
+        if (there(u + cut / 2, t + cut / 2) && Math.abs(u + cut / 2) > 30) continue;
+        const g = 0.92 + rnd(t + 999, u + 7) * 0.14;
+        const flank = Math.min(1, Math.max(0, Math.abs(u) - 160) / 200); // further off dry slopes with houses
+        const col = WOOD.map((v, k2) => (v + ([0.4, 0.385, 0.29][k2] - v) * flank * 0.55) * g);
+        for (const [a, b] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ]) {
+          const [q, d] = [u + (a * cut) / 2, t + (b * cut) / 2];
+          const w = cut / 2;
+          const n = N((land(q - 9, d) - land(q + 9, d)) / 18, 0.0);
+          mesh.quad(Q(q, d, land(q, d)), Q(q + w, d, land(q + w, d)), Q(q + w, d + w, land(q + w, d + w)), Q(q, d + w, land(q, d + w)), col, null, [n[0] + dx * 0.45, 1, n[2] + dz * 0.45]); // prettier-ignore
+        }
+      }
+    for (let i = 0; i < 260; i++) {
+      const t = top + 14 + rnd(i, 381) * (end - top - 40);
+      const e = i % 2 ? 1 : -1;
+      const u = e * (37 + rnd(i, 382) ** 1.6 * (half - 60));
+      if (there(u, t)) continue;
+      const s = 5 + rnd(i, 383) * 4.5;
+      const g = 0.8 + rnd(i, 384) * 0.4;
+      const [x, h, z] = Q(u, t, land(u, t));
+      mesh.sphere(x, h + s * 0.35, z, s * 1.15, s * 0.75, s, [0.19 * g, 0.24 * g, 0.145 * g], 7, 5);
     }
+    for (let i = 0; i < 170; i++) {
+      const [t, e] = [top + 20 + rnd(i, 385) * (end - top - 40), i % 2 ? 1 : -1];
+      const u = e * (135 + rnd(i, 386) * (half - 150));
+      if (there(u, t)) continue;
+      const [w, h] = [6 + rnd(i, 387) * 7, 8 + rnd(i, 388) * 12];
+      const g = 0.62 + rnd(i, 389) * 0.2;
+      mesh.box(
+        ...Q(u, t, land(u, t) - 4),
+        w,
+        h + 4,
+        w * 0.8,
+        night && i % 3 === 0 ? [1.2, 0.95, 0.6] : [g, g * 0.96, g * 0.86],
+        w,
+        w * 0.8,
+      );
+    }
+    // the terraces: lawn, a wall with a balustrade, the stair with its water in the middle, a row of cypresses on both sides, palms
+    const LAWN = [0.33, 0.42, 0.2];
+    const count = 9;
+    for (const way of [-1, 1])
+      for (let i = 0; i < count; i++) {
+        const span = (way < 0 ? -top - 26 : end - 26) / count;
+        const [a, b] = [26 + i * span, 26 + (i + 1) * span];
+        const [t0, t1] = way < 0 ? [-b, -a] : [a, b]; // t0 lies higher
+        const [h0, h1] = [path(t0), path(t1)];
+        const flat = t0 + (t1 - t0) * 0.42;
+        const w = 25 - (way > 0 ? 0 : i * 0.7);
+        const strip = (u0, u1, ta, ha, tb, hb, col) => mesh.quad(Q(u0, ta, ha), Q(u1, ta, ha), Q(u1, tb, hb), Q(u0, tb, hb), col, null, N(0, 0.5, 1)); // prettier-ignore
+        for (const e of [-1, 1]) {
+          strip(
+            e * 3,
+            e * w,
+            t0,
+            h0,
+            flat,
+            h0 - 0.4,
+            [0.5 * k, 0.4 * k, 0.28 * k].map((v, j) => (i % 2 ? LAWN[j] : v * 0.9)),
+          );
+          strip(e * 3, e * w, flat, h0 - 0.4, t1, h1, LAWN);
+          mesh.quad(Q(e * 3.4, flat, h0 - 3.4), Q(e * w, flat - 5, h0 - 3.4), Q(e * w, flat - 5, h0 + 1.1), Q(e * 3.4, flat, h0 + 1.1), PALE, null, N(0, 1)); // prettier-ignore
+          for (let j = 0; j < 4; j++) {
+            const t = t0 + ((t1 - t0) * (j + 0.5)) / 4;
+            const h = h0 + ((h1 - h0) * (j + 0.5)) / 4;
+            mesh.cyl(...Q(e * 5.2, t, h + 2.4), 0.8, 5.4, [0.1, 0.15, 0.09], "y", 0.25, 6);
+            if (j % 2) mesh.cyl(...Q(e * w * 0.94, t, h + 3.4), 1.3, 8, [0.09, 0.14, 0.08], "y", 0.3, 6);
+          }
+          const [px, ph, pz] = Q(e * w * 0.55, flat - 4, h0 + 5);
+          mesh.cyl(px, ph - 2.6, pz, 0.35, 5, [0.35, 0.28, 0.2], "y", 0.3, 5);
+          mesh.sphere(px, ph, pz, 2.7, 1.3, 2.7, [0.2, 0.34, 0.12], 8, 4);
+          for (let j = 0; j < 3; j++) mesh.sphere(...Q(e * (w * 0.3 + j * 4.4), flat + 3, h0 - 1), 1.3, 0.7, 1.1, j % 2 ? [0.75, 0.12, 0.1] : [0.85, 0.35, 0.1], 6, 4); // prettier-ignore
+        }
+        strip(-3, 3, t0, h0 + 0.25, t1, h1 + 0.25, [0.78 * k, 0.6 * k, 0.46 * k]);
+        strip(-0.6, 0.6, t0, h0 + 0.4, t1, h1 + 0.4, [0.75, 0.86, 0.92]);
+      }
+    // the ground of the shrine, and the shrine: an arcade of seven arches on each side, over it an octagon, the drum, the dome
+    mesh.quad(
+      Q(-34, -27, 0.1),
+      Q(34, -27, 0.1),
+      Q(34, 27, 0.1),
+      Q(-34, 27, 0.1),
+      [0.8 * k, 0.52 * k, 0.36 * k],
+      null,
+      UP,
+    );
+    mesh.quad(Q(-34, 27, 0.1), Q(34, 27, 0.1), Q(34, 27, -5), Q(-34, 27, -5), PALE, null, N(0, 1));
+    const A = 16;
+    for (let s = 0; s < 4; s++) {
+      const [nu, nt] = [
+        [0, 1],
+        [1, 0],
+        [0, -1],
+        [-1, 0],
+      ][s];
+      const at = N(nu * A, nt * A);
+      const F = front([at[0], at[2]], [at[0] * 4, at[2] * 4]);
+      mesh.quad(F.Q(-A, 0, 0), F.Q(A, 0, 0), F.Q(A, 0, 9), F.Q(-A, 0, 9), PALE, null, F.n(0, 1));
+      for (let j = -3; j <= 3; j++) gate(mesh, F, j * 4.4, 0.06, 0.2, 1.7, 3.6, 2.1, night ? [1.5, 1.1, 0.6] : [0.26, 0.2, 0.15], PALE, true, 0.25); // prettier-ignore
+      mesh.quad(F.Q(-A - 0.5, 0.5, 7.8), F.Q(A + 0.5, 0.5, 7.8), F.Q(A + 0.5, 0.5, 9.6), F.Q(-A - 0.5, 0.5, 9.6), PALE.map((v) => v * 1.05), null, F.n(0, 1)); // prettier-ignore
+      for (let j = -2; j <= 2; j++) mesh.quad(F.Q(j * 6 - 2, 0.54, 8.2), F.Q(j * 6 + 2, 0.54, 8.2), F.Q(j * 6 + 2, 0.54, 9.2), F.Q(j * 6 - 2, 0.54, 9.2), [0.3, 0.48, 0.42], null, F.n(0, 1)); // prettier-ignore
+    }
+    mesh.quad(Q(-A, -A, 9), Q(A, -A, 9), Q(A, A, 9), Q(-A, A, 9), PALE, null, UP);
+    mesh.cyl(0, 12, 0, 12, 6, PALE, "y", 12, 8);
+    mesh.cyl(0, 15.2, 0, 12.6, 0.7, PALE.map((v) => v * 0.9), "y", 12.6, 8); // prettier-ignore
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832; mesh.cyl(Math.sin(a) * 11.8, 18, Math.cos(a) * 11.8, 0.55, 6, PALE, "y", 0.15, 5); } // prettier-ignore
+    mesh.cyl(0, 21, 0, 8.8, 12, PALE, "y", 8.8, 18);
+    for (let i = 0; i < 18; i++) {
+      const a = ((i + 0.5) / 18) * 6.2832;
+      const F = front([Math.sin(a) * 8.72, Math.cos(a) * 8.72], [Math.sin(a) * 40, Math.cos(a) * 40]);
+      gate(mesh, F, 0, 0.1, 17.6, 0.62, 5.6, 0.7, night ? [1.5, 1.1, 0.6] : [0.12, 0.13, 0.16], PALE, false, 0.14);
+    }
+    mesh.cyl(0, 27.4, 0, 9.4, 1, PALE, "y", 10.8, 20);
+    mesh.cyl(0, 28.2, 0, 10.8, 0.6, GOLD, "y", 9.6, 20);
+    mesh.sphere(0, 28.4, 0, 8.4, 9.6, 8.4, GOLD, 20, 12);
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) { const [a, g0, g1] = [(i / 9) * 6.2832, (j / 5) * 1.45, ((j + 1) / 5) * 1.45]; const P = (g) => [Math.sin(a) * Math.cos(g) * 8.5, 28.4 + Math.sin(g) * 9.7, Math.cos(a) * Math.cos(g) * 8.5]; stick(mesh, P(g0), P(g1), 0.22, PALE, 4); } // prettier-ignore
+    mesh.cyl(0, 39.4, 0, 0.9, 3, GOLD, "y", 0.6, 8);
+    mesh.cyl(0, 42.4, 0, 0.3, 3.4, GOLD, "y", 0.05, 6);
     const up = R.upload(mesh);
-    c.movers.push({ draw: () => R.draw(up, { x, y, z, yaw: 0, gloss: 0.35, both: true, haze: 1500, loose: true }), free: () => R.free(up) }); // prettier-ignore
+    c.movers.push({ draw: () => !R.frugal && R.sees(X, Z, 640) && Math.hypot(X - R.camPos[0], Z - R.camPos[2]) < 1300 && R.draw(up, { x: X, y, z: Z, yaw: 0, gloss: 0.25, both: true, haze: 1500, loose: true }), free: () => R.free(up) }); // prettier-ignore
   },
 };

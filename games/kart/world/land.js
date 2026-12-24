@@ -50,13 +50,14 @@ function carmel(ring, RAD, K, top, night) {
       ring.quad(P(a, RAD, y(a, u)), P(b, RAD, y(b, u)), P(b, RAD, y(b, v)), P(a, RAD, y(a, v)), col, null, N);
     }
   }
+  const wide = RAD / 980;
   for (let i = 0; i < 1500; i++) {
     const t = rnd(i, 401) * 6.28318;
     const high = at(t);
-    if (high < 34) continue;
+    if (high < 34 * wide) continue;
     const y = high * (0.12 + 0.86 * Math.sqrt(rnd(i, 402)));
-    const w = 2.2 + rnd(i, 403) * 4;
-    const h = 1.8 + rnd(i, 404) * 3.4;
+    const w = (2.2 + rnd(i, 403) * 4) * wide;
+    const h = (1.8 + rnd(i, 404) * 3.4) * wide;
     if (y + h > high + 3) continue;
     const d = w / RAD;
     const lit = night && rnd(i, 405) < 0.5;
@@ -67,8 +68,8 @@ function carmel(ring, RAD, K, top, night) {
     const t = -0.51 + 6.28318 + o; // where the towers of the Panorama stand, from the middle of the lap
     const [x, , z] = P(t, RAD - 6, 0);
     const y = at(t);
-    ring.cyl(x, y + 13, z, 7, 34, [0.62, 0.64, 0.68], "y", 7, 14);
-    for (let k = 0; k < 9; k++) ring.cyl(x, y - 1 + k * 3.6, z, 7.2, 1.3, night && k % 2 ? [1.5, 1.2, 0.7] : [0.8, 0.8, 0.8], "y", 7.2, 14); // prettier-ignore
+    ring.cyl(x, y + 13 * wide, z, 7 * wide, 34 * wide, [0.62, 0.64, 0.68], "y", 7 * wide, 14);
+    for (let k = 0; k < 9; k++) ring.cyl(x, y + (k * 3.6 - 1) * wide, z, 7.2 * wide, 1.3 * wide, night && k % 2 ? [1.5, 1.2, 0.7] : [0.8, 0.8, 0.8], "y", 7.2 * wide, 14); // prettier-ignore
   }
 }
 /** Rain far away over the sea: once in a while the clouds light up, softly, for less than half a second. The same moments for whoever listens (sound/places.js). */
@@ -2877,7 +2878,7 @@ export function buildLand(R, T, photos, shared) {
 
   // ---------- the horizon: the real skyline, and what stands on it ----------
   const ring = new MB(),
-    RAD = 980,
+    RAD = hadar ? 1650 : 980, // behind the gardens on the slope
     sky = M.sky,
     K = sky.length,
     top = (i) => 4 + (sky[((i % K) + K) % K] / 1e4) * RAD * (hadar ? 1.35 : 2.6); // the Carmel is close: there it is as high as it is
@@ -3029,7 +3030,7 @@ export function buildLand(R, T, photos, shared) {
         y: R.groundAt(R.camPos[0], R.camPos[2]),
         z: R.camPos[2],
         gloss: 0,
-        haze: 1150,
+        haze: hadar ? 1950 : 1150,
         loose: true,
         both: true,
       });
