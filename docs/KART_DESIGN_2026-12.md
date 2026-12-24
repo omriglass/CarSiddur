@@ -849,3 +849,25 @@ the race; a higher top speed on road 6. While it was being built: the house of t
   Herzl street (one source says it is the side of Rabbi Herzog street).
 - **For all tracks:** parked cars have a real shape (`world/parkedcar.js`); rings of real streets have as many crates and cans as the open roads (also the ring of Harish).
 - **Cost:** 311 thousand triangles a picture on average at effect level 1, the most of all tracks (Harish 247). Not measured on a phone.
+
+## 32. Version 5.1 (2026-12-24): a chapter in Haifa, stairs, rain, the sounds of places, the best moment once more
+
+**Asked by the owner:** of six suggestions all but the third (records and ghosts per track): a story chapter in Hadar, a short cut down stairs, sounds of places, rain by choice next to night, a short replay of the
+best slide or jump. While it was being built: the מדעטק, בית הקרנות and the like must look brilliant.
+
+- **Stairs** (`cuts` of `hadar.json` with `flights`, `ledge`, `slope`; `race/lanes.js`, `world/stairs.js`): from Herzl down to HeHalutz beside בית התעשייה, 135 m instead of 280, 6.5 m down. A jump at the top edge
+  of a flight (`hurdle`) gives a push of 0.8 s, rolling down (`stairs`) costs a quarter of the speed. Computer drivers: 11.3 s against 12.3 on the road, taken seldom. The race stays flat: `T.ledge(s)` only says
+  how high the paving is drawn over the ground, and the car on it.
+- **Rain** (`G.rain`, `useTrack(id, night, rain)`, `def.rain`; sent to friends and to the TV like `night`): `R.wet` makes all asphalt shine and mirror, with full hollows and rings in them, `R.pour` draws the drops in one call,
+  clouds in the sky shader, spray behind wheels, lightning that thunder follows. Rules: grip × 0.68, in a slide × 0.8, and a slide gathers its push 1.2 times as fast (`FEEL.rain…`). Computer drivers lose
+  0 to 3%. Not on the toy tracks or the test track.
+- **Sounds of places** (`sound/places.js` makes them from noise and tones, `app/ambience.js` says how near one is): market and its criers, buses, the bell of the Carmelit, cows, birds in green places, crickets at
+  night, road 6 from the bridges, drips in the pipes, rain. A train goes by behind Granot (`world/train.js`), 200 m nearer than the real line. Checked by spectrum and level only: nobody has listened yet.
+- **Replay** (`app/replay.js`): the last 6 s are kept anyway (`G.prev`); the longest slide over 1.1 s, a flight of stairs or a toy jump is kept with 0.9 s before and after it, and shown after the finish for
+  about 5 s, slowed to 0.42–0.7. A slide is filmed from close round the car, a jump from the edge of the road. A touch skips it. With friends it is shown while one waits for the others. The camera of the
+  drive is as it was.
+- **Chapter 5, "העיר על ההר"** (three challenges, all in Hadar): נביל (falafel, by day; three flights to jump over), תמר (drives the Carmelit; rain), דודו (wild boar department of the city; night and rain). The
+  last chapter is now the sixth. Whoever had finished the story keeps everything (`chaptersDone`), and what was won stays open. Tamar has the headlights of ההגשמה. New for the roof: a cable car, a boar.
+- **Landmarks** (`world/haifa.js`, after free photographs, none shipped): the MadaTech, the city hall and the market house of Talpiot stand at the head of a stretch of road instead of a street or two away, where
+  nobody saw them (`sites` in `hadar.json`: a cleared place, a level terrace, a lawn). בית הקרנות has its walk behind columns, the round hall at the corner and its square; קולנוע אורה a neon tower and a lit
+  roof; the great synagogue coloured windows on the side one sees first (made up). At night they are lit from below (`pull` of a lamp).

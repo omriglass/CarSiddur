@@ -242,7 +242,7 @@ export function react(ev) {
       if (kind in MINE) feed(MINE[kind](name));
       if (kind in MINE) A.sfx.score();
     }
-    if (e.e === "sling") for (let i = 0; i < 10; i++) puff(c, 1.1, [0.75, 0.9, 1], 0.4, false, true);
+    if (e.e === "sling") for (let i = 0; i < 6; i++) puff(c, 0.8, [0.45, 0.6, 0.75], 0.4, false, true);
     if ((G.tv || FILM.on) && from && kind in TAG)
       (G.tv ? feed : FILM.feed)(`${name}: ${TAG[kind]} מאת ${nameOf(from)}`);
     if (G.tv && e.c === G.tv.focus()) A.sfx[e.e]?.(e);

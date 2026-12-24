@@ -24,7 +24,9 @@ export function makeBoards(big = false) {
     const i = cell(text, STYLE[style] || style);
     if (i < 0) return false;
     const [x, y] = [(i % COLS) * WIDE, Math.floor(i / COLS) * HIGH];
-    const [u0, u1] = [(x + 2) / W, (x + WIDE - 2) / W];
+    const S = STYLE[style] || style;
+    const cut = S.square ? (WIDE - HIGH) / 2 : 2; // one large letter: only the middle of its picture
+    const [u0, u1] = [(x + cut) / W, (x + WIDE - cut) / W];
     const [v0, v1] = [(y + 2) / 2048, (y + HIGH - 2) / 2048];
     const V = [
       [a, u0, v1],
@@ -33,7 +35,6 @@ export function makeBoards(big = false) {
       [d, u0, v0],
     ].map(([p, u, v]) => ({ p, n, c: [1, 1, 1], u: [u, v] }));
     const [e, f] = [b, c].map((q) => q.map((w, k) => w - a[k]));
-    const S = STYLE[style] || style;
     if (S.round) {
       // cut corners: eight points on the edge of the board, each with its place in the picture
       const at = (s, t) => ({

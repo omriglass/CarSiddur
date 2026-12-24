@@ -2,7 +2,21 @@
 // broken up with noise so that nothing repeats visibly. Evening light, a road that mirrors a little of what stands beside it where
 // it is damp, then bloom, light shafts and colour grading over the finished picture (shaders.js). No dependencies.
 import { MB, rgb, sub, cross, dot, norm } from "./mesh.js";
-import { VS, PRE, FS, FULL, SKY_FS, BRIGHT, BLUR, RAYS, GRADE, SPRITE_VS, SPRITE_FS, RAIN_VS, RAIN_FS } from "./shaders.js";
+import {
+  VS,
+  PRE,
+  FS,
+  FULL,
+  SKY_FS,
+  BRIGHT,
+  BLUR,
+  RAYS,
+  GRADE,
+  SPRITE_VS,
+  SPRITE_FS,
+  RAIN_VS,
+  RAIN_FS,
+} from "./shaders.js";
 export { MB, rgb };
 
 /** What a mesh is made of; every one has a shader of its own. */
@@ -642,7 +656,7 @@ export function createRenderer(canvas, photos, post = true) {
   R.light = (all, x, z) => {
     const near = [];
     for (const o of all) {
-      const d = Math.hypot(o.x - x, o.z - z) - o.r;
+      const d = Math.hypot(o.x - x, o.z - z) - o.r - (o.pull || 0); // pull: it counts from so much further away (the lights on a landmark)
       if (d > 90) continue;
       let i = near.length;
       while (i > 0 && near[i - 1][0] > d) i--;

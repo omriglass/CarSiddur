@@ -22,6 +22,7 @@ import { guardRails, gantry, bridges, decks, nearBridge } from "./highway.js";
 import { juiceYard, fuelYard } from "./yards.js";
 import { parkedCar } from "./parkedcar.js";
 import { HADAR } from "./hadarsights.js";
+import { HAIFA } from "./haifa.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
 const EARTH = [-3, 0, 0],
@@ -785,7 +786,12 @@ export function buildLand(R, T, photos, shared) {
     if (e === w.e && w.inn[i] && !(race && nearRing(p) && p.ex[0] > 0.05)) {
       // along the strip between the two halves
       const m = (e * w.inn[i]) / 2;
-      return w.inn[i] / 2 < h + 0.55 || onLane(p.x + p.rx * m, p.z + p.rz * m) || onPad({ x: p.x + p.rx * m, z: p.z + p.rz * m }) || nearMouth(p) ? 0 : 4;
+      return w.inn[i] / 2 < h + 0.55 ||
+        onLane(p.x + p.rx * m, p.z + p.rz * m) ||
+        onPad({ x: p.x + p.rx * m, z: p.z + p.rz * m }) ||
+        nearMouth(p)
+        ? 0
+        : 4;
     }
     if (w.town[i] && !nearRing(p)) return near(edge, 1.2) ? 0 : bay ? 3 : 4;
     if (bay) return 3;
@@ -926,7 +932,11 @@ export function buildLand(R, T, photos, shared) {
         const ea = Math.max(Math.min(h, g0 || h), end(p, a, g0)),
           eb = Math.max(Math.min(h, g1 || h), end(q, b, g1)),
           ka = both ? 3 : kerbed[i][k] ? 0.75 : met[i][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i),
-          kb = both ? 3 : kerbed[i + 1][k] ? 0.75 : met[i + 1][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i + 1),
+          kb = both
+            ? 3
+            : kerbed[i + 1][k]
+              ? 0.75
+              : met[i + 1][k] || (hadar ? 5 : 0) || ((B.lane || h) - h) * slimAt(i + 1),
           col = p.dirt
             ? EARTH
             : (open && (k === 0 || noLine(p)) && M.rounds.some(([x, z]) => hyp(p.x - x, p.z - z) < 45)) ||
@@ -1200,7 +1210,11 @@ export function buildLand(R, T, photos, shared) {
         mz = z + s / 2,
         q = nearest(mx, mz),
         d = q.d - s * 0.71;
-      if ((s > 16 && d < (s > 64 ? 420 : s > 32 ? 200 : 110)) || (s > 8 && fine.size && d < 420 && isFine(x, z, s)) || (s <= 16 && s > 4 && d < 110 && uneven(x, z, s))) {
+      if (
+        (s > 16 && d < (s > 64 ? 420 : s > 32 ? 200 : 110)) ||
+        (s > 8 && fine.size && d < 420 && isFine(x, z, s)) ||
+        (s <= 16 && s > 4 && d < 110 && uneven(x, z, s))
+      ) {
         for (const [a, b] of [
           [0, 0],
           [1, 0],
@@ -1415,7 +1429,8 @@ export function buildLand(R, T, photos, shared) {
       return store(ctx, { L, E, tris, cx, cz, q, m, seed, area, near: q.d < 330 }, mine);
     }
     if (kind === "mall") return mallHouse(Object.assign(ctx, { sign }), { L, E, tris, cx, cz, q, m, seed, area });
-    if (hadar && /flats|home|public|school|store/.test(kind)) return hadarHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
+    if (hadar && /flats|home|public|school|store/.test(kind))
+      return hadarHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
     if (urban && (kind === "flats" || kind === "school"))
       return cityHouse(ctx, { L, E, tris, cx, cz, q, m, floors, kind, seed, area });
     if (area < 9) return;
@@ -1665,7 +1680,9 @@ export function buildLand(R, T, photos, shared) {
 
   buildPumps(ctx);
   buildLanes(ctx);
-  for (const k of M.marks || []) if (k.kind !== "cars") (k.kind === "train" ? train : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind])(ctx, k);
+  for (const k of M.marks || [])
+    if (k.kind !== "cars")
+      (k.kind === "train" ? train : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -2056,7 +2073,12 @@ export function buildLand(R, T, photos, shared) {
   }
   for (const w of ways)
     plantVerge(
-      { ...ctx, P: w.L, town: w.town, bare: (i, e) => (e === w.e && w.inn[i] > 0) || w.L[i].deck !== undefined || (w === ways[0] && w.L[i].s > lotAt) },
+      {
+        ...ctx,
+        P: w.L,
+        town: w.town,
+        bare: (i, e) => (e === w.e && w.inn[i] > 0) || w.L[i].deck !== undefined || (w === ways[0] && w.L[i].s > lotAt),
+      },
       (p) => piece(p).tuft,
       (x, z) =>
         !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
@@ -2237,7 +2259,14 @@ export function buildLand(R, T, photos, shared) {
       c = Math.cos(p.th),
       n = Math.sin(p.th),
       Q = (u, y, t) => [x + u * c + t * n, y, z - u * n + t * c];
-    board(C.from - 60, C.hand, h + (town[T.idx(C.from)] ? 3.6 : T.verge + 1.8), C.hall ? "קניון מור|קיצור דרך" : C.sign, "y", 2.4); // before it, and an arrow board where the roads part
+    board(
+      C.from - 60,
+      C.hand,
+      h + (town[T.idx(C.from)] ? 3.6 : T.verge + 1.8),
+      C.hall ? "קניון מור|קיצור דרך" : C.sign,
+      "y",
+      2.4,
+    ); // before it, and an arrow board where the roads part
     level(piece(T.at(C.from)).built, x, z, (mb) => {
       for (const e of [1, -1]) {
         for (const u of [0.5, -0.5])
@@ -2867,25 +2896,28 @@ export function buildLand(R, T, photos, shared) {
     lamps,
     movers,
     /** The light of a night road, before a picture is begun: moonlight, the lamps near by, what the cars throw before them. */
-    light: T.def.night || T.def.rain
-      ? (me, y, deep, more = []) => {
-          const flash = T.def.rain ? lightning(R.time) : 0;
-          R.wet = T.def.rain ? 1 : 0;
-          R.dark = T.def.night ? 1 - flash * 0.8 : 0;
-          R.day = T.def.night ? [0.04, (T.def.rain ? 0.3 : 0.215) + flash * 0.9, (T.def.rain ? 0.42 : 0.34) + flash * 0.5] : [0.1, 0.92 + flash * 0.6, 0.66];
-          const n = [Math.sin(me.th), Math.cos(me.th)];
-          R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);
-          R.head = [
-            me.x + n[0] * 2,
-            R.groundAt(me.x, me.z) + 1.3,
-            me.z + n[1] * 2,
-            n[0] * 0.996,
-            -0.075,
-            n[1] * 0.996,
-            T.def.night ? (T.def.rain ? 5.2 : 4.1) : 1.1,
-          ];
-        }
-      : null,
+    light:
+      T.def.night || T.def.rain
+        ? (me, y, deep, more = []) => {
+            const flash = T.def.rain ? lightning(R.time) : 0;
+            R.wet = T.def.rain ? 1 : 0;
+            R.dark = T.def.night ? 1 - flash * 0.8 : 0;
+            R.day = T.def.night
+              ? [0.04, (T.def.rain ? 0.3 : 0.215) + flash * 0.9, (T.def.rain ? 0.42 : 0.34) + flash * 0.5]
+              : [0.1, 0.92 + flash * 0.6, 0.66];
+            const n = [Math.sin(me.th), Math.cos(me.th)];
+            R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);
+            R.head = [
+              me.x + n[0] * 2,
+              R.groundAt(me.x, me.z) + 1.3,
+              me.z + n[1] * 2,
+              n[0] * 0.996,
+              -0.075,
+              n[1] * 0.996,
+              T.def.night ? (T.def.rain ? 5.2 : 4.1) : 1.1,
+            ];
+          }
+        : null,
     halos(glow) {
       for (const o of lamps) {
         const d = hyp(o.x - R.camPos[0], o.z - R.camPos[2]);

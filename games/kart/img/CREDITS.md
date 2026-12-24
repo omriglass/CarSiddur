@@ -11,7 +11,7 @@ All of these are made from photographs and scans by [Poly Haven](https://polyhav
 
 ## Sounds (`../sounds.wav`)
 
-All CC0, from opengameart.org: "Car sound effects pack (low quality)", "100 CC0 SFX", "100 CC0 metal and wood SFX", "Swishes sound pack".
+All CC0, from opengameart.org: "Car sound effects pack (low quality)", "100 CC0 SFX", "100 CC0 metal and wood SFX", "Swishes sound pack". The sounds of places (rain, market, crickets, train, thunder) are made in code: `sound/places.js`.
 
 ## Stickers (`stickers.webp`)
 

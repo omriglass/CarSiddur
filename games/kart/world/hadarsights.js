@@ -2,18 +2,17 @@
 // HADAR[kind](c, { at: [x, z], face: [x, z] a point it looks at }). u grows to the right of whoever looks at the front, t towards that person.
 import { block, face, level } from "./land.js";
 const UP = [0, 1, 0];
-const KURKAR = [0.86, 0.76, 0.58];
 const PALE = [0.93, 0.88, 0.76];
 const DARK = [0.1, 0.11, 0.13];
 
-function front([x, z], f) {
+export function front([x, z], f) {
   const a = Math.atan2(f[0] - x, f[1] - z);
   const [s, k] = [Math.sin(a), Math.cos(a)];
   const P = (u, t) => [x + k * u + s * t, z - s * u + k * t];
   return { a, P, Q: (u, t, y) => [P(u, t)[0], y, P(u, t)[1]], n: (u, t, y = 0) => [k * u + s * t, y, -s * u + k * t] };
 }
 /** Points of an arch from its left foot over the top to the right one: half its width, up to spring straight, then round, or pointed. */
-function arch(half, spring, rise, pointed = false, n = 10) {
+export function arch(half, spring, rise, pointed = false, n = 10) {
   const L = [[-half, 0]];
   for (let i = 0; i <= n; i++) {
     const g = (i / n) * Math.PI;
@@ -25,7 +24,7 @@ function arch(half, spring, rise, pointed = false, n = 10) {
   return L;
 }
 /** An arch filled with one colour, and a rim round it. */
-function gate(mb, F, u, t, y, half, spring, rise, col, rim, pointed, thick = 0.35) {
+export function gate(mb, F, u, t, y, half, spring, rise, col, rim, pointed, thick = 0.35) {
   const n = F.n(0, 1);
   const L = arch(half, spring, rise, pointed);
   const X = ([a, b], o = 0) => F.Q(u + a, t + o, y + b);
@@ -100,45 +99,6 @@ export const HADAR = {
       for (const e of [-1, 1]) for (const d of [7.4, 8.6]) gate(mb, F, e * d, 0.06, 2.4, 0.4, 1, 0.4, [0.12, 0.13, 0.15], [0.93, 0.9, 0.82], false, 0.12); // prettier-ignore
     });
     level(m.board, ...at, (mb) => c.boards.panel(mb, F.Q(-4, 0.1, 6.5), F.Q(4, 0.1, 6.5), F.Q(4, 0.1, 7.8), F.Q(-4, 0.1, 7.8), F.n(0, 1), "בית הכנסת הגדול", { bg: "#d9cba8", fg: "#5a4526", weight: 900 })); // prettier-ignore
-  },
-
-  /** The first house of the Technion (Alexander Baerwald, 1912), today the museum of science: a high gate with a dome behind it, two wings with teeth on their walls, palms and a cypress. */
-  technion(c, { at, face: f }) {
-    const F = front(at, f);
-    const m = c.home(...at);
-    level(m.built, ...at, (mb) => {
-      const box = (u, t, y, w, h, d, skin = "ashlar", col = KURKAR) => block(mb, ...F.Q(u, t, y), w, h, d, F.a, skin, col);
-      box(0, -9, -5, 46, 19.5, 8);
-      box(0, -7, -5, 9, 25.5, 9);
-      for (const e of [-1, 1]) for (let u = 10.5; u < 45.5; u += 1.75) box(e * u, -1.2, 14.4, 0.5, 1.15, 0.35);
-      for (const e of [-1, 1]) for (const y of [4.6, 9.8]) for (let u = 13; u < 45; u += 3.1) face(mb, F.Q(e * u - 0.95, -0.94, y), F.Q(e * u + 0.95, -0.94, y), F.Q(e * u + 0.95, -0.94, y + 3), F.Q(e * u - 0.95, -0.94, y + 3), F.n(0, 1), "glass", [0.55, 0.6, 0.66]); // prettier-ignore
-      for (let k = 0; k < 7; k++) box(0, 5.2 - k * 0.6, -4, 3.6, 4.3 + k * 0.42, 1, "concrete", [0.85, 0.8, 0.7]);
-    });
-    level(m.solid, ...at, (mb) => {
-      gate(mb, F, 0, 2.06, 0, 6, 9, 7.4, [0.66, 0.56, 0.4], [0.9, 0.82, 0.64], true, 0.5);
-      for (const u of [-3.6, 0, 3.6]) {
-        gate(mb, F, u, 2.1, 2.4, 1.15, 2.6, 1.7, [0.09, 0.09, 0.1], [0.92, 0.84, 0.66], true, 0.22);
-        gate(mb, F, u, 2.1, 9, 0.85, 2.6, 0.7, [0.1, 0.14, 0.2], [0.92, 0.84, 0.66], true, 0.18);
-      }
-      for (const e of [-1, 1]) for (let u = 14; u < 45; u += 6.2) gate(mb, F, e * u, -0.92, -0.6, 1.9, 1.2, 1.7, [0.08, 0.07, 0.06], [0.92, 0.84, 0.66], true, 0.25); // prettier-ignore
-      // the dome
-      const [R, y0] = [6.4, 20.4];
-      const D = (g, v) => F.Q(Math.cos(g) * R * Math.cos(v), -7 + Math.sin(g) * R * Math.cos(v), y0 + Math.sin(v) * R * 0.62);
-      for (let i = 0; i < 20; i++)
-        for (let j = 0; j < 5; j++) {
-          const [a, b, v, w] = [(i / 20) * 6.2832, ((i + 1) / 20) * 6.2832, (j / 5) * 1.5708, ((j + 1) / 5) * 1.5708];
-          const g = (a + b) / 2;
-          mb.quad(D(a, v), D(b, v), D(b, w), D(a, w), i % 2 ? [0.8, 0.83, 0.84] : [0.72, 0.76, 0.78], null, F.n(Math.cos(g) * Math.cos(v), Math.sin(g) * Math.cos(v), Math.sin(v) + 0.2)); // prettier-ignore
-        }
-      for (const e of [-1, 1]) {
-        mb.cyl(...F.Q(e * 7, 0, 24), 0.06, 8, [0.8, 0.8, 0.8], "y", 0.04, 5);
-        mb.quad(F.Q(e * 7, 0, 26.2), F.Q(e * 7 + 2.6, 0, 26.2), F.Q(e * 7 + 2.6, 0, 27.9), F.Q(e * 7, 0, 27.9), [0.92, 0.94, 0.97], null, F.n(0, 1)); // prettier-ignore
-      }
-    });
-    level(m.board, ...at, (mb) => c.boards.panel(mb, F.Q(-5.4, 2.12, 17.4), F.Q(5.4, 2.12, 17.4), F.Q(5.4, 2.12, 19), F.Q(-5.4, 2.12, 19), F.n(0, 1), "הטכניון ההיסטורי", { bg: "#cbb488", fg: "#4a371c", weight: 900 })); // prettier-ignore
-    for (const [u, t, k, s] of [[-13, 9, "palm", 1.35], [14, 9, "palm", 1.3], [-30, 11, "palm", 1.2], [31, 12, "palm", 1.25], [10.5, 3, "cypress", 1.15], [-10.5, 4, "cypress", 0.8]]) c.grow(k, ...F.P(u, t), c.KIND[k] * s, 2); // prettier-ignore
-    c.shade(m.dark, ...at, 26, 92, 20);
-    for (let u = -46; u <= 46; u += 5) for (let t = -18; t < 6; t += 5) c.mark(...F.P(u, t), 3);
   },
 
   /** A paved square: poly = its corners, palms = where they stand. */

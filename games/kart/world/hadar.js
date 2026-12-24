@@ -50,7 +50,7 @@ export function hadarHouse(c, { L, E, tris, cx, cz, q, m, floors, kind, seed, ar
       const mid = [(A[0] + B[0]) / 2 + nn[0], (A[1] + B[1]) / 2 + nn[2]];
       const g = T.locate(...mid);
       const far = hyp(g.p.x - mid[0], g.p.z - mid[1]) || 1;
-      street = far < h + 13 && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > 0.62;
+      street = far < h + (D?.reach || 13) && ((g.p.x - mid[0]) * nn[0] + (g.p.z - mid[1]) * nn[2]) / far > 0.62;
     }
     return { A, B, l, n: nn, i, street };
   });
