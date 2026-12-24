@@ -271,8 +271,9 @@ export const CHAPTERS = [
         bots: 6,
         level: "hard",
         rival: { skill: 0.88, top: 1.01, wait: 0.04, rush: 0.05 }, // prettier-ignore
-        goal: G("show", 22, "לעבור אותה, ו־22 שניות של החלקות"),
-        extra: G("first", 0, "מקום ראשון בשידור חי"),
+        goal: G("beat"),
+        second: G("first", 0, "מקום ראשון בשידור חי"),
+        extra: G("drift", 8, "8 שניות של החלקות"),
         pay: 2100,
         gift: ["l", "pink"],
         intro: [

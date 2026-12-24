@@ -769,3 +769,8 @@ Races in a room paid from 4.0 on, but by each phone's own level, so that the las
 
 **Owner:** bumps are inevitable among toy cars. Dr. Safra's race (`safra`) needed at most ten bumps to go on, about what the computer driver has on average. Now beating her is enough; up to ten bumps is the
 second star, instead of the first place. A goal that stands in second (`second` in `story/data.js`) is counted in the strip while driving, also with Maxim, everybody and the Sadran.
+
+## 27. Version 4.6 (2026-12-24): Shira without a compulsory slide
+
+**Owner:** 22 seconds of sliding cannot be done on the road to Harish, it is too straight. Measured: the computer driver slides about 4 s there, and 19 s when it slides at every chance, at the cost of the race.
+Beating her is now enough; first place is the second star, 8 seconds of sliding the third.

@@ -87,8 +87,6 @@ export function met({ kind, n }, f) {
       return f.bumps <= n;
     case "drift":
       return f.drift >= n;
-    case "show":
-      return f.beaten && f.drift >= n;
     case "stars":
       return f.stars >= n;
     case "nofuel":
@@ -116,7 +114,7 @@ export const goalsOf = (q) => [goalText(q), q.second?.text || FIRST, q.extra.tex
 export function standing({ kind, n }, f, clock) {
   const left = (v) => Math.max(0, v);
   if (kind === "clean") return [`מכות ${f.bumps}/${n}`, f.bumps <= n];
-  if (kind === "drift" || kind === "show") return [`החלקות ${Math.floor(f.drift)}/${n} שנ׳`, f.drift >= n];
+  if (kind === "drift") return [`החלקות ${Math.floor(f.drift)}/${n} שנ׳`, f.drift >= n];
   if (kind === "stars") return [`כוכבים ${f.stars}/${n}`, f.stars >= n];
   if (kind === "nofuel") return [f.fuel ? "נשרף דלק" : "בלי דלק", !f.fuel];
   if (kind === "time") {
