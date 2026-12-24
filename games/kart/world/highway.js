@@ -16,11 +16,12 @@ export function guardRails({ T, ways, at, piece, taken, GOAL }) {
     for (let i = 0; i < w.L.length - 1; i++) {
       const [p, q] = [w.L[i], w.L[i + 1]];
       if (race && (p.s > GOAL - 6 || p.s < 6)) continue;
+      const onBridge = p.deck !== undefined && q.deck !== undefined; // decks() draws the outer edge of those
       const mb = piece(p).built;
       const outer = -w.e;
       const k = outer > 0 ? 1 : 0;
       const [a, b] = [outer * (p.lim[k] + 0.9), outer * (q.lim[k] + 0.9)];
-      if (Math.abs(a) < 40 && !taken(...pick(at(p, a)), 0.6, w.road)) {
+      if (!onBridge && Math.abs(a) < 40 && !taken(...pick(at(p, a)), 0.6, w.road)) {
         const n = [-p.rx * outer, 0, -p.rz * outer];
         const band = (y0, y1, o0, o1, col) =>
           face(mb, at(p, a + outer * o0, y0), at(q, b + outer * o0, y0), at(q, b + outer * o1, y1), at(p, a + outer * o1, y1), n, "plain", col); // prettier-ignore
@@ -78,79 +79,139 @@ export function gantry({ T, at, piece, h }, s, pictures) {
   });
 }
 
-/** Bridges above the race: a deck on pillars, banks of earth on both sides, a railing. over = [x, z, the way of that road x, z, half its width]. */
-export function bridges({ T, R, M, home, h, ways, shade }) {
-  const HIGH = 6.4;
-  for (const [x, z, dx, dz, wide] of M.over || []) {
-    const q = T.locate(x, z);
+/** Bridges above the race: a deck on pillars between two walls, a railing. Its road climbs to it on banks of real ground (tools/map/crossings.mjs).
+ *  over = [x, z, the way of that road x, z, half its width, where its walls stand along it, from and to, height of the deck, its pillars [t, u …]]. */
+export function bridges({ T, R, M, home, shade }) {
+  for (const [x, z, dx, dz, wide, from, to, top, posts] of M.over || []) {
     const m = home(x, z);
-    const inn = ways[0].inn[Math.min(q.i, ways[0].inn.length - 1)] || 0;
     const base = R.groundAt(x, z);
-    // t along the bridge, u across it, y above the race road
+    const HIGH = top - base;
+    // t along the bridge, u across it, y above the ground in its middle
     const P = (t, u) => [x + dx * t - dz * u, z + dz * t + dx * u];
     const Q = (t, u, y) => {
       const [a, b] = P(t, u);
       return [a, y, b];
     };
-    // how far to each side the race road (and its other half, on the left) reaches along the bridge
-    const slope = Math.max(0.45, Math.abs(dx * q.p.rx + dz * q.p.rz));
-    const right = dx * q.p.rx + dz * q.p.rz > 0 ? 1 : -1; // the race's right-hand side lies at t > 0
-    const reach = { [right]: (h + 5) / slope, [-right]: (inn ? inn + h + 5 : h + 5) / slope };
-    const RAMP = 62;
     const ground = (t, u) => R.groundAt(...P(t, u)) - base;
+    const BACK = 17; // so far behind its walls the deck goes on, until the bank is as high as it
+    const DARK = [0.24, 0.24, 0.25];
     level(m.built, x, z, (mb) => {
       const side = (e) => [-dz * e, 0, dx * e];
-      const [a, b] = [-reach[-1], reach[1]];
-      const n = 8;
+      const [a, b] = [from - BACK, to + BACK];
+      const n = Math.max(6, Math.round((b - a) / 9));
       for (let k = 0; k < n; k++) {
         const [t0, t1] = [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n];
-        face(mb, Q(t0, -wide, HIGH - 0.9), Q(t1, -wide, HIGH - 0.9), Q(t1, wide, HIGH - 0.9), Q(t0, wide, HIGH - 0.9), [0, -1, 0], "concrete", SHADE); // prettier-ignore
-        face(mb, Q(t0, -wide, HIGH), Q(t1, -wide, HIGH), Q(t1, wide, HIGH), Q(t0, wide, HIGH), UP, "plain", [0.24, 0.24, 0.25]); // prettier-ignore
+        for (const [u0, u1] of wide > 9
+          ? [
+              [-wide, -wide / 3],
+              [-wide / 3, wide / 3],
+              [wide / 3, wide],
+            ]
+          : [[-wide, wide]]) {
+          // prettier-ignore
+          if (t0 > from - 6 && t1 < to + 6) face(mb, Q(t0, u0, HIGH - 0.9), Q(t1, u0, HIGH - 0.9), Q(t1, u1, HIGH - 0.9), Q(t0, u1, HIGH - 0.9), [0, -1, 0], "concrete", SHADE); // prettier-ignore
+          face(mb, Q(t0, u0, HIGH), Q(t1, u0, HIGH), Q(t1, u1, HIGH), Q(t0, u1, HIGH), UP, "plain", DARK);
+        }
         for (const e of [-1, 1]) {
-          face(mb, Q(t0, wide * e, HIGH - 0.95), Q(t1, wide * e, HIGH - 0.95), Q(t1, wide * e, HIGH + 0.45), Q(t0, wide * e, HIGH + 0.45), side(e), "concrete", CONCRETE); // prettier-ignore
-          for (const y of [0.75, 1.1])
-            face(mb, Q(t0, wide * e, HIGH + y), Q(t1, wide * e, HIGH + y), Q(t1, wide * e, HIGH + y + 0.08), Q(t0, wide * e, HIGH + y + 0.08), side(e), "plain", STEEL); // prettier-ignore
+          const w = wide * e;
+          face(mb, Q(t0, w, HIGH - 0.95), Q(t1, w, HIGH - 0.95), Q(t1, w, HIGH + 0.45), Q(t0, w, HIGH + 0.45), side(e), "concrete", CONCRETE); // prettier-ignore
+          for (const y of [0.75, 1.1]) face(mb, Q(t0, w, HIGH + y), Q(t1, w, HIGH + y), Q(t1, w, HIGH + y + 0.08), Q(t0, w, HIGH + y + 0.08), side(e), "plain", STEEL); // prettier-ignore
         }
       }
-      // pillars: on the strip in the middle, and outside both roads
-      const rows = [right * ((h + 2.6) / slope), inn ? -right * (inn / 2 / slope) : null, -right * (((inn || 0) + h + 2.6) / slope)]; // prettier-ignore
       const turn = Math.atan2(dx, dz);
-      for (const t of rows)
-        if (t !== null)
-          for (const u of wide > 7 ? [-wide * 0.6, 0, wide * 0.6] : [-wide * 0.5, wide * 0.5]) {
-            const [px, pz] = P(t, u);
-            const low = Math.min(0, ground(t, u)) - 0.4;
-            block(mb, px, low, pz, 0.45, HIGH - 0.9 - low, 0.45, turn, "concrete", CONCRETE);
-            T.solids.circle(px, pz, 0.6);
-          }
+      for (let i = 0; i < posts.length; i += 2) {
+        const [px, pz] = P(posts[i], posts[i + 1]);
+        const low = Math.min(0, ground(posts[i], posts[i + 1])) - 0.6;
+        block(mb, px, low, pz, 0.45, HIGH - 0.9 - low, 0.45, turn, "concrete", CONCRETE);
+        T.solids.circle(px, pz, 0.6);
+      }
       for (const e of [-1, 1]) {
-        const t0 = e * reach[e];
-        // the wall at the end of the bridge
-        face(mb, Q(t0, -wide, Math.min(0, ground(t0, 0)) - 0.5), Q(t0, wide, Math.min(0, ground(t0, 0)) - 0.5), Q(t0, wide, HIGH), Q(t0, -wide, HIGH), [-dx * e, 0, -dz * e], "concrete", CONCRETE); // prettier-ignore
-        // the bank that brings that road down again
-        const steps = 6;
-        const top = (k) => {
-          const f = k / steps;
-          return HIGH + (ground(t0 + e * RAMP, 0) + 0.05 - HIGH) * (f * f * (3 - 2 * f));
-        };
-        for (let k = 0; k < steps; k++) {
-          const [s0, s1] = [t0 + (e * RAMP * k) / steps, t0 + (e * RAMP * (k + 1)) / steps];
-          const [y0, y1] = [top(k), top(k + 1)];
-          face(mb, Q(s0, -wide, y0), Q(s1, -wide, y1), Q(s1, wide, y1), Q(s0, wide, y0), UP, "plain", [0.24, 0.24, 0.25]); // prettier-ignore
-          for (const f of [-1, 1]) {
-            const foot = (s, y) => {
-              const u = f * (wide + Math.max(0.2, (y - ground(s, f * wide)) * 1.5));
-              return Q(s, u, ground(s, u) - 0.4);
-            };
-            const slopeN = [-dz * f * 0.55, 0.8, dx * f * 0.55];
-            face(mb, foot(s0, y0), foot(s1, y1), Q(s1, wide * f, y1), Q(s0, wide * f, y0), slopeN, "grass", [0.8, 0.72, 0.42]); // prettier-ignore
-            face(mb, Q(s0, wide * f, y0 + 0.5), Q(s1, wide * f, y1 + 0.5), Q(s1, wide * f, y1 + 0.75), Q(s0, wide * f, y0 + 0.75), side(f), "plain", STEEL); // prettier-ignore
-          }
+        const t0 = e < 0 ? from : to;
+        const n2 = Math.max(2, Math.round(wide / 3));
+        for (let k = 0; k < n2; k++) {
+          const [u0, u1] = [-wide + (2 * wide * k) / n2, -wide + (2 * wide * (k + 1)) / n2];
+          const low = Math.min(ground(t0, u0), ground(t0, u1)) - 1.2;
+          face(mb, Q(t0, u0, low), Q(t0, u1, low), Q(t0, u1, HIGH), Q(t0, u0, HIGH), [-dx * e, 0, -dz * e], "concrete", CONCRETE); // prettier-ignore
         }
+        T.solids.line(...P(t0, -wide), ...P(t0, wide));
+        // the walls at its sides hold the bank
+        for (const f of [-1, 1])
+          for (let k = 0; k < 4; k++) {
+            const [t1, t2] = [t0 + (e * BACK * k) / 4, t0 + (e * BACK * (k + 1)) / 4];
+            const low = Math.min(ground(t1, wide * f), ground(t2, wide * f)) - 1.5;
+            if (low < HIGH - 0.95) face(mb, Q(t1, wide * f, low), Q(t2, wide * f, low), Q(t2, wide * f, HIGH - 0.95), Q(t1, wide * f, HIGH - 0.95), side(f), "concrete", CONCRETE); // prettier-ignore
+          }
       }
     });
     shade(m.dark, x, z, wide * 2.4, wide * 2.6, wide * 1.2);
   }
+}
+/** Bridges on which the race drives: rails with posts at the edges, the slab, and piers down to the ground between the roads below. */
+export function decks({ T, R, M, ways, at, piece, h }) {
+  const EDGE = h + 2.4; // the rail stands where a car is stopped (ground.js, railDecks)
+  const THICK = 1.5;
+  for (const w of ways)
+    for (let i = 0; i < w.L.length - 1; i++) {
+      const [p, q] = [w.L[i], w.L[i + 1]];
+      if (!p.railed || !q.railed) continue;
+      const mb = piece(p).built;
+      const low = piece(p).flat; // what hangs below the road neither throws a shadow on it nor is mirrored in it
+      const deck = p.deck !== undefined && q.deck !== undefined;
+      const race = w === ways[0];
+      for (const e of [-1, 1]) {
+        if (!deck && T.def.fast) continue; // guardRails did it
+        if (e === w.e && w.inn[i]) continue; // towards the other half there is only the strip
+        const k = e > 0 ? 1 : 0;
+        if (p.lim[k] > 16 || q.lim[k] > 16) continue;
+        const [a, b] = [e * (p.lim[k] + 0.9), e * (q.lim[k] + 0.9)];
+        const inw = [-p.rx * e, 0, -p.rz * e];
+        const out = [p.rx * e, 0, p.rz * e];
+        const band = (y0, y1, o0, o1, col, n = inw, skin = "plain", mesh = mb) =>
+          face(
+            mesh, at(p, a + e * o0, y0), at(q, b + e * o0, y0), at(q, b + e * o1, y1), at(p, a + e * o1, y1), n, skin, col); // prettier-ignore
+        if (deck) {
+          // a low wall of concrete with a steel tube on it, and the edge of the slab as one sees it from below
+          band(0, 0.62, 0, 0.06, CONCRETE, inw, "concrete");
+          band(0.62, 0.62, 0.06, 0.4, CONCRETE, UP, "concrete");
+          band(-THICK, 0.62, 0.4, 0.4, CONCRETE, out, "concrete", low);
+          band(1.0, 1.12, 0.2, 0.2, STEEL);
+          band(1.0, 1.12, 0.24, 0.24, STEEL, out);
+          if (i % 2 === 0) block(mb, ...at(p, a + e * 0.22, 0.6), 0.04, 0.5, 0.06, p.th, "plain", POST);
+        } else {
+          band(0.46, 0.56, 0, 0.07, STEEL);
+          band(0.56, 0.66, 0.07, 0, STEEL);
+          band(0.66, 0.76, 0, 0.07, STEEL);
+          band(0.76, 0.86, 0.07, 0, STEEL);
+          band(0.46, 0.86, 0.09, 0.09, POST, out);
+          if (i % 2 === 0) block(mb, ...at(p, a + e * 0.16), 0.05, 0.84, 0.07, p.th, "plain", POST);
+        }
+      }
+      if (!deck) continue;
+      const [l, r] = race ? [w.inn[i] ? -w.inn[i] / 2 : -EDGE - 0.4, EDGE + 0.4] : [-EDGE - 0.4, w.inn[i] / 2];
+      face(low, at(p, l, -THICK), at(q, l, -THICK), at(q, r, -THICK), at(p, r, -THICK), [0, -1, 0], "concrete", SHADE);
+    }
+  for (const D of M.decks || [])
+    for (const s of D.piers) {
+      const p = T.at(s);
+      const m = piece(p);
+      const inn = ways[0].inn[Math.round(s / T.ds)] || 0;
+      const top = p.deck + 0.8;
+      for (const mid of inn ? [0, -inn] : [0]) {
+        const Q = (d, y) => at(p, mid + d, y);
+        for (const d of [-h * 0.62, h * 0.62]) {
+          const [x, , z] = Q(d, 0);
+          const down = lowest(R, x, z, p, h) - top;
+          block(m.flat, x, down, z, 0.55, -THICK - 0.7 - down, 0.55, p.th, "concrete", CONCRETE);
+        }
+        block(m.flat, ...Q(0, -THICK - 0.8), h + 1.6, 0.85, 0.7, p.th, "concrete", CONCRETE);
+      }
+    }
+}
+/** The ground beside a bridge, as low as it gets: that is where its piers stand. */
+function lowest(R, x, z, p, h) {
+  let low = 1e9;
+  for (const e of [-1, 1]) for (let d = h + 8; d < h + 20; d += 4) low = Math.min(low, R.groundAt(x + p.rx * e * d, z + p.rz * e * d)); // prettier-ignore
+  return low - 0.8;
 }
 /** Is a place under or beside one of the bridges (nothing is planted there)? */
 export const nearBridge = (M, x, z, room = 0) =>

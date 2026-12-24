@@ -50,6 +50,7 @@ vHigh = max(0.0, w.y - uGround); w.xz -= uLight.xz / uLight.y * vHigh; w.y = uGr
   if (uHigh > 0.5) { vN = vec3(base(foot - vec2(9.0, 0.0)) - base(foot + vec2(9.0, 0.0)), 18.0, base(foot - vec2(0.0, 9.0)) - base(foot + vec2(0.0, 9.0)));
   #if M == 3
    vN.xz += 14.0 * vec2(bank(foot - vec2(1.2, 0.0)) - bank(foot + vec2(1.2, 0.0)), bank(foot - vec2(0.0, 1.2)) - bank(foot + vec2(0.0, 1.2)));
+   if (bank(foot) > 1.0) vN.xz = 7.5 * vec2(ground(foot - vec2(1.2, 0.0)) - ground(foot + vec2(1.2, 0.0)), ground(foot - vec2(0.0, 1.2)) - ground(foot + vec2(0.0, 1.2))); // the deck of a bridge: only its own slope
   #endif
   vN = normalize(vN); }
 #endif

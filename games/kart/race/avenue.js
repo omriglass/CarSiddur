@@ -215,7 +215,7 @@ export function withAvenues(def) {
   const bits = [];
   L.roads.forEach((w, n) => {
     const bit = L.bits[n];
-    if (w[0] < 0 || bit & 2) return void (roads.push(w), bits.push(bit));
+    if (w[0] < 0 || bit & 2 || bit & 32) return void (roads.push(w), bits.push(bit));
     const Q = [];
     for (let i = 1; i + 3 < w.length; i += 2) {
       const [ax, az, bx, bz] = [w[i], w[i + 1], w[i + 2], w[i + 3]].map((v) => v / 10);

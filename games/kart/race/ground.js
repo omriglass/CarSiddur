@@ -37,7 +37,43 @@ export function openCountry(T) {
     const room = clearance(T, p);
     p.lim = [room, room];
   }
+  railDecks(T);
 }
+
+/** On a bridge, and on the bank that leads up to it, the edge of the road is a rail: right of the race road, left of it or of its other half. */
+export const RAIL = 1.5; // metres from the edge of the asphalt to where a car is stopped
+function railDecks(T) {
+  const stop = T.def.half + RAIL;
+  for (const D of T.def.land?.decks || []) {
+    const [a, b] = [D.from - RAMP_RAIL, D.to + RAMP_RAIL];
+    for (const p of T.pts) {
+      if (p.s < a || p.s > b) continue;
+      p.railed = true;
+      const other = T.cuts.find((C) => C.base === -1 && !C.closed && C.mates[Math.round(p.s / T.ds)] >= 0);
+      p.lim = [other ? p.lim[0] : Math.min(p.lim[0], stop + p.ex[0]), Math.min(p.lim[1], stop + p.ex[1])];
+    }
+    for (const C of T.cuts) {
+      if (C.base !== -1) continue;
+      C.pts.forEach((p, i) => {
+        const m = T.pts[C.mate[i]];
+        if (m.s < a || m.s > b) return;
+        if (C.closed) return void Object.assign(p, { railed: true, deck: m.deck });
+        Object.assign(p, { railed: true, deck: m.deck, lim: [Math.min(p.lim[0], stop), p.lim[1]] });
+      });
+    }
+    // a rail runs smoothly past corners of the paving
+    const on = T.pts.filter((p) => p.railed && p.s >= a && p.s <= b);
+    for (const e of [0, 1]) {
+      const was = on.map((p) => p.lim[e]);
+      if (Math.max(...was) > 30) continue;
+      on.forEach((p, i) => {
+        const near = was.slice(Math.max(0, i - 9), i + 10);
+        p.lim = p.lim.map((v, k) => (k === e ? near.reduce((s, q) => s + q, 0) / near.length : v));
+      });
+    }
+  }
+}
+const RAMP_RAIL = 70;
 
 /** Half the way from a road of its own to the race road, unless they are the two halves of one road. */
 function awayFrom(T, C, p) {

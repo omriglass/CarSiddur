@@ -158,6 +158,9 @@ export function buildTrack(def, step = 2) {
     const L = def.land.dirt;
     for (const p of pts) p.dirt = L[Math.round((p.s / len) * (L.length - 1))] === "1";
   } // a field track: gravel and dust
+  // on a bridge: p.deck = height of its deck (land.decks, see tools/map/crossings.mjs)
+  for (const D of def.land?.decks || [])
+    for (const p of pts) if (p.s >= D.from && p.s <= D.to) p.deck = D.h[Math.min(D.h.length - 1, Math.round((p.s - D.from) / 2))]; // prettier-ignore
   const start = def.start || 0,
     run = open ? def.goal - start : len,
     T = {

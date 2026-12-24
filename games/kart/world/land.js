@@ -12,9 +12,9 @@ import { ROOM, STRIP } from "../race/scenes.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { placeFrame, within } from "../race/place.js";
-import { guardRails, gantry, bridges, nearBridge } from "./highway.js";
+import { guardRails, gantry, bridges, decks, nearBridge } from "./highway.js";
 import { juiceYard, fuelYard } from "./yards.js";
-import { cityStreet, cityHouse, mallHouse, schoolYard, portals } from "./city.js";
+import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
 const EARTH = [-3, 0, 0],
   W = [1, 1, 1],
   UP = [0, 1, 0],
@@ -396,6 +396,7 @@ export function buildLand(R, T, photos, shared) {
     });
   // ---------- the bank: the road lies BANK metres above the fields and slopes down to them behind its shoulder. One byte for every 2 m; everything that stands there is lifted with it ----------
   const BANK = 0.8,
+    TALLEST = M.decks?.length ? 9.5 : BANK, // what a full byte of the picture stands for: a bridge is a bank with nothing under it
     SH = 1.2,
     RUN = 3.6,
     bw = Math.ceil((x1 - x0) / 2),
@@ -409,7 +410,11 @@ export function buildLand(R, T, photos, shared) {
         j1 = Math.min(bh - 1, Math.ceil((z + R1 - z0) / 2));
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
-          const u = Math.min(1, Math.max(0, (R1 - hyp(x0 + i * 2 + 1 - x, z0 + j * 2 + 1 - z)) / RUN)) * a * 255,
+          const u =
+              Math.min(1, Math.max(0, (R1 - hyp(x0 + i * 2 + 1 - x, z0 + j * 2 + 1 - z)) / RUN)) *
+              a *
+              255 *
+              (BANK / TALLEST),
             o = j * bw + i;
           if (u > bank[o]) bank[o] = u;
         }
@@ -462,14 +467,48 @@ export function buildLand(R, T, photos, shared) {
   function bankOf(x, z) {
     const i = Math.floor((x - x0) / 2),
       j = Math.floor((z - z0) / 2);
-    return i < 0 || j < 0 || i >= bw || j >= bh ? 0 : bank[j * bw + i] / 255;
+    return i < 0 || j < 0 || i >= bw || j >= bh ? 0 : Math.min(1, (bank[j * bw + i] / 255) * (TALLEST / BANK));
   }
+  // bridges: the road lies on a deck, the ground (and a road) goes through below. spans = the squares of the picture that are deck
+  const baseAt = (x, z) => {
+    const u = Math.max(0, Math.min(M.nx - 1.001, (x - M.x0) / M.step)),
+      w = Math.max(0, Math.min(M.nz - 1.001, (z - M.z0) / M.step)),
+      i = u | 0,
+      j = w | 0,
+      [a, b, o] = [u - i, w - j, j * M.nx + i];
+    return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[o + M.nx] * (1 - a) + H[o + M.nx + 1] * a) * b;
+  };
+  const spans = new Map();
+  for (const w of ways)
+    w.L.forEach((p, i) => {
+      if (p.deck === undefined) return;
+      for (let d = -h - 4.4; d <= h + 4.4; d += 1) {
+        if (w.inn[i] && d * w.e > w.inn[i] / 2 + 1) continue;
+        for (const t of [-1, 0, 1]) {
+          const a = Math.floor((p.x + p.rx * d + p.tx * t - x0) / 2),
+            b = Math.floor((p.z + p.rz * d + p.tz * t - z0) / 2),
+            o = b * bw + a;
+          if (a < 0 || b < 0 || a >= bw || b >= bh) continue;
+          const up = p.deck + BANK - baseAt(x0 + a * 2 + 1, z0 + b * 2 + 1);
+          spans.set(o, Math.max(spans.get(o) || 0, Math.min(255, Math.round((up / TALLEST) * 255))));
+        }
+      }
+    });
+  for (const [o, q] of spans) bank[o] = Math.max(bank[o], q);
+  /** How much higher the picture lies here than what is under a bridge: things below take it off again. */
+  const lifted = (x, z) => {
+    if (!spans.size) return 0;
+    const i = Math.floor((x - x0) / 2),
+      j = Math.floor((z - z0) / 2);
+    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (spans.has((j + b) * bw + i + a)) return R.groundAt(x, z) - baseAt(x, z); // prettier-ignore
+    return 0;
+  };
   const paint = paintMap(M, x0, x1, z0, z1, G);
   R.setLand({ nx: M.nx, nz: M.nz, step: M.step, x0: M.x0, z0: M.z0, h: H }, paint, [x0, x1, z0, z1], {
     nx: bw,
     nz: bh,
     box: [x0, x0 + bw * 2, z0, z0 + bh * 2],
-    h: BANK,
+    h: TALLEST,
     v: bank,
   });
   // ---------- chunks ----------
@@ -555,7 +594,7 @@ export function buildLand(R, T, photos, shared) {
       j = Math.floor((z - z0) / 2);
     return i >= 0 && j >= 0 && i < gw && j < gh && !busy[j * gw + i];
   };
-  for (const w of ways) for (const p of w.L) mark(p.x, p.z, v + 0.5);
+  for (const w of ways) for (const p of w.L) mark(p.x, p.z, p.deck === undefined ? v + 0.5 : v + 8);
   const E = T.nth(N - 1),
     yard = M.yard && ((f, r, y = 0) => [E.x + E.tx * f + E.rx * r, y, E.z + E.tz * f + E.rz * r]);
   if (yard)
@@ -575,8 +614,6 @@ export function buildLand(R, T, photos, shared) {
             paved.add(Math.floor((x + a) / 2) * 1e5 + Math.floor((z + b) / 2));
     });
   for (const [x, z, , r] of M.rounds) mark(x, z, r + 1);
-  for (const [x, z, dx, dz, r, b0, b1] of M.under || [])
-    for (let d = -8; d < (b0 + b1) / 2; d += 3) mark(x - dx * d, z - dz * d, r + 1);
   const polys = M.houses.map((a) => {
     const L = [];
     for (let i = 2; i + 1 < a.length; i += 2) L.push([a[i] / 10, a[i + 1] / 10]);
@@ -698,17 +735,25 @@ export function buildLand(R, T, photos, shared) {
     }
     return false;
   }
+  /** Close to a bridge of the race, where another road passes below. */
+  function decked(x, z) {
+    return (M.decks || []).some((D) => {
+      const p = T.at((D.from + D.to) / 2);
+      return hyp(p.x - x, p.z - z) < 95;
+    });
+  }
   function takenGrid() {
     if (takenGrid.cells) return takenGrid.cells;
     const cells = (takenGrid.cells = new Map());
     M.roads.forEach((w, n) => {
       if (w[0] < 0) return;
+      const below = M.bits[n] & 32;
       const r = w[0] + 3;
       for (let i = 1; i + 3 < w.length; i += 2) {
         const [ax, az, bx, bz] = [w[i] / 10, w[i + 1] / 10, w[i + 2] / 10, w[i + 3] / 10],
           [dx, dz] = [bx - ax, bz - az],
           l2 = dx * dx + dz * dz;
-        if (!l2) continue;
+        if (!l2 || (below && lifted((ax + bx) / 2, (az + bz) / 2)) || (below && decked(ax, az))) continue;
         const piece = [n, w[0], ax, az, dx, dz, l2],
           k = Math.ceil(Math.sqrt(l2) / 16),
           seen = new Set();
@@ -767,6 +812,7 @@ export function buildLand(R, T, photos, shared) {
           a + b < 0.05 &&
           !g0 &&
           p.wall[k] > v - 1.1 &&
+          p.deck === undefined &&
           !met[i][k] &&
           !met[i + 1][k] &&
           bankOf(p.x, p.z) < 0.02 &&
@@ -783,6 +829,7 @@ export function buildLand(R, T, photos, shared) {
           end = (o, x, g) =>
             Math.min(
               g || 99,
+              o.deck === undefined ? 99 : h + 3, // a bridge has no shoulder
               isle ? Math.min(x + far, o.wall[k] + (o.wall[k] < v - 1.1 ? 1.2 : 4)) : Math.min(x + far, v + 3),
             );
         const slim = slimAt(i) + slimAt(i + 1) > 0,
@@ -820,6 +867,15 @@ export function buildLand(R, T, photos, shared) {
           flat = bankOf(p.x, p.z) < 0.02;
         let la = m0,
           lb = m0;
+        if (p.deck !== undefined) {
+          // asphalt as far as the rail, and the edge line on it
+          quad(mb, p, q, e * la, e * ea, e * lb, e * eb, 0, 0, [-1, 0, 0]);
+          if (ea > h + a && eb > h + b) {
+            const line = (o, d) => at(o, e * (h + d), 0.02);
+            face(piece(p).flat, line(p, a - 0.55), line(q, b - 0.55), line(q, b - 0.38), line(p, a - 0.38), UP, "plain", [0.84, 0.83, 0.78]); // prettier-ignore
+          }
+          continue;
+        }
         for (const c of flat ? [99] : [SH, SH + RUN * 0.5, SH + RUN, 99]) {
           const na = Math.min(ea, h + a + c),
             nb = Math.min(eb, h + b + c);
@@ -989,7 +1045,7 @@ export function buildLand(R, T, photos, shared) {
           [bx, bz, c, d, o, cum[i], kb, cb, i],
           [bx, bz, c, d, -o, cum[i], kb, cb, i],
         ].map(([x, z, p, q, u, t, g, col, n]) => ({
-          p: [x - q * u * g, y, z + p * u * g],
+          p: [x - q * u * g, y - (bit & 32 ? lifted(x - q * u * g, z + p * u * g) : 0), z + p * u * g],
           n: UP,
           c: col,
           u: [u * bare(n), t],
@@ -1001,11 +1057,12 @@ export function buildLand(R, T, photos, shared) {
   // the cuttings of big roads that pass under the race road are narrow: the ground there is made of smaller squares, or it would lie over them
   const fine = new Set(),
     key = (x, z) => Math.floor(x / 16) * 1e5 + Math.floor(z / 16);
-  if (M.under?.length)
+  if (M.decks?.length || M.over?.length)
     for (const w of M.roads)
       if (w[0] > 3.2)
         walk(w, 1, 10, 4, (x, z) => {
-          const r = M.under.some(([a, b]) => hyp(a - x, b - z) < 250) ? 36 : 12;
+          if (!decked(x, z) && !(M.over || []).some(([a, b]) => hyp(a - x, b - z) < 90)) return;
+          const r = 36;
           for (let a = -r; a <= r; a += 12) for (let b = -r; b <= r; b += 12) fine.add(key(x + a, z + b));
         });
   const isFine = (x, z, s) => {
@@ -1032,6 +1089,7 @@ export function buildLand(R, T, photos, shared) {
       if (
         q.d > 1250 ||
         (s <= 16 &&
+          !lifted(mx, mz) &&
           q.d <
             (T.rings.some((g) => hyp(g.x - q.p.x, g.z - q.p.z) < 60) || M.cross.some((c) => Math.abs(c - q.p.s) < 45)
               ? 0
@@ -1047,7 +1105,7 @@ export function buildLand(R, T, photos, shared) {
           [x + s, z],
           [x + s, z + s],
           [x, z + s],
-        ].map(([X, Z]) => ({ p: [X, y, Z], n: UP, c: W }));
+        ].map(([X, Z]) => ({ p: [X, y - lifted(X, Z), Z], n: UP, c: W }));
       for (const i of [0, 2, 1, 0, 3, 2]) mb.v.push(V[i]);
     };
   for (let x = base.x0; x < base.x1; x += 128) for (let z = base.z0; z < base.z1; z += 128) cellOf(x, z, 128);
@@ -1596,7 +1654,7 @@ export function buildLand(R, T, photos, shared) {
           mb = piece(p).built;
         if ((e < 0 && p.wall[0] < v - 1.1 && nearRing(p)) || M.bays.some(([s, o]) => o === e && Math.abs(s - p.s) < 24))
           continue;
-        if (T.def.fast || crossed(as) || way.town[i] || (e === way.e && way.inn[i])) continue;
+        if (T.def.fast || p.railed || crossed(as) || way.town[i] || (e === way.e && way.inn[i])) continue;
         if (
           way !== ways[0] &&
           (nearRing(p) || taken(p.x + p.rx * e * (v + 0.5), p.z + p.rz * e * (v + 0.5), 1, way.road))
@@ -1777,7 +1835,7 @@ export function buildLand(R, T, photos, shared) {
   }
   for (const w of ways)
     plantVerge(
-      { ...ctx, P: w.L, town: w.town, bare: (i, e) => e === w.e && w.inn[i] > 0 },
+      { ...ctx, P: w.L, town: w.town, bare: (i, e) => (e === w.e && w.inn[i] > 0) || w.L[i].deck !== undefined },
       (p) => piece(p).tuft,
       (x, z) =>
         !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
@@ -2334,13 +2392,13 @@ export function buildLand(R, T, photos, shared) {
   if (streets) cityStreet(ctx, parked);
   guardRails(ctx);
   bridges(ctx);
+  decks(ctx);
   for (const [x, z, ...texts] of M.signs || [])
     gantry(
       ctx,
       T.locate(x, z).s,
       texts.map((t) => sign(t, "g")),
     );
-  if (M.under?.length) portals(ctx);
   const yardKit = { ...ctx, board, sign, parked };
   if (M.yard === "school") schoolYard(yardKit);
   if (M.yard === "juice") juiceYard(yardKit);

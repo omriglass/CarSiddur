@@ -378,6 +378,7 @@
    ],
    "tail": 70,
    "traffic": 0.8,
+   "crossing": { "dig": 0, "ramp": [280, 400] },
    "finish": {
     "at": [
      32.44835,
