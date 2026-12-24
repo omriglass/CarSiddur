@@ -467,7 +467,8 @@ export function buildTrack(def, step = 2) {
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
     const end = pts[N - 1];
-    if (def.land?.yard && Math.hypot(b.x - end.x, b.z - end.z) < 50) return false; // the yard at the end is all paved
+    // the yard at the end is all paved
+    if (def.land?.yard && (Math.hypot(b.x - end.x, b.z - end.z) < 50 || (def.land.lot && within(def.land.lot, b.x, b.z)))) return false; // prettier-ignore
     const q = road(b.x, b.z);
     return !cuts.some((C) => C.base === -1 && C.mates[q.i] >= 0 && q.d < 0 && -q.d < C.off[q.i]);
   });
@@ -503,6 +504,14 @@ export function buildTrack(def, step = 2) {
   return T;
 }
 
+const within = (L, x, z) => {
+  let on = false;
+  for (let i = 0, j = L.length - 1; i < L.length; j = i++) {
+    const [a, b] = [L[i], L[j]];
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on;
+  }
+  return on;
+};
 /** The other halves of divided roads and the roads they run beside know each other: mate[i] = the point of the base beside point i of the cut, mates[i] = the other way round (−1 = none),
  *  off[i] = how far away the middle of the other half is beside point i of the base. p.soft = open country: one may cross over here. */
 function marry(T, def) {

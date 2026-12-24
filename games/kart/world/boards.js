@@ -31,6 +31,20 @@ export function makeBoards() {
       [d, u0, v0],
     ].map(([p, u, v]) => ({ p, n, c: [1, 1, 1], u: [u, v] }));
     const [e, f] = [b, c].map((q) => q.map((w, k) => w - a[k]));
+    const S = STYLE[style] || style;
+    if (S.round) {
+      // cut corners: eight points on the edge of the board, each with its place in the picture
+      const at = (s, t) => ({
+        p: a.map((w, k) => w + e[k] * s + (d[k] - w) * t),
+        n,
+        c: [1, 1, 1],
+        u: [u0 + (u1 - u0) * s, v1 + (v0 - v1) * t],
+      });
+      const O = [[0.2, 0], [0.8, 0], [1, 0.28], [1, 0.72], [0.8, 1], [0.2, 1], [0, 0.72], [0, 0.28]].map((q) => at(...q)); // prettier-ignore
+      const flip = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] < 0; // prettier-ignore
+      for (let k = 1; k < 7; k++) mb.v.push(O[0], ...(flip ? [O[k + 1], O[k]] : [O[k], O[k + 1]]));
+      return true;
+    }
     const out = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2]; // prettier-ignore
     for (const k of out > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) mb.v.push(V[k]);
     return true;
@@ -59,7 +73,7 @@ export function makeBoards() {
         const font = () =>
           (g.font = `${style.weight || 800} ${size}px ${style.font || "Heebo, Rubik, Arial, sans-serif"}`);
         font();
-        while (g.measureText(t).width > WIDE - 34 && size > 12) {
+        while (g.measureText(t).width > WIDE - (style.round ? 84 : 34) && size > 12) {
           size -= 2;
           font();
         }

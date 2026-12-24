@@ -1,6 +1,7 @@
 // Where people from here do their shopping: the centre at Karkur junction and the one in Gan Shmuel, open rows of shops round a car park. Outlines and names are from the map,
 // what a front looks like is by rule.
 import { block, face, level } from "./land.js";
+import { LOOK, lookOf } from "./centres.js";
 const UP = [0, 1, 0];
 const WHITE = [0.94, 0.93, 0.9];
 const STEEL = [0.62, 0.65, 0.67];
@@ -17,6 +18,8 @@ const rgbOf = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) /
 
 /** One building of a shopping centre. names = [[x, z, text]]: each hangs on the wall that is nearest to it. */
 export function store(c, { L, E, tris, cx, cz, m, seed, near }, names) {
+  const look = LOOK[lookOf(c.M, cx, cz)];
+  if (look) return look(c, { L, E, tris, cx, cz, m, seed, near }, names);
   const { R, rnd, boards } = c;
   const HIGH = 6.8;
   const low = Math.min(...L.map(([x, z]) => R.groundAt(x, z)));
@@ -83,12 +86,11 @@ export function store(c, { L, E, tris, cx, cz, m, seed, near }, names) {
   });
 }
 
-/** The end of the road to Gan Shmuel: the car park of the shopping centre, with the shops of the map round it and the juice factory behind. */
+/** The end of the road to Gan Shmuel: along the covered walk of the shops, up to the door of the big one (SIGHT.duchan stands there); cars, lamps and palms in rows on the other side. */
 export function mallYard(c) {
-  const { yard, E, rnd, tree, KIND, shade, parked, pave, home, boards, M } = c;
+  const { yard, E, rnd, tree, KIND, shade, parked, pave, home, M, polys, T } = c;
   const lot = M.lot;
   pave(lot, 0.05);
-  const [cx, , cz] = yard(0, 0);
   const inside = (x, z) => {
     let on = false;
     for (let i = 0, j = lot.length - 1; i < lot.length; j = i++) {
@@ -97,25 +99,33 @@ export function mallYard(c) {
     }
     return on;
   };
-  const free = (f, r) => Math.abs(r) > 15 || f > 26;
-  // rows of cars on both sides of the way in, with white lines between them
+  const near = polys.filter((L) => Math.hypot(L[0][0] - E.x, L[0][1] - E.z) < 320);
+  /** Room for a car or a tree: away from the walks before the shops and from the way the race takes. */
+  const free = (x, z, wall, road) =>
+    [-3, 3].every((o) => inside(x + o, z + o)) &&
+    Math.abs(T.locate(x, z).d) > road &&
+    near.every((L) =>
+      L.every((a, i) => {
+        const b = L[(i + 1) % L.length];
+        const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+        const u = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2));
+        return Math.hypot(a[0] + (b[0] - a[0]) * u - x, a[1] + (b[1] - a[1]) * u - z) > wall;
+      }),
+    );
   let n = 0;
-  for (let r = -76; r <= 76; r += 1) {
-    if (![-52, -46.5, -30, -24.5, 18, 23.5, 40, 45.5].includes(r) && ![-52, -47, -30, -25, 18, 23, 40, 45].includes(r)) continue; // prettier-ignore
-    for (let f = -70; f <= 84; f += 2.9) {
+  for (const r of [-17.5, -34, -39.5, -56, -61.5, -78, 17])
+    for (let f = -170; f <= 24; f += 2.9) {
       const [x, , z] = yard(f, r);
-      if (!free(f, r) || ![-3, 3].every((o) => inside(x + o, z + o))) continue;
+      if (!free(x, z, 11, 13.5)) continue;
       const m = home(x, z);
       const line = [yard(f - 1.5, r - 2.4, 0.09), yard(f - 1.38, r - 2.4, 0.09), yard(f - 1.38, r + 2.4, 0.09), yard(f - 1.5, r + 2.4, 0.09)]; // prettier-ignore
       level(m.solid, x, z, (mb) => mb.quad(...line, [0.82, 0.82, 0.78], null, UP));
       if (rnd(f, r) < 0.66) parked(m, x, z, E.th + Math.PI / 2 + (rnd(r, f) < 0.5 ? Math.PI : 0), n++);
     }
-  }
-  // lamps and palms between the rows
-  for (let f = -48; f < 80; f += 18)
-    for (const r of [-38, 32]) {
+  for (let f = -160; f < 24; f += 18)
+    for (const r of [-25, -47.8, -70]) {
       const [x, , z] = yard(f, r);
-      if (!inside(x, z)) continue;
+      if (!free(x, z, 9, 14)) continue;
       const m = home(x, z);
       const S = KIND.palm * (0.85 + rnd(f, r) * 0.25);
       tree(m.leaf, "palm", x, z, S, 1);
@@ -126,20 +136,4 @@ export function mallYard(c) {
         block(mb, a, 7.9, b, 1.5, 0.14, 0.16, E.th, "plain", STEEL);
       });
     }
-  // the board one looks at when the race is over
-  const f = 25;
-  const m = home(cx, cz);
-  const Q = (r, y) => yard(f, r, y);
-  const [x, , z] = yard(f, 0);
-  level(m.built, x, z, (mb) => {
-    for (const r of [-6.5, 6.5]) block(mb, ...Q(r, 0), 0.16, 7.6, 0.16, E.th, "plain", STEEL);
-    face(mb, Q(-7, 3.7).map((v, i) => v + [E.tx, 0, E.tz][i] * 0.1), Q(7, 3.7).map((v, i) => v + [E.tx, 0, E.tz][i] * 0.1), Q(7, 7.9).map((v, i) => v + [E.tx, 0, E.tz][i] * 0.1), Q(-7, 7.9).map((v, i) => v + [E.tx, 0, E.tz][i] * 0.1), [E.tx, 0, E.tz], "tin", STEEL); // prettier-ignore
-  });
-  level(
-    m.board,
-    x,
-    z,
-    (mb) =>
-    boards.panel(mb, Q(-7, 3.7), Q(7, 3.7), Q(7, 7.9), Q(-7, 7.9), [-E.tx, 0, -E.tz], "מתחם גן שמואל|ברוכים הבאים", "juice"), // prettier-ignore
-  );
 }

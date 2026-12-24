@@ -382,6 +382,8 @@ export function buildLand(R, T, photos, shared) {
           c = !c;
       return c;
     };
+  // from here on the race is on the car park where it ends
+  const lotAt = (M.lot && P.find((p) => p.s > GOAL - 200 && inside(p.x, p.z, [0, ...M.lot.flat()]))?.s) || 1e9;
   const walk = (a, o, k, step, f) => {
     for (let i = o; i + 3 < a.length; i += 2) {
       const X = a[i] / k,
@@ -439,7 +441,7 @@ export function buildLand(R, T, photos, shared) {
     };
   {
     let k = 1;
-    const gone = GOAL + 6;
+    const gone = Math.min(GOAL + 6, lotAt);
     P.forEach((p, i) => {
       k += Math.max(-0.07, Math.min(0.07, (campus[i] || town[i] || p.s > gone ? 0 : 1) - k));
       if (i === 0) k = campus[0] ? 0 : 1;
@@ -622,6 +624,12 @@ export function buildLand(R, T, photos, shared) {
         const [x, , z] = yard(f, r);
         mark(x, z, 2);
       }
+  // no trees on the car park at the end, nor where they would hide what is worth seeing
+  for (const L of [M.lot, ...(M.bare || [])].filter(Boolean)) {
+    const [xs, zs] = [0, 1].map((k) => L.map((q) => q[k]));
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += 2)
+      for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) if (inside(x, z, [0, ...L.flat()])) mark(x, z, 1);
+  }
   for (const L of pads) for (const [x, z] of L) mark(x, z, 3);
   const paved = new Set(); // squares of 2 m on which another road lies: no grass there
   for (const w of M.roads)
@@ -812,7 +820,7 @@ export function buildLand(R, T, photos, shared) {
       const p = L[i],
         q = L[i + 1],
         mb = piece(p).road;
-      if (race && yard && p.s > T.len - 34) break;
+      if (race && yard && (p.s > T.len - 34 || p.s > lotAt)) break;
       if (!race && nearMouth(p)) {
         // into a roundabout: bare asphalt, over what lies there
         for (const e of [-1, 1]) quad(mb, p, q, 0, e * h, 0, e * h, 0.75 * e, 0.75 * e, [0, 0, 0], 0.012);
@@ -1586,7 +1594,7 @@ export function buildLand(R, T, photos, shared) {
       shade(m.dark, x, z, 30, 9, 4);
     }
 
-  for (const k of M.marks || []) (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
+  for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -1977,7 +1985,7 @@ export function buildLand(R, T, photos, shared) {
   }
   for (const w of ways)
     plantVerge(
-      { ...ctx, P: w.L, town: w.town, bare: (i, e) => (e === w.e && w.inn[i] > 0) || w.L[i].deck !== undefined },
+      { ...ctx, P: w.L, town: w.town, bare: (i, e) => (e === w.e && w.inn[i] > 0) || w.L[i].deck !== undefined || (w === ways[0] && w.L[i].s > lotAt) },
       (p) => piece(p).tuft,
       (x, z) =>
         !paved.has(Math.floor(x / 2) * 1e5 + Math.floor(z / 2)) &&
@@ -2527,6 +2535,7 @@ export function buildLand(R, T, photos, shared) {
       texts.map((t) => sign(t, "g")),
     );
   const yardKit = { ...ctx, board, sign, parked };
+  for (const k of M.marks || []) if (k.kind === "cars") SIGHT.cars(yardKit, k);
   if (M.yard === "mall") mallYard(yardKit);
   if (M.yard === "school") schoolYard(yardKit);
   if (M.yard === "juice") juiceYard(yardKit);
