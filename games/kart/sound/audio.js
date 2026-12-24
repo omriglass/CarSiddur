@@ -360,6 +360,8 @@ export const sfx = {
   },
   back: () => rush(900, 300, 0.3, 0.5),
   bush: () => rush(1800, 700, 0.18, 0.5),
+  hump: () => sfx.land(),
+  hurdle: () => run([988, 1319], 0.05, 0.3, 0.14),
   siren: () => [0, 0.32].forEach((d) => [698, 932].forEach((f, i) => brass(f, 0.15, 0.05, d + i * 0.16))),
   moo: () => {
     brass(147, 0.75, 0.16);

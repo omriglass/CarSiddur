@@ -294,7 +294,7 @@ export const CHAPTERS = [
         rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("clean", 7, "עד שבע מכות בדרך"),
-        extra: G("time", 194, "לסיים תוך 3:14"),
+        extra: G("time", 157, "לסיים תוך 2:37"),
         pay: 2600,
         gift: ["f", "chrome"],
         intro: [

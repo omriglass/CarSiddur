@@ -19,6 +19,7 @@ import {
   stepShots,
   stepWaves,
 } from "./things.js";
+import { stepLanes } from "./lanes.js";
 import { stepPumps } from "./pumps.js";
 import { clean, STOCK } from "./mods.js";
 import { dealScenes, hearScene, stepScenes } from "./scenes.js";
@@ -241,6 +242,7 @@ export function stepRace(R, input, F = FEEL) {
   stepBoxes(R);
   stepCans(R);
   stepPumps(R);
+  stepLanes(R);
   stepHazards(R);
   stepRallies(R);
   stepFishes(R);

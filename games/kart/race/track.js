@@ -19,6 +19,7 @@ import { findSites } from "./scenes.js";
 import { withPlace } from "./place.js";
 import { withAvenues } from "./avenue.js";
 import { along, findPumps, wallPumps } from "./pumps.js";
+import { findHumps } from "./lanes.js";
 import { TOYTRACKS, makeToy } from "./toy.js";
 
 export const TRACKS = {
@@ -266,6 +267,8 @@ export function buildTrack(def, step = 2) {
     }
   }
   marry(T, def);
+  crossOver(T);
+  findHumps(T);
   const cutAt = (s) =>
       s > len + FAR / 2 ? cuts[Math.min(cuts.length - 1, Math.floor((s - len - FAR / 2) / FAR))] : null,
     SAME = 40; // SAME: so many metres at both ends count one for one
@@ -398,6 +401,12 @@ export function buildTrack(def, step = 2) {
           const o = C.base < 0 ? road(x, z, C.mate[q.i - C.i0]) : inCut(cuts[C.base], x, z, C.mate[q.i - C.i0]);
           if (deep(o) < deep(q) - 0.3) return o;
         }
+        const lane = C.lanes?.[q.i - C.i0];
+        if (lane) {
+          const o = inCut(cuts[lane[0]], x, z, lane[1]);
+          const u = o.s - cuts[lane[0]].s0;
+          if (u > 1 && u < cuts[lane[0]].len - 1 && deep(o) < deep(q) - 0.3) return o;
+        }
         for (const D of cuts) {
           if (D.base !== C.k || D.mates[q.i - C.i0] < 0) continue;
           const o = inCut(D, x, z, D.mates[q.i - C.i0]);
@@ -409,6 +418,11 @@ export function buildTrack(def, step = 2) {
       if (q.p.gate) {
         const m = road(x, z, Math.round(T.flat(q.s) / ds));
         if (deep(m) < deep(q) - 0.3) return m;
+      }
+      // where it crosses the other half of a divided road one may turn off into that
+      if (q.p.over) {
+        const o = inCut(cuts[q.p.over[0]], x, z, q.p.over[1]);
+        if (deep(o) < deep(q) - 0.3) return o;
       }
       return q;
     }
@@ -466,6 +480,7 @@ export function buildTrack(def, step = 2) {
   T.rings = findRings(T);
   speedProfile(T);
   T.bends = findBends(T);
+  for (const C of cuts) if (C.name && !C.avenue) C.bends = findBends(C);
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
     const end = pts[N - 1];
@@ -507,6 +522,30 @@ export function buildTrack(def, step = 2) {
   T.sites = findSites(T);
   T.extra = null; // set by a race: what its scenes put beside the road
   return T;
+}
+
+/** A lane that leaves a divided road on its left crosses the other half there: p.over = [cut, its nearest point] on the lane, C.lanes = the same the other way round (by point of that half). */
+function crossOver(T) {
+  for (const D of T.cuts) {
+    if (D.avenue || T.def.toy) continue;
+    for (const C of T.cuts) {
+      if (!C.avenue || C.base !== -1 || C.closed) continue;
+      D.pts.forEach((p, j) => {
+        let [best, far] = [-1, 30];
+        C.pts.forEach((q, i) => {
+          const d = Math.hypot(q.x - p.x, q.z - p.z);
+          if (d < far) [best, far] = [i, d];
+        });
+        if (best < 0) return;
+        if (far < C.half + 10) p.over = [C.k, best];
+        C.lanes ||= [];
+        for (let i = Math.max(0, best - 3); i <= Math.min(C.N - 1, best + 3); i++) {
+          const was = C.lanes[i];
+          if (!was || far < was[2]) C.lanes[i] = [D.k, j, far];
+        }
+      });
+    }
+  }
 }
 
 const within = (L, x, z) => {

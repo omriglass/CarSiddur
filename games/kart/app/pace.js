@@ -25,7 +25,8 @@ export const nextRing = (c, soon = SOON) =>
 export function paceSign() {
   const c = G.me;
   let sign = "";
-  if (c.i < T.N && !c.done && !(c.skyway > 0)) {
+  const lane = c.i >= T.N && T.cuts[T.at(c.s).cut - 1]?.bends; // in a short cut of its own
+  if ((c.i < T.N || lane) && !c.done && !(c.skyway > 0)) {
     const g = nextRing(c);
     if (g) {
       // one plain arrow: which way one leaves it, seen from the road before it, and once inside from where the car points now
@@ -34,8 +35,8 @@ export function paceSign() {
       const out = -angDiff(leave, from) * 57.3;
       sign = `${Math.abs(out) < 32 ? 0 : Math.round(out / 45) * 45}|ring`;
     } else {
-      const near = T.bends.find((b) => b.to > c.s + 2 && b.from - c.s < Math.max(24, c.v * SOON));
-      const sharp = near && (Math.abs(near.turn) > 0.9 || near.fast < 30); // gentle bends need no sign
+      const near = (lane || T.bends).find((b) => b.to > c.s + 2 && b.from - c.s < Math.max(24, c.v * SOON));
+      const sharp = near && (Math.abs(near.turn) > 0.9 || near.fast < 30 || lane); // gentle bends need no sign
       if (sharp) {
         const way = Math.max(1, near.from - c.s);
         const fast = Math.sqrt(near.fast ** 2 + 2 * 24 * way); // with the brake from here one would just make it

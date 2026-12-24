@@ -10,6 +10,7 @@ import { makeBoards } from "./boards.js";
 import { store, mallYard } from "./shops.js";
 import { SIGHT } from "./sights.js";
 import { buildPumps } from "./pumps.js";
+import { buildLanes } from "./lanes.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
@@ -559,8 +560,9 @@ export function buildLand(R, T, photos, shared) {
     chunks = Array.from({ length: Math.ceil(T.len / CH) }, (_, i) => chunkAt((i + 0.5) * CH)),
     own0 = new Map();
   const lane0 = chunks.length - 1; // a fork has chunks of its own; the other half of a road shares those of the road
-  for (const C of AV)
-    if (C.fork) {
+  const apart = (C) => C.fork || (C.name && !C.avenue && !C.hall); // it runs far from the road
+  for (const C of T.cuts)
+    if (apart(C)) {
       own0.set(C, chunks.length);
       for (let i = 0; i < Math.ceil(C.len / CH); i++) chunks.push(chunkAt(C.s0 + Math.min(C.len - 1, (i + 0.5) * CH)));
     }
@@ -573,7 +575,7 @@ export function buildLand(R, T, photos, shared) {
     const k = C.mate[Math.max(0, Math.min(C.N - 1, Math.round((s - C.s0) / C.ds)))];
     return chunkOf((C.base === -1 ? P : T.cuts[C.base].pts)[k].s);
   };
-  const coarse = [P, ...AV.filter((C) => C.fork).map((C) => C.pts)].flatMap((L) => L.filter((_, i) => i % 8 === 0)),
+  const coarse = [P, ...T.cuts.filter(apart).map((C) => C.pts)].flatMap((L) => L.filter((_, i) => i % 8 === 0)),
     nearest = (x, z) => {
       let b = null,
         d = 1e18;
@@ -617,6 +619,7 @@ export function buildLand(R, T, photos, shared) {
       j = Math.floor((z - z0) / 2);
     return i >= 0 && j >= 0 && i < gw && j < gh && !busy[j * gw + i];
   };
+  for (const C of T.cuts) if (apart(C)) for (const p of C.pts) mark(p.x, p.z, C.half + C.verge + 1.5);
   for (const w of ways) for (const p of w.L) mark(p.x, p.z, p.deck === undefined ? v + 0.5 : v + 8);
   const E = T.nth(N - 1),
     yard = M.yard && ((f, r, y = 0) => [E.x + E.tx * f + E.rx * r, y, E.z + E.tz * f + E.rz * r]);
@@ -730,6 +733,9 @@ export function buildLand(R, T, photos, shared) {
   const nearRing = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 26),
     onPad = (p) => pads.some((L) => inside(p.x, p.z, [0, ...L.flat()])),
     nearMouth = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 9);
+  /** Where a short cut over real lanes crosses the strip of a divided road, the strip is open. */
+  const LANES = T.cuts.filter(apart).filter((C) => !C.avenue);
+  const onLane = (x, z) => LANES.some((C) => C.pts.some((q) => hyp(q.x - x, q.z - z) < C.half + 2.4));
   /** What kind of kerb there is beside point i of a way on side e: 0 none, 2 and 3 red and white (yellow at a bus stop), 4 grey. */
   const kerbOf = (w, i, e) => {
     const p = w.L[i],
@@ -743,7 +749,7 @@ export function buildLand(R, T, photos, shared) {
     if (e === w.e && w.inn[i] && !(race && nearRing(p) && p.ex[0] > 0.05)) {
       // along the strip between the two halves
       const m = (e * w.inn[i]) / 2;
-      return w.inn[i] / 2 < h + 0.55 || onPad({ x: p.x + p.rx * m, z: p.z + p.rz * m }) || nearMouth(p) ? 0 : 4;
+      return w.inn[i] / 2 < h + 0.55 || onLane(p.x + p.rx * m, p.z + p.rz * m) || onPad({ x: p.x + p.rx * m, z: p.z + p.rz * m }) || nearMouth(p) ? 0 : 4;
     }
     if (w.town[i] && !nearRing(p)) return near(edge, 1.2) ? 0 : bay ? 3 : 4;
     if (bay) return 3;
@@ -1046,6 +1052,17 @@ export function buildLand(R, T, photos, shared) {
       if (u && w && hyp(u.a[0] - w.a[0], u.a[1] - w.a[1]) < 8) pave([u.a, w.a, w.b, u.b], 0.03, -1);
     }
   }
+  // where the strip is open there is asphalt from one roadway to the other
+  if (LANES.length) {
+    const { inn } = ways[0];
+    for (let i = 0; i + 1 < N; i++) {
+      const [p, q] = [P[i], P[i + 1]];
+      const open = (o, w) => w > 2 * h && onLane(o.x - (o.rx * w) / 2, o.z - (o.rz * w) / 2);
+      if (!open(p, inn[i]) && !open(q, inn[i + 1])) continue;
+      const S = (o, d) => at(o, d).filter((_, k) => k !== 1);
+      if (inn[i] && inn[i + 1]) pave([S(p, 1 - h), S(q, 1 - h), S(q, h - 1 - inn[i + 1]), S(p, h - 1 - inn[i])], 0.04);
+    }
+  }
   // stripes for people on foot, and the line where one waits, on both sides of a junction with lights
   for (const s of lit)
     for (const e of [-1, 1]) {
@@ -1125,6 +1142,17 @@ export function buildLand(R, T, photos, shared) {
           const r = 36;
           for (let a = -r; a <= r; a += 12) for (let b = -r; b <= r; b += 12) fine.add(key(x + a, z + b));
         });
+  // under a side road on uneven ground they are smaller too, or it would come up through its asphalt
+  const under = new Set();
+  M.roads.forEach((w, n) => {
+    if (w[0] > 2.4 && !(M.bits[n] & 18)) walk(w, 1, 10, 6, (x, z, a, b) => { for (const u of [-w[0], 0, w[0]]) under.add(key(x - b * u, z + a * u)); }); // prettier-ignore
+  });
+  const uneven = (x, z, s) => {
+    if (!under.has(key(x + s / 2, z + s / 2))) return false;
+    const H = [0, 0.5, 1].map((a) => [0, 0.5, 1].map((b) => R.groundAt(x + a * s, z + b * s)));
+    const flat = (a, b) => (H[0][0] * (1 - a) + H[2][0] * a) * (1 - b) + (H[0][2] * (1 - a) + H[2][2] * a) * b;
+    return [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]].some(([i, j]) => Math.abs(H[i][j] - flat(i / 2, j / 2)) > 0.07); // prettier-ignore
+  };
   const isFine = (x, z, s) => {
     if (s <= 16) return fine.has(key(x + s / 2, z + s / 2));
     for (let a = 8; a < s; a += 16) for (let b = 8; b < s; b += 16) if (fine.has(key(x + a, z + b))) return true;
@@ -1136,7 +1164,7 @@ export function buildLand(R, T, photos, shared) {
         mz = z + s / 2,
         q = nearest(mx, mz),
         d = q.d - s * 0.71;
-      if ((s > 16 && d < (s > 64 ? 420 : s > 32 ? 200 : 110)) || (s > 8 && fine.size && d < 420 && isFine(x, z, s))) {
+      if ((s > 16 && d < (s > 64 ? 420 : s > 32 ? 200 : 110)) || (s > 8 && fine.size && d < 420 && isFine(x, z, s)) || (s <= 16 && s > 4 && d < 110 && uneven(x, z, s))) {
         for (const [a, b] of [
           [0, 0],
           [1, 0],
@@ -1179,7 +1207,7 @@ export function buildLand(R, T, photos, shared) {
       signs.push([text, kind]);
       return "sign" + (signs.length - 1);
     };
-  const boards = makeBoards();
+  const boards = makeBoards(T.cuts.some((C) => C.boards?.length));
   const lamps = []; // street lamps of a night road: { x, y, z, r, c }
   const ctx = {
     mark,
@@ -1597,6 +1625,7 @@ export function buildLand(R, T, photos, shared) {
     }
 
   buildPumps(ctx);
+  buildLanes(ctx);
   for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
@@ -2169,7 +2198,7 @@ export function buildLand(R, T, photos, shared) {
       c = Math.cos(p.th),
       n = Math.sin(p.th),
       Q = (u, y, t) => [x + u * c + t * n, y, z - u * n + t * c];
-    board(C.from - 60, C.hand, h + (town[T.idx(C.from)] ? 3.6 : T.verge + 1.8), "קניון מור|קיצור דרך", "y", 2.4); // before it, and an arrow board where the roads part
+    board(C.from - 60, C.hand, h + (town[T.idx(C.from)] ? 3.6 : T.verge + 1.8), C.hall ? "קניון מור|קיצור דרך" : C.sign, "y", 2.4); // before it, and an arrow board where the roads part
     level(piece(T.at(C.from)).built, x, z, (mb) => {
       for (const e of [1, -1]) {
         for (const u of [0.5, -0.5])

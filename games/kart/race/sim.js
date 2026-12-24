@@ -254,7 +254,7 @@ function drive(c, input, K, F, dt) {
   if (c.boost <= 0) c.bk = 1;
   const field = 1 + (K.rug - 1) * soft * (c.boost > 0 ? 0.85 : 1);
   const state = c.hit > 0 ? F.knocked : c.slow > 0 ? 0.78 : (c.boost > 0 ? c.bk * K.push : 1) * field;
-  const top = K.top * c.band * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
+  const top = K.top * c.band * (c.calm || 1) * state * (1 - 0.06 * Math.abs(c.drift ? 0 : c.st));
   if (input.brake) c.v = Math.max(0, c.v - F.brake * dt);
   else if (c.v < top) c.v = Math.min(top, c.v + (c.boost > 0 ? F.boostPull : K.pull * (1.15 - c.v / top)) * dt);
   else {
@@ -438,6 +438,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   obstacles(c, q, track, F, dt, ev);
   c.i = q.i;
   c.d = q.d;
+  c.calm = q.p.calm;
   const move = track.open ? track.flat(q.s) - track.flat(c.s) : wrapped(track.flat(q.s) - track.flat(c.s), track.len);
   c.s = q.s;
   c.prog += move;

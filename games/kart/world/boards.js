@@ -1,6 +1,6 @@
 // Names on things: shops, towns, road signs of one road. A picture of their own, because the sheet of walls has room for sixteen only.
 import { canvas } from "../engine/pictures.js";
-const [COLS, ROWS, WIDE, HIGH] = [3, 16, 341, 128];
+const [ROWS, WIDE, HIGH] = [16, 341, 128];
 export const STYLE = {
   green: { bg: "#0d5c3a", fg: "#fff", edge: "#fff" },
   white: { bg: "#f4f2ea", fg: "#15181c", edge: "#15181c" },
@@ -10,7 +10,9 @@ export const STYLE = {
 };
 
 /** panel(mesh, a, b, c, d, n, text, style): a board with low left, low right, high right, high left corner as its reader sees them, facing n. */
-export function makeBoards() {
+/** A road with very many names (big) has a picture twice as wide. */
+export function makeBoards(big = false) {
+  const [COLS, W] = big ? [6, 2048] : [3, 1024];
   const list = [];
   const cell = (text, style) => {
     const key = text + JSON.stringify(style);
@@ -22,7 +24,7 @@ export function makeBoards() {
     const i = cell(text, STYLE[style] || style);
     if (i < 0) return false;
     const [x, y] = [(i % COLS) * WIDE, Math.floor(i / COLS) * HIGH];
-    const [u0, u1] = [(x + 2) / 1024, (x + WIDE - 2) / 1024];
+    const [u0, u1] = [(x + 2) / W, (x + WIDE - 2) / W];
     const [v0, v1] = [(y + 2) / 2048, (y + HIGH - 2) / 2048];
     const V = [
       [a, u0, v1],
@@ -50,7 +52,7 @@ export function makeBoards() {
     return true;
   };
   const paint = () => {
-    const [c, g] = canvas(1024, 2048);
+    const [c, g] = canvas(W, 2048);
     g.textAlign = "center";
     g.textBaseline = "middle";
     list.forEach(({ text, style }, i) => {

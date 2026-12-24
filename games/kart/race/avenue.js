@@ -12,6 +12,10 @@ export const AVENUE = {
   bend: 18, // so many metres from a roundabout it turns straight towards the middle of the island
   least: 170, // a shorter stretch is not worth it
   hole: 100, // the map loses the other half at a junction: so many metres are filled in
+  calm: 84, // metres to each side over which its distance is evened out in open country
+  beside: 9.5, // a road that runs along closer to its edge than this is left out
+  below: 150, // a road under a bridge of the race is drawn as it is for so many metres
+  join: 21, // and what led into that road is led on as far as this
   part: 60, // where one road becomes two without a roundabout, over so many metres
 };
 
@@ -102,10 +106,11 @@ export function withAvenues(def) {
       let j = i;
       while (V[j + 1]) j++;
       const [a, b] = [i, j];
-      // the width changes from metre to metre on the map: evened out
+      // the width changes from metre to metre on the map: evened out, in open country over so long a way that nobody sees it change
+      const calm = inTown(a * 2) || inTown(b * 2) || def.fast ? 2 : AVENUE.calm / 12;
       const wide = (m) => {
         let sum = 0;
-        for (let k = -12; k <= 12; k += 2) sum += V[clamp(Math.round(m / 2) + k, a, b)];
+        for (let k = -12; k <= 12; k += 2) sum += V[clamp(Math.round(m / 2 + (k * calm) / 2), a, b)];
         return sum / 13;
       };
       out.push([a * 2, b * 2, wide]);
@@ -199,23 +204,27 @@ export function withAvenues(def) {
         else grid.set(k, [i]);
       }
   }
-  /** How far a place is from the middle of any of them (99 = not near). */
-  const off = (x, z) => {
+  /** How far a place is from the middle of any of them (99 = not near). at: takes the direction there, and the nearest place on it. */
+  const off = (x, z, at) => {
     let far = 99;
     for (const i of grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || []) {
       const [ax, az] = spots[i - 1];
       const [dx, dz] = [spots[i][0] - ax, spots[i][1] - az];
       const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      far = Math.min(far, hyp(ax + dx * u - x, az + dz * u - z));
+      const d = hyp(ax + dx * u - x, az + dz * u - z);
+      if (d >= far) continue;
+      far = d;
+      if (at) Object.assign(at, { x: ax + dx * u, z: az + dz * u, dx, dz });
     }
     return far;
   };
   // the roadway as the map drew it gives way to the one that is driven on, and nothing closes it off
   const roads = [];
   const bits = [];
+  const decks = (L.decks || []).map((D) => place((D.from + D.to) / 2));
   L.roads.forEach((w, n) => {
     const bit = L.bits[n];
-    if (w[0] < 0 || bit & 2 || bit & 32) return void (roads.push(w), bits.push(bit));
+    if (w[0] < 0 || bit & 2) return void (roads.push(w), bits.push(bit));
     const Q = [];
     for (let i = 1; i + 3 < w.length; i += 2) {
       const [ax, az, bx, bz] = [w[i], w[i + 1], w[i + 2], w[i + 3]].map((v) => v / 10);
@@ -223,7 +232,18 @@ export function withAvenues(def) {
       for (let j = 0; j < k; j++) Q.push([ax + ((bx - ax) * j) / k, az + ((bz - az) * j) / k]);
     }
     Q.push([w.at(-2) / 10, w.at(-1) / 10]);
-    const keep = Q.map(([x, z]) => off(x, z) > half - 0.4);
+    // what runs along beside it so close that both would share their shoulders goes too: a lane for turning, a road for the bus stop
+    const along = Q.map(([x, z], i) => {
+      const at = {};
+      const far = off(x, z, at);
+      const [p, q] = [Q[Math.max(0, i - 1)], Q[Math.min(Q.length - 1, i + 1)]];
+      const [ux, uz] = [q[0] - p[0], q[1] - p[1]];
+      const even = Math.abs(ux * (at.dx || 0) + uz * (at.dz || 0)) > 0.94 * hyp(ux, uz) * hyp(at.dx || 0, at.dz || 0);
+      return far < half + w[0] + AVENUE.beside && even;
+    });
+    // a road that passes below the race is drawn right through, but only there
+    const low = Q.map(([x, z]) => bit & 32 && decks.some(([a, b]) => hyp(a - x, b - z) < AVENUE.below));
+    const keep = Q.map(([x, z], i) => low[i] || (off(x, z) > half - 0.4 && !along[i]));
     if (keep.every(Boolean)) return void (roads.push(w), bits.push(bit));
     for (let i = 0; i < Q.length; i++) {
       if (!keep[i]) continue;
@@ -232,8 +252,16 @@ export function withAvenues(def) {
       const long = Q.slice(i, j).reduce((sum, p, n) => sum + hyp(Q[i + n + 1][0] - p[0], Q[i + n + 1][1] - p[1]), 0);
       if (long > 16) {
         // a shorter rest would only be a stub beside the new mouth
-        roads.push([w[0], ...Q.slice(i, j + 1).flatMap((p) => p.map((v) => Math.round(v * 10)))]);
-        bits.push((bit & 3) | (i === 0 ? bit & 4 : 4) | (j === Q.length - 1 ? bit & 8 : 8));
+        const L = Q.slice(i, j + 1);
+        // where the lane is gone that it led into, it leads into the roadway itself
+        const join = (p, gone) => {
+          const at = {};
+          return gone && off(...p, at) < half + AVENUE.join ? [[at.x, at.z]] : [];
+        };
+        L.unshift(...join(L[0], i > 0));
+        L.push(...join(L.at(-1), j < Q.length - 1));
+        roads.push([w[0], ...L.flatMap((p) => p.map((v) => Math.round(v * 10)))]);
+        bits.push((bit & 35) | (i === 0 ? bit & 4 : 4) | (j === Q.length - 1 ? bit & 8 : 8));
       }
       i = j;
     }

@@ -423,7 +423,7 @@ export const SIGHT = {
   },
 
   /** A filling station: a roof with lamps under it, pumps, and a small shop. */
-  station(c, { at, face: f, name, color = [0.86, 0.1, 0.1] }) {
+  station(c, { at, face: f, name, color = [0.86, 0.1, 0.1], bg = "#d8232a", note }) {
     const { home, shade, boards, pave } = c;
     const F = frame(at, f);
     const m = home(...at);
@@ -465,7 +465,8 @@ export const SIGHT = {
       block(mb, ...Q(0, -10.5, 0), 6, 3.3, 2.6, F.a, "blank", WHITE);
       face(mb, Q(-5.6, -7.85, 0.2), Q(5.6, -7.85, 0.2), Q(5.6, -7.85, 2.7), Q(-5.6, -7.85, 2.7), F.n(0, 1), "shopA", [1.2, 1.15, 1.05]); // prettier-ignore
     });
-    level(m.board, ...at, (mb) => boards.panel(mb, F.Q(-3.4, 6.6, 5.35), F.Q(3.4, 6.6, 5.35), F.Q(3.4, 6.6, 7.6), F.Q(-3.4, 6.6, 7.6), F.n(0, 1), name, { bg: "#d8232a", fg: "#fff" })); // prettier-ignore
+    level(m.board, ...at, (mb) => boards.panel(mb, F.Q(-3.4, 6.6, 5.35), F.Q(3.4, 6.6, 5.35), F.Q(3.4, 6.6, 7.6), F.Q(-3.4, 6.6, 7.6), F.n(0, 1), name, { bg, fg: "#fff" })); // prettier-ignore
+    if (note) level(m.board, ...at, (mb) => boards.panel(mb, F.Q(-7.4, 0.95, 0.9), F.Q(-4.6, 0.95, 0.9), F.Q(-4.6, 0.95, 2.1), F.Q(-7.4, 0.95, 2.1), F.n(0, 1), note, { bg: "#fff6d8", fg: "#c4161c", weight: 900 })); // prettier-ignore
     shade(m.dark, ...at, 9, 22, 6);
     area(c, F, 15, 12);
   },
@@ -514,6 +515,83 @@ export const SIGHT = {
     shade(m.dark, ...at, 20, 40, 18);
     area(c, F, 19, 12);
     for (let t = -30; t < 0; t += 4) for (let u = -18; u <= 18; u += 4) c.mark(...F.P(u, t), 3);
+  },
+
+  /** The house of the regional council of Menashe (Weinstein Vaadia architects): long, narrow and white on blue columns, a ribbon of windows, a terrace under a thin roof, and a tower with a
+   *  strip of green glass. After a free photograph on Wikimedia Commons; it looks at the roundabout. */
+  council(c, { at, face: f }) {
+    const { home, shade, boards, R, T } = c;
+    const F0 = frame(at, f);
+    // from here on u grows to the left of whoever looks at the house
+    const F = { ...F0, P: (u, t) => F0.P(-u, t), Q: (u, t, y) => F0.Q(-u, t, y) };
+    const m = home(...at);
+    const Q = F.Q;
+    const [L, D] = [30, 8];
+    const PLASTER = [1.02, 1.01, 0.98];
+    const GLASS = [0.07, 0.3, 0.29];
+    const BLUE = [0.27, 0.36, 0.46];
+    level(m.built, ...at, (mb) => {
+      const box = (u, t, y, w, h, d, col = PLASTER, skin = "plain") => block(mb, ...Q(u, t, y), w, h, d, F.a, skin, col);
+      const pane = (u0, u1, t, y0, y1, col = GLASS, e = 1) => face(mb, Q(e > 0 ? u0 : u1, t, y0), Q(e > 0 ? u1 : u0, t, y0), Q(e > 0 ? u1 : u0, t, y1), Q(e > 0 ? u0 : u1, t, y1), F.n(0, e), "plain", col); // prettier-ignore
+      // the ground floor stands back behind the columns, all of glass
+      box(0, -1, -1.5, L - 0.6, 5.2, D - 3, GLASS);
+      for (let u = -L + 2; u < L - 8; u += 2.6) box(u, D - 3.95, 0, 0.09, 3.7, 0.06, [0.62, 0.68, 0.7]);
+      box(0, 0, -1.4, L, 1.45, D, [0.82, 0.8, 0.75], "concrete");
+      // its left end is a closed wall with round windows
+      box(L - 4, 0.6, 0, 4, 3.7, D - 1);
+      for (const [u, y, r] of [[-1.9, 1.2, 0.42], [-0.6, 2.5, 0.34], [0.5, 1.5, 0.5], [1.7, 2.6, 0.3], [2.2, 1.1, 0.36], [-2.4, 2.9, 0.26]]) // prettier-ignore
+        for (let k = 0; k < 12; k++) {
+          const P = (i) => Q(L - 4 + u + Math.cos((i / 12) * 6.2832) * r, D - 0.36, y + Math.sin((i / 12) * 6.2832) * r);
+          face(mb, Q(L - 4 + u, D - 0.36, y), P(k), P(k + 1), P(k + 1), F.n(0, 1), "plain", DARK);
+        }
+      // the closed white floor with its ribbon, higher than its own ceiling: the rail of the terrace
+      box(0, 0, 3.6, L, 5.1, D);
+      for (const e of [1, -1]) {
+        pane(-L + 2, 5.6, e * (D + 0.04), 5.1, 6.25, GLASS, e);
+        pane(16.5, L - 3, e * (D + 0.04), 5.1, 6.25, GLASS, e);
+        for (let u = -L + 3.6; u < L - 3; u += 1.6) if (u < 5.6 || u > 17) pane(u - 0.05, u + 0.05, e * (D + 0.08), 5.1, 6.25, PLASTER, e); // prettier-ignore
+      }
+      // the upper floor behind the terrace, and the thin roof over both
+      box(0, -2, 8.6, L - 1.4, 3, D - 3, GLASS);
+      box(0, -3.2, 8.6, L - 1.4, 3.05, D - 4.4);
+      box(0, 0, 11.6, L, 0.55, D);
+      // the towers
+      box(11, D - 1.6, 0, 3.4, 15.6, 2.6);
+      box(-L + 3.4, -D + 3, 8, 3.4, 7.8, 4);
+      box(2, -D + 4, 12.1, 5, 1.6, 3.2);
+      pane(9.2, 11, D + 1.05, 0.4, 14.6);
+      for (let y = 2.4; y < 14.5; y += 2.05) pane(9.2, 11, D + 1.1, y, y + 0.12, PLASTER);
+    });
+    level(m.solid, ...at, (mb) => {
+      for (let u = -L + 0.8; u < L - 7; u += 4.1) {
+        const [x, z] = F.P(u, D - 0.6);
+        mb.cyl(x, 1.8, z, 0.24, 3.7, BLUE, "y", 0.24, 10);
+        if (u < 6 || u > 15) mb.cyl(x, 10, z, 0.2, 3.3, BLUE, "y", 0.2, 10);
+      }
+    });
+    level(m.board, ...at, (mb) => {
+      const sign = (u, w, y0, y1, t, text, style) => boards.panel(mb, Q(u + w, t, y0), Q(u - w, t, y0), Q(u - w, t, y1), Q(u + w, t, y1), F.n(0, 1), text, style); // prettier-ignore
+      sign(-14, 8, 6.55, 8.35, D + 0.1, "מועצה אזורית מנשה", { bg: "#faf8f2", fg: "#1f4390", weight: 900 });
+      sign(12.9, 1.05, 6.6, 8.7, D + 1.06, "מנשה", { bg: "#2a4f9e", fg: "#ffffff", weight: 900, round: true });
+    });
+    // a light square before it with trees in beds of red flowers
+    for (let u = -L; u < L; u += 5)
+      for (let t = D; t < D + 15; t += 5) {
+        const P = [[u, t], [u + 5, t], [u + 5, t + 5], [u, t + 5]].map(([a, b]) => F.P(a, b)); // prettier-ignore
+        const y = R.groundAt(...P[0]);
+        level(home(...P[0]).flat, ...P[0], (mb) => face(mb, ...P.map(([x, z]) => [x, R.groundAt(x, z) - y + 0.07, z]), UP, "paving", [1, 0.97, 0.92])); // prettier-ignore
+      }
+    for (const u of [-24, -12, 1, 20]) {
+      const [x, z] = F.P(u, D + 10);
+      level(home(x, z).built, x, z, (mb) => {
+        block(mb, x, 0, z, 1.5, 0.3, 1.5, F.a, "concrete", [0.86, 0.84, 0.78]);
+        block(mb, x, 0.3, z, 1.3, 0.28, 1.3, F.a, "plain", [0.72, 0.08, 0.16]);
+      });
+      c.tree(home(x, z).leaf, "oak", x, z, 5.2, 1);
+    }
+    for (const [a, b] of [[[-L, D], [L, D]], [[L, D], [L, -D]], [[L, -D], [-L, -D]], [[-L, -D], [-L, D]]]) T.solids.line(...F.P(...a), ...F.P(...b)); // prettier-ignore
+    shade(m.dark, ...at, 16, 60, 20);
+    area(c, F, L + 2, D + 17);
   },
 
   /** The lone oak on the way to Pardes Hanna, older than every road here. */

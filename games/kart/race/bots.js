@@ -7,6 +7,7 @@ import { ahead, clamp, dist, RULES, tollGate } from "./rules.js";
 import { reaches } from "./things.js";
 import { sweet } from "./duels.js";
 import { pumpLane } from "./pumps.js";
+import { overHump } from "./lanes.js";
 
 /** Something is about to happen to car i: its kind, the seconds left and whether a jump helps; or null. */
 export function threat(R, i) {
@@ -406,7 +407,10 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   let bend = 0;
   for (let a = 4; a < 34; a += 5) bend += on(a).k * 5; // how far it turns over the next stretch
 
-  const safe = Math.min(on(c.v * 0.12).fast, on(c.v * 0.12 + 6).fast) * (0.84 + 0.16 * skill) * (c.wet > 0 ? 0.75 : 1);
+  let safe = Math.min(on(c.v * 0.12).fast, on(c.v * 0.12 + 6).fast) * (0.84 + 0.16 * skill) * (c.wet > 0 ? 0.75 : 1);
+  // whoever is about to turn off into a lane slows down in time
+  const lane = m.cut >= 0 && c.s < T.len ? T.cuts[m.cut] : null;
+  if (lane?.slow) safe = Math.min(safe, Math.sqrt((lane.slow * 0.9) ** 2 + 34 * Math.max(0, lane.from - c.s)));
   // a drift through long bends; the brake only before what even a drift would not hold
   m.wait = Math.max(0, (m.wait || 0) - DT);
   const was = m.hold;
@@ -446,6 +450,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
       if (q > 0 && q < c.v * 0.2) jump = true;
     }
   }
+  if (overHump(R, i, skill)) jump = true;
   // the second press: let go of the rope at the right moment, stop the ring where a car is
   if (c.rope && sweet(c) && r() < 0.03 + skill * 0.15) item = true;
   if (c.aim && c.aim.m > RULES.aim.from + 8) {

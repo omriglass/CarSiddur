@@ -141,8 +141,11 @@ export function makeFly({ T, R, $, keys, toStage, S }) {
       const v = (14 + V.pos[1] * 1.1) * (key("ShiftLeft", "ShiftRight") ? 3 : 1) * dt;
       move(r * v, f * v);
       V.pos[1] = clamp(V.pos[1] * Math.exp(u * dt * 1.4) + u * dt * 2, 1.5, 260);
+      const own = T.cuts.filter((C) => C.name).flatMap((C) => C.pts);
+      const by = (p) => Math.hypot(V.pos[0] - p.x, V.pos[2] - p.z);
       const n = T.locate(V.pos[0], V.pos[2]),
-        d = Math.hypot(V.pos[0] - n.p.x, V.pos[2] - n.p.z);
+        lane = own.some((p) => by(p) < 300),
+        d = lane ? 0 : Math.hypot(V.pos[0] - n.p.x, V.pos[2] - n.p.z);
       if (d > 380) {
         V.pos[0] = n.p.x + ((V.pos[0] - n.p.x) / d) * 380;
         V.pos[2] = n.p.z + ((V.pos[2] - n.p.z) / d) * 380;

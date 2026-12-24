@@ -19,7 +19,7 @@ export function openCountry(T) {
   const bridges = bridgesOf(T);
   for (const C of T.cuts)
     for (const p of C.pts) {
-      p.lim = p.wall;
+      p.lim = p.over ? [REACH, REACH] : p.wall;
       if (C.avenue && !p.town && !T.def.fast) p.lim = [REACH, REACH].map((m) => Math.min(m, awayFrom(T, C, p)));
     }
   for (const p of T.pts) {
@@ -523,7 +523,14 @@ export function speedProfile(T, yaw = 1.6, brake = 26) {
     }
   for (const C of T.cuts) {
     for (const p of C.pts) p.fast = Math.min(99, yaw / Math.max(Math.abs(p.k), 1e-3));
-    if (!C.avenue) continue;
+    if (!C.avenue) {
+      // one brakes for the bends ahead in a lane too, and before one turns into it
+      if (T.def.toy || !C.name) continue;
+      for (let i = C.N - 2; i >= 0; i--)
+        C.pts[i].fast = Math.min(C.pts[i].fast, Math.sqrt(C.pts[i + 1].fast ** 2 + 2 * brake * C.ds));
+      C.slow = Math.min(...C.pts.slice(0, 16).map((p) => p.fast));
+      continue;
+    }
     // it ends in a roundabout
     C.pts.at(-1).fast = 25;
     for (let i = C.N - 2; i >= 0; i--)

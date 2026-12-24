@@ -15,8 +15,11 @@ let dashFor = 180;
 /** The name of the place one comes to, for a few seconds. */
 function whereSign() {
   const c = G.me;
-  const at = T.flat(c.s);
-  const near = (T.def.land?.names || []).find(([s]) => at >= s && at < s + 130);
+  // a way of its own has names of its own
+  const C = c.s > T.len ? T.cuts[T.at(c.s).cut - 1] : null;
+  const own = C && (C.names || (C.fork && [[20, C.name]]));
+  const at = own ? c.s - C.s0 : T.flat(c.s);
+  const near = (own || T.def.land?.names || []).find(([s]) => at >= s && at < s + 130);
   const show = near && !c.done && c.t > 1 ? near[1] : "";
   if (show === G.shown.where) return;
   G.shown.where = show;
@@ -46,7 +49,7 @@ export function mapFrame() {
 mapFrame();
 G.onTrack = () => {
   mapFrame();
-  const max = T.def.fast ? 320 : 180;
+  const max = T.def.fast ? 400 : 180;
   if (max !== dashFor) DASH = buildDash($("speed"), (dashFor = max));
 };
 // x grows to the left when looking along +z, so the map mirrors x to match what the driver sees
