@@ -122,6 +122,7 @@ const track = (o) => {
     half: 6.3,
     verge: 1.4,
     cuts: [],
+    names: [],
     ...o,
     frame,
     pts: o.way.map((w) => frame.toToy(place(w))),
@@ -134,6 +135,10 @@ export const TOYTRACK = track({
   middle: MIDDLE,
   laps: 2,
   through: ["13-15", "12", "9-10"],
+  names: [
+    ...[["13-15", 2.84, -5.86], ["12", 1.9, 2.15], ["9-10", 11.7, -9.96]].map((h) => [...place(h), `בית ${h[0].replace("-", "–")}`]), // prettier-ignore
+    [285.4, 35.6, "מעל הגגות"],
+  ],
   trees: NEVO.trees,
   cuts: [{ half: 4.2, verge: 0.4, from: 346, to: 738, line: SHORT.flatMap(toToy) }],
   clearing: TOWER, // round here nothing tall stands before the view
@@ -259,6 +264,12 @@ export function makeToy(T, cum) {
   };
   T.slope = (s) => Math.atan((T.high(s + 1.5) - T.high(s - 1.5)) / 3);
 
+  // which house one is in, over or below: [from s, name]
+  T.names = T.def.names.map(([x, y, text]) => {
+    const [a, b] = T.def.frame.toToy([x, y]);
+    const p = T.pts.reduce((m, q) => (hyp(q.x - a, q.z - b) < hyp(m.x - a, m.z - b) ? q : m));
+    return [Math.max(0, p.s - 14), text];
+  });
   T.glass = has("glass") ? { a: S("glass"), b: S("slide") } : { a: 1e9, b: 1e9 };
   // under the ground: from the mouth of the pipe to its other end, and how far inside a place is (0 = in the open … 1)
   T.pipe = has("pipe") ? { a: S("pipe"), b: S("out"), dig: S("dig"), up: S("up") } : null;

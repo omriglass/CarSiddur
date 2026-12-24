@@ -374,8 +374,28 @@ export function buildTrack(def, step = 2) {
       dz = z - p.z;
     return { i: bi, s: p.s + dx * p.tx + dz * p.tz, d: dx * p.rx + dz * p.rz, p };
   };
+  // the nearest point of the whole road: first every eighth, then what lies round those that can still win
+  const STEP = 8;
+  const some = pts.filter((_, i) => i % STEP === 0);
+  const far = new Float64Array(some.length);
+  const anywhere = (x, z) => {
+    let least = Infinity;
+    some.forEach((p, k) => {
+      far[k] = Math.hypot(p.x - x, p.z - z);
+      if (far[k] < least) least = far[k];
+    });
+    let best = null;
+    let bd = Infinity;
+    for (let k = 0; k < some.length; k++) {
+      if (far[k] > least + STEP * ds * 0.52) continue;
+      const q = find(pts, x, z, Math.max(0, k * STEP - STEP / 2), Math.min(N - 1, k * STEP + STEP), (i) => i);
+      const d = (q.p.x - x) ** 2 + (q.p.z - z) ** 2;
+      if (d < bd) [best, bd] = [q, d];
+    }
+    return best;
+  };
   const road = (x, z, hint) => {
-    const q = hint >= 0 ? find(pts, x, z, hint - 12, hint + 12, (i) => nth(i, N)) : find(pts, x, z, 0, N - 1, (i) => i);
+    const q = hint >= 0 ? find(pts, x, z, hint - 12, hint + 12, (i) => nth(i, N)) : anywhere(x, z);
     q.s = open ? Math.max(0, Math.min(len - 0.01, q.s)) : wrap(q.s, len);
     return q;
   };
@@ -474,7 +494,7 @@ export function buildTrack(def, step = 2) {
     return q;
   };
   T.rings = [];
-  Object.assign(T, { high: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
+  Object.assign(T, { high: null, names: null, pads: [], stars: [], lift: null }); // one object holds every track in turn
   if (def.toy) makeToy(T, cum);
   openCountry(T);
   T.rings = findRings(T);

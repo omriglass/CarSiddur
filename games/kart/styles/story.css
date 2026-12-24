@@ -797,29 +797,6 @@
   color: #ffd48a;
 }
 /* ---- in the menu ---- */
-#modes {
-  margin-inline-start: auto;
-  display: flex;
-  gap: 8px;
-}
-#modes button {
-  display: grid;
-  justify-items: center;
-  font-size: 17px;
-  line-height: 1.15;
-  padding: 6px 16px 7px;
-  white-space: nowrap;
-}
-#modes small {
-  font-size: 12px;
-  font-weight: 600;
-  color: #ffd48a;
-}
-#storyBtn {
-  box-shadow:
-    0 0 0 2px var(--amber),
-    0 0 16px #ff9d1c70 !important;
-}
 #nightBtn.lit {
   background: linear-gradient(#c9dcff, #6d92e8 45%, #2b4aa8);
   color: #0a1330;

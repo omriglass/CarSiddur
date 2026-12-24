@@ -193,6 +193,11 @@ export const WAYS = {
     laps: 2,
     night: true,
     through: ["5", "7"],
+    names: [
+      [288.65, 7.63, "בית 5"],
+      [289.31, 21.62, "בית 7"],
+      [282.55, 27, "בצינורות של נבו"],
+    ],
     trees: NEVO.trees,
     stand: [297.2, -19.5, 200],
   },
@@ -204,6 +209,12 @@ export const WAYS = {
     laps: 2,
     scene: "campus",
     through: [],
+    names: [
+      [192.2, -13.6, "הספרייה"],
+      [167.9, -27.4, "על הגג של אולם גולן"],
+      [205.7, -46.6, "על הגג של ספריית השלום"],
+      [244, -45.4, "בצינור הניקוז"],
+    ],
     trees: campusTrees.filter(inCampusBox),
     stand: [231.5, -29.5, 150],
     roofs: [

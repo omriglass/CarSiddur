@@ -19,7 +19,7 @@ function whereSign() {
   const C = c.s > T.len ? T.cuts[T.at(c.s).cut - 1] : null;
   const own = C && (C.names || (C.fork && [[20, C.name]]));
   const at = own ? c.s - C.s0 : T.flat(c.s);
-  const near = (own || T.def.land?.names || []).find(([s]) => at >= s && at < s + 130);
+  const near = (own || T.names || T.def.land?.names || []).find(([s]) => at >= s && at < s + 130);
   const show = near && !c.done && c.t > 1 ? near[1] : "";
   if (show === G.shown.where) return;
   G.shown.where = show;

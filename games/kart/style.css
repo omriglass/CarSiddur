@@ -1295,7 +1295,7 @@ button:disabled {
   opacity: 0.6;
   filter: saturate(0.3);
 }
-#nick {
+.nick {
   flex: 1;
   font: 700 20px/1.2 inherit;
   font-family: inherit;
@@ -1311,7 +1311,7 @@ button:disabled {
   -webkit-user-select: text;
   min-width: 0;
 }
-#nick::placeholder {
+.nick::placeholder {
   color: #fff4;
 }
 #nickRow {
@@ -1450,7 +1450,7 @@ button:disabled {
     width: 112px;
     height: 112px;
   }
-  #nick {
+  .nick {
     font-size: 17px;
     padding: 5px 10px;
   }
@@ -2039,4 +2039,125 @@ button:disabled {
   font-weight: 600;
   font-style: normal;
   opacity: 0.7;
+}
+/* the front page: the title, three ways on, and the car beside them */
+#front,
+#menu[data-at="home"] > :not(#front),
+#menu[data-at="choose"] #lobby,
+#menu[data-at="choose"] #castBtn,
+#menu[data-at="choose"] #friends {
+  display: none;
+}
+#menu[data-at="home"] #front {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: stretch;
+  gap: 10px;
+  width: min(46cqw, max(350px, 29cqw));
+}
+#menu[data-at="home"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, #080b0ee0, #080b0ea6 34%, #0000 66%);
+}
+#front > * {
+  position: relative;
+}
+#menu #front h1 {
+  font-size: min(50px, 12.6cqh) !important;
+  line-height: 0.98;
+  margin-bottom: 4px;
+  text-shadow:
+    0 2px 0 #7a3c00,
+    0 6px 18px #000;
+  color: #ffe9c2;
+}
+#front button {
+  display: grid;
+  gap: 1px;
+  text-align: right;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 9px 18px 10px;
+  background: var(--pane);
+  box-shadow: var(--bevel);
+}
+#front button b {
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+#front button small {
+  font-size: 13.5px;
+  font-weight: 600;
+  opacity: 0.82;
+}
+#front #toStory {
+  background: var(--lit);
+  box-shadow:
+    var(--litglow),
+    0 6px 16px #0009;
+  color: #1c1204;
+  text-shadow: 0 1px 0 #fff8;
+}
+#version {
+  font-size: 11px;
+  opacity: 0.55;
+}
+#lobbyTop h1 {
+  font-size: 22px;
+}
+.sets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 22px;
+}
+.set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px solid #ffffff14;
+  padding-bottom: 6px;
+}
+.set b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.set .alt {
+  font-size: 15px;
+  padding: 7px 13px;
+  white-space: nowrap;
+}
+.set #mute {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.set .nick {
+  width: 130px;
+  flex: none;
+  font-size: 16px;
+  padding: 6px 10px;
+}
+#prefs > div {
+  width: min(660px, 92cqw);
+}
+@container (max-height:375px) {
+  #menu[data-at="home"] #front {
+    gap: 6px;
+  }
+  #front button {
+    padding: 6px 15px 7px;
+  }
+  #front button b {
+    font-size: 19px;
+  }
+  .set {
+    min-height: 34px;
+    padding-bottom: 3px;
+  }
 }

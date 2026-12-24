@@ -576,19 +576,38 @@ export function buildLand(R, T, photos, shared) {
     return chunkOf((C.base === -1 ? P : T.cuts[C.base].pts)[k].s);
   };
   const coarse = [P, ...T.cuts.filter(apart).map((C) => C.pts)].flatMap((L) => L.filter((_, i) => i % 8 === 0)),
+    BLOCK = 128, // the points of the road by squares, because this is asked for everything that stands here
+    blocks = new Map(),
     nearest = (x, z) => {
       let b = null,
         d = 1e18;
-      for (const p of coarse) {
-        const q = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (q < d) {
-          d = q;
-          b = p;
+      const look = (list) => {
+        for (const p of list) {
+          const q = (p.x - x) ** 2 + (p.z - z) ** 2;
+          if (q < d) {
+            d = q;
+            b = p;
+          }
         }
+      };
+      const [u, w] = [Math.floor(x / BLOCK), Math.floor(z / BLOCK)];
+      for (let r = 0; r <= 3; r++) {
+        for (let i = -r; i <= r; i++)
+          for (let j = -r; j <= r; j += Math.abs(i) === r ? 1 : 2 * r || 1) {
+            const list = blocks.get((u + i) * 65536 + w + j);
+            if (list) look(list);
+          }
+        if (d < (r * BLOCK) ** 2) return { p: b, d: Math.sqrt(d) }; // nothing in a square further out can be nearer
       }
+      look(coarse);
       return { p: b, d: Math.sqrt(d) };
     },
     home = (x, z) => piece(nearest(x, z).p);
+  for (const p of coarse) {
+    const k = Math.floor(p.x / BLOCK) * 65536 + Math.floor(p.z / BLOCK);
+    if (blocks.has(k)) blocks.get(k).push(p);
+    else blocks.set(k, [p]);
+  }
   const piece = (p) => chunks[chunkOf(p.s)].m;
   // on which side of the race road does another road join at p?
   const joins = [];
@@ -731,11 +750,16 @@ export function buildLand(R, T, photos, shared) {
   }
   // a kerb runs along the road inside the campus, round a roundabout and at a junction with lights; not where another road comes in
   const nearRing = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 26),
-    onPad = (p) => pads.some((L) => inside(p.x, p.z, [0, ...L.flat()])),
+    padBox = pads.map((L) => [0, 1].flatMap((k) => [Math.min(...L.map((q) => q[k])), Math.max(...L.map((q) => q[k]))])),
+    padFlat = pads.map((L) => [0, ...L.flat()]),
+    onPad = (p) => padBox.some(([a, b, c, d], n) => p.x > a && p.x < b && p.z > c && p.z < d && inside(p.x, p.z, padFlat[n])), // prettier-ignore
     nearMouth = (p) => M.rounds.some(([x, z, , r]) => hyp(p.x - x, p.z - z) < r + 9);
   /** Where a short cut over real lanes crosses the strip of a divided road, the strip is open. */
   const LANES = T.cuts.filter(apart).filter((C) => !C.avenue);
-  const onLane = (x, z) => LANES.some((C) => C.pts.some((q) => hyp(q.x - x, q.z - z) < C.half + 2.4));
+  const laneAt = new Set();
+  const laneKey = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+  for (const C of LANES) for (const q of C.pts) for (const a of [-8, 0, 8]) for (const b of [-8, 0, 8]) laneAt.add(laneKey(q.x + a, q.z + b)); // prettier-ignore
+  const onLane = (x, z) => laneAt.has(laneKey(x, z)) && LANES.some((C) => C.pts.some((q) => hyp(q.x - x, q.z - z) < C.half + 2.4)); // prettier-ignore
   /** What kind of kerb there is beside point i of a way on side e: 0 none, 2 and 3 red and white (yellow at a bus stop), 4 grey. */
   const kerbOf = (w, i, e) => {
     const p = w.L[i],

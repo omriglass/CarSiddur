@@ -48,7 +48,8 @@ document.addEventListener("visibilitychange", () => {
 });
 G.roomReady = true;
 roomUi();
-if (!G.tv && /^\d{4}$/.test(Q.get("room") || "")) {
+const invited = !G.tv && /^\d{4}$/.test(Q.get("room") || "");
+if (invited) {
   ROOM.join(Q.get("room"));
   if (!G.nick) sheet("room", true);
   history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?"));
@@ -76,7 +77,7 @@ window.__kart = {
 };
 if (benching) bench();
 else if (!G.tv) {
-  menu();
+  menu(invited || Q.has("track") ? "lobby" : "home");
   pickTrack(Q.get("track") || G.track);
 }
 if (Q.has("fly")) fly();

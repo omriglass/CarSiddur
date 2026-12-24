@@ -311,7 +311,7 @@ function sideWay(T, c, m, r, skill) {
   open.sort((a, b) => !!T.cuts[b].fork - !!T.cuts[a].fork); // a road of its own is thought of first
   if (m.way === open[0]) return m.cut;
   m.way = open[0];
-  const likes = (k) => r() < (T.cuts[k].fork ? 0.3 : T.cuts[k].avenue ? 0.12 + skill * 0.3 : 0.2 + skill * 0.4);
+  const likes = (k) => r() < (T.cuts[k].fork ? 0.3 : T.cuts[k].avenue ? 0.12 + skill * 0.3 : T.cuts[k].bends ? 0.08 + skill * 0.2 : 0.2 + skill * 0.4);
   return open.find(likes) ?? -1;
 }
 

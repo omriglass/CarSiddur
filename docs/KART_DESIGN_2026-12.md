@@ -816,3 +816,21 @@ pumps that fill the tank to the top, only where that is convenient.
 - **Where:** road 6 (Dor Alon, Magal), the ring of Harish (road 6353), צומת מצר (Delek). Not: Sonol on road 65 (on the side of those who come the other way), Sonol in Gan Shmuel and the Alonit in Karkur (off the road).
 - **Road 6** used to end in that station, where fuel is of no use. It goes on for 1.3 km and ends at a toll gate with cameras (`SIGHT.toll`). Maxim's time goal 2:52 → 3:14, the same average speed.
 - **Colours:** petrol is green everywhere (lane, boards, hoses, the cans on the road, the gauge), diesel yellow (owner: petrol is usually green, not red).
+
+## 30. Version 4.9 (2026-12-24): a new menu, a short cut through the council of Menashe, and road 65 in one piece
+
+**Asked by the owner:** the other side of the road near גן שמואל was bumpy and not symmetrical, צומת חנה most of all; צומת נרבתה among the names, neighbourhoods in Harish, מצר earlier; the name of a house one drives
+into in the toy tracks; a technical short cut without fuel through דור אלון, the council of Menashe and its schools; a menu of three (story, friends, preferences); the car of a challenge chosen right before
+the race; a higher top speed on road 6. While it was being built: the house of the council is a landmark and must be there.
+
+- **Road 65** is divided all the way (`split: ["65"]` in the place file: its two directions never become one strip, and holes of the map are filled). Its other half keeps its distance over 84 m to each side
+  (`AVENUE.calm`). What the map draws beside it (turning lanes, the road for bus stops) is left out, and ramps lead into the roadway itself (`beside`, `join`). A road below a bridge of the race is drawn as it
+  is only near that bridge. Side roads are graded like the race road, and the ground under them is drawn in smaller squares where it is uneven (`uneven` in `land.js`): that was the bumpiness.
+- **The short cut** (`cuts` with a `name`; `race/lanes.js`, `world/lanes.js`): 1,533 m instead of 2,654. Left at the lights of road 574, round the forecourt of Dor Alon ("אזל הדלק"), past the council and between the
+  school houses, through the car park, round the second roundabout and out at צומת מנשה. No crates, no fuel; top speed × 0.83; six speed bumps that halve the speed of whoever does not jump over them.
+  Computer drivers: 61 s against 71 on the road; they take it seldom (0.08 + 0.2 × skill), so that it stays the player's. Such a lane may cross the other half of a divided road (`crossOver` in `track.js`).
+- **The council** (`SIGHT.council`): Weinstein Vaadia architects, 1999. After a free photograph on Wikimedia Commons (none shipped).
+- **Names:** a way of its own shows its own names; toy tracks name the houses one drives into (`names` in `toy.js`, `toytracks.js`); names appear before one arrives.
+- **Menu** (`app/menu.js`, `G.at`): `home` = title and three buttons, `lobby` = a race alone or with friends, `choose` = the car right before a challenge. Everything that can be set is in one sheet, `#prefs`.
+- **Road 6:** `fast` 1.75 → 2.2 (basic top speed 207 → 261 km/h). Maxim's time goal 3:14 → 2:37, his own speed × 0.97, and he is now called 300.
+- **Loading** is quicker: the nearest place of a road is looked for in squares (`nearest`) and in two steps (`anywhere`). גן שמואל 3.4 → 3.0 s on the same computer.

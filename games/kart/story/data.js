@@ -19,7 +19,7 @@ export const PEOPLE = {
   safra: { name: "ד״ר ספרא", job: "הספרייה", face: { hair: ["bun", "#3a2a22"], glasses: "round", shirt: "#6d2430", skin: "#e6b48e" }, car: "marisa", flag: "purple", mods: { g: ["shomer"], e: [2, 1, 2, 3, 1], p: "choco", f: "pearl", d: "side", c: "sand", s: "lip", w: "dish", n: "gold" } }, // prettier-ignore
   roni: { name: "רוני", job: "המיצים", face: { hair: ["curly", "#e07a1c"], shirt: "#ffb31f", skin: "#f0b98e", cheeks: true }, car: "shrek", flag: "orange", mods: { g: ["yeush"], e: [2, 2, 2, 2, 3], p: "orange", f: "pearl", d: "flames", c: "lime", s: "twin", b: "race", r: "twin", k: "sport", w: "five", x: "green" } }, // prettier-ignore
   shira: { name: "שירה", job: "שידור חי, 41 צופים", face: { hair: ["long", "#e6c15a"], shirt: "#222", skin: "#f2c6a4", glasses: "dark" }, car: "silvia", flag: "pride", mods: { g: ["pagum"], e: [2, 3, 2, 2, 2], p: "purple", f: "pearl", d: "galaxy", c: "pink", s: "gt", k: "wide", w: "star", n: "white", l: "disco", x: "pink" } }, // prettier-ignore
-  maxim: { name: "מקסים", job: "קוראים לי 200", face: { hair: ["short", "#d8cfae"], beard: "goatee", shirt: "#1b1d20", skin: "#eebb98", glasses: "dark" }, car: "marisa", flag: "black", mods: { g: ["hadash"], e: [3, 3, 3, 2, 3], p: "black", f: "chrome", s: "gt", b: "race", r: "quad", k: "wide", w: "blade", n: "red", t: "fire", l: "red", x: "blue" } }, // prettier-ignore
+  maxim: { name: "מקסים", job: "קוראים לי 300", face: { hair: ["short", "#d8cfae"], beard: "goatee", shirt: "#1b1d20", skin: "#eebb98", glasses: "dark" }, car: "marisa", flag: "black", mods: { g: ["hadash"], e: [3, 3, 3, 2, 3], p: "black", f: "chrome", s: "gt", b: "race", r: "quad", k: "wide", w: "blade", n: "red", t: "fire", l: "red", x: "blue" } }, // prettier-ignore
   sadran: { name: "הסדרן הגדול", job: "יש לך טופס?", face: { hair: ["ring", "#d6d3cc"], beard: "full", beardColor: "#dedbd4", glasses: "half", shirt: "#e9e4d6", skin: "#dba67e", hat: ["crown", "#e0a526"] }, car: "michel", flag: "israel", mods: { g: ["kulam", "delek", "shomer"], e: [3, 3, 3, 3, 3], p: "white", f: "chrome", d: "wheat", c: "yellow", s: "twin", b: "race", r: "quad", k: "wide", w: "star", n: "gold", l: "amber", o: "lights", t: "fire" } }, // prettier-ignore
 };
 
@@ -291,7 +291,7 @@ export const CHAPTERS = [
         track: "six",
         bots: 1,
         level: "hard",
-        rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.025 }, // prettier-ignore
+        rival: { skill: 0.95, top: 0.97, wait: 0.03, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("clean", 7, "עד שבע מכות בדרך"),
         extra: G("time", 157, "לסיים תוך 2:37"),
@@ -299,12 +299,12 @@ export const CHAPTERS = [
         gift: ["f", "chrome"],
         intro: [
           ["maxim", "כביש שש. שלושה נתיבים. אחד בשבילי, אחד בשביל האגו שלי, ואחד בשביל מי שמאחור."],
-          ["maxim", "קוראים לי מאתיים. לא בגלל הגיל.", "smug"],
+          ["maxim", "קוראים לי שלוש מאות. לא בגלל הגיל.", "smug"],
           ["zvika", "לא להתרגש. להישאר בזרם האוויר שלו, לשמור דלק לסוף, ולא לשלם את האגרה.", "happy"],
         ],
-        ahead: ["מאתיים!", "אתם חונים שם?"],
+        ahead: ["שלוש מאות!", "אתם חונים שם?"],
         behind: ["זה לא יכול להיות. בדקתי את המנוע!", "רוח. זו הייתה רוח."],
-        win: "מאה תשעים ותשע. מעכשיו תקראו לי מאה תשעים ותשע. קחו את הכרום. לי כבר לא מגיע לראות את עצמי.",
+        win: "מאתיים תשעים ותשע. מעכשיו תקראו לי מאתיים תשעים ותשע. קחו את הכרום. לי כבר לא מגיע לראות את עצמי.",
         lose: "נתראה בתחנה. אני כבר שתיתי שני קפה.",
       },
     ],

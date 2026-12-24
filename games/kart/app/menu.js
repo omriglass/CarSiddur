@@ -18,10 +18,20 @@ import { say } from "./messages.js";
 import { DAMAGE, setDamage } from "./damage.js";
 import { ICON, SHOW, n8 } from "./view.js";
 
-Object.assign(ui, { menu, help, pick, go, roomUi, wide });
+Object.assign(ui, { menu, help, pick, go, roomUi, wide, choose });
 
 // ---------- menu ----------
-export function menu() {
+// Three places: home = the title and what one can do; lobby = a race of one's own, alone or with friends; choose = which car, right before a challenge of the story (G.pending).
+/** Show one of them. */
+function at(where) {
+  G.at = where;
+  $("menu").dataset.at = where;
+  if (where !== "choose") G.pending = null;
+  $("lobbyTitle").textContent = where === "choose" ? `הרכב שלך מול ${ui.against(G.pending)}` : "המרוץ שלך";
+  roomUi();
+}
+/** Back to the menu: to the place one came from, or to the one named. */
+export function menu(where) {
   if (LESSON.on) return leave();
   if (G.tale) return ui.openStory(); // back to the map of the story
   if (G.net) ROOM.quit();
@@ -29,11 +39,46 @@ export function menu() {
   say("", 0);
   G.shown = {};
   setMode("menu");
-  roomUi();
+  at(typeof where === "string" ? where : G.at === "lobby" ? "lobby" : "home");
   CAST.menu();
+  muteUi();
+}
+const muteUi = () => {
   $("mute").classList.toggle("off", A.isMuted());
   $("mute").setAttribute("aria-label", A.isMuted() ? "הפעלת הסאונד" : "השתקה");
+  $("mute").lastElementChild.textContent = A.isMuted() ? "כבוי" : "פועל";
+};
+/** Which car for challenge q? Its road is loaded meanwhile. */
+export function choose(q) {
+  G.pending = q;
+  setMode("menu");
+  at("choose");
+  CAST.menu();
+  useTrack(q.track, q.night).catch(() => {});
 }
+const back = () => (G.at === "choose" ? ui.contract(G.pending) : at("home"));
+$("menuX").onclick = back;
+$("toStory").onclick = () => {
+  A.unlock();
+  ui.openStory();
+};
+$("toRace").onclick = () => {
+  A.unlock();
+  at("lobby");
+  pickTrack(G.track);
+  if (!ROOM.code && ROOMS) sheet("room", true);
+};
+$("toPrefs").onclick = () => sheet("prefs", true);
+$("prefsX").onclick = () => sheet("prefs", false);
+$("roomSolo").onclick = () => sheet("room", false);
+const ROOMS = !location.pathname.startsWith("/extras/"); // the app's own address has no rooms
+addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || G.mode !== "menu" || e.repeat) return;
+  e.stopImmediatePropagation();
+  const open = [...document.querySelectorAll(".sheet.open, #help.open")].at(-1);
+  if (open) open.classList.remove("open");
+  else if (G.at !== "home") back();
+}, true); // prettier-ignore
 for (const [id, l] of Object.entries(LEVELS)) {
   const b = document.createElement("button");
   b.textContent = l.name;
@@ -57,7 +102,7 @@ export function help(on) {
     row = (k) =>
       `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
   $("helpBody").innerHTML =
-    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: החלקה), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן אדום, סולר בחבית שחורה. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : "חיצים לפנייה, רווח לקפיצה (לחיצה ארוכה בפנייה: החלקה), X לפריט, חץ למעלה לדלק, חץ למטה לבלם. הגז אוטומטי."}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה: קופצים מעליו. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
 }
 $("howBtn").onclick = () => help(true);
 $("helpX").onclick = () => help(false);
@@ -120,6 +165,7 @@ $("quit").onclick = menu;
 const damageUi = () => {
   $("damageBtn").classList.toggle("off", !DAMAGE.on);
   $("damageBtn").setAttribute("aria-pressed", DAMAGE.on);
+  $("damageBtn").textContent = DAMAGE.on ? "פועלים" : "כבויים";
 };
 $("damageBtn").onclick = () => {
   setDamage(!DAMAGE.on);
@@ -129,17 +175,17 @@ damageUi();
 $("mute").onclick = () => {
   A.unlock();
   A.setMuted(!A.isMuted());
-  menu();
+  muteUi();
 };
 $("labBtn").onclick = async () => {
-  help(false);
+  sheet("prefs", false);
   await useTrack("mat1");
   LAB.start();
 };
 // ---------- how to steer, and the lesson ----------
 $("version").textContent = VERSION;
 function paintSteering(note = "") {
-  $("steerBtn").textContent = `הגה: ${STEERING[steering.way].he}`;
+  $("steerBtn").textContent = STEERING[steering.way].he;
   $("steerState").textContent = note;
   $("steerWays").innerHTML = Object.entries(STEERING)
     .map(
@@ -149,7 +195,7 @@ function paintSteering(note = "") {
     .join("");
 }
 paintSteering();
-if (!touch) $("steerBtn").style.display = "none"; // a keyboard has its own ways
+if (!touch) $("steerSet").style.display = "none"; // a keyboard has its own ways
 $("steerBtn").onclick = () => {
   paintSteering();
   sheet("steer", true);
@@ -161,6 +207,7 @@ $("steerWays").onclick = async (e) => {
 };
 $("lessonBtn").onclick = $("welcomeGo").onclick = () => {
   G.then = null;
+  sheet("prefs", false);
   wide();
   startLesson();
 };
@@ -288,6 +335,8 @@ if (touch)
     true,
   ); // a friend started the race, or the phone left the full screen
 export function go() {
+  if (G.mode === "menu" && G.at === "home") return ui.openStory();
+  if (G.mode === "menu" && G.at === "choose") return ui.drive(G.pending);
   if (!store.get("taught", 0) && !G.auto && !G.tv && !ROOM.friends()) return sheet("welcome", true); // the first race with the new driving
   wide();
   if (!ROOM.friends()) return start(false);
@@ -305,8 +354,9 @@ export function roomUi() {
     lead = ROOM.lead() || !n,
     run = !!ROOM.race,
     text = run ? "מרוץ באמצע…" : lead ? (n ? `למרוץ! (${n + 1})` : "למרוץ") : G.ready ? "מחכים למארח/ת" : "זה הרכב שלי";
+  const story = G.at === "choose"; // the race of the story waits for a car
   for (const id of ["go", "again"]) {
-    $(id).textContent = id === "again" && !n ? "שוב" : text;
+    $(id).textContent = story ? "יוצאים!" : id === "again" && !n ? "שוב" : text;
     $(id).disabled = !!n && ((!lead && G.ready) || run) && !(id === "again" && G.solo);
   }
   {
@@ -323,10 +373,11 @@ export function roomUi() {
   }
   $("castBtn").classList.toggle("on", ROOM.tv > 0);
   $("friends").classList.toggle("on", n > 0);
-  $("storyBtn").style.display = n ? "none" : "";
+  $("toStory").style.display = n ? "none" : "";
+  $("toRace").lastElementChild.textContent = code && n ? `חדר ${code}, ${n + 1} בחדר` : ROOMS ? "או לבד, נגד המחשב" : "נגד המחשב"; // prettier-ignore
   $("garageBtn").querySelector("b").textContent = CAREER.money.toLocaleString("he-IL");
   const won = Object.values(CAREER.done).reduce((s, o) => s + (o.stars & 1) + ((o.stars >> 1) & 1) + (o.stars >> 2), 0);
-  $("storyBtn").querySelector("small").textContent = won ? `${won}/45 ★` : "15 אתגרים";
+  $("toStory").lastElementChild.textContent = won ? `${won} מתוך 45 ★` : "15 יריבים, רכב אחד פנוי";
   const who = ROOM.phones.map((p) => [p, ROOM.players.get(p)]).filter(([, q]) => q),
     wait = who.filter(([p, q]) => !q.ready && p !== ROOM.phones[0]).length,
     row = ([p, q]) =>
@@ -363,7 +414,7 @@ export function roomUi() {
           ? "אין טלוויזיה עם הקוד הזה"
           : "";
   $("roomIn").style.display = code ? "" : "none";
-  $("roomNew").style.display = $("roomType").style.display = code ? "none" : "";
+  $("roomNew").style.display = $("roomType").style.display = $("roomSolo").style.display = code ? "none" : "";
   $("castStop").style.display = code && ROOM.tv ? "" : "none";
   if (code && $("roomCode").textContent !== code) {
     $("roomCode").textContent = code;
@@ -378,17 +429,21 @@ const moreBots = (d) => {
 };
 $("botsLess").onclick = () => moreBots(-1);
 $("botsMore").onclick = () => moreBots(1);
-$("nick").value = G.nick;
-$("nick").oninput = (e) => {
-  G.nick = tidy(e.target.value);
-  store.set("nick", G.nick);
-  ROOM.pick();
-  roomUi();
-};
-$("nick").onkeydown = (e) => {
-  e.stopPropagation();
-  if (e.key === "Enter") e.target.blur();
-};
+const NICKS = [$("nick"), $("nick2")]; // in the room, and in the preferences
+for (const el of NICKS) {
+  el.value = G.nick;
+  el.oninput = () => {
+    G.nick = tidy(el.value);
+    for (const o of NICKS) if (o !== el) o.value = G.nick;
+    store.set("nick", G.nick);
+    ROOM.pick();
+    roomUi();
+  };
+  el.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") el.blur();
+  };
+}
 export const sheet = (id, on) => {
     $(id).classList.toggle("open", on);
     if (on) roomUi();
@@ -405,8 +460,10 @@ export const sheet = (id, on) => {
     $(id).onkeydown = (e) => e.stopPropagation();
   };
 $("friends").onclick = () => sheet("room", true);
-$("storyBtn").onclick = () => ui.openStory();
-$("garageBtn").onclick = () => ui.openGarage();
+$("garageBtn").onclick = () => {
+  const q = G.pending;
+  ui.openGarage(q ? () => choose(q) : null);
+};
 $("roomX").onclick = () => sheet("room", false);
 $("castBtn").onclick = () => {
   sheet("cast", true);
@@ -437,7 +494,7 @@ $("roomShare").onclick = () =>
       url: new URL(`./?room=${ROOM.code}`, location.href).href,
     })
     .catch(() => {});
-if (location.pathname.startsWith("/extras/")) $("friends").style.display = $("castBtn").style.display = "none"; // the app's own address has no rooms
+if (!ROOMS) $("friends").style.display = $("castBtn").style.display = "none";
 export const fly = async () => {
   sheet("tracks", false);
   await useTrack(G.track, G.night);

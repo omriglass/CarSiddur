@@ -71,19 +71,22 @@
       <button id="quit">יציאה</button>
       <div id="msg"></div>
       <div id="where" aria-hidden="true"></div>
-      <div id="menu">
-        <div class="row">
-          <h1>המרוץ להגשמה <small id="version"></small></h1>
+      <div id="menu" data-at="home">
+        <div id="front">
+          <h1>המרוץ<br />להגשמה</h1>
+          <button id="toStory"><b>מצב סיפור</b><small></small></button>
+          <button id="toRace"><b>מרוץ עם חברים</b><small></small></button>
+          <button id="toPrefs"><b>העדפות</b><small>הגה, צליל, נזקים, הדרכה</small></button>
+          <small id="version"></small>
+        </div>
+        <div class="row" id="lobbyTop">
           <div class="row">
-            <button class="alt" id="castBtn">שידור</button><button class="alt" id="steerBtn">הגה</button
-            ><button class="alt" id="damageBtn">נזקים</button><button class="alt" id="howBtn">איך משחקים</button
-            ><button class="alt" id="mute">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 9v6h4l5 4.5V4.5L7 9z" fill="currentColor" />
-                <path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.2a8 8 0 0 1 0 11.6" />
-                <path class="no" d="M16 9.5l5 5M21 9.5l-5 5" />
-              </svg>
-            </button>
+            <button class="alt" id="menuX">חזרה</button>
+            <h1 id="lobbyTitle"></h1>
+          </div>
+          <div class="row">
+            <button class="alt" id="castBtn">שידור לטלוויזיה</button
+            ><button class="alt" id="garageBtn">מוסך <small>₪ <b></b></small></button>
           </div>
         </div>
         <div class="row" id="lobby">
@@ -91,11 +94,6 @@
             <canvas width="260" height="150"></canvas><span></span></button
           ><button class="alt" id="rivalsBtn" title="רמת קושי ובוטים"></button>
           <div id="party"></div>
-          <div id="modes">
-            <button class="alt" id="garageBtn">
-              מוסך<small>₪ <b></b></small></button
-            ><button class="alt" id="storyBtn">הסיפור<small></small></button>
-          </div>
         </div>
         <div class="mid">
           <button class="arrow" id="prev" aria-label="הרכב הקודם">›</button
@@ -105,7 +103,7 @@
           <div id="name"></div>
           <div id="stats"></div>
           <div class="starts">
-            <button class="go" id="go">למרוץ</button><button class="alt" id="friends">עם חברים</button>
+            <button class="go" id="go">למרוץ</button><button class="alt" id="friends">הזמנת חברים</button>
           </div>
           <div id="flags"></div>
         </div>
@@ -122,6 +120,34 @@
           <p>קל ומהיר: קופצים, מחליקים בפניות ומקבלים דחיפה. אפשר גם לבחור איך לפנות, אפילו בהטיית הטלפון.</p>
           <div class="row">
             <button class="alt" id="welcomeX">ישר למרוץ</button><button class="go" id="welcomeGo">הדרכה של דקה</button>
+          </div>
+        </div>
+      </div>
+      <div id="prefs" class="sheet">
+        <div>
+          <div class="row">
+            <h2>העדפות</h2>
+            <button class="alt" id="prefsX">סגירה</button>
+          </div>
+          <div class="sets">
+            <label class="set"
+              ><b>הכינוי שלך</b><input class="nick" id="nick2" maxlength="14" autocomplete="off" placeholder="פפו המלך"
+            /></label>
+            <div class="set" id="steerSet"><b>איך פונים</b><button class="alt" id="steerBtn"></button></div>
+            <div class="set">
+              <b>צליל</b
+              ><button class="alt" id="mute">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 9v6h4l5 4.5V4.5L7 9z" fill="currentColor" />
+                  <path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.2a8 8 0 0 1 0 11.6" />
+                  <path class="no" d="M16 9.5l5 5M21 9.5l-5 5" /></svg
+                ><span></span>
+              </button>
+            </div>
+            <div class="set"><b>נזקים לרכב</b><button class="alt" id="damageBtn"></button></div>
+            <div class="set"><b>הדרכה של דקה</b><button class="alt" id="lessonBtn">מתחילים</button></div>
+            <div class="set"><b>החפצים והכוחות</b><button class="alt" id="howBtn">איך משחקים</button></div>
+            <div class="set"><b>לנסות כל רכב</b><button class="alt" id="labBtn">מגרש ניסויים</button></div>
           </div>
         </div>
       </div>
@@ -173,7 +199,7 @@
             <button class="alt" id="roomX">סגירה</button>
           </div>
           <label class="row" id="nickRow"
-            >הכינוי שלך: <input id="nick" maxlength="14" autocomplete="off" placeholder="פפו המלך"
+            >הכינוי שלך: <input class="nick" id="nick" maxlength="14" autocomplete="off" placeholder="פפו המלך"
           /></label>
           <div class="row" id="roomIn">
             <div>
@@ -199,6 +225,7 @@
                 aria-label="קוד החדר"
             /></label>
           </div>
+          <button class="alt" id="roomSolo">לבד, נגד המחשב</button>
           <div id="roomList"></div>
           <p class="state" id="roomState"></p>
         </div>
@@ -256,10 +283,7 @@
       <div id="help">
         <div class="row">
           <h2>איך משחקים</h2>
-          <div class="row">
-            <button class="go small" id="lessonBtn">הדרכה</button><button class="alt" id="labBtn">מגרש ניסויים</button
-            ><button class="alt" id="helpX">סגירה</button>
-          </div>
+          <button class="alt" id="helpX">סגירה</button>
         </div>
         <div id="helpBody"></div>
       </div>

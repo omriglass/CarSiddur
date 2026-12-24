@@ -507,16 +507,18 @@ const stands = (x, z) => {
 };
 export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land, stands });
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
-export const SHOW = { at: 0, to: 0, yaw: CARS.map(() => -0.5) },
+export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5) }, // side: 1 = it stands beside the title
   n8 = CARS.length;
 const DAYLIGHT = { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) }; // the yard, also when a night road is loaded
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
+  const front = G.at === "home" && !G.tv;
+  SHOW.side += ((front ? 1 : 0) - SHOW.side) * (1 - Math.exp(-5 * dt));
   const cars = [];
   CARS.forEach((spec, i) => {
     const off = ((((i - SHOW.at + n8 / 2) % n8) + n8) % n8) - n8 / 2;
-    if (Math.abs(off) > 1.6) return;
+    if (Math.abs(off) > (front ? 0.5 : 1.6)) return;
     const on = i === G.car,
       near = clamp(1 - Math.abs(off), 0, 1);
     SHOW.yaw[i] = on
@@ -536,7 +538,8 @@ function drawPicker(dt) {
       wind: 0.25,
     });
   });
-  R.begin({ pos: [0, 2.3, 11.5], target: [0, 0.75, 0], fov: 0.37 }, { ...env, ...DAYLIGHT });
+  const aside = SHOW.side * 2;
+  R.begin({ pos: [aside, 2.3, 11.5], target: [aside, 0.75, 0], fov: 0.37 }, { ...env, ...DAYLIGHT });
   if (R.fx >= 3) {
     R.mirror(true);
     world.yardTall();

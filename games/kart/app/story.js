@@ -61,7 +61,7 @@ export function openStory() {
       const locked = at >= till;
       const p = PEOPLE[q.who[0]];
       const more = q.who.length > 1 ? `<u>${face(PEOPLE[q.who[1]].face, "smug", 58)}</u>` : "";
-      const name = q.who.length > 2 ? "כולם" : q.who.map((w) => PEOPLE[w].name).join(" ו");
+      const name = against(q);
       return `<button data-id="${q.id}" class="${locked ? "locked" : at === till - 1 ? "now" : ""}" ${locked ? "disabled" : ""}><span class="pic" style="--c:${p.face.shirt}">${face(p.face, starsOf(q.id) & 1 ? "happy" : "smug", 104)}${more}</span><b>${locked ? "???" : name}</b><small>${locked ? "" : (q.night ? MOON : "") + ui.shortName(q.track)}</small>${stars(starsOf(q.id))}</button>`;
     });
     return `<section class="${n > chaptersDone(CAREER.done) ? "far" : ""}"><h3><i>${n + 1}</i>${c.title}<small>${c.sub}</small></h3><div>${items.join("")}</div></section>`;
@@ -73,7 +73,7 @@ map.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   A.unlock();
-  if (b.dataset.act === "back") ui.menu();
+  if (b.dataset.act === "back") ui.menu("home");
   else if (b.dataset.act === "shop") openGarage(openStory);
   else if (b.dataset.id) challenge(b.dataset.id);
 });
@@ -86,6 +86,8 @@ function speak(lines, then) {
   talk.classList.add("open");
   next();
 }
+/** Whom a challenge is against, in words. */
+const against = (q) => (q.who.length > 2 ? "כולם" : q.who.map((w) => PEOPLE[w].name).join(" ו"));
 const VOICE = Object.fromEntries(Object.keys(PEOPLE).map((id, i) => [id, 150 + ((i * 67) % 190)]));
 function next() {
   const old = TALK.lines[TALK.i];
@@ -131,7 +133,7 @@ function contract(q) {
   const bits = starsOf(q.id);
   const t = LISTED.find((o) => o.id === q.track);
   const long = `${t.laps > 1 ? `${t.laps} הקפות, ` : ""}${((t.length * t.laps) / 1000).toFixed(1)} ק״מ`;
-  const names = q.who.length > 2 ? "כולם" : q.who.map((w) => PEOPLE[w].name).join(" ו");
+  const names = against(q);
   talk.classList.add("open");
   talk.innerHTML = `<div class="who still">${face(PEOPLE[q.who[0]].face, "smug", 200)}</div><div class="deal"><h3>${names} <em>נגד</em> ${G.nick ? G.nick : "אתם"}</h3><small>${q.night ? MOON : ""}${t.name} · ${long}</small><ul>${goalsOf(
     q,
@@ -139,7 +141,7 @@ function contract(q) {
     .map((g, i) => `<li class="${bits & (1 << i) ? "on" : ""}"><i>${STAR}</i>${g}</li>`)
     .join(
       "",
-    )}</ul><div class="pays"><span class="money"><i>₪</i><b>${bits & 1 ? "" : "עד "}${shekel(bits & 1 ? replay(q, 1) : q.pay * 1.7)}</b></span>${q.gift && !(bits & 1) ? `<span class="gift">מתנה · ${giftName(q.gift)}</span>` : ""}</div><div class="row"><button class="alt" data-act="map">חזרה</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="drive">קדימה!</button></div></div>`;
+    )}</ul><div class="pays"><span class="money"><i>₪</i><b>${bits & 1 ? "" : "עד "}${shekel(bits & 1 ? replay(q, 1) : q.pay * 1.7)}</b></span>${q.gift && !(bits & 1) ? `<span class="gift">מתנה · ${giftName(q.gift)}</span>` : ""}</div><div class="row"><button class="alt" data-act="map">חזרה</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="drive">לבחור רכב</button></div></div>`;
   TALK.lines = [];
   TALK.deal = q;
   refit();
@@ -163,7 +165,10 @@ talk.addEventListener("click", (e) => {
   }
   if (act === "map") return openStory();
   if (act === "shop") return openGarage(() => (setMode("story"), contract(q)));
-  if (act === "drive") return drive(q);
+  if (act === "drive") {
+    talk.classList.remove("open");
+    return ui.choose(q);
+  }
   if (!act && TALK.lines.length) next();
 });
 
@@ -286,7 +291,7 @@ function result() {
   const p = PEOPLE[q.who[0]];
   const last = risen === CHAPTERS.length;
   const news = risen && !last ? Object.values(LOOKS).flatMap((l) => l.list.filter((o) => o.from === risen).map((o) => o.he)) : []; // prettier-ignore
-  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>+${shekel(money)}</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> ${news.length} דברים חדשים במוסך: ${pickSome(news, 3).join(", ")} ועוד</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
+  card.innerHTML = `<div><div class="say">${face(p.face, got[0] ? (q.id === "sadran" ? "happy" : "shock") : "happy", 92)}<p>${got[0] ? q.win : q.lose}</p></div><h2>${got[0] ? "ניצחון!" : "הפעם לא"}</h2><small>מקום ${f.place} · <bdi dir="ltr">${f.time < 1e9 ? fmt(f.time) : "–"}</bdi></small><ul>${goalsOf(q).map((t, i) => `<li class="${got[i] ? "on" : ""}" style="--d:${0.3 + i * 0.35}s"><i>${STAR}</i>${t}</li>`).join("")}</ul><div class="pays"><span class="money"><i>₪</i><b>+${shekel(money)}</b></span>${present ? `<span class="gift">מתנה · ${giftName(present)}</span>` : ""}</div>${news.length ? `<p class="news"><b>פרק ${risen + 1} נפתח.</b> ${news.length} דברים חדשים במוסך: ${pickSome(news, 3).join(", ")} ועוד</p>` : ""}<div class="row"><button class="alt" data-act="again">שוב</button><button class="alt" data-act="other">רכב אחר</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="on">${last ? "למפתח!" : "המשך"}</button></div></div>`; // prettier-ignore
   card.classList.add("open");
   refit();
   got.forEach((v, i) => v && setTimeout(() => card.classList.contains("open") && A.sfx.star(), 300 + i * 350));
@@ -307,6 +312,10 @@ card.addEventListener("click", (e) => {
   const { q, after } = G.tale;
   card.classList.remove("open");
   if (act === "again") return drive(q);
+  if (act === "other") {
+    G.tale = null;
+    return ui.choose(q);
+  }
   if (act === "shop") return openGarage(openStory);
   if (after.risen === CHAPTERS.length) return ending();
   openStory();
@@ -392,7 +401,7 @@ addEventListener("keydown", (e) => {
   } else if (e.code === "Escape") {
     e.stopImmediatePropagation();
     if (talk.classList.contains("open")) openStory();
-    else ui.menu();
+    else ui.menu("home");
   }
 }, true); // prettier-ignore
-Object.assign(ui, { openStory, drawStory, taleStep, taleEnd, challenge, refit });
+Object.assign(ui, { openStory, drawStory, taleStep, taleEnd, challenge, refit, drive, against, contract: (q) => (setMode("story"), contract(q)) }); // prettier-ignore
