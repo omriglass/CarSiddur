@@ -601,6 +601,9 @@ export function createRenderer(canvas, photos, post = true) {
     V.frame++;
     V.flip = 1;
     cur = null;
+    gl.activeTexture(gl.TEXTURE9); // the effects over the finished picture use this place too
+    gl.bindTexture(gl.TEXTURE_2D, R.stone?.t || null);
+    gl.activeTexture(gl.TEXTURE0);
     if (post) gl.bindFramebuffer(gl.FRAMEBUFFER, T.f);
     gl.viewport(0, 0, R.width, R.height);
     gl.clearColor(e.fog[0], e.fog[1], e.fog[2], 1);
@@ -645,6 +648,7 @@ export function createRenderer(canvas, photos, post = true) {
   };
   /** Flat shadows drawn between the two calls never darken the same spot twice. */
   R.day = [1, 1, 1]; // how much there is of the sun, of the light of the sky, and of what lacquer mirrors
+  R.stone = null; // the relief of stone walls: { t: texture, wide: metres it covers }
   R.wet = 0; // rain, 0 … 1
   R.dark = null; // how much of the night there is in the sky, where the light alone does not say it (a rainy day)
   R.pits = []; // trenches in the ground: [x, z, their way x, z, half their length, half their width]; with them everything below y = 0 is dark
@@ -906,6 +910,8 @@ export function createRenderer(canvas, photos, post = true) {
       gl.uniform3fv(U.uFogSun, env.fogSun);
       gl.uniform4f(U.uDay, R.day[0], R.day[1], R.day[2], R.lampCount || R.head ? 1 : 0);
       gl.uniform1f(U.uDeep, R.pits.length ? 1 : 0);
+      gl.uniform1i(U.uStone, 9);
+      gl.uniform1f(U.uStoneK, R.stone ? 1 / R.stone.wide : 0);
       gl.uniform2f(U.uWet, R.wet, (R.time || 0) % 500);
       if (R.lampCount || R.head) {
         gl.uniform4fv(U["uLampP[0]"], R.lampP);

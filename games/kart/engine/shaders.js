@@ -73,6 +73,7 @@ export const FS = `
 varying vec3 vN, vCol, vW, vFogC; varying float vFog, vDist, vUp, vHigh; varying vec2 vUV;
 uniform sampler2D uMap; uniform vec4 uMapBox; uniform float uHigh;
 uniform vec3 uLight, uTint, uCam; uniform vec2 uLane; uniform float uGloss, uAlpha, uHalf, uTurn, uMirror, uDirt, uRoughA2C;
+uniform sampler2D uStone; uniform float uStoneK;
 uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
 #if M == 12
 varying vec3 vT, vB, vObj; varying float vDent;
@@ -230,7 +231,11 @@ void main(){
  #else
   float gloss = uGloss, glass = 0.0;
   #if M == 6
-   vec4 t = texture2D(uTex, vUV); if (t.a < 0.5) discard; base *= t.rgb / t.a;
+   vec4 t = texture2D(uTex, vUV); if (t.a < 0.5) discard; base *= t.rgb / t.a; float ledge = 1.0;
+   if (uStoneK > 0.0) { // walls of stone (engine/stone.js): 0.8 opaque in the sheet = hewn, 0.66 = sawn, larger and flatter
+    float sawn = smoothstep(0.76, 0.70, t.a), wall = smoothstep(0.93, 0.85, t.a) * step(abs(n.y), 0.5); vec2 T = normalize(vec2(n.z, -n.x) + 1e-5);
+    vec4 k = texture2D(uStone, vec2(dot(vW.xz, T), -vUp) * uStoneK * mix(1.0, 0.56, sawn)); vec2 g = (k.rg * 2.0 - 1.0) * wall * mix(1.0, 0.34, sawn);
+    n = normalize(n - vec3(T.x * g.x, -g.y, T.y * g.x) * 2.0); base *= mix(1.0, k.b * 2.0, wall * mix(1.0, 0.7, sawn)); ledge = 1.0 + g.y * 0.55; }
   #endif
   #if M == 2 // paint over the body colour
    vec4 t = texture2D(uTex, vUV); base = t.rgb + uTint * (1.0 - t.a) * vCol; glass = t.a * (1.0 - smoothstep(0.1, 0.3, dot(base, vec3(0.333)))) * step(0.5, gloss);
@@ -240,6 +245,9 @@ void main(){
   #if M == 2
    ao = mix(0.42, 1.0, smoothstep(-0.2, 0.9, vUp + n.y * 0.5)); c *= (mix(EARTH * 0.55, SKYC * vec3(0.50, 0.47, 0.46), n.y * 0.5 + 0.5) + SUNC * vec3(0.36, 0.42, 0.54) * s + lamps(n)) * ao * 0.95; c *= 1.0 - 0.55 * glass;
   #else
+   #if M == 6
+   c *= ledge; // what looks up gets more of the sky, also where no sun comes
+   #endif
    float self = step(2.0, max(vCol.r, max(vCol.g, vCol.b))); c = mix(c * (mix(EARTH, SKYC, n.y * 0.5 + 0.5) + SUNC * s * 0.85 + lamps(n)), c * 0.4, self); // whatever is painted brighter than white shines by itself
   #endif
   if (gloss > 0.0) {

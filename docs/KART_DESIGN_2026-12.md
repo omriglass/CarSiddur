@@ -871,3 +871,10 @@ best slide or jump. While it was being built: the מדעטק, בית הקרנו�
 - **Landmarks** (`world/haifa.js`, after free photographs, none shipped): the MadaTech, the city hall and the market house of Talpiot stand at the head of a stretch of road instead of a street or two away, where
   nobody saw them (`sites` in `hadar.json`: a cleared place, a level terrace, a lawn). בית הקרנות has its walk behind columns, the round hall at the corner and its square; קולנוע אורה a neon tower and a lit
   roof; the great synagogue coloured windows on the side one sees first (made up). At night they are lit from below (`pull` of a lamp).
+- **Walls of stone** (`engine/stone.js`; owner: many houses are historical and clad in stone, and it looked like brick): a relief that repeats every 4.3 m, made once in code: courses of 25 to 40 cm, stones that bulge
+  out of their joints. What is stone in the sheet of walls is 0.8 opaque (hewn) or 0.66 (sawn: larger, flatter); there the shader for walls (`M == 6`) looks once more into a picture, in metres along the wall, and lets
+  the sun, the sky and the lamps fall on each stone. Only where a place has it (`R.stone`). Measured on a computer: 0.4 ms of 11 at 1688 × 780. Cornices, string courses, sills and lintels are real edges.
+- **Carmelit** (`HADAR.carmelit`): the entrance after the photograph, one and a half times as large; three stations: הנביאים where it is, הדר – עירייה beside the city hall, מסדה beside the MadaTech (really further
+  up the hill).
+- **No parked cars** in Hadar (owner: odd on the pavement, and on the road they would be in the way). With that the track draws about as much as in 5.0: 354 thousand triangles against 343 (effect level 1,
+  twelve places).

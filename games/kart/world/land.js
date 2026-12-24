@@ -23,6 +23,7 @@ import { juiceYard, fuelYard } from "./yards.js";
 import { parkedCar } from "./parkedcar.js";
 import { HADAR } from "./hadarsights.js";
 import { HAIFA } from "./haifa.js";
+import { stonePicture, STONE_TILE } from "../engine/stone.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
 const EARTH = [-3, 0, 0],
@@ -2606,7 +2607,7 @@ export function buildLand(R, T, photos, shared) {
     }
   }
 
-  if (hadar) hadarStreet(ctx, parked);
+  if (hadar) hadarStreet(ctx);
   else if (streets) cityStreet(ctx, parked);
   guardRails(ctx);
   bridges(ctx);
@@ -2841,6 +2842,7 @@ export function buildLand(R, T, photos, shared) {
   const own = G && R.texture(givaSheet(photos), true),
     walls = R.texture(townSheet(photos, signs, urban, M.style), true),
     names = R.texture(boards.paint(), true),
+    stone = hadar && { t: R.texture(stonePicture(), false, true), wide: STONE_TILE },
     up = (m) => {
       const b = R.upload(m);
       m.v = null;
@@ -2876,6 +2878,7 @@ export function buildLand(R, T, photos, shared) {
     each = (n, o, r = "r") => {
       for (const c of chunks) if (seen(c, c[r])) R.draw(c.m[n], o);
     };
+  R.stone = stone || null;
   const close = (c, more) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < CH / 2 + more;
   return {
     stand: (() => {
@@ -2972,6 +2975,8 @@ export function buildLand(R, T, photos, shared) {
       for (const o of movers) o.free();
       R.gl.deleteTexture(walls);
       R.gl.deleteTexture(names);
+      if (stone) R.gl.deleteTexture(stone.t);
+      R.stone = null;
       if (own) R.gl.deleteTexture(own);
       R.setLand(null);
       R.day = [1, 1, 1];

@@ -2,24 +2,19 @@
 // shutters, iron balconies, blinds of plastic, shops with things hanging outside. One picture is one floor high and about 4.4 m wide. After photographs of Herzl street (none shipped).
 export function paintHadar({ on, g, r, base, grit, streak }) {
   const pick = (L) => L[Math.floor(r() * L.length)];
-  /** Rows of rough stone, no two alike. */
-  const rough = (w, h, tone, rows = 9) => {
-    base(tone, w, h, 200);
-    const high = h / rows;
-    for (let y = 0; y < rows; y++)
-      for (let x = -r() * 40; x < w;) {
-        const long = 30 + r() * 38;
-        g.fillStyle = `rgba(${pick(["122,98,62", "255,246,222", "168,140,96", "96,82,62"])},${0.06 + r() * 0.2})`;
-        g.fillRect(x, y * high, long - 2, high - 2);
-        g.fillStyle = "rgba(255,250,232,.22)";
-        g.fillRect(x, y * high, long - 2, 2);
-        g.fillStyle = "rgba(70,56,36,.42)";
-        g.fillRect(x, (y + 1) * high - 2, long, 2);
-        g.fillRect(x + long - 2, y * high, 2, high);
-        x += long;
-      }
-    grit(w, h, 0.6);
-    streak(w, h, 5, 0.18);
+  /** What is painted so far is a wall of stone: the shader lays the stones over it (engine/stone.js). Hewn ones are 0.8 opaque in the sheet, sawn ones 0.66. */
+  const stony = (w, h, left) => {
+    g.save();
+    g.globalCompositeOperation = "destination-out";
+    g.fillStyle = `rgba(0,0,0,${1 - left})`;
+    g.fillRect(0, 0, w, h);
+    g.restore();
+  };
+  const rough = (w, h, tone, left = 0.8) => {
+    base(tone, w, h, 260);
+    grit(w, h, 0.45);
+    streak(w, h, 6, 0.2);
+    stony(w, h, left);
   };
   const plaster = (w, h, tone) => {
     base(tone, w, h, 500, 0.05);
@@ -71,7 +66,7 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   };
   // a tall window with shutters folded back, in rough stone
   on("stone", (w, h) => {
-    rough(w, h, "#cdc0a3");
+    rough(w, h, "#b8aa8a");
     g.fillStyle = "#e3d6b8";
     g.fillRect(78, 46, 100, 146);
     dark(88, 56, 80, 128);
@@ -116,15 +111,10 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
     streak(w, h, 7, 0.3, 160);
     cooler(166, 182);
   });
-  on("ashlar", (w, h) => rough(w, h, "#d0c3a6"));
+  on("ashlar", (w, h) => rough(w, h, "#bbad8c"));
   // offices of the forties: sawn stone, a pair of square windows with white blinds
   on("clad", (w, h) => {
-    base("#cdb88f", w, h, 300);
-    g.strokeStyle = "rgba(90,72,44,.28)";
-    g.lineWidth = 1.5;
-    for (let y = 0; y < 7; y++) g.strokeRect(-2, (y * h) / 7, w + 4, h / 7);
-    for (let y = 0; y < 7; y++) for (let x = 0; x < 4; x++) g.fillStyle = `rgba(90,72,44,${r() * 0.12})`, g.fillRect(x * 64 + (y % 2) * 32, (y * h) / 7, 63, h / 7 - 1); // prettier-ignore
-    grit(w, h, 0.5);
+    rough(w, h, "#c2ad84", 0.66);
     for (const x of [28, 146]) {
       g.fillStyle = "#e6dcc2";
       g.fillRect(x - 7, 66, 96, 112);
@@ -135,7 +125,11 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   // plaster with two small windows, one of them the kitchen's
   on("white", (w, h) => {
     plaster(w, h, "#ddd3bd");
-    for (const [x, y, a, b, c] of [[34, 62, 70, 92, "#e9e5da"], [168, 62, 46, 54, "#7f8d86"]]) { // prettier-ignore
+    for (const [x, y, a, b, c] of [
+      [34, 62, 70, 92, "#e9e5da"],
+      [168, 62, 46, 54, "#7f8d86"],
+    ]) {
+      // prettier-ignore
       g.fillStyle = "#b3a78d";
       g.fillRect(x - 6, y - 6, a + 12, b + 14);
       dark(x, y, a, b);
@@ -195,7 +189,12 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
     g.fillStyle = q;
     g.fillRect(8, 14, w - 16, h - 20);
     // in the depth: rails of clothes, one behind the other, darker towards the floor
-    for (const [y, l, s] of [[26, 58, 0.7], [96, 54, 0.85], [166, 66, 1]]) // prettier-ignore
+    for (const [y, l, s] of [
+      [26, 58, 0.7],
+      [96, 54, 0.85],
+      [166, 66, 1],
+    ])
+      // prettier-ignore
       for (let x = 10; x < w - 16; x += 7 + r() * 5) {
         const hue = pick([210, 220, 0, 350, 30, 40, 280, 160, 200]);
         g.fillStyle = `hsl(${hue + r() * 14},${8 + r() * 42}%,${(16 + r() * 48) * s}%)`;
@@ -217,7 +216,11 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
   on("shopB", (w, h) => {
     g.fillStyle = "#ded8ca";
     g.fillRect(0, 0, w, h);
-    for (const [x, a] of [[10, 116], [138, 108]]) { // prettier-ignore
+    for (const [x, a] of [
+      [10, 116],
+      [138, 108],
+    ]) {
+      // prettier-ignore
       const q = g.createLinearGradient(0, 16, 0, h);
       q.addColorStop(0, "#e9dfb8");
       q.addColorStop(0.4, "#6f7f78");
@@ -254,7 +257,11 @@ export function paintHadar({ on, g, r, base, grit, streak }) {
     slats(4, 8, w - 8, h - 8, "#a9aaa4", 11);
     g.lineWidth = 9;
     g.lineJoin = g.lineCap = "round";
-    for (const [c, k] of [["#2f7fb4", 0], ["#15181c", 1]]) { // prettier-ignore
+    for (const [c, k] of [
+      ["#2f7fb4", 0],
+      ["#15181c", 1],
+    ]) {
+      // prettier-ignore
       g.strokeStyle = c;
       g.lineWidth = k ? 4 : 13;
       g.beginPath();
