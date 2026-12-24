@@ -197,10 +197,20 @@ export function buildPipes({ T, raw, at, meshAt, dice }) {
       );
       raw(m.out, [at(p, ...c0), at(p, ...c1), at(p, ...ring(a, k + 1, RADIUS + 0.8)), at(p, ...ring(a, k, RADIUS + 0.8))].map((v) => [v[0] + nrm[0] * 0.08, v[1], v[2] + nrm[2] * 0.08]), nrm, "plain", k % 2 ? [1.05, 0.75, 0.08] : [0.13, 0.13, 0.14]); // prettier-ignore
     }
-    const f = mouth === a ? [point(dig), point(a)] : [point(b), point(up)];
-    const [x, z] = [(f[0].x + f[1].x) / 2, (f[0].z + f[1].z) / 2];
-    const l = Math.hypot(f[1].x - f[0].x, f[1].z - f[0].z);
-    pits.push([x, z, (f[1].x - f[0].x) / l, (f[1].z - f[0].z) / l, l / 2 - 0.3, H + 0.5]);
+    // seen from inside: the pipe is wider than the trench, so there is a wall round the opening here too
+    for (let k = 0; k < N; k++) {
+      const [c0, c1] = [ring(a, k, RADIUS), ring(a, k + 1, RADIUS)];
+      const inner = (c) => [Math.max(-H, Math.min(H, c[0])), Math.max(-0.1, Math.min(1.1 - y, c[1]))];
+      raw(m.in, [at(p, ...c0), at(p, ...c1), at(p, ...inner(c1)), at(p, ...inner(c0))].map((v) => [v[0] - nrm[0] * 0.05, v[1], v[2] - nrm[2] * 0.05]), nrm.map((v) => -v), "concrete", [0.6, 0.58, 0.55]); // prettier-ignore
+    }
+    // the hole in the ground, in four straight pieces that follow the bend of the trench
+    const [f0, f1] = mouth === a ? [dig, a] : [b, up];
+    for (let k = 0; k < 4; k++) {
+      const [u, w] = [point(f0 + ((f1 - f0) * k) / 4), point(f0 + ((f1 - f0) * (k + 1)) / 4)];
+      const l = Math.hypot(w.x - u.x, w.z - u.z);
+      const more = (k === 0 && f0 === dig) || (k === 3 && f1 === up) ? -0.3 : 0.4;
+      pits.push([(u.x + w.x) / 2, (u.z + w.z) / 2, (w.x - u.x) / l, (w.z - u.z) / l, l / 2 + more, H + 0.5]);
+    }
   }
   return { lamps, pits, sprites: lights };
 }

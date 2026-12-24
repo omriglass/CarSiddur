@@ -198,7 +198,7 @@ export function makeActions(R) {
     say("nitro", i);
   };
 
-  /** What each item and power does at the press. false = not possible now, it stays in the hand. */
+  /** What each item and power does at the press. false = not possible now: see use(). */
   const USE = {
     shield: (c) => (c.shield = RULES.shield),
     tank: (c) => (c.fuel = RULES.tank),
@@ -348,6 +348,8 @@ export function makeActions(R) {
     if (!item || c.roll > 0 || c.hit > 0 || c.cast) return;
     c.item = null;
     if (USE[item](c, i) === false) {
+      // nobody to use it on: a person throws it away, to have a hand free for the next crate; a computer driver keeps it
+      if (!c.bot) return say("drop", i, { item });
       c.item = item;
       return say("no", i, { item });
     }

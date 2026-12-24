@@ -33,6 +33,7 @@ const TEACH = {
   matkotMe: "לקפוץ כשהכדור מגיע",
   wrong: "זה הדלק הלא נכון",
   wet: "רטוב",
+  drop: "נזרק. היד פנויה לקופסה הבאה",
 };
 const JOY = {
   dropoff: "תודה על הטרמפ!",
@@ -267,6 +268,10 @@ export function react(ev) {
     if (e.e === "back") {
       G.flash = 0.7;
       G.cam.a = c.th;
+    }
+    if (e.e === "drop") {
+      puff(c, 0.7, [0.8, 0.8, 0.78], 0.5);
+      A.sfx.land();
     }
     if (e.e === "use" && e.item in POWERS) A.sfx.power?.();
     if (e.e === "mud") splat();

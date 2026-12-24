@@ -846,8 +846,8 @@ export function createRenderer(canvas, photos, post = true) {
         if (q) gl.uniform3f(U.uHeadD, q[3], q[4], q[5]);
       }
       if (U["uPit[0]"]) {
-        const [at, size] = [new Float32Array(12), new Float32Array(6)];
-        R.pits.slice(0, 3).forEach((o, i) => {
+        const [at, size] = [new Float32Array(32), new Float32Array(16)];
+        R.pits.slice(0, 8).forEach((o, i) => {
           at.set(o.slice(0, 4), i * 4);
           size.set(o.slice(4, 6), i * 2);
         });
@@ -924,6 +924,7 @@ export function createRenderer(canvas, photos, post = true) {
     gl.uniform3f(U.uTint, t[0], t[1], t[2]);
     gl.uniform1f(U.uAlpha, (o.alpha ?? 1) * (mat === MAT.cast || mat === MAT.shade ? 0.25 + 0.75 * R.day[0] : 1));
     gl.uniform1f(U.uDirt, o.dirt || 0);
+    gl.uniform1f(U.uDug, o.dug && R.pits.length ? 1 : 0);
     gl.uniform1f(U.uGround, (o.ground || 0) + up);
     gl.uniform1f(U.uFogF, o.haze || env.far);
     gl.uniform1f(U.uHalf, o.half || env.half || 8);

@@ -34,5 +34,5 @@ export function boardLines(race, me, q) {
     time: Math.max(1, Math.round(Math.max(0, ahead(race.T, me.s, leader.s)) / 28)),
   };
   const list = [...(place === 0 ? BOARDS.first : BOARDS.behind), ...BOARDS.any];
-  return list[(q.id * 5 + Math.abs(race.seed)) % list.length](v);
+  return list[(q.id * 5 + Math.abs(+race.seed || 0)) % list.length](v);
 }

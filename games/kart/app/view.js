@@ -153,12 +153,19 @@ function toyCamera(dt, c, K, back, sh) {
   const shake = () => (Math.random() - 0.5) * sh;
   // on the glass one looks across the inside of the bend, over the roofs, with the head a little on that side
   const look = K.a - K.view * 0.42;
+  let [px, pz] = [c.x - Math.sin(K.a + swing) * far, c.z - Math.cos(K.a + swing) * far];
+  if (T.pipe && c.s > T.pipe.dig - 6 && c.s < T.pipe.up + 14) {
+    // between walls the camera stays between them too, or it would look out of the ground
+    const q = T.locate(px, pz, c.i);
+    const inside = clamp(Math.min(q.s - T.pipe.dig, T.pipe.up - q.s) / 12, 0, 1);
+    const most = lerp(T.def.half + 6, T.def.half - 1.2, inside);
+    if (Math.abs(q.d) > most) {
+      const o = T.on(q.s, Math.sign(q.d) * most);
+      [px, pz] = [o.x, o.z];
+    }
+  }
   const chase = {
-    pos: [
-      c.x - Math.sin(K.a + swing) * far + shake(),
-      at + CAM.height * 0.95 + K.view * 6 - K.film * 5 + shake(),
-      c.z - Math.cos(K.a + swing) * far,
-    ],
+    pos: [px + shake(), at + CAM.height * 0.95 + K.view * 6 - K.film * 5 + shake(), pz],
     target: [
       c.x + Math.sin(look) * CAM.ahead * (1 - K.film * 0.8),
       lerp(to, road, K.film) + 1.2 + K.view * 3,
@@ -370,6 +377,30 @@ function wind(p) {
         );
       }
     }
+}
+/** Streaks of air at high speed. They hang still in the world, so they pass exactly as fast as one drives. */
+function air(c) {
+  const u = clamp((c.v - 25) / 14, 0, 1);
+  if (u <= 0 || c.inside || c.hit > 0) return;
+  const GAP = 3.4;
+  const y0 = highY(c, F);
+  const from = Math.floor(c.s / GAP);
+  for (let k = from; k < from + 13; k++) {
+    const h = (n) => {
+      const q = SIN(k * 12.9898 + n * 78.233) * 43758.5453;
+      return q - Math.floor(q);
+    };
+    const s = k * GAP + h(1) * GAP;
+    const side = k % 2 ? 1 : -1;
+    const q = T.on(s, c.d + side * (2.6 + h(2) * 4.6));
+    const y = 0.7 + h(3) * 3;
+    const at = R.project(q.x, y0 + y, q.z);
+    if (!at || at[0] < -0.1 || at[0] > 1.1) continue;
+    const far = clamp((s - c.s) / 40, 0, 1);
+    // each lies along the line that leads away from the middle of the picture
+    const roll = Math.atan2((at[0] - 0.5) * (S.w / S.h), at[1] - 0.45);
+    glow(q.x, y0 + y, q.z, 0.035, [0.8, 0.88, 1], u * 0.34 * SIN(3.14 * (1 - far) ** 0.6), 22 + u * 26, roll);
+  }
 }
 /** The flame of an exhaust in the colour somebody paid for: pale at its root. */
 const flameOf = (id, k) => rgb(hexOf("x", id)).map((v) => (k < 2 ? 0.4 + v * 0.6 : v));
@@ -707,6 +738,7 @@ export function draw(dt, cam = G.tv) {
   for (const p of P) aura(p);
   FXS.lights(cars, hazards, race.waves);
   FXS.limits(me);
+  if (!cam && R.fx > 1 && G.mode === "race") air(me);
   ROADSIDE.lights();
   if (!T.high && scene.light) scene.halos(glow);
   R.end();

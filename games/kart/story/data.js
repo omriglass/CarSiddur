@@ -34,7 +34,7 @@ export const CHAPTERS = [
         track: "toy",
         bots: 3,
         level: "easy",
-        rival: { skill: 0.35, top: 0.93, wait: 0.1, rush: 0.02 }, // prettier-ignore
+        rival: { skill: 0.35, top: 0.93, wait: 0.1, rush: 0.01 }, // prettier-ignore
         goal: G("beat"),
         extra: G("stars", 14, "לאסוף 14 כוכבים"),
         pay: 300,
@@ -58,7 +58,7 @@ export const CHAPTERS = [
         track: "karkur",
         bots: 4,
         level: "easy",
-        rival: { skill: 0.45, top: 0.95, wait: 0.09, rush: 0.03 }, // prettier-ignore
+        rival: { skill: 0.45, top: 0.95, wait: 0.09, rush: 0.015 }, // prettier-ignore
         goal: G("beat"),
         extra: G("clean", 6, "עד שש מכות בדרך"),
         pay: 400,
@@ -82,7 +82,7 @@ export const CHAPTERS = [
         track: "maanit",
         bots: 5,
         level: "mid",
-        rival: { skill: 0.5, top: 0.97, wait: 0.08, rush: 0.04 }, // prettier-ignore
+        rival: { skill: 0.5, top: 0.97, wait: 0.08, rush: 0.02 }, // prettier-ignore
         goal: G("beat"),
         extra: G("drift", 12, "12 שניות של החלקות"),
         pay: 550,
@@ -108,7 +108,7 @@ export const CHAPTERS = [
         track: "metzer",
         bots: 5,
         level: "mid",
-        rival: { skill: 0.6, top: 0.98, wait: 0.07, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.6, top: 0.98, wait: 0.07, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         extra: G("nofuel", 0, "בלי לשרוף דלק בכלל"),
         pay: 700,
@@ -128,7 +128,7 @@ export const CHAPTERS = [
         track: "harish",
         bots: 6,
         level: "mid",
-        rival: { skill: 0.65, top: 0.985, wait: 0.06, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.65, top: 0.985, wait: 0.06, rush: 0.025 }, // prettier-ignore
         goal: G("time", 200, "להגיע לבית הספר תוך 3:20"),
         extra: G("beat", 0, "לנצח את לירן"),
         pay: 850,
@@ -147,7 +147,7 @@ export const CHAPTERS = [
         track: "loop",
         bots: 4,
         level: "mid",
-        rival: { skill: 0.7, top: 0.99, wait: 0.06, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.7, top: 0.99, wait: 0.06, rush: 0.025 }, // prettier-ignore
         goal: G("beat", 0, "לעבור את שתיהן"),
         extra: G("clean", 9, "עד תשע מכות בדרך"),
         pay: 1000,
@@ -176,7 +176,7 @@ export const CHAPTERS = [
         night: true,
         bots: 5,
         level: "hard",
-        rival: { skill: 0.75, top: 0.995, wait: 0.05, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.75, top: 0.995, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         extra: G("clean", 7, "עד שבע מכות, בחושך"),
         pay: 1200,
@@ -196,7 +196,7 @@ export const CHAPTERS = [
         track: "night",
         bots: 5,
         level: "hard",
-        rival: { skill: 0.8, top: 1, wait: 0.05, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.8, top: 1, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         extra: G("stars", 30, "לאסוף 30 כוכבים, גם בצינור"),
         pay: 1300,
@@ -221,7 +221,7 @@ export const CHAPTERS = [
         track: "campus",
         bots: 5,
         level: "hard",
-        rival: { skill: 0.82, top: 1, wait: 0.05, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.82, top: 1, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("clean", 10, "עד עשר מכות בדרך. ששש."),
         extra: G("time", 236, "לסיים תוך 3:56"),
@@ -249,9 +249,9 @@ export const CHAPTERS = [
         track: "shmuel",
         bots: 6,
         level: "hard",
-        rival: { skill: 0.86, top: 1.01, wait: 0.04, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.86, top: 1.01, wait: 0.04, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
-        extra: G("drift", 20, "20 שניות של החלקות"),
+        extra: G("drift", 8, "8 שניות של החלקות"),
         pay: 1800,
         gift: ["x", "green"],
         intro: [
@@ -270,7 +270,7 @@ export const CHAPTERS = [
         night: true,
         bots: 6,
         level: "hard",
-        rival: { skill: 0.88, top: 1.01, wait: 0.04, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.88, top: 1.01, wait: 0.04, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("first", 0, "מקום ראשון בשידור חי"),
         extra: G("drift", 8, "8 שניות של החלקות"),
@@ -291,7 +291,7 @@ export const CHAPTERS = [
         track: "six",
         bots: 1,
         level: "hard",
-        rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("clean", 7, "עד שבע מכות בדרך"),
         extra: G("time", 172, "לסיים תוך 2:52"),
@@ -320,7 +320,7 @@ export const CHAPTERS = [
         night: true,
         bots: 4,
         level: "hard",
-        rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.055 }, // prettier-ignore
+        rival: { skill: 0.95, top: 1.02, wait: 0.03, rush: 0.0275 }, // prettier-ignore
         goal: G("beat"),
         extra: G("clean", 8, "עד שמונה מכות בדרך"),
         pay: 3000,
@@ -342,7 +342,7 @@ export const CHAPTERS = [
         track: "metzer",
         bots: 0,
         level: "wild",
-        rival: { skill: 0.9, top: 1.005, wait: 0.03, rush: 0.05 }, // prettier-ignore
+        rival: { skill: 0.9, top: 1.005, wait: 0.03, rush: 0.025 }, // prettier-ignore
         goal: G("top", 2, "לסיים בשני המקומות הראשונים"),
         second: G("clean", 14, "עד ארבע־עשרה מכות בדרך"),
         extra: G("first", 0, "מקום ראשון. מול כולם."),
@@ -365,7 +365,7 @@ export const CHAPTERS = [
         track: "harish",
         bots: 6,
         level: "wild",
-        rival: { skill: 1, top: 1.025, wait: 0.02, rush: 0.055 }, // prettier-ignore
+        rival: { skill: 1, top: 1.025, wait: 0.02, rush: 0.0275 }, // prettier-ignore
         goal: G("win", 1, "מקום ראשון. אין שני."),
         second: G("clean", 9, "עד תשע מכות. הוא סופר."),
         extra: G("time", 168, "לסיים תוך 2:48"),

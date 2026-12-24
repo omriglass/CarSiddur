@@ -74,7 +74,7 @@ uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uni
 #endif
 const vec3 SUNK = vec3(3.05, 2.42, 1.68), SKYK = vec3(0.50, 0.62, 0.86), EARTHK = vec3(0.30, 0.26, 0.21);
 // Night, and the dark under the ground. uDay = how much there is of the sun, of the sky, of what shines in lacquer, and whether lamps burn; uDeep = below y = 0 no daylight comes in
-uniform vec4 uDay, uLampP[8], uHeadP; uniform vec3 uLampC[8], uHeadD; uniform float uDeep; uniform vec4 uPit[3]; uniform vec2 uPitS[3];
+uniform vec4 uDay, uLampP[8], uHeadP; uniform vec3 uLampC[8], uHeadD; uniform float uDeep; uniform float uDug; uniform vec4 uPit[8]; uniform vec2 uPitS[8];
 float gSun, gSky;
 #define SUNC (SUNK * gSun)
 #define SKYC (SKYK * gSky)
@@ -161,8 +161,11 @@ void car(){
 #endif
 void main(){
   float deep = uDeep > 0.5 ? smoothstep(3.0, 15.0, -vW.y) : 0.0; gSun = uDay.x * (1.0 - deep); gSky = uDay.y * (1.0 - 0.94 * deep);
-#if M == 4
-  for (int i = 0; i < 3; i++) { vec2 q = vW.xz - uPit[i].xy; if (uPitS[i].x > 0.0 && abs(dot(q, uPit[i].zw)) < uPitS[i].x && abs(dot(q, vec2(uPit[i].w, -uPit[i].z))) < uPitS[i].y) discard; } // a trench dug into the ground
+#if M == 4 || M == 6 || M == 0
+#if M != 4
+  if (uDug > 0.5)
+#endif
+  for (int i = 0; i < 8; i++) { vec2 q = vW.xz - uPit[i].xy; if (uPitS[i].x > 0.0 && abs(dot(q, uPit[i].zw)) < uPitS[i].x && abs(dot(q, vec2(uPit[i].w, -uPit[i].z))) < uPitS[i].y) discard; } // a trench dug into the ground, and into what is paved on it (uDug)
 #endif
 #if M == 12
   car(); return;

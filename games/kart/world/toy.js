@@ -1385,7 +1385,7 @@ export function buildToy(R, T, photos, shared) {
         if (R.sees(c.x, c.z, WIDE * 0.75) && (high || far(c) < WIDE * 1.3)) {
           R.draw(c.m.field, { mat: MAT.field, gloss: 0, both: true });
           if (!high && !(campus && far(c) < WIDE * 1.1)) continue;
-          R.draw(c.m.giva, wall);
+          R.draw(c.m.giva, { ...wall, dug: true }); // squares and walks end where a trench is dug
           R.draw(c.m.leaf, { mat: MAT.leaf, tex: shared.tree });
         }
       each("field", { mat: MAT.field, gloss: 0, both: true });
