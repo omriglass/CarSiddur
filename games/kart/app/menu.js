@@ -54,7 +54,7 @@ export function choose(q) {
   setMode("menu");
   at("choose");
   CAST.menu();
-  useTrack(q.track, q.night).catch(() => {});
+  useTrack(q.track, q.night, q.rain).catch(() => {});
 }
 const back = () => (G.at === "choose" ? ui.contract(G.pending) : at("home"));
 $("menuX").onclick = back;
@@ -231,7 +231,7 @@ export function pickTrack(id) {
   store.set("track", G.track);
   ROOM.pick();
   roomUi();
-  if (G.mode === "menu") useTrack(G.track, G.night).catch(() => {});
+  if (G.mode === "menu") useTrack(G.track, G.night, G.rain).catch(() => {});
 } // loaded while you choose a car
 /** The way of a track as a small drawing: green where it starts, red where it ends. */
 function outline(c, t) {
@@ -280,17 +280,25 @@ const KINDS = [
   ["מכוניות צעצוע", (t) => !canNight(t.id) && t.id !== "mat1"],
   ["אימונים", (t) => t.id === "mat1"],
 ];
-const nightUi = () => {
-  $("nightBtn").classList.toggle("lit", G.night);
-  $("nightBtn").setAttribute("aria-pressed", G.night);
-};
-$("nightBtn").onclick = () => {
-  G.night = !G.night;
-  store.set("night", G.night);
-  nightUi();
-  pickTrack(G.track);
-};
-nightUi();
+for (const what of ["night", "rain"]) {
+  const b = $(`${what}Btn`);
+  const show = () => {
+    b.classList.toggle("lit", G[what]);
+    b.setAttribute("aria-pressed", G[what]);
+  };
+  b.onclick = () => {
+    G[what] = !G[what];
+    store.set(what, G[what]);
+    show();
+    pickTrack(G.track);
+  };
+  show();
+}
+/** "Harish, at night in the rain" */
+const hourly = (id, o) =>
+  canNight(id) && (o?.night || o?.rain)
+    ? `${shortName(id)}, ${[o.night && "בלילה", o.rain && "בגשם"].filter(Boolean).join(" ")}`
+    : shortName(id);
 for (const [title, of] of KINDS) {
   const h = document.createElement("h3");
   h.textContent = title;
@@ -362,14 +370,14 @@ export function roomUi() {
   {
     const id = lead ? G.track : ROOM.leader()?.track || "mat1";
     $("trackBtn").lastElementChild.textContent =
-      (lead ? G.night : ROOM.leader()?.night) && canNight(id) ? `${shortName(id)}, בלילה` : shortName(id);
+      hourly(id, lead ? G : ROOM.leader());
     if ($("trackBtn").dataset.id !== id) {
       $("trackBtn").dataset.id = id;
       outline($("trackBtn").firstElementChild, trackOf(id));
     }
     $("trackBtn").classList.toggle("off", !lead);
     for (const b of $("trackList").children) b.classList.toggle("sel", b.dataset.id === id);
-    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id, ROOM.leader()?.night).catch(() => {});
+    if (!lead && G.mode === "menu" && !ROOM.race) useTrack(id, ROOM.leader()?.night, ROOM.leader()?.rain).catch(() => {});
   }
   $("castBtn").classList.toggle("on", ROOM.tv > 0);
   $("friends").classList.toggle("on", n > 0);
@@ -497,7 +505,7 @@ $("roomShare").onclick = () =>
 if (!ROOMS) $("friends").style.display = $("castBtn").style.display = "none";
 export const fly = async () => {
   sheet("tracks", false);
-  await useTrack(G.track, G.night);
+  await useTrack(G.track, G.night, G.rain);
   keys.clear();
   setMode("fly");
   FLY.start();

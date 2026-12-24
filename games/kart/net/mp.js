@@ -37,6 +37,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
     bots: G.bots,
     track: G.track,
     night: !!G.night,
+    rain: !!G.rain,
     mods: hooks.mods(),
     out: !!M.race?.out,
   });
@@ -127,6 +128,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
         bots: +m.bots || 0,
         track: String(m.track || "mat1"),
         night: !!m.night,
+        rain: !!m.rain,
         mods: clean(m.mods),
         out: !!m.out,
       });
@@ -209,6 +211,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       level: G.level,
       track: G.track,
       night: !!G.night,
+    rain: !!G.rain,
       grid: all8.map((q) => q.car),
       owner: all8.map((q) => q.owner),
       flags: all8.map((q) => q.flag),

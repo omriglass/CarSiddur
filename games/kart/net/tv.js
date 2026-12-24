@@ -92,7 +92,7 @@ export function makeTv({
       queue.length = 0;
       base = null;
       const n = (V.turn = (V.turn || 0) + 1);
-      useTrack(m.track || "mat1", !!m.night).then(() => {
+      useTrack(m.track || "mat1", !!m.night, !!m.rain).then(() => {
         if (n === V.turn) begin(m);
       });
     } else if (m.k === "count") {

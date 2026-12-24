@@ -6,7 +6,7 @@ import { tidy } from "../net/mp.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, stage, clamp, lerp, store, fmt, ui } from "./page.js";
-import { F, T, trackId, dark, G, canNight, useTrack, flagBy } from "./game.js";
+import { F, T, trackId, dark, wet, G, canNight, useTrack, flagBy } from "./game.js";
 import { FRIENDS, LEVEL_PAY, earn, modsOf, prize } from "./career.js";
 import { dressUp } from "../race/mods.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
@@ -65,9 +65,10 @@ export function start(solo = false, m = null, slot = 0) {
   if (!m) G.tale = null;
   const want = m ? m.track || "mat1" : G.track;
   const night = !!(m ? m.night : G.night) && canNight(want);
-  if ((want !== trackId || night !== dark) && !LAB.on) {
+  const rain = !!(m ? m.rain : G.rain) && canNight(want);
+  if ((want !== trackId || night !== dark || rain !== wet) && !LAB.on) {
     say("טוען את המסלול…", 1e5, true);
-    return void useTrack(want, night)
+    return void useTrack(want, night, rain)
       .catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true))
       .then(() => {
         if (want === trackId && (!m || G.tale || (ROOM.race && !ROOM.race.out))) {

@@ -63,7 +63,9 @@ function podiumLight() {
 }
 function drawPodium(dt, aside) {
   podiumLight();
-  for (const n of POD.draw(dt)) {
+  const heard = POD.draw(dt);
+  pour(dt, aside);
+  for (const n of heard) {
     A.sfx.land();
     if (n === 0) A.sfx.fanfare();
   }
@@ -423,7 +425,7 @@ function aura(p) {
   if (p.dist > 190) return;
   if ((R.camPos[0] - p.x) * Math.sin(p.yaw) + (R.camPos[2] - p.z) * Math.cos(p.yaw) < 0)
     for (const e of [-1, 1]) glow(...spot(p, e * w * 0.8, p.m.high * 0.57, -back - 0.02), 0.16, [1, 0.08, 0.04], 0.5);
-  else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6);
+  else for (const e of [-1, 1]) glow(...spot(p, e * w * 0.72, 0.68, back), 0.55, [1, 0.93, 0.8], 0.6 * clamp((p.dist - 5) / 11, 0.08, 1)); // not into the eyes of whoever drives just ahead
   wind(p);
   if (c.boost > 0)
     for (const e of [-1, 1])
@@ -472,6 +474,19 @@ function aura(p) {
         r = 3.4 - q * 1.4;
       glow(o.x + Math.cos(a) * r, 0.5 + q, o.z + Math.sin(a) * r, 0.3, [0.4, 0.8, 1], 0.9);
     }
+  }
+}
+/** Rain: the drops in the air, and where they hit the road before one. */
+function pour(dt, aside) {
+  if (!R.wet) return;
+  const night = !!T.def.night;
+  R.pour(dt, [0.3, 0.5, 0.8, 1][R.fx] ?? 1, night ? [0.5, 0.58, 0.72, 0.2] : [0.8, 0.85, 0.9, 0.3], aside);
+  const [x, , z] = R.camPos;
+  for (let i = 0; i < 14 + R.fx * 12; i++) {
+    const far = 4 + Math.random() ** 1.5 * 24;
+    const side = (Math.random() - 0.5) * far * 1.5;
+    const [a, b] = [x + R.fwd[0] * far - R.fwd[2] * side, z + R.fwd[2] * far + R.fwd[0] * side];
+    R.sprite(a, 0.04, b, 0.05 + far * 0.005, 0.012 + far * 0.001, 0, [0.8, 0.85, 0.9], night ? 0.14 : 0.4, false);
   }
 }
 /** Smoke and dust. */
@@ -572,6 +587,8 @@ export function draw(dt, cam = G.tv) {
   R.day = [1, 1, 1];
   R.head = null;
   R.lampCount = 0;
+  R.wet = 0;
+  R.dark = null;
   R.eye = { race: 0.36, end: 0.36, garage: 0.24 }[G.mode] ?? 0.12; // from how high one looks at a back window (engine/stickers.js)
   R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.4 : 1 - 0.8 * (G.cam.view || 0)) : 0; // from the glass one is to see far
   R.focus = 0.36;
@@ -625,6 +642,7 @@ export function draw(dt, cam = G.tv) {
     SCENERY.look({ ...tour, cars: [tour.leader] }, tour.leader, dt || 0);
     SCENERY.draw();
     ROADSIDE.lights();
+    pour(dt);
     R.end();
     return;
   }
@@ -729,6 +747,7 @@ export function draw(dt, cam = G.tv) {
       tint: rgb(spec.color),
     });
   }
+  const dim = clamp(R.day[1], 0.12, 1); // smoke and dust are lit by the same sky as everything else
   for (const p of G.parts) {
     p.t -= dt;
     p.x += p.vx * dt;
@@ -742,8 +761,8 @@ export function draw(dt, cam = G.tv) {
         p.y,
         p.z,
         p.fall ? p.s : p.s * (0.45 + k * 1.4),
-        p.tint,
-        p.glow ? clamp((1 - k) * 2, 0, 1) : clamp((1 - k) * 1.2, 0, 0.55),
+        p.glow || dim === 1 ? p.tint : p.tint.map((v) => v * dim),
+        p.glow ? clamp((1 - k) * 2, 0, 1) : clamp((1 - k) * 1.2, 0, 0.55) * (p.thin || 1),
         p.fall && p.glow ? 4.5 : 1,
         p.roll,
       );
@@ -755,6 +774,7 @@ export function draw(dt, cam = G.tv) {
   if (!cam && R.fx > 1 && G.mode === "race") air(me);
   ROADSIDE.lights();
   if (!T.high && scene.light) scene.halos(glow);
+  pour(dt, cam !== G.tv);
   R.end();
   if (cam !== G.tv) return labels(P);
   tags(P, dt);

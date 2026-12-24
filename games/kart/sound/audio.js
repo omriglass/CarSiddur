@@ -1,6 +1,7 @@
 // The sound of the race. Engine, impacts, horn and breaking wood are recordings (sounds.wav, public domain, see tools/sounds.mjs);
 // tyres, wind and air are shaped noise; signals are soft mallets. Everything runs through one compressor and a little room.
 import { SOUNDS } from "./sounds.js";
+import { makePlaces } from "./places.js";
 const keep = {
   get: () => {
     try {
@@ -173,6 +174,8 @@ export function motor(v, on, drift, rug, boost, diesel) {
   to(E.tone, (diesel ? 750 : 1000) + 1500 * u + (boost ? 1600 : 0), 0.08);
   to(E.eng, on ? (0.075 + 0.03 * u + (boost ? 0.035 : 0)) * shift : 0, 0.05);
 }
+/** The sounds of the place one drives through. */
+export const PLACES = makePlaces(() => ac && bank && { ac, master, out, room, engine: bank.engine });
 // ---------- short sounds ----------
 let last = {}; /** A recording: how loud, how fast (never twice exactly the same), how much of the room. */
 function play(k, vol = 1, rate = 1, delay = 0, wet = 0.5, cut = 0) {
@@ -370,6 +373,17 @@ export const sfx = {
   },
   hurdle: () => run([988, 1319], 0.05, 0.3, 0.14),
   siren: () => [0, 0.32].forEach((d) => [698, 932].forEach((f, i) => brass(f, 0.15, 0.05, d + i * 0.16))),
+  /** The bell of the Carmelit before its doors close. */
+  chime: (v = 1) => {
+    bell(784, 0.7, 0.16 * v);
+    bell(622, 0.9, 0.16 * v, 0.32);
+  },
+  /** A train far away: two notes at once. */
+  whistle: (v = 1) => {
+    for (const [d, l] of [[0, 0.5], [0.7, 1.1]]) for (const f of [311, 370, 466]) brass(f, l, 0.05 * v, d); // prettier-ignore
+  },
+  /** The brakes of a bus let go of their air. */
+  hiss: (v = 1) => rush(5200, 2600, 0.7, 0.35 * v, 0, 0.6),
   moo: () => {
     brass(147, 0.75, 0.16);
     brass(110, 0.5, 0.12, 0.55);

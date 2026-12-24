@@ -41,6 +41,7 @@ export const T = buildTrack(TRACKS.mat1),
     ...ROADS,
   ];
 export let dark = false; // is the road that stands there a night one?
+export let wet = false; // … and does it rain on it?
 export let trackId = "mat1",
   land = null;
 $("msg").className = "small";
@@ -91,6 +92,7 @@ export const G = {
   level: store.get("level", "mid"),
   track: LISTED.some((t) => t.id === store.get("track", "harish")) ? store.get("track", "harish") : "mat1",
   night: store.get("night", false),
+  rain: store.get("rain", false),
   nick: tidy(store.get("nick", "")),
   bots: clamp(+store.get("bots", 7) || 0, 0, CARS.length - 1),
   ready: false,
@@ -112,19 +114,20 @@ export const G = {
 };
 /** Make a track the one that is driven. A real road is loaded and its world built, which takes a moment; one at a time is kept. */
 let loading = null;
-/** Which roads can be driven in the dark by choice; the toy tracks have their own hour. */
+/** Which roads can be driven in the dark or in the rain by choice; the toy tracks have their own hour, and a roof. */
 export const canNight = (id) => id !== "mat1" && !TRACKS[id]?.toy;
-/** night = the same road in the dark (the story): lamps and headlights are all there is. */
-export async function useTrack(id, night = false) {
+/** night = the same road in the dark: lamps and headlights are all there is; rain = it is wet, and the tyres hold less (race/sim.js). */
+export async function useTrack(id, night = false, rain = false) {
   if (!LISTED.some((t) => t.id === id)) id = "mat1";
   night = !!night && canNight(id);
+  rain = !!rain && canNight(id);
   while (loading) await loading;
-  if (id === trackId && night === dark) return;
+  if (id === trackId && night === dark && rain === wet) return;
   let done;
   loading = new Promise((r) => (done = r));
   try {
     let def = TRACKS[id] || roadOf((await import(`../maps/${id}.js`)).default);
-    if (night) def = { ...def, night };
+    if (night || rain) def = { ...def, night, rain };
     await new Promise((r) => setTimeout(r, 30));
     land?.free();
     land = null;
@@ -134,16 +137,21 @@ export async function useTrack(id, night = false) {
     else land = buildLand(R, T, photos, world.tex);
     trackId = id;
     dark = night;
+    wet = rain;
     env.half = def.half;
     env.lanes = def.lanes || 2;
     // the mist takes the colour of the hour
     Object.assign(
       env,
-      def.night ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) } : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
+      def.night
+        ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) }
+        : def.rain
+          ? { fog: rgb(0x8b949c), fogSun: rgb(0x8b949c) }
+          : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
     );
     Object.assign(
       env,
-      def.toy ? { far: 1500, deep: 9000 } : { far: def.night ? 420 : def.laps > 1 ? 480 : 560, deep: 1100 },
+      def.toy ? { far: 1500, deep: 9000 } : { far: def.night ? 420 : def.rain ? 330 : def.laps > 1 ? 480 : 560, deep: 1100 },
     );
     G.onTrack?.(); // the little map measures itself again
   } finally {

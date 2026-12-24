@@ -7,7 +7,7 @@ import { makeRoom } from "../net/mp.js";
 import { makeFilm } from "../net/film.js";
 import { $, stage, S, toStage, fmt, ui } from "./page.js";
 import { modsOf } from "./career.js";
-import { T, R, F, G, dark, flagBy } from "./game.js";
+import { T, R, F, G, dark, wet, flagBy } from "./game.js";
 import { keys, press } from "./input.js";
 import { makeLab } from "./lab.js";
 import { makeFly } from "./fly.js";
@@ -38,7 +38,7 @@ export const ROOM = makeRoom({
       end: (list) => podium(list),
     },
   }),
-  CAST = makeCast({ G, ROOM, film: () => FILM.size, mods: () => modsOf(G.car), dark: () => dark });
+  CAST = makeCast({ G, ROOM, film: () => FILM.size, mods: () => modsOf(G.car), dark: () => dark, wet: () => wet });
 export const FILM = makeFilm({
   G,
   T,

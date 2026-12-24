@@ -48,6 +48,7 @@ export function setup(q, me, seed = 1, tries = 0) {
     level: q.level,
     track: q.track,
     night: !!q.night,
+    rain: !!q.rain,
     seed,
   };
 }

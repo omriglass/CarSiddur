@@ -797,7 +797,8 @@
   color: #ffd48a;
 }
 /* ---- in the menu ---- */
-#nightBtn.lit {
+#nightBtn.lit,
+#rainBtn.lit {
   background: linear-gradient(#c9dcff, #6d92e8 45%, #2b4aa8);
   color: #0a1330;
   text-shadow: none;

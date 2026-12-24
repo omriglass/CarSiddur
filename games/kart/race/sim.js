@@ -13,6 +13,9 @@ export const FEEL = {
   steerIn: 11, // how fast the wheel follows the finger
   grip: 9, // how fast the movement follows the nose
   driftGrip: 4.5, // the same while drifting: lower = wider slide
+  rain: 0.68, // in the rain so much of the grip is left …
+  rainDrift: 0.8, // … and so much of it in a drift
+  rainCharge: 1.2, // but a slide gathers its push faster
   driftTurn: 1.32, // turning strength in a drift
   driftHold: 0.42, // how far a drift opens by steering out (1 = all the way straight)
   charge1: 0.7, // seconds of drift for the small …
@@ -230,7 +233,7 @@ function button(c, input, F, dt, ev, track, K) {
     c.drift = c.charge = c.level = 0;
     return;
   }
-  c.charge += dt * (0.8 + 0.5 * Math.max(0, c.st * c.drift));
+  c.charge += dt * (track.def?.rain ? F.rainCharge : 1) * (0.8 + 0.5 * Math.max(0, c.st * c.drift));
   const level = c.charge > F.charge2 ? 2 : c.charge > F.charge1 ? 1 : 0;
   if (level > c.level) {
     c.level = level;
@@ -239,7 +242,7 @@ function button(c, input, F, dt, ev, track, K) {
 }
 
 /** Light and direct (version 1): the wheel turns the nose, the movement follows it, no tyre ever lets go. */
-function drive(c, input, K, F, dt) {
+function drive(c, input, K, F, dt, rain) {
   const soft = c.soft || 0; // 0 on the road … 1 in a field
   const wet = c.wet > 0;
   const into = c.st * c.drift; // 1 = steering into the drift, -1 = steering out
@@ -247,7 +250,7 @@ function drive(c, input, K, F, dt) {
   const lazy = Math.min(1, c.v / 9) * (1 - 0.16 * Math.min(1, c.v / F.top)) * Math.min(1, 40 / Math.max(1, c.v)); // no turning on the spot, a little calmer at speed
   c.yr = wheel * K.turn * lazy;
   c.th -= c.yr * dt;
-  const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : 1) * (1 - 0.3 * soft);
+  const follow = (c.drift ? F.driftGrip : K.grip) * (wet ? 0.3 : rain ? (c.drift ? F.rainDrift : F.rain) : 1) * (1 - 0.3 * soft);
   c.mv += angDiff(c.th, c.mv) * Math.min(1, follow * dt);
 
   c.boost = Math.max(0, c.boost - dt);
@@ -425,7 +428,7 @@ export function stepCar(c, input, track, F = FEEL, dt = DT) {
   button(c, input, F, dt, ev, track, K);
   for (const k of ["hit", "safe", "slow", "knock", "hop", "bump", "wet", "scrape"])
     c[k] = Math.max(0, (c[k] || 0) - dt);
-  drive(c, input, K, F, dt);
+  drive(c, input, K, F, dt, track.def?.rain);
 
   c.x += (Math.sin(c.mv) * c.v + c.kx) * dt;
   c.z += (Math.cos(c.mv) * c.v + c.kz) * dt; // k = a push from another car, fading

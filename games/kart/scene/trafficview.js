@@ -268,6 +268,8 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
     }
   };
   const part = (o, l) => ({ x: o.x + Math.sin(o.th) * l, z: o.z + Math.cos(o.th) * l, yaw: o.th });
+  /** The buses that can be seen now. */
+  V.buses = () => V.now.filter((q) => q.v.kind === "bus");
   V.shadows = () => {
     const o = { mat: MAT.cast, alpha: 0.62, both: true };
     for (const q of V.now)

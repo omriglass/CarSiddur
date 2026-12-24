@@ -11,6 +11,7 @@ import { store, mallYard } from "./shops.js";
 import { SIGHT } from "./sights.js";
 import { buildPumps } from "./pumps.js";
 import { buildLanes } from "./lanes.js";
+import { train } from "./train.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
@@ -30,6 +31,13 @@ const EARTH = [-3, 0, 0],
   SEE = 760,
   KIND = { euca: 14, acacia: 12, cypress: 13, oak: 11, bush: 3.4, shady: 14, pine: 13, palm: 8 },
   hyp = Math.hypot;
+/** Rain far away over the sea: once in a while the clouds light up, softly, for less than half a second. The same moments for whoever listens (sound/places.js). */
+export const BOLT = 23;
+export const boltAt = (n) => n * BOLT + 9 + rnd(n, 5) * 11;
+const lightning = (t) => {
+  const u = t - boltAt(Math.floor(t / BOLT));
+  return u < 0 || u > 0.45 ? 0 : Math.sin((u / 0.45) * Math.PI) ** 2;
+};
 const rnd = (i, k = 0) => {
   const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
   return s - Math.floor(s);
@@ -1237,7 +1245,9 @@ export function buildLand(R, T, photos, shared) {
     };
   const boards = makeBoards(hadar || T.cuts.some((C) => C.boards?.length));
   const lamps = []; // street lamps of a night road: { x, y, z, r, c }
+  const movers = []; // what goes about by itself, and is drawn after everything that stands: { draw(), free() }
   const ctx = {
+    movers,
     mark,
     R,
     T,
@@ -1655,7 +1665,7 @@ export function buildLand(R, T, photos, shared) {
 
   buildPumps(ctx);
   buildLanes(ctx);
-  for (const k of M.marks || []) if (k.kind !== "cars") (LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind])(ctx, k);
+  for (const k of M.marks || []) if (k.kind !== "cars") (k.kind === "train" ? train : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {
@@ -2855,10 +2865,14 @@ export function buildLand(R, T, photos, shared) {
       chunks: chunks.length,
     },
     lamps,
+    movers,
     /** The light of a night road, before a picture is begun: moonlight, the lamps near by, what the cars throw before them. */
-    light: T.def.night
+    light: T.def.night || T.def.rain
       ? (me, y, deep, more = []) => {
-          R.day = [0.04, 0.215, 0.34];
+          const flash = T.def.rain ? lightning(R.time) : 0;
+          R.wet = T.def.rain ? 1 : 0;
+          R.dark = T.def.night ? 1 - flash * 0.8 : 0;
+          R.day = T.def.night ? [0.04, (T.def.rain ? 0.3 : 0.215) + flash * 0.9, (T.def.rain ? 0.42 : 0.34) + flash * 0.5] : [0.1, 0.92 + flash * 0.6, 0.66];
           const n = [Math.sin(me.th), Math.cos(me.th)];
           R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);
           R.head = [
@@ -2868,7 +2882,7 @@ export function buildLand(R, T, photos, shared) {
             n[0] * 0.996,
             -0.075,
             n[1] * 0.996,
-            4.1,
+            T.def.night ? (T.def.rain ? 5.2 : 4.1) : 1.1,
           ];
         }
       : null,
@@ -2911,6 +2925,7 @@ export function buildLand(R, T, photos, shared) {
       each("dark", { mat: MAT.shade, tex: shared.round, alpha: 0.6 });
       each("cast", { mat: MAT.shade, tex: shared.tree, alpha: 0.6 });
       this.drawTall();
+      for (const o of movers) o.draw();
       for (const c of chunks) if (seen(c, c.r) && close(c, 40)) drawVerge(R, c.m.tuft, shared.grass);
     },
     /** The shadows of houses, signs and poles near the camera, pressed flat on the ground. */
@@ -2922,11 +2937,14 @@ export function buildLand(R, T, photos, shared) {
     free() {
       for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);
       R.free(horizon);
+      for (const o of movers) o.free();
       R.gl.deleteTexture(walls);
       R.gl.deleteTexture(names);
       if (own) R.gl.deleteTexture(own);
       R.setLand(null);
       R.day = [1, 1, 1];
+      R.wet = 0;
+      R.dark = null;
       R.head = null;
       R.lampCount = 0;
     },

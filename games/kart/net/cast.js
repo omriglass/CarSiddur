@@ -45,7 +45,7 @@ export const CAR_KEYS = [
   THINGS = ["hazards", "shots", "waves", "marks", "minis", "portals"],
   EVERY = 3;
 const DASHCAST = { app: "84912283", ns: "urn:x-cast:com.madmod.dashcast" };
-export function makeCast({ G, ROOM, film, mods, dark }) {
+export function makeCast({ G, ROOM, film, mods, dark, wet }) {
   let ev = [],
     n = 0;
   const C = {
@@ -69,6 +69,7 @@ export function makeCast({ G, ROOM, film, mods, dark }) {
     seed: G.race.seed,
     track: ROOM.race?.setup.track || (G.tale ? G.tale.q.track : G.track),
     night: dark(),
+    rain: wet(),
     slot: G.race.me,
     mods: G.race.cars.map((c) => c.mods),
     grid: G.race.cars.map((c) => c.k),

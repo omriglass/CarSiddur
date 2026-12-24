@@ -24,6 +24,7 @@ export function after() {
     const n = G.n + i,
       slide = (c.v > 6 && Math.abs(Math.sin(c.mv - c.th)) > 0.2) || (c.hit > 0 && c.v > 6);
     if (slide && !c.rug && n % 2 === 0) puff(c, 0.75, [0.72, 0.7, 0.67], 0.7);
+    if (T.def.rain && c.v > 9 && !c.inside && highY(c, F) < 0.2) spray(c);
     if (c.scrape > 0 && n % 2 === 0) burst(c.x, 0.5, c.z, 3, [1, 0.75, 0.35], true);
     if (c.level && n % 2 === 0) puff(c, 0.13, c.level === 2 ? [1, 0.3, 0.5] : [1, 0.66, 0.2], 0.3, false, true);
     else if ((c.rug || T.at(c.s).dirt) && c.v > 8 && n % 3 === 0) puff(c, 1.1, [0.6, 0.5, 0.37], 0.8);
@@ -134,6 +135,27 @@ export function burst(x, y, z, n, tint, glow = false) {
       roll: glow ? Math.random() * 2 - 1 : 0,
     });
   }
+}
+/** What the wheels throw up from a wet road: a low veil, close behind the car. */
+function spray(c) {
+  if (Math.abs(c.x - G.me.x) + Math.abs(c.z - G.me.z) > 160) return;
+  const e = Math.random() < 0.5 ? -1 : 1;
+  const [s, k] = [Math.sin(c.th), Math.cos(c.th)];
+  const back = c.spec.size[0] * 0.42;
+  const fast = c.v * 0.45;
+  G.parts.push({
+    x: c.x - s * back - k * e * 0.65,
+    y: 0.25,
+    z: c.z - k * back + s * e * 0.65,
+    vx: s * fast + (Math.random() - 0.5) * 2,
+    vy: 1 + Math.random() * 1.8,
+    vz: k * fast + (Math.random() - 0.5) * 2,
+    t: 0.34,
+    life: 0.34,
+    s: 0.45 + c.v * 0.012,
+    tint: [0.7, 0.74, 0.78],
+    thin: 0.32,
+  });
 }
 /** Smoke, dust and sparks behind a car. tall = rises high, so that others see it from afar. */
 export function puff(c, s, tint, life = 0.45, tall = false, glow = false) {

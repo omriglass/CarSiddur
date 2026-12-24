@@ -8,6 +8,7 @@ import { off, step } from "./rounds.js";
 import { benchFrame, benching } from "./bench.js";
 import { draw } from "./view.js";
 import { hud } from "./hud.js";
+import { ambience } from "./ambience.js";
 
 // ---------- loop ----------
 let last = performance.now(),
@@ -74,6 +75,7 @@ export function frame(now) {
     hud();
   } else if (G.noisy) A.motor(0, false);
   G.noisy = G.mode === "race" || G.mode === "end";
+  ambience(dt, G.mode === "race" && !G.tv && !document.hidden);
   // resolution gives way before the frame rate does; before drawing, because a resize empties the picture
   if (!document.hidden && dt < 0.1) {
     if (dt > 1 / 48) slow++;

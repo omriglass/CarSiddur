@@ -2,7 +2,7 @@
 // broken up with noise so that nothing repeats visibly. Evening light, a road that mirrors a little of what stands beside it where
 // it is damp, then bloom, light shafts and colour grading over the finished picture (shaders.js). No dependencies.
 import { MB, rgb, sub, cross, dot, norm } from "./mesh.js";
-import { VS, PRE, FS, FULL, SKY_FS, BRIGHT, BLUR, RAYS, GRADE, SPRITE_VS, SPRITE_FS } from "./shaders.js";
+import { VS, PRE, FS, FULL, SKY_FS, BRIGHT, BLUR, RAYS, GRADE, SPRITE_VS, SPRITE_FS, RAIN_VS, RAIN_FS } from "./shaders.js";
 export { MB, rgb };
 
 /** What a mesh is made of; every one has a shader of its own. */
@@ -607,7 +607,9 @@ export function createRenderer(canvas, photos, post = true) {
         gl.uniform3fv(U.uFogSun, env.fogSun);
         gl.uniform1i(U.uSky, 7);
         gl.uniform1f(U.uTurn, TURN);
-        gl.uniform1f(U.uNight, 1 - R.day[0]);
+        gl.uniform1f(U.uNight, R.dark ?? 1 - R.day[0]);
+        gl.uniform1f(U.uGrey, R.wet);
+        gl.uniform1f(U.uClock, R.time || 0);
       });
     }
     gl.enable(gl.DEPTH_TEST);
@@ -629,6 +631,8 @@ export function createRenderer(canvas, photos, post = true) {
   };
   /** Flat shadows drawn between the two calls never darken the same spot twice. */
   R.day = [1, 1, 1]; // how much there is of the sun, of the light of the sky, and of what lacquer mirrors
+  R.wet = 0; // rain, 0 … 1
+  R.dark = null; // how much of the night there is in the sky, where the light alone does not say it (a rainy day)
   R.pits = []; // trenches in the ground: [x, z, their way x, z, half their length, half their width]; with them everything below y = 0 is dark
   R.lampP = new Float32Array(32);
   R.lampC = new Float32Array(24);
@@ -813,6 +817,56 @@ export function createRenderer(canvas, photos, post = true) {
     gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
   }
+  // ---------- rain ----------
+  const DROPS = 1500;
+  let rain = null;
+  let lastEye = null;
+  const vel = [0, 0, 0];
+  /** After everything that stands: the drops between the eye and the world. dt = since the last picture, much = 0 … 1; aside: another camera than the driver's. */
+  R.pour = (dt, much, tone, aside = false) => {
+    if (!rain) {
+      const v = new Float32Array(DROPS * 6 * 5);
+      const C = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]; // prettier-ignore
+      for (let i = 0; i < DROPS; i++) {
+        const at = [Math.random(), Math.random(), Math.random()];
+        C.forEach((c, k) => v.set([...at, ...c], (i * 6 + k) * 5));
+      }
+      rain = { buf: gl.createBuffer(), q: compile(gl, RAIN_VS, RAIN_FS) };
+      gl.bindBuffer(gl.ARRAY_BUFFER, rain.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    }
+    const eye = R.camPos;
+    if (lastEye && dt > 0 && !aside) {
+      const far = Math.hypot(...sub(eye, lastEye)) / dt;
+      if (far < 90) for (let k = 0; k < 3; k++) vel[k] += ((eye[k] - lastEye[k]) / dt - vel[k]) * Math.min(1, dt * 6);
+    }
+    if (!aside) lastEye = eye;
+    const { p, U } = rain.q;
+    gl.useProgram(p);
+    cur = null;
+    R.lastMesh = null;
+    gl.bindBuffer(gl.ARRAY_BUFFER, rain.buf);
+    for (let i = 0; i < 5; i++) gl.disableVertexAttribArray(i);
+    for (const [name, size, offset] of [["aP", 3, 0], ["aUV", 2, 12]]) {
+      const at = gl.getAttribLocation(p, name);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 20, offset);
+    } // prettier-ignore
+    gl.uniformMatrix4fv(U.uProj, false, V.proj);
+    gl.uniformMatrix4fv(U.uView, false, V.view);
+    gl.uniform3fv(U.uCam, eye);
+    gl.uniform3fv(U.uFwd, R.fwd);
+    gl.uniform3f(U.uFall, 2.2, -17, 1.2);
+    gl.uniform3fv(U.uVel, vel);
+    gl.uniform1f(U.uT, (R.time || 0) % 600);
+    gl.uniform4fv(U.uTone, tone);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, Math.round(DROPS * much) * 6);
+    R.calls++;
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+  };
   /** Where a point appears: [across 0…1, down 0…1, distance], or null when it is behind the camera. */
   R.project = (x, y, z) => {
     const q = [x - R.camPos[0], y + rise(x, z) - R.camPos[1], z - R.camPos[2]],
@@ -838,6 +892,7 @@ export function createRenderer(canvas, photos, post = true) {
       gl.uniform3fv(U.uFogSun, env.fogSun);
       gl.uniform4f(U.uDay, R.day[0], R.day[1], R.day[2], R.lampCount || R.head ? 1 : 0);
       gl.uniform1f(U.uDeep, R.pits.length ? 1 : 0);
+      gl.uniform2f(U.uWet, R.wet, (R.time || 0) % 500);
       if (R.lampCount || R.head) {
         gl.uniform4fv(U["uLampP[0]"], R.lampP);
         gl.uniform3fv(U["uLampC[0]"], R.lampC);
