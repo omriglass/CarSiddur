@@ -12,6 +12,17 @@ import { ICON } from "./view.js";
 
 let DASH = buildDash($("speed"));
 let dashFor = 180;
+/** The name of the place one comes to, for a few seconds. */
+function whereSign() {
+  const c = G.me;
+  const at = T.flat(c.s);
+  const near = (T.def.land?.names || []).find(([s]) => at >= s && at < s + 130);
+  const show = near && !c.done && c.t > 1 ? near[1] : "";
+  if (show === G.shown.where) return;
+  G.shown.where = show;
+  if (show) $("where").textContent = show;
+  $("where").classList.toggle("on", !!show);
+}
 /** Write into the page only what has changed. */
 const set = (id, v, f = (el, x) => (el.textContent = x)) => {
   if (G.shown[id] !== v) {
@@ -149,6 +160,7 @@ export function hud() {
   set("flash", Math.ceil(G.flash * 10), (el, v) => (el.style.opacity = v / 10));
   if (c.wrong > 1.2) say("הפוך!", 400);
   paceSign();
+  whereSign();
   drawMap();
 }
 const ROLL = Object.keys(ITEMS);

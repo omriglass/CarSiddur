@@ -197,6 +197,31 @@ canvas#gl {
 #msg.small {
   font-size: 29px;
 }
+/* the name of the place one comes to, like a road sign */
+#where {
+  position: absolute;
+  bottom: 7%;
+  left: 50%;
+  transform: translate(-50%, 90px);
+  padding: 7px 22px 8px;
+  border: 2px solid #fff;
+  border-radius: 9px;
+  outline: 3px solid #0d5c3a;
+  background: #0d5c3a;
+  color: #fff;
+  font-size: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1),
+    opacity 0.3s;
+  pointer-events: none;
+}
+#where.on {
+  transform: translate(-50%, 0);
+  opacity: 0.94;
+}
 #pad {
   position: absolute;
   width: 150px;

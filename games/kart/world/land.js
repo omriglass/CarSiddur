@@ -6,6 +6,9 @@ import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { TREES, TOWN, townSheet } from "../engine/pictures.js";
 import { LANDMARK } from "./landmarks.js";
 import { barrierRow, closeRoads, townRailing } from "./closures.js";
+import { makeBoards } from "./boards.js";
+import { store, mallYard } from "./shops.js";
+import { SIGHT } from "./sights.js";
 import { plantVerge, drawVerge } from "./verge.js";
 import { REACH as STRAY } from "../race/ground.js";
 import { ROOM, STRIP } from "../race/scenes.js";
@@ -112,6 +115,16 @@ export function ears(L) {
   return out;
 }
 
+/** The fields of the plain of Sharon: red earth, ploughed, and a lot of green. */
+const HAMRA = [
+  [[0.56, 0.33, 0.21], 1],
+  [[0.38, 0.47, 0.2], 1],
+  [[0.6, 0.39, 0.25], 1],
+  [[0.33, 0.43, 0.18], 1],
+  [[0.68, 0.58, 0.35], 0],
+  [[0.5, 0.31, 0.21], 1],
+  [[0.45, 0.5, 0.24], 0],
+];
 /** The picture of the map: colour of the ground, and in the alpha channel which way the rows of a field run (0 = no rows). */
 function paintMap(M, x0, x1, z0, z1, G) {
   const S = 2048,
@@ -127,7 +140,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
       for (let i = o; i + 1 < a.length; i += 2) g.lineTo((a[i] / k - x0) * kx, (a[i + 1] / k - z0) * kz);
     };
   const css = (q, t = 1) => `rgb(${q.map((v) => Math.round(Math.min(1, v * t) * 255)).join()})`,
-    CROPS = [
+    CROPS = (M.soil === "hamra" && HAMRA) || [
       [[0.72, 0.62, 0.36], 0],
       [[0.4, 0.47, 0.21], 1],
       [[0.5, 0.38, 0.26], 1],
@@ -141,7 +154,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
   const r = rows.getContext("2d", { willReadFrequently: true });
   r.fillStyle = "#000";
   r.fillRect(0, 0, S, H);
-  g.fillStyle = css([0.55, 0.53, 0.31]);
+  g.fillStyle = css(M.soil === "hamra" ? [0.42, 0.49, 0.26] : [0.55, 0.53, 0.31]);
   g.fillRect(0, 0, S, H);
   g.lineJoin = g.lineCap = "round";
   const FLAT = {
@@ -156,6 +169,7 @@ function paintMap(M, x0, x1, z0, z1, G) {
     paved: [0.42, 0.42, 0.42],
     water: [0.26, 0.4, 0.46],
   };
+  if (M.soil === "hamra") Object.assign(FLAT, { meadow: [0.41, 0.5, 0.25], town: [0.4, 0.5, 0.27], works: [0.5, 0.49, 0.4], orchard: [0.46, 0.34, 0.22] }); // prettier-ignore
   M.areas.forEach((a, n) => {
     if (a[0] !== "farm") {
       path(a, 1);
@@ -309,7 +323,11 @@ export function buildLand(R, T, photos, shared) {
     P = T.pts,
     N = T.N,
     urban =
-      /[1-9]/.test(M.town || "") || T.cuts.some((C) => C.avenue) || !!M.over?.length || /juice|fuel/.test(M.yard || ""), // the second sheet of pictures is needed
+      /[1-9]/.test(M.town || "") ||
+      T.cuts.some((C) => C.avenue) ||
+      !!M.over?.length ||
+      /juice|fuel|mall/.test(M.yard || "") ||
+      M.houses.some((q) => q[0] === "store"), // the second sheet of pictures is needed
     GOAL = T.open ? T.goal : 1e9, // a closed lap has no end
     streets = /[1-9]/.test(M.town || ""),
     town = P.map((p) => +(M.town?.[Math.min(M.town.length - 1, Math.round((p.s / T.len) * (M.town.length - 1)))] ?? 0)),
@@ -528,6 +546,7 @@ export function buildLand(R, T, photos, shared) {
       "tuft",
       "giva",
       "wire",
+      "board",
     ],
     chunkAt = (s) => {
       const p = T.at(s);
@@ -887,6 +906,18 @@ export function buildLand(R, T, photos, shared) {
     }
   };
   for (const w of ways) surface(w);
+  // where one road becomes two, or two become one, there is one piece of asphalt over the seam
+  for (const w of ways) {
+    if (w.e > 0 || T.def.fast) continue;
+    for (let i = 0; i < w.L.length - 1; i++) {
+      const [a, b] = [w.inn[i], w.inn[i + 1]];
+      if (!(a > 0 && b > 0) || Math.min(a, b) > 2 * h + 1.3) continue;
+      const [p, q] = [w.L[i], w.L[i + 1]];
+      const wide = (g) => Math.min(h - 0.5, Math.max(1.2, g / 2 + 0.6));
+      const [ka, kb] = [Math.min(h - 0.5, a / 2 + 1), Math.min(h - 0.5, b / 2 + 1)];
+      quad(piece(p).side, p, q, -a / 2 - wide(a), -a / 2 + ka, -b / 2 - wide(b), -b / 2 + kb, 0, 0, [-1, 0, 0], 0.03);
+    }
+  }
   for (const { L, kerbed } of ways)
     for (let i = 0; i < L.length - 1; i++)
       for (const e of [-1, 1]) {
@@ -986,6 +1017,7 @@ export function buildLand(R, T, photos, shared) {
     for (let i = 0; i < tris.length; i += 3) cut(L[tris[i]], L[tris[i + 1]], L[tris[i + 2]]);
   };
   for (const L of pads) pave(L, 0.035);
+  for (const L of M.asphalt || []) pave(L, 0.045); // where the lines of two roads would lie across each other
   // where a short cut leaves the road and comes back the narrow corner between the two is paved
   for (const C of T.cuts) {
     if (C.avenue) continue;
@@ -1137,6 +1169,7 @@ export function buildLand(R, T, photos, shared) {
       signs.push([text, kind]);
       return "sign" + (signs.length - 1);
     };
+  const boards = makeBoards();
   const lamps = []; // street lamps of a night road: { x, y, z, r, c }
   const ctx = {
     mark,
@@ -1149,6 +1182,8 @@ export function buildLand(R, T, photos, shared) {
     v,
     at,
     lamps,
+    boards,
+    grow,
     town,
     ways,
     GOAL,
@@ -1191,6 +1226,7 @@ export function buildLand(R, T, photos, shared) {
       },
       G,
     );
+  const shopNames = M.shops || [];
   const TINT = [W, [1, 0.97, 0.9], [0.97, 0.98, 1], [1, 0.94, 0.86], [0.95, 0.9, 0.84]],
     groundLow = (L) => Math.min(...L.map(([x, z]) => R.groundAt(x, z)));
   M.houses.forEach((a, n) => {
@@ -1295,6 +1331,12 @@ export function buildLand(R, T, photos, shared) {
       });
       shade(m.dark, cx, cz, r * 1.6, r * 1.6, r);
       return;
+    }
+    if (kind === "store") {
+      const mine = shopNames.filter(
+        ([x, z]) => inside(x, z, [0, ...L.flat()]) || L.some((p) => hyp(p[0] - x, p[1] - z) < 5),
+      );
+      return store(ctx, { L, E, tris, cx, cz, q, m, seed, area, near: q.d < 330 }, mine);
     }
     if (kind === "mall") return mallHouse(Object.assign(ctx, { sign }), { L, E, tris, cx, cz, q, m, seed, area });
     if (urban && (kind === "flats" || kind === "school"))
@@ -1544,7 +1586,55 @@ export function buildLand(R, T, photos, shared) {
       shade(m.dark, x, z, 30, 9, 4);
     }
 
-  for (const k of M.marks || []) LANDMARK[k.kind](ctx, k);
+  for (const k of M.marks || []) (LANDMARK[k.kind] || SIGHT[k.kind])(ctx, k);
+  // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
+  for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
+    for (let s = from, i = 0; s < to; s += gapped, i++) {
+      const p = T.at(s + rnd(i, 81) * gapped * 0.4);
+      const inn = side < 0 ? ways[0].inn[T.idx(p.s)] || 0 : 0;
+      const [x, , z] = at(p, side * (h + inn + off + rnd(i, 82) * 2.5));
+      // these stand closer to the road than what grows by itself
+      const clear = !taken(x, z, 3) && !T.sites.some((q) => hyp(q.x - x, q.z - z) < (q.kind === "field" ? ROOM : 9)) && !polys.some((L) => hyp(L[0][0] - x, L[0][1] - z) < 60 && inside(x, z, [0, ...L.flat()])); // prettier-ignore
+      if (clear) grow(kind, x, z, tall * (0.85 + rnd(i, 83) * 0.35), 2);
+      if (open(x, z) && !taken(x, z, 2.5)) grow(kind, x, z, tall * (0.85 + rnd(i, 83) * 0.35), 2);
+    }
+  // ponds and reservoirs: still water, level, a little below its banks
+  for (const a of M.areas) {
+    if (a[0] !== "water") continue;
+    const L = [];
+    for (let i = 1; i + 1 < a.length; i += 2) L.push([a[i], a[i + 1]]);
+    if (L.length > 3 && hyp(L[0][0] - L.at(-1)[0], L[0][1] - L.at(-1)[1]) < 1) L.pop();
+    let size = 0;
+    L.forEach((p, i) => (size += (p[0] * L[(i + 1) % L.length][1] - L[(i + 1) % L.length][0] * p[1]) / 2));
+    const c = [0, 1].map((k) => L.reduce((t, p) => t + p[k], 0) / L.length);
+    if (Math.abs(size) < 1500 || nearest(...c).d > 420 || L.some((p) => nearest(...p).d < v + 4)) continue;
+    const top = Math.max(...L.map((p) => R.groundAt(...p))) - R.groundAt(...c) + 1.6;
+    const m = home(...c);
+    level(m.flat, ...c, (mb) => {
+      const I = ears(size > 0 ? L : L.reverse());
+      const Q = (i) => [L[I[i]][0], top, L[I[i]][1]];
+      for (let i = 0; i < I.length; i += 3)
+        face(mb, Q(i), Q(i + 1), Q(i + 2), Q(i + 2), UP, "plain", [0.2, 0.36, 0.44]);
+      L.forEach((p, i) => {
+        const q = L[(i + 1) % L.length];
+        const l = hyp(q[0] - p[0], q[1] - p[1]) || 1;
+        const n = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l];
+        const edge = (o, d, y) => [o[0] + n[0] * d, y, o[1] + n[1] * d];
+        const foot = (o) => R.groundAt(o[0] + n[0] * 8, o[1] + n[1] * 8) - R.groundAt(...c) - 0.5;
+        face(
+          mb,
+          edge(p, 0, top - 0.1),
+          edge(q, 0, top - 0.1),
+          edge(q, 1.6, top + 0.8),
+          edge(p, 1.6, top + 0.8),
+          [-n[0], 0.6, -n[1]],
+          "plain",
+          [0.12, 0.13, 0.14],
+        ); // the black sheet it is lined with // prettier-ignore
+        face(mb, edge(p, 1.6, top + 0.8), edge(q, 1.6, top + 0.8), edge(q, 8, foot(q)), edge(p, 8, foot(p)), [n[0], 0.9, n[1]], "concrete", [0.62, 0.47, 0.3]); // prettier-ignore
+      });
+    });
+  }
   // ---------- trees by what the ground is used for ----------
   const fill = (a, step, f) => {
     const [X0, X1, Z0, Z1] = bounds(a);
@@ -1585,14 +1675,48 @@ export function buildLand(R, T, photos, shared) {
           plant(["bush", "acacia", "oak", "euca"][Math.floor(rnd(s, 4) * 4)], x, z, 0.5 + rnd(s, 5) * 0.5, 3);
       });
     if (a[0] === "orchard") {
-      const [X0, X1, Z0, Z1] = bounds(a),
-        c = 0.85,
-        q = 0.527;
-      for (let i = -90; i < 90; i++)
-        for (let j = -90; j < 90; j++) {
-          const x = (X0 + X1) / 2 + (i * c - j * q) * 5.4,
-            z = (Z0 + Z1) / 2 + (i * q + j * c) * 5.4;
-          if (inside(x, z, a) && nearest(x, z).d < 260) plant("bush", x, z, 1.15 + rnd(i, j) * 0.25, 1);
+      // citrus grows in rows that are cut like hedges, dark green down to the ground, with fruit in it
+      const [X0, X1, Z0, Z1] = bounds(a);
+      const [ux, uz] = [0.85, 0.527]; // along the rows
+      const [mx, mz] = [(X0 + X1) / 2, (Z0 + Z1) / 2];
+      const size = Math.ceil(hyp(X1 - X0, Z1 - Z0) / 2);
+      const STEP = 6;
+      const at2 = (i, j, o = 0) => [mx + ux * i * STEP - uz * (j * 5.6 + o), mz + uz * i * STEP + ux * (j * 5.6 + o)];
+      const fits = (x, z) => inside(x, z, a) && open(x, z) && !known(x, z);
+      for (let j = -Math.ceil(size / 5.6); j <= size / 5.6; j++)
+        for (let i = -Math.ceil(size / STEP); i <= size / STEP; i++) {
+          const [p, q] = [at2(i, j), at2(i + 1, j)];
+          if (!fits(...p) || !fits(...q) || rnd(i * 7 + j, 91) < 0.03) continue;
+          const far = nearest(...p).d;
+          if (far > 270) continue;
+          const mb = home(...p).built;
+          const [h0, h1] = [i, i + 1].map((k) => 2.5 + rnd(k * 3 + j * 11, 92) * 0.7);
+          const [w0, w1] = [i, i + 1].map((k) => 1.25 + rnd(k * 5 + j * 7, 93) * 0.35);
+          const g = 0.8 + rnd(i + j * 17, 94) * 0.35;
+          const col = [0.66 * g, 0.7 * g, 0.5 * g];
+          const T0 = (e, k, y) => {
+            const [x, z] = at2(i, j, e * w0 * k);
+            return [x, y, z];
+          };
+          const T1 = (e, k, y) => {
+            const [x, z] = at2(i + 1, j, e * w1 * k);
+            return [x, y, z];
+          };
+          for (const e of [-1, 1]) {
+            const n = [-uz * e, 0.25, ux * e];
+            face(mb, T0(e, 1, -0.2), T1(e, 1, -0.2), T1(e, 1, h1 * 0.68), T0(e, 1, h0 * 0.68), n, "hedge", col);
+            face(mb, T0(e, 1, h0 * 0.68), T1(e, 1, h1 * 0.68), T1(e, 0.35, h1), T0(e, 0.35, h0), [n[0], 0.9, n[2]], "hedge", col.map((v) => v * 1.12)); // prettier-ignore
+            if (far < 75)
+              for (let k = 0; k < 4; k++) {
+                const [u, y] = [rnd(i * 31 + j, k + e * 9) * STEP, 0.6 + rnd(j * 13 + i, k + 5) * 1.3];
+                const [x, z] = [p[0] + ux * u - uz * e * (Math.min(w0, w1) + 0.05), p[1] + uz * u + ux * e * (Math.min(w0, w1) + 0.05)]; // prettier-ignore
+                const O = (a, b) => [x + ux * a, y + b, z + uz * a];
+                face(mb, O(-0.13, 0), O(0, -0.13), O(0.13, 0), O(0, 0.13), n, "plain", [1, 0.5, 0.06]);
+              }
+          }
+          face(mb, T0(-1, 0.35, h0), T1(-1, 0.35, h1), T1(1, 0.35, h1), T0(1, 0.35, h0), UP, "hedge", col.map((v) => v * 1.2)); // prettier-ignore
+          if (!fits(...at2(i - 1, j)) || !fits(...at2(i + 2, j)))
+            for (const [P2, s] of [[T0, -1], [T1, 1]]) face(mb, P2(-1, 1, -0.2), P2(1, 1, -0.2), P2(0.35, 1, 2.6), P2(-0.35, 1, 2.6), [ux * s, 0.1, uz * s], "hedge", col); // prettier-ignore
         }
     }
   }
@@ -2403,6 +2527,7 @@ export function buildLand(R, T, photos, shared) {
       texts.map((t) => sign(t, "g")),
     );
   const yardKit = { ...ctx, board, sign, parked };
+  if (M.yard === "mall") mallYard(yardKit);
   if (M.yard === "school") schoolYard(yardKit);
   if (M.yard === "juice") juiceYard(yardKit);
   if (M.yard === "fuel") fuelYard(yardKit);
@@ -2623,6 +2748,7 @@ export function buildLand(R, T, photos, shared) {
 
   const own = G && R.texture(givaSheet(photos), true),
     walls = R.texture(townSheet(photos, signs, urban), true),
+    names = R.texture(boards.paint(), true),
     up = (m) => {
       const b = R.upload(m);
       m.v = null;
@@ -2661,7 +2787,7 @@ export function buildLand(R, T, photos, shared) {
   const close = (c, more) => hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < CH / 2 + more;
   return {
     stand: (() => {
-      const f = { school: 6, nursery: -4, juice: 4, fuel: 2 }[M.yard] ?? -6,
+      const f = { school: 6, nursery: -4, juice: 4, fuel: 2, mall: 6 }[M.yard] ?? -6,
         th = E.th + Math.PI,
         r = M.yard ? 7 : 0;
       return { x: E.x + E.tx * f + Math.cos(th) * r, z: E.z + E.tz * f - Math.sin(th) * r, th };
@@ -2708,6 +2834,7 @@ export function buildLand(R, T, photos, shared) {
       for (const c of chunks) {
         if (!seen(c, c.r) || (mirrored && !close(c, 60))) continue;
         R.draw(c.m.built, wall);
+        if (!mirrored) R.draw(c.m.board, { ...wall, tex: names, both: false });
         if (!mirrored) R.draw(c.m.flat, wall); // pavements and strips: they lie on the ground and throw no shadow
         R.draw(hyp(c.x - R.camPos[0], c.z - R.camPos[2]) < (R.fx <= 1 ? 190 : NEAR) ? c.m.close : c.m.afar, wall); // fences and detailed fronts only where one can see them
         if (own) for (const n of mirrored ? ["giva"] : ["giva", "wire"]) R.draw(c.m[n], { ...wall, tex: own });
@@ -2743,6 +2870,7 @@ export function buildLand(R, T, photos, shared) {
       for (const c of chunks) for (const n of NAMES) R.free(c.m[n]);
       R.free(horizon);
       R.gl.deleteTexture(walls);
+      R.gl.deleteTexture(names);
       if (own) R.gl.deleteTexture(own);
       R.setLand(null);
       R.day = [1, 1, 1];

@@ -3,7 +3,7 @@ const rnd = (seed) => () => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
-const canvas = (w, h) => {
+export const canvas = (w, h) => {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
