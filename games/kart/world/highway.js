@@ -93,8 +93,7 @@ export function bridges({ T, R, M, home, shade }) {
       return [a, y, b];
     };
     const ground = (t, u) => R.groundAt(...P(t, u)) - base;
-    const BACK = 17; // so far behind its walls the deck goes on, until the bank is as high as it
-    const DARK = [0.24, 0.24, 0.25];
+    const BACK = 23; // so far behind its walls the deck goes on, until the bank is as high as it
     level(m.built, x, z, (mb) => {
       const side = (e) => [-dz * e, 0, dx * e];
       const [a, b] = [from - BACK, to + BACK];
@@ -110,7 +109,25 @@ export function bridges({ T, R, M, home, shade }) {
           : [[-wide, wide]]) {
           // prettier-ignore
           if (t0 > from - 6 && t1 < to + 6) face(mb, Q(t0, u0, HIGH - 0.9), Q(t1, u0, HIGH - 0.9), Q(t1, u1, HIGH - 0.9), Q(t0, u1, HIGH - 0.9), [0, -1, 0], "concrete", SHADE); // prettier-ignore
-          face(mb, Q(t0, u0, HIGH), Q(t1, u0, HIGH), Q(t1, u1, HIGH), Q(t0, u1, HIGH), UP, "plain", DARK);
+          face(
+            mb,
+            Q(t0, u0, HIGH),
+            Q(t1, u0, HIGH),
+            Q(t1, u1, HIGH),
+            Q(t0, u1, HIGH),
+            UP,
+            "concrete",
+            [0.72, 0.7, 0.66],
+          );
+        }
+        // its roadways: asphalt, edge lines, dashes; two of them with a strip between on a wide one
+        for (const mid of wide > 12 ? [-8.55, 8.55] : [0]) {
+          const half = wide > 12 ? 4.3 : wide - 0.9;
+          const lay = (u0, u1, y, col, s0 = t0, s1 = t1) => face(mb, Q(s0, u0, HIGH + y), Q(s1, u0, HIGH + y), Q(s1, u1, HIGH + y), Q(s0, u1, HIGH + y), UP, "plain", col); // prettier-ignore
+          lay(mid - half, mid + half, 0.03, k % 2 ? [0.37, 0.36, 0.355] : [0.39, 0.38, 0.37]);
+          for (const e of [-1, 1])
+            lay(mid + e * (half - 0.35) - 0.07, mid + e * (half - 0.35) + 0.07, 0.05, [0.82, 0.81, 0.77]);
+          lay(mid - 0.07, mid + 0.07, 0.05, [0.82, 0.81, 0.77], t0, t0 + (t1 - t0) * 0.42);
         }
         for (const e of [-1, 1]) {
           const w = wide * e;
@@ -219,3 +236,41 @@ export const nearBridge = (M, x, z, room = 0) =>
     const [ex, ez] = [x - a, z - b];
     return Math.abs(ex * dx + ez * dz) < 115 && Math.abs(-ex * dz + ez * dx) < wide + 11 + room && hyp(ex, ez) < 130;
   });
+
+/** The wall that keeps the noise of the road from a town behind it: panels of ribbed concrete between posts, a band of colour, clear panes on top. from, to = places in metres of the map; it stands beyond the other roadway. */
+export function acoustic(c, { from, to, high = 5.4, side = -1 }) {
+  const { T, ways, piece, at, h, rnd, mark } = c;
+  const L = ways[0].L;
+  const inn = ways[0].inn;
+  const [a, b] = [from, to].map((q) => T.locate(...q).i);
+  const off = (i) => side * ((side < 0 ? inn[i] || 0 : 0) + h + 5.2);
+  const STEP = 2; // points of the road for one panel
+  for (let i = Math.min(a, b); i + STEP <= Math.max(a, b); i += STEP) {
+    const [p, q] = [L[i], L[i + STEP]];
+    if (!p || !q) break;
+    const mb = piece(p).built;
+    const ends = Math.min(1, 0.45 + (i - Math.min(a, b)) / 26, 0.45 + (Math.max(a, b) - i) / 26); // it rises in steps at its ends
+    const y = Math.round(high * ends * 2) / 2;
+    const n = [-p.rx * side, 0, -p.rz * side];
+    const [d, e] = [off(i), off(i + STEP)];
+    const wall = (y0, y1, o, col, skin = "concrete", N = n) => face(mb, at(p, d + side * o, y0), at(q, e + side * o, y0), at(q, e + side * o, y1), at(p, d + side * o, y1), N, skin, col); // prettier-ignore
+    const back = n.map((v) => -v);
+    const tone = 0.94 + rnd(i, 371) * 0.1;
+    const SAND = [0.7 * tone, 0.64 * tone, 0.54 * tone];
+    const top = y - (y > 3 ? 1.2 : 0);
+    wall(-0.8, 0.7, 0, [0.62, 0.6, 0.56]);
+    wall(0.7, top, 0, SAND);
+    wall(top * 0.62, top * 0.62 + 0.55, -0.04, (i / STEP) % 8 < 6 ? [0.5, 0.42, 0.32] : [0.42, 0.45, 0.4], "plain");
+    wall(-0.8, top, 0.35, SAND.map((v) => v * 0.8), "concrete", back); // prettier-ignore
+    face(mb, at(p, d, top), at(q, e, top), at(q, e + side * 0.35, top), at(p, d + side * 0.35, top), UP, "concrete", [0.8, 0.76, 0.68]); // prettier-ignore
+    // ribs that the low sun draws
+    for (let k = 1; k < 4; k++) { const u = k / 4; const P = (o, Y) => { const [A, B] = [at(p, d - side * o, Y), at(q, e - side * o, Y)]; return A.map((v, j) => v + (B[j] - v) * u); }; const w = 0.09; const [t, r] = [p.tx * w, p.tz * w]; const [A, B, C, D] = [P(0.1, 0.72), P(0.1, 0.72), P(0.1, top * 0.6), P(0.1, top * 0.6)]; face(mb, [A[0] - t, A[1], A[2] - r], [B[0] + t, B[1], B[2] + r], [C[0] + t, C[1], C[2] + r], [D[0] - t, D[1], D[2] - r], n, "plain", SAND.map((v) => v * 1.12)); } // prettier-ignore
+    if (y > 3) {
+      wall(top, y, 0.12, [0.6, 0.74, 0.8], "plain");
+      wall(y - 0.08, y, 0.1, STEEL, "plain");
+      wall(top, y, 0.2, [0.5, 0.62, 0.68], "plain", back);
+    }
+    block(mb, ...at(p, d + side * 0.12, -0.5), 0.17, y + 0.6, 0.24, p.th, "concrete", CONCRETE);
+    mark(...[0, 2].map((k) => at(p, d, 0)[k]), 3);
+  }
+}

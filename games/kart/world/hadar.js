@@ -265,8 +265,18 @@ export function hadarStreet(c) {
   const boxes = nearby.map((L) =>
     [0, 1].map((k) => [Math.min(...L.map((p) => p[k])), Math.max(...L.map((p) => p[k]))]),
   );
+  const cells = new Map(); // houses by squares of 24 m
+  const cell = (x, z) => Math.floor(x / 24) * 65536 + Math.floor(z / 24);
+  boxes.forEach(([[a, b], [d, e]], n) => {
+    for (let x = Math.floor(a / 24); x <= Math.floor(b / 24); x++)
+      for (let z = Math.floor(d / 24); z <= Math.floor(e / 24); z++) {
+        const k = x * 65536 + z;
+        cells.has(k) ? cells.get(k).push(n) : cells.set(k, [n]);
+      }
+  });
   const inHouse = (x, z) =>
-    boxes.some(([[a, b], [d, e]], n) => {
+    (cells.get(cell(x, z)) || []).some((n) => {
+      const [[a, b], [d, e]] = boxes[n];
       if (x < a || x > b || z < d || z > e) return false;
       let hit = false;
       const L = nearby[n];

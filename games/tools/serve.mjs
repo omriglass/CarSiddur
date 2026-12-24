@@ -1,12 +1,13 @@
 // The games on the home network: the files (never cached, so that old and new modules do not mix) and the rooms in which a phone and
 // a TV find each other. Usage: node games/tools/serve.mjs [port]. Serves only games/, never the repo root.
 import http from "node:http"; import { createHash } from "node:crypto"; import { readFile, stat } from "node:fs/promises"; import { fileURLToPath } from "node:url"; import path from "node:path";
-import { Room, ROOM_PATH } from "../kart/net/room.js";
+import { Room, ROOM_PATH } from "../kart/net/room.js"; import { filesOf } from "./files.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), PORT = +(process.argv[2] || 8097), rooms = new Map();
 const TYPE = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ico": "image/x-icon" };
 const server = http.createServer(async (q, a) => {
   try {
     const u = new URL(q.url, "http://x"); let f = path.join(ROOT, path.normalize(decodeURIComponent(u.pathname))); if (!f.startsWith(ROOT)) throw 0;
+    if (u.pathname === "/kart/files.json") { a.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); return a.end(JSON.stringify(filesOf(path.join(ROOT, "kart")))); }
     if ((await stat(f)).isDirectory()) { if (!u.pathname.endsWith("/")) { a.writeHead(302, { location: u.pathname + "/" + u.search }); return a.end(); } f = path.join(f, "index.html"); }
     const body = await readFile(f); a.writeHead(200, { "content-type": TYPE[path.extname(f)] || "application/octet-stream", "cache-control": "no-cache" }); a.end(body);
   } catch { a.writeHead(404); a.end("not found"); }

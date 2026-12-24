@@ -18,7 +18,7 @@ import { ROOM, STRIP } from "../race/scenes.js";
 import { buildGiva } from "./giva.js";
 import { givaSheet } from "./givasheet.js";
 import { placeFrame, within } from "../race/place.js";
-import { guardRails, gantry, bridges, decks, nearBridge } from "./highway.js";
+import { guardRails, gantry, bridges, decks, nearBridge, acoustic } from "./highway.js";
 import { juiceYard, fuelYard } from "./yards.js";
 import { parkedCar } from "./parkedcar.js";
 import { HADAR } from "./hadarsights.js";
@@ -1743,7 +1743,9 @@ export function buildLand(R, T, photos, shared) {
     if (k.kind !== "cars")
       (k.kind === "train"
         ? train
-        : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind])(ctx, k);
+        : k.kind === "acoustic"
+          ? acoustic
+          : LANDMARK[k.kind] || SIGHT[k.kind] || HADAR[k.kind] || HAIFA[k.kind] || DOWNTOWN[k.kind])(ctx, k);
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
   for (const [kind, side, from, to, off, gapped, tall] of M.alleys || [])
     for (let s = from, i = 0; s < to; s += gapped, i++) {

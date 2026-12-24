@@ -69,9 +69,10 @@ export function start(solo = false, m = null, slot = 0) {
   const night = !!(m ? m.night : G.night) && canNight(want);
   const rain = !!(m ? m.rain : G.rain) && canNight(want);
   if ((want !== trackId || night !== dark || rain !== wet) && !LAB.on) {
-    say("טוען את המסלול…", 1e5, true);
-    return void useTrack(want, night, rain)
+    return void Promise.resolve(window.splash?.on(ui.shortName?.(want)))
+      .then(() => useTrack(want, night, rain))
       .catch(() => say("המסלול לא נטען. כדאי לרענן", 4000, true))
+      .finally(() => window.splash?.off())
       .then(() => {
         if (want === trackId && (!m || G.tale || (ROOM.race && !ROOM.race.out))) {
           say("", 0);
