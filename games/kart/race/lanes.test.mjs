@@ -56,3 +56,28 @@ for (let s = C.s0; s < C.s0 + C.len; s += 5) {
   was = T.flat(s);
 }
 console.log("ok");
+
+// the stairs of Hadar: whoever jumps at the top edge gets a push, whoever rolls down is shaken
+{
+  const H = buildTrack(roadOf((await import("../maps/hadar.js")).default));
+  const L = H.cuts.find((c) => c.flights);
+  assert.equal(H.humps.length, L.flights.length);
+  const down = (jump) => {
+    const R = newRace(H, { seed: 3, grid: [0], slot: 0, people: [0], bots: 0 });
+    for (let i = 0; i < 300; i++) stepRace(R, {});
+    const o = H.on(H.humps[0].s - 8);
+    Object.assign(R.cars[0], { x: o.x, z: o.z, th: o.th, mv: o.th, s: o.s, d: 0, i: H.idx(o.s), v: 24, fuel: 1, lane: undefined }); // prettier-ignore
+    const heard = [];
+    for (let i = 0; i < 40; i++) {
+      const near = H.humps[0].s - R.cars[0].s;
+      heard.push(...stepRace(R, { drift: jump && near < 5 && near > 0 }).map((e) => e.e));
+    }
+    return { v: R.cars[0].v, heard };
+  };
+  const [rolled, flown] = [down(false), down(true)];
+  assert(rolled.heard.includes("stairs") && flown.heard.includes("hurdle") && !flown.heard.includes("stairs"));
+  assert(flown.v > rolled.v + 6);
+  assert(H.ledge(H.humps[0].s) > 0.5 && H.ledge(L.from) === 0 && H.steps(H.humps[0].s + 2));
+  assert(L.len < 0.6 * (L.to - L.from));
+}
+console.log("stairs ok");

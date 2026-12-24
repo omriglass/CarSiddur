@@ -361,6 +361,13 @@ export const sfx = {
   back: () => rush(900, 300, 0.3, 0.5),
   bush: () => rush(1800, 700, 0.18, 0.5),
   hump: () => sfx.land(),
+  /** Down the steps on four wheels. */
+  stairs: () => {
+    for (let i = 0; i < 7; i++) {
+      play("thud", 0.55, 1.2 + (i % 2) * 0.25, i * 0.062, 0.3);
+      if (i % 3 === 1) play("can", 0.16, 0.8, i * 0.062, 0.3);
+    }
+  },
   hurdle: () => run([988, 1319], 0.05, 0.3, 0.14),
   siren: () => [0, 0.32].forEach((d) => [698, 932].forEach((f, i) => brass(f, 0.15, 0.05, d + i * 0.16))),
   moo: () => {

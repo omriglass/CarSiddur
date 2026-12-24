@@ -1,5 +1,6 @@
 // What makes a short cut over real lanes (race/lanes.js) look like one: speed bumps with white teeth before them, islands in its roundabouts, and boards that say where one is.
 import { face, level } from "./land.js";
+import { buildStairs } from "./stairs.js";
 const UP = [0, 1, 0];
 const YELLOW = [0.96, 0.74, 0.06];
 const BLACK = [0.1, 0.1, 0.11];
@@ -7,7 +8,9 @@ const WHITE = [0.88, 0.87, 0.82];
 
 export function buildLanes(c) {
   const { T, piece, boards, shade } = c;
-  for (const { s, C } of T.humps || []) {
+  for (const C of T.cuts) if (C.flights) buildStairs(c, C);
+  for (const { s, C, stairs } of T.humps || []) {
+    if (stairs) continue;
     const p = T.at(s);
     const m = piece(p);
     /** u metres to the right, t metres on */

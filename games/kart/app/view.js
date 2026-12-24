@@ -98,7 +98,7 @@ function camera(dt, c) {
   const back = CAM.dist - 0.2 + K.far + K.tow * 4.5,
     x = c.x - Math.sin(K.a) * back,
     z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
-  const up = highY(c, F) - hopY(c, F);
+  const up = highY(c, F) - hopY(c, F) + ledge(c);
   K.up = (K.up || 0) + (up - (K.up || 0)) * Math.min(1, dt * 9);
   R.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : 0) - R.cold) * Math.min(1, dt * 7);
   if (T.open && c.done) K.end = Math.min(1, (K.end || 0) + dt / 5);
@@ -180,6 +180,9 @@ function toyCamera(dt, c, K, back, sh) {
     roll: K.view * -0.1,
   };
 }
+/** On stairs a car stands higher than the ground beside them, and is shaken by every step it rolls over. */
+const ledge = (c) => (T.ledge ? T.ledge(c.s) : 0);
+const steps = (c) => (T.steps?.(c.s) && highY(c, F) < 0.12 && c.v > 4 ? 1 : 0);
 const SIN = Math.sin,
   SIZE = 0.92; // one scale for all cars, so they differ in size as the real ones do
 const blob = (m, o) =>
@@ -202,7 +205,7 @@ function springs(vis, c, dt) {
   const ease = (k, goal, stiff) => {
     vis[k] = (vis[k] || 0) + (goal - (vis[k] || 0)) * Math.min(1, dt * stiff);
   };
-  const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.02 : 0;
+  const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.02 : steps(c) * 0.09;
   ease("lean", clamp((c.yr || 0) * c.v * -0.0016, -0.08, 0.08) + (Math.random() - 0.5) * rough, 7);
   ease("slide", c.drift * 0.28, 9); // in a drift the nose points further in than the car goes
   ease("dive", clamp(-pull * 0.11, -0.05, 0.06) + (Math.random() - 0.5) * rough, 6);
@@ -218,6 +221,13 @@ function pose(c, i, dt) {
   vis.spin = (vis.spin + c.v * dt * 2.2 * (c.tempo || 1)) % 6.2832;
   let place = { x: c.x, y: highY(c, F), z: c.z },
     tilt = 0;
+  const stand = ledge(c);
+  if (stand) {
+    place.y += stand + steps(c) * 0.05 * Math.abs(SIN(c.s * 2.6));
+    const slope = (T.ledge(c.s + 1.4) - T.ledge(c.s - 1.4)) / 2.8;
+    vis.tilt = (vis.tilt || 0) + (clamp(slope, -0.25, 0.25) - (vis.tilt || 0)) * Math.min(1, dt * 14);
+    tilt = -vis.tilt;
+  } else if (!T.high) vis.tilt = 0;
   if (T.high) {
     const q = T.locate(c.x, c.z, c.i);
     // on the road it lies on the slope; in the air the nose follows the way it flies
@@ -237,6 +247,7 @@ function pose(c, i, dt) {
       dist: far,
       ...place,
       air: highY(c, F),
+      stand,
       tilt,
       ref: T.high ? [place.x, place.z] : undefined,
       yaw: c.th - (vis.slide || 0) + turn,
@@ -676,7 +687,7 @@ export function draw(dt, cam = G.tv) {
     if (!(p.c.air > 0) || p.y < 12)
       blob(p.m, {
         x: p.x,
-        y: T.high && !(p.c.air > 0) ? p.y + 0.045 : 0.045,
+        y: T.high && !(p.c.air > 0) ? p.y + 0.045 : 0.075 * !!p.stand + p.stand + 0.045,
         z: p.z,
         yaw: p.yaw,
         pitch: p.c.air > 0 ? 0 : p.tilt,
@@ -684,7 +695,7 @@ export function draw(dt, cam = G.tv) {
       });
   R.shadows(true);
   for (const p of P)
-    if (p.dist < 120 && Math.abs(p.tilt) < 0.12) R.draw(p.m.far, { ...p, mat: MAT.cast, alpha: 0.6, both: true });
+    if (p.dist < 120 && Math.abs(p.tilt) < 0.12) R.draw(p.m.far, { ...p, mat: MAT.cast, ground: p.stand ? p.stand + 0.08 : 0, alpha: 0.6, both: true });
   pieceShadows();
   scene.shadows();
   THINGS.shadows(race, hazards);

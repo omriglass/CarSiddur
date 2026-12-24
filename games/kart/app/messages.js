@@ -35,6 +35,7 @@ const TEACH = {
   wet: "רטוב",
   drop: "נזרק. היד פנויה לקופסה הבאה",
   hump: "פס האטה: קופצים מעליו",
+  stairs: "מדרגות: קופצים לפני הראשונה",
 };
 const JOY = {
   dropoff: "תודה על הטרמפ!",
@@ -150,7 +151,7 @@ export function react(ev) {
         feed("בדיוק בזמן!");
       }
     }
-    if (e.e === "hump") for (let i = 0; i < 6; i++) puff(c, 1, [0.6, 0.56, 0.5], 0.5);
+    if (e.e === "hump" || e.e === "stairs") for (let i = 0; i < 6; i++) puff(c, 1, [0.6, 0.56, 0.5], 0.5);
     if (e.e === "hurdle") glitter(c, mine ? 18 : 5, 1.6);
     if (e.e === "touch") {
       burst(c.x, 0.4, c.z, 14, [1, 0.85, 0.4], true);
@@ -253,7 +254,7 @@ export function react(ev) {
       if (T.open) stage.classList.add("home");
       finish();
     }
-    if (e.e === "hump") G.shake = Math.max(G.shake, 0.3);
+    if (e.e === "hump" || e.e === "stairs") G.shake = Math.max(G.shake, 0.3);
     if (e.e === "bump" || (e.e === "knock" && e.f > 6)) {
       G.shake = Math.max(G.shake, 0.22);
       navigator.vibrate?.(20);
