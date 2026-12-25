@@ -383,3 +383,24 @@ button:disabled,
     animation-duration: 0.01s !important;
   }
 }
+
+/* the sweep from one place to another */
+#sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+#sweep i {
+  position: absolute;
+  inset: -1% -25%;
+  background: var(--sky);
+}
+#sweep i:nth-child(2) {
+  background: #fff;
+}
+#sweep i:nth-child(3) {
+  background: var(--sun);
+}

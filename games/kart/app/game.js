@@ -71,7 +71,9 @@ export function layout() {
   S.h = S.turned ? W : H;
   // everything on the screen is measured in rem: a larger screen gets a larger picture, a small phone one that can still be read
   const k = Math.min(S.w / 844, S.h / 390);
-  document.documentElement.style.fontSize = `${(16 * (k < 1 ? Math.max(0.84, k) : Math.min(2.6, k ** 0.86))).toFixed(2)}px`;
+  const rem = 16 * (k < 1 ? Math.max(0.84, k) : Math.min(2.6, k ** 0.86));
+  document.documentElement.style.fontSize = `${rem.toFixed(2)}px`;
+  stage.dataset.tight = +(S.w / rem < 47); // the smallest phones
   stage.style.width = S.w + "px";
   stage.style.height = S.h + "px";
   stage.style.transform = S.turned ? `translate(${W}px,0) rotate(90deg)` : "none";

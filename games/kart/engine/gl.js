@@ -205,7 +205,6 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     dpr: 1,
     camPos: [0, 3, 0],
     fwd: [0, 0, 1],
-    lastMesh: null,
     calls: 0,
     tris: 0,
     time: 0,
@@ -215,7 +214,13 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     cold: 0,
     hole: null,
   };
+  // every mesh knows by itself how its corners lie in memory (a vertex array): one word to the graphics card instead of eleven
+  let bound = null;
+  const leave = () => {
+    if (bound) gl.bindVertexArray((bound = null));
+  };
   const full = (q, set) => {
+    leave();
     gl.useProgram(q.p);
     gl.bindBuffer(gl.ARRAY_BUFFER, tri);
     gl.enableVertexAttribArray(0);
@@ -223,7 +228,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     set(q.U);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    R.lastMesh = null;
+    leave();
   };
 
   // the picture is drawn into a smooth-edged buffer first, then copied through the effects
@@ -345,12 +350,18 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     }
     return raw;
   };
-  const store = (raw, count) => {
+  const store = (raw, count, how = gl.STATIC_DRAW) => {
     const buf = gl.createBuffer();
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray((bound = vao));
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, raw, gl.STATIC_DRAW);
-    R.lastMesh = null;
-    return { buf, count };
+    gl.bufferData(gl.ARRAY_BUFFER, raw, how);
+    ATTRIBUTES.forEach(([size, type, normalized, offset], i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, type, normalized, BYTES, offset);
+    });
+    leave();
+    return { buf, vao, count };
   };
   R.upload = (mb) => store(pack(mb.v), mb.v.length);
   /** A mesh, and a way to make others out of some of its triangles without packing them again: share.part(list of triangles). */
@@ -369,20 +380,15 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
   };
   R.free = (m) => {
     if (m?.buf) gl.deleteBuffer(m.buf);
-    R.lastMesh = null;
+    if (m?.vao) gl.deleteVertexArray(m.vao);
+    leave();
   };
   /** A mesh that is written while the game runs (tyre marks). */
-  R.dynamic = (n) => {
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, n * BYTES, gl.DYNAMIC_DRAW);
-    R.lastMesh = null;
-    return { buf, count: 0 };
-  };
+  R.dynamic = (n) => ({ ...store(n * BYTES, 0, gl.DYNAMIC_DRAW) });
   R.write = (m, at, v) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, at * BYTES, pack(v));
-    R.lastMesh = null;
+    leave();
   };
   const an = gl.getExtension("EXT_texture_filter_anisotropic"); // asked once: every question makes the graphics card wait
   const SHARP = an && {
@@ -709,7 +715,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     gl.frontFace(gl.CCW);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    R.lastMesh = null;
+    leave();
     R.calls = R.tris = 0;
   };
   /** on: what is drawn now appears upside down, under the road. off: forget its depth, so that the road can be laid over it. */
@@ -877,7 +883,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     const U = spriteShader.U;
     gl.useProgram(spriteShader.p);
     cur = null;
-    R.lastMesh = null;
+    leave();
     gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer);
     for (let i = 0; i < 5; i++) gl.disableVertexAttribArray(i);
     const place = (name, size, offset) => {
@@ -936,7 +942,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     const { p, U } = rain.q;
     gl.useProgram(p);
     cur = null;
-    R.lastMesh = null;
+    leave();
     gl.bindBuffer(gl.ARRAY_BUFFER, rain.buf);
     for (let i = 0; i < 5; i++) gl.disableVertexAttribArray(i);
     for (const [name, size, offset] of [["aP", 3, 0], ["aUV", 2, 12]]) {
@@ -973,6 +979,13 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
         gl.useProgram(P.p);
         cur = P;
       }
+      if (!P.one)
+        Object.assign(P, {
+          one: new Float64Array(SLOTS.length).fill(NaN),
+          three: new Float64Array(TRIPLES.length * 3).fill(NaN),
+          at1: SLOTS.map((n) => U[n]),
+          at3: TRIPLES.map((n) => U[n]),
+        });
       if (P.frame === V.frame) return U;
       P.frame = V.frame;
       gl.uniformMatrix4fv(U.uProj, false, V.proj);
@@ -1024,8 +1037,26 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
   const WHOLE = [0, 0, 0, 0];
   const NOWHERE = [0, 0, 0];
   const NO_DENTS = new Float32Array(20);
+  /** The numbers of a program that change from thing to thing, each in a place of its own: what is there already is not said again. That is half of all the words to the graphics card. */
+  const SLOTS = ["uYaw", "uRoll", "uPitch", "uGloss", "uAlpha", "uDirt", "uDug", "uGround", "uFogF", "uHalf", "uHigh", "uPass", "uOnly", "uFinish"]; // prettier-ignore
+  const TRIPLES = ["uOff", "uScale", "uTint"];
+  const say1 = (P, i, v) => {
+    if (P.one[i] === v) return;
+    P.one[i] = v;
+    if (P.at1[i]) gl.uniform1f(P.at1[i], v);
+  };
+  const say3 = (P, i, x, y, z) => {
+    const t = P.three;
+    const k = i * 3;
+    if (t[k] === x && t[k + 1] === y && t[k + 2] === z) return;
+    t[k] = x;
+    t[k + 1] = y;
+    t[k + 2] = z;
+    if (P.at3[i]) gl.uniform3f(P.at3[i], x, y, z);
+  };
   /** What a car wears: its pictures (skin = { matl, part }), pass (see the shader), only (one part), and dmg = { L, R, M, W, dents } of what is broken. */
-  const wear = (U, skin, o) => {
+  const wear = (P, skin, o) => {
+    const U = P.U;
     if (R.skin !== skin) {
       R.skin = skin;
       gl.activeTexture(gl.TEXTURE14);
@@ -1035,11 +1066,15 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
       gl.activeTexture(gl.TEXTURE0);
     }
     const d = o.dmg;
-    gl.uniform1f(U.uPass, o.pass || 0);
-    gl.uniform1f(U.uOnly, o.only || 0);
-    gl.uniform1f(U.uFinish, o.finish || 0);
-    gl.uniform4fv(U.uPane, o.pane || WHOLE);
-    gl.uniform3fv(U.uCut, o.cut || NOWHERE);
+    say1(P, 11, o.pass || 0);
+    say1(P, 12, o.only || 0);
+    say1(P, 13, o.finish || 0);
+    const pane = o.pane || WHOLE;
+    if (P.pane !== pane) gl.uniform4fv(U.uPane, (P.pane = pane));
+    const cut = o.cut || NOWHERE;
+    if (P.cut !== cut || cut !== NOWHERE) gl.uniform3fv(U.uCut, (P.cut = cut));
+    if (!d && P.whole) return; // most cars are in one piece
+    P.whole = !d;
     gl.uniform4fv(U.uGoneL, d?.L || WHOLE);
     gl.uniform4fv(U.uGoneR, d?.R || WHOLE);
     gl.uniform4fv(U.uGoneM, d?.M || WHOLE);
@@ -1054,40 +1089,41 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
       flat = mat === MAT.shade || mat === MAT.glow || mat === MAT.bubble || mat === MAT.cast,
       U = use(mat),
       leaf = mat === MAT.leaf;
-    if (R.lastMesh !== m) {
-      R.lastMesh = m;
-      gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
-      ATTRIBUTES.forEach(([size, type, normalized, offset], i) => {
-        gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(i, size, type, normalized, BYTES, offset);
-      });
-    }
+    if (bound !== m.vao) gl.bindVertexArray((bound = m.vao));
     // ref = the place whose height counts, for a thing made of several parts
     const up = R.lift && !o.loose && o.x !== undefined ? (o.ref ? R.lift(o.ref[0], o.ref[1]) : R.lift(o.x, o.z)) : 0;
-    gl.uniform3f(U.uOff, o.x || 0, (o.y || 0) + up, o.z || 0);
-    gl.uniform3f(U.uScale, o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
-    gl.uniform1f(U.uYaw, o.yaw || 0);
-    gl.uniform1f(U.uRoll, o.roll || 0);
-    gl.uniform1f(U.uPitch, o.pitch || 0);
-    gl.uniform1f(U.uGloss, o.gloss ?? 0.5);
-    gl.uniform3f(U.uTint, t[0], t[1], t[2]);
-    gl.uniform1f(U.uAlpha, (o.alpha ?? 1) * (mat === MAT.cast || mat === MAT.shade ? 0.25 + 0.75 * R.day[0] : 1));
-    gl.uniform1f(U.uDirt, o.dirt || 0);
-    gl.uniform1f(U.uDug, o.dug && R.pits.length ? 1 : 0);
-    gl.uniform1f(U.uGround, (o.ground || 0) + up);
-    gl.uniform1f(U.uFogF, o.haze || env.far);
-    gl.uniform1f(U.uHalf, o.half || env.half || 8);
+    const P = cur;
+    say3(P, 0, o.x || 0, (o.y || 0) + up, o.z || 0);
+    say3(P, 1, o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
+    say3(P, 2, t[0], t[1], t[2]);
+    say1(P, 0, o.yaw || 0);
+    say1(P, 1, o.roll || 0);
+    say1(P, 2, o.pitch || 0);
+    say1(P, 3, o.gloss ?? 0.5);
+    say1(P, 4, (o.alpha ?? 1) * (mat === MAT.cast || mat === MAT.shade ? 0.25 + 0.75 * R.day[0] : 1));
+    say1(P, 5, o.dirt || 0);
+    say1(P, 6, o.dug && R.pits.length ? 1 : 0);
+    say1(P, 7, (o.ground || 0) + up);
+    say1(P, 8, o.haze || env.far);
+    say1(P, 9, o.half || env.half || 8);
     // where the edge line and the broken lines lie: two lanes, or three between wide shoulders
     if (mat === MAT.road)
       gl.uniform2f(U.uLane, env.lanes === 3 && !o.half ? 2 : 0.5, env.lanes === 3 && !o.half ? (env.half - 2) / 3 : 0);
-    gl.uniform1f(U.uHigh, V.land && !o.loose ? 1 : 0);
-    if (R.rigid && !o.loose) {
-      gl.uniform4f(U.uRigid, R.rigid[0], R.rigid[1], R.rigid[2], 1);
-      gl.uniform2f(U.uSlope, R.rigid[4], R.rigid[5]);
-    } else gl.uniform4f(U.uRigid, 0, 0, 0, 0);
+    say1(P, 10, V.land && !o.loose ? 1 : 0);
+    const rigid = (!o.loose && R.rigid) || null;
+    if (P.rigid !== rigid) {
+      if (rigid) {
+        gl.uniform4f(U.uRigid, rigid[0], rigid[1], rigid[2], 1);
+        gl.uniform2f(U.uSlope, rigid[4], rigid[5]);
+      } else gl.uniform4f(U.uRigid, 0, 0, 0, 0);
+      P.rigid = rigid;
+    }
     if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
-    if (mat === MAT.car) wear(U, o.skin, o);
-    gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
+    if (mat === MAT.car) wear(P, o.skin, o);
+    if (o.wave || P.wave) {
+      P.wave = !!o.wave;
+      gl.uniform2f(U.uWave, o.wave ? o.wave[0] : 0, o.wave ? o.wave[1] : 0);
+    }
     if (flat || o.clear) gl.depthMask(false);
     if (o.both || leaf) gl.disable(gl.CULL_FACE);
     if (o.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);

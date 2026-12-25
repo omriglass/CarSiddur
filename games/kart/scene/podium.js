@@ -191,8 +191,8 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
             z: 2.36 * e,
             yaw: e > 0 ? 0 : Math.PI,
             s: n === 0 ? 1.25 : n === 1 ? 0.92 : 0.6,
-            paint: nums[n],
-            tint: PAINT[n],
+            mat: MAT.built,
+            tex: nums[n],
             gloss: 0,
           });
       });

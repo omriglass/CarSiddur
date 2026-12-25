@@ -6,7 +6,7 @@ import { randomCode, tidy } from "../net/mp.js";
 import { drawQr } from "../net/qr.js";
 import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
-import { $, clamp, GFX, LIGHT, store, touch, toStage, hex, ui } from "./page.js";
+import { $, clamp, GFX, LIGHT, stage, store, touch, toStage, hex, ui } from "./page.js";
 import { LISTED, G, canNight, useTrack, flagBy } from "./game.js";
 import { CAREER, modsOf } from "./career.js";
 import { gains } from "../race/mods.js";
@@ -321,6 +321,9 @@ $("welcomeX").onclick = () => {
   G.then = null;
   then();
 };
+stage.addEventListener("click", (e) => {
+  if (G.mode !== "race" && e.target.closest("button:not(:disabled)")) A.sfx.tap?.();
+});
 // ---------- which track ----------
 /** The last part of a name is where a road goes; the ring is called by its first. */
 const shortName = (id) => {

@@ -28,7 +28,7 @@
   width: 21rem;
   overflow: visible;
   margin: 0 0.2rem -0.2rem auto;
-  filter: drop-shadow(0 0.35rem 0 #20275c40);
+  will-change: transform;
   animation:
     land 0.7s var(--spring) backwards,
     breathe 5s 1s ease-in-out infinite alternate;
@@ -405,15 +405,30 @@
   align-self: stretch;
   min-width: 10rem;
   font-size: 1.9rem;
-  animation: call 1.7s ease-in-out infinite alternate;
+  will-change: transform;
+  animation: call 0.9s ease-in-out infinite alternate;
 }
 @keyframes call {
-  from {
-    filter: brightness(1);
-  }
   to {
-    filter: brightness(1.1) drop-shadow(0 0 0.7rem #ffb84aa6);
+    transform: scale(1.035);
   }
+}
+/* the smallest phones */
+[data-tight="1"] #name small {
+  display: none;
+}
+[data-tight="1"] #name b {
+  align-self: center;
+}
+[data-tight="1"] #flags {
+  grid-template-columns: repeat(4, 1.6rem);
+}
+[data-tight="1"] #card {
+  gap: 0.7rem;
+}
+[data-tight="1"] #card .go {
+  min-width: 8rem;
+  padding-inline: 0.8rem;
 }
 /* ---- preferences ---- */
 #prefs > div {
@@ -644,7 +659,6 @@
   direction: ltr;
   text-align: right;
   color: var(--sun);
-  -webkit-text-stroke: 0.05rem var(--sunlip);
   margin: 0.1rem 0 0.4rem;
 }
 #roomQr {

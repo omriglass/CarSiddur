@@ -14,7 +14,7 @@ import { splat } from "./windscreen.js";
 export function say(t, ms = 900, small = false) {
   const el = $("msg");
   const fresh = el.textContent !== t;
-  el.textContent = t;
+  el.textContent = el.dataset.t = t;
   el.className = small ? "small" : "";
   if (fresh && t)
     el.animate?.([{ transform: "scale(1.9)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: small ? 180 : 300, easing: "cubic-bezier(.25,1.6,.45,1)" }); // prettier-ignore

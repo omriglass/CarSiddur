@@ -58,30 +58,45 @@ G.onTrack = () => {
 };
 // x grows to the left when looking along +z, so the map mirrors x to match what the driver sees
 const mp = (x, z) => [112 - (x - (MB_.x0 + MB_.x1) / 2) * ms, 88 - (z - (MB_.z0 + MB_.z1) / 2) * ms];
-export function drawMap() {
-  mc.clearRect(0, 0, 224, 176);
-  mc.beginPath();
-  T.pts.forEach((p, i) => {
-    const [x, y] = mp(p.x, p.z);
-    if (i) mc.lineTo(x, y);
-    else mc.moveTo(x, y);
-  });
-  if (!T.open) mc.closePath();
-  for (const C of T.def.toy ? [] : T.cuts)
-    // that one is for whoever finds it
-
-    C.pts.forEach((p, i) => {
+/** The road itself is drawn once for every track, the cars twenty times a second. */
+let roadOf = null;
+let road = null;
+let drawnAt = 0;
+function drawRoad() {
+  road = document.createElement("canvas");
+  road.width = 224;
+  road.height = 176;
+  const g = road.getContext("2d");
+  const line = (pts, shut) => {
+    pts.forEach((p, i) => {
       const [x, y] = mp(p.x, p.z);
-      if (i) mc.lineTo(x, y);
-      else mc.moveTo(x, y);
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
     });
-  mc.lineJoin = "round";
-  mc.lineWidth = 16;
-  mc.strokeStyle = "#20275c";
-  mc.stroke();
-  mc.lineWidth = 8;
-  mc.strokeStyle = "#fff";
-  mc.stroke();
+    if (shut) g.closePath();
+  };
+  g.beginPath();
+  line(T.pts, !T.open);
+  for (const C of T.def.toy ? [] : T.cuts) line(C.pts, false); // on a toy track that one is for whoever finds it
+  g.lineJoin = "round";
+  for (const [w, c] of [
+    [16, "#20275c"],
+    [8, "#fff"],
+  ]) {
+    g.lineWidth = w;
+    g.strokeStyle = c;
+    g.stroke();
+  }
+}
+export function drawMap(always = false) {
+  if (!always && G.t - drawnAt < 0.05 && G.t >= drawnAt) return;
+  drawnAt = G.t;
+  if (roadOf !== T.pts) {
+    roadOf = T.pts;
+    drawRoad();
+  }
+  mc.clearRect(0, 0, 224, 176);
+  mc.drawImage(road, 0, 0);
   const dot = (o, col, r, edge = "#15181b") => {
     const [x, y] = mp(o.x, o.z);
     mc.beginPath();

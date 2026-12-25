@@ -281,6 +281,7 @@ void main(){ // below the horizon the same sky again, upside down: that is what 
   vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y); float y = abs(d.y);
   vec3 c = texture2D(uSky, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(1.0 - asin(y) * 0.63661977, 0.004, 0.996))).rgb;
   float s = max(dot(vec3(d.x, y, d.z), uSun), 0.0); vec3 f = mix(uFogCol, uFogSun, pow(s, 4.0)); c = pow(c, vec3(1.22, 1.14, 1.04)) * mix(vec3(1.0), vec3(0.52, 0.79, 1.06), smoothstep(0.04, 0.62, y)); // the photograph is bright: deeper towards the top, so that clouds keep their shape
+  float hi = max(c.r, max(c.g, c.b)), dull = 1.0 - smoothstep(0.06, 0.30, (hi - min(c.r, min(c.g, c.b))) / max(hi, 0.01)); c = mix(c, vec3(0.94, 0.965, 1.0) * (0.55 + 0.45 * hi), 0.55 * dull); // grey clouds are white ones
   c = mix(f, c, smoothstep(0.0, 0.16, y)); c += vec3(1.0, 0.66, 0.30) * (0.16 * pow(s, 10.0) + 0.8 * pow(s, 900.0));
   if (uNight > 0.0) { // the same clouds by moonlight, and stars where there are none
     float l = dot(c, vec3(0.3, 0.59, 0.11)); vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);

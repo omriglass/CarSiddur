@@ -3102,7 +3102,7 @@ export function* buildLand(R, T, photos, shared) {
             R.wet = T.def.rain ? 1 : 0;
             R.dark = T.def.night ? 1 - flash * 0.8 : 0;
             R.day = T.def.night
-              ? [0.04, (T.def.rain ? 0.3 : 0.215) + flash * 0.9, (T.def.rain ? 0.42 : 0.34) + flash * 0.5]
+              ? [0.09, (T.def.rain ? 0.38 : 0.33) + flash * 0.9, (T.def.rain ? 0.45 : 0.4) + flash * 0.5]
               : [0.1, 0.92 + flash * 0.6, 0.66];
             const n = [Math.sin(me.th), Math.cos(me.th)];
             R.light([...lamps, ...more], me.x + n[0] * 16, me.z + n[1] * 16);

@@ -716,7 +716,10 @@ function model(R, M, o) {
       v = x * sr + y * cr;
     return { x: (o.x || 0) + (u * c + z * n) * s, y: (o.y || 0) + v * s, z: (o.z || 0) + (-u * n + z * c) * s };
   };
-  // the body leans and dives on its springs, the wheels stay on the road
+  // the body leans and dives on its springs, and is squashed and stretched as in a cartoon (squash: 0 = as it is, −0.2 = flat, 0.2 = tall); the wheels stay on the road
+  const flat = o.squash || 0;
+  const [tall, wide] = [1 + flat, 1 - flat * 0.55];
+  const on = flat ? (x, y, z) => at(x * wide, y * tall, z * wide) : at;
   const base = {
       x: o.x || 0,
       y: o.y || 0,
@@ -726,6 +729,7 @@ function model(R, M, o) {
       pitch: tilt + (o.dive || 0),
       s,
       ref,
+      ...(flat ? { sx: s * wide, sy: s * tall, sz: s * wide } : {}),
     },
     look = wearing(R, M, o.mods, o.color),
     { tint, tex, finish, pane } = look;
@@ -754,7 +758,7 @@ function model(R, M, o) {
       [x, y, z] = D.at,
       l = {
         ...base,
-        ...at(x, y + up * 0.075, z - go * D.slide),
+        ...on(x, y + up * 0.075, z - go * D.slide),
         pitch: tilt + (D.kind === "boot" ? ease(q) * 1.3 : up * 0.02 + go * 0.035),
       };
     R.draw(D.body, { ...base, ...shell });
@@ -767,7 +771,8 @@ function model(R, M, o) {
     both(o.far ? M.far : M.body, { ...base, ...shell });
     if (near) panes.push([M.glass, base]);
   }
-  R.draw(M.under, { ...base, gloss: 0 });
+  const speck = o.far && o.dist > 75; // nobody sees its mirrors, its plates and what is under it
+  if (!speck) R.draw(M.under, { ...base, gloss: 0 });
   if (near) R.draw(M.cabin, { ...base, gloss: 0.15 });
   if (o.bay)
     for (const [n, m] of Object.entries(o.bay.groups))
@@ -782,29 +787,30 @@ function model(R, M, o) {
   else if (dmg?.open) R.draw(M.bones, { ...base, gloss: 0.3 });
   for (const p of look.parts) {
     const fit = o.fit?.k === p.k ? o.fit : null;
-    const where = fit ? { ...base, ...at(...fit.at), sx: s * (fit.wide || 1), sy: s, sz: s } : base;
+    const where = fit ? { ...base, ...on(...fit.at), sx: s * (fit.wide || 1), sy: s, sz: s } : base;
     const lacquer = coatAt({ b: 1.9, s: -1.9, r: -2.1 }[p.k] || 0);
     if (p.T) R.draw(p.T, { ...where, paint: bare(R), tint: lacquer.tint, gloss: { 1: 0.1, 5: 2 }[lacquer.finish] ?? 1, both: true }); // prettier-ignore
     if (p.D) R.draw(p.D, { ...where, paint: bare(R), gloss: 0.45, both: true });
     if (p.G) R.draw(p.G, { ...where, gloss: 0, both: true });
   }
-  M.mirrors.forEach((m, i) => {
-    const [x, y, z] = M.mirrorAt;
-    if (!dmg?.mirrors[i])
-      R.draw(m, {
-        ...base,
-        ...at((i ? -1 : 1) * (x - 0.1), y, z),
-        ...coat,
-        ...(coatAt(z) === look ? {} : old),
-        dmg: null,
-      });
-  });
+  if (!speck)
+    M.mirrors.forEach((m, i) => {
+      const [x, y, z] = M.mirrorAt;
+      if (!dmg?.mirrors[i])
+        R.draw(m, {
+          ...base,
+          ...on((i ? -1 : 1) * (x - 0.1), y, z),
+          ...coat,
+          ...(coatAt(z) === look ? {} : old),
+          dmg: null,
+        });
+    });
   // parts that hang on by one end
   for (const h of dmg?.hang || []) {
     const p = M.pieces[h.part];
     const turn = { yaw: yaw + (h.yaw || 0), pitch: base.pitch + (h.pitch || 0), roll: base.roll + (h.roll || 0) };
     const v = turned(p.hinge, turn);
-    const g = at(...p.hinge);
+    const g = on(...p.hinge);
     const place = { x: g.x - v[0] * s, y: g.y - v[1] * s, z: g.z - v[2] * s, ...turn, s, ref: ref || [g.x, g.z] };
     R.draw(p.mesh, { ...place, ...coat, only: p.id, both: true, pass: near ? 0 : 2 });
     if (near) panes.push([p.mesh, { ...place, only: p.id }]);
@@ -814,7 +820,7 @@ function model(R, M, o) {
   const stuck = !o.far && o.mods?.g?.length && M.back && !(dmg?.W[1] > 0.9) && M.back.texture(o.mods.g);
   if (stuck) {
     const open = door > 0 && M.door?.kind === "boot" && M.back.lid;
-    const place = open ? { ...base, ...at(...M.door.at), pitch: tilt + ease(door) * 1.3 } : base;
+    const place = open ? { ...base, ...on(...M.door.at), pitch: tilt + ease(door) * 1.3 } : base;
     R.draw(open || M.back.whole, { ...place, mat: MAT.built, tex: stuck, gloss: 0.2, tint: [0.74, 0.74, 0.74] });
   }
   const w = M.spec.wheel;
@@ -846,18 +852,18 @@ function model(R, M, o) {
       R.draw(near ? M.wheel : M.wheelFar, { ...l, s, ...(near ? { mat: MAT.car, tex: M.paint, skin: M.skin } : { paint: M.paint, gloss: 0.4 }) }); // prettier-ignore
     }
   });
-  for (const [y, z, turn] of o.plain ? [] : M.plates) {
+  for (const [y, z, turn] of o.plain || speck ? [] : M.plates) {
     const out = z > 0 ? PLATE.b[o.mods?.b] : PLATE.r[o.mods?.r];
     const [e, high] = z > 0 ? [1, M.bumperTop[0]] : [-1, M.bumperTop[1]];
     if (out === null || (dmg?.M[e > 0 ? 0 : 1] && y < high)) continue;
     if (z < 0 && door > 0 && M.door?.kind === "boot" && y > M.spec.door.low) continue;
-    const where = at(0, y, z + (y < high ? e * (out || 0) : 0));
+    const where = on(0, y, z + (y < high ? e * (out || 0) : 0));
     R.draw(M.plate, { ...where, s, ref, pitch: Math.cos(turn) * tilt, yaw: yaw + turn, paint: M.name, gloss: 0.2 }); // prettier-ignore
   }
   if (o.mods?.l && !o.far) underglow(R, M, o, at, yaw, s, ref);
   if (o.flag) {
     // on the left rear window, blown a little outwards so that it shows from behind
-    const p = at(...M.flagAt),
+    const p = on(...M.flagAt),
       f = { ...p, s: s * 1.45, roll: roll - 0.12, pitch: tilt, ref },
       c = { ...f, yaw: yaw - 0.75, gloss: 0, wave: [(o.t || 0) * (7 + 9 * (o.wind || 0)), 0.1] };
     R.draw(M.pole, { ...f, yaw });

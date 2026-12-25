@@ -325,6 +325,8 @@ export const sfx = {
     run([659, 880, 1175], 0.06, 0.3, 0.13);
   },
   box: () => play("wood", 0.7, 1.1),
+  /** A button of a menu. */
+  tap: () => play("plop", 0.3, 1.7),
   item: () => run([880, 1319], 0.08, 0.35, 0.17),
   use: () => {
     play("swish2", 0.6);
@@ -360,7 +362,10 @@ export const sfx = {
   /** Every pearl a step higher; then the string breaks, and they patter over the road. */
   pearl: (e) => run([[784, 880, 988, 1175, 1319, 1568, 1760, 1976][Math.min(7, (e?.n || 1) - 1)]], 0.05, 0.4, 0.2),
   necklace: () => run([1175, 1568, 1976, 2349], 0.06, 0.7, 0.2),
-  snap: (e) => Array.from({ length: Math.min(8, e?.n || 4) }, (_, i) => bell(1900 + ((i * 7) % 5) * 260, 0.09, 0.1, 0.05 + i * 0.07 + (i % 3) * 0.02)),
+  snap: (e) =>
+    Array.from({ length: Math.min(8, e?.n || 4) }, (_, i) =>
+      bell(1900 + ((i * 7) % 5) * 260, 0.09, 0.1, 0.05 + i * 0.07 + (i % 3) * 0.02),
+    ),
   rolled: () => Array.from({ length: 6 }, (_, i) => bell(1700 + ((i * 3) % 5) * 300, 0.08, 0.12, i * 0.06)),
   start: () => {
     rush(300, 2800, 0.8, 1);

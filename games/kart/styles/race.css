@@ -165,6 +165,19 @@
   text-shadow: var(--ring);
   pointer-events: none;
 }
+/* the lights at the start */
+#msg[data-t="3"] {
+  color: #ff7466;
+}
+#msg[data-t="2"] {
+  color: var(--sun2);
+}
+#msg[data-t="1"] {
+  color: var(--gold);
+}
+#msg[data-t="סעו!"] {
+  color: #8df08a;
+}
 #msg.small {
   font-size: 2.2rem;
 }
@@ -283,6 +296,7 @@
 }
 #place b {
   display: block;
+  transform-origin: 80% 40%;
 }
 #place small {
   font-size: 1.05rem;
@@ -513,6 +527,7 @@
   pointer-events: none;
   padding: 0.1rem 0.5rem;
   transform-origin: 50% 100%;
+  will-change: transform; /* painted once, then only moved */
 }
 #tags :is(.hurt, .mine) {
   z-index: 1;

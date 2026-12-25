@@ -599,6 +599,16 @@
 #talk .deal .go,
 #prize .go {
   flex: 1;
+  min-width: 0;
+  padding-inline: 0.8rem;
+  font-size: 1.5rem;
+}
+#prize .row {
+  gap: 0.4rem;
+}
+#prize .alt {
+  font-size: 1rem;
+  padding-inline: 0.65rem;
 }
 #prize.open {
   display: block;
@@ -663,9 +673,6 @@
   font-size: 0.95rem;
   font-weight: 500;
   color: var(--sunlip);
-}
-#prize .alt {
-  padding-inline: 0.7rem;
 }
 .tale #end {
   display: none !important;

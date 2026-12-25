@@ -199,18 +199,52 @@ const blob = (m, o) =>
     ...o,
   });
 const off = (o, k) => (o.err ? o.err[k] : 0); // a friend's car that was not quite where we thought moves there softly
-/** The body on its springs: it leans out of a bend, squats when it pulls away and dives when it brakes. */
+/** Something on a spring: v.x runs after goal, shoots over it and swings until it is still. */
+function swing(v, goal, dt, stiff, loss) {
+  v.v += ((goal - v.x) * stiff - v.v * loss) * dt;
+  v.x += v.v * dt;
+  return v.x;
+}
+/** The body on its springs: it leans out of a bend, squats when it pulls away and dives when it brakes; it is stretched when it leaps up and squashed when it lands. */
 function springs(vis, c, dt) {
   if (!dt) return;
+  const S = (vis.springs ||= {
+    lean: { x: 0, v: 0 },
+    dive: { x: 0, v: 0 },
+    flat: { x: 0, v: 0 },
+    up: 0,
+    boost: 0,
+    hit: 0,
+  });
+  dt = Math.min(dt, 1 / 30);
   const pull = clamp((c.v - (vis.v ?? c.v)) / dt / 60, -0.6, 0.6);
   vis.v = c.v;
-  const ease = (k, goal, stiff) => {
-    vis[k] = (vis[k] || 0) + (goal - (vis[k] || 0)) * Math.min(1, dt * stiff);
-  };
-  const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.02 : steps(c) * 0.09;
-  ease("lean", clamp((c.yr || 0) * c.v * -0.0016, -0.08, 0.08) + (Math.random() - 0.5) * rough, 7);
-  ease("slide", c.drift * 0.28, 9); // in a drift the nose points further in than the car goes
-  ease("dive", clamp(-pull * 0.11, -0.05, 0.06) + (Math.random() - 0.5) * rough, 6);
+  const rough = c.soft > 0.2 && c.v > 6 ? c.soft * 0.05 : steps(c) * 0.2;
+  const shake = () => (Math.random() - 0.5) * rough;
+  const up = highY(c, F);
+  if (up > 0.02 && S.up <= 0.02) S.flat.v += 3.4; // off it goes
+  if (up <= 0.02 && S.up > 0.02) {
+    S.flat.v -= clamp(2.6 + S.top * 1.5, 2.6, 7); // and lands: the higher it was, the flatter
+    S.dive.v += 0.7;
+  }
+  S.top = up > 0.02 ? Math.max(S.top || 0, up) : 0;
+  S.up = up;
+  if (c.boost > S.boost + 0.2) {
+    S.dive.v -= 1.5; // the nose goes up
+    S.flat.v -= 1.6;
+  }
+  S.boost = c.boost;
+  if (c.hit > 0 && S.hit <= 0) S.flat.v -= 4;
+  S.hit = c.hit;
+  // on the line, before the start: engines
+  if (G.count > 0) {
+    S.flat.v += (Math.random() - 0.5) * 1.1;
+    S.dive.v += (Math.random() - 0.5) * 0.22;
+  }
+  vis.lean = clamp(swing(S.lean, clamp((c.yr || 0) * c.v * -0.0026, -0.13, 0.13) + c.drift * 0.05 + shake(), dt, 150, 11), -0.24, 0.24); // prettier-ignore
+  vis.dive = clamp(swing(S.dive, clamp(-pull * 0.16, -0.07, 0.09) + shake(), dt, 170, 11), -0.2, 0.18);
+  vis.squash = clamp(swing(S.flat, 0, dt, 420, 13), -0.24, 0.2);
+  vis.slide = (vis.slide || 0) + (c.drift * 0.32 - (vis.slide || 0)) * Math.min(1, dt * 9); // in a drift the nose points further in than the car goes
 }
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
 function pose(c, i, dt) {
@@ -256,6 +290,7 @@ function pose(c, i, dt) {
       roll: c.toss > 0 ? Math.sin(c.toss * 9) * 0.5 : 0,
       lean: vis.lean,
       dive: vis.dive,
+      squash: vis.squash,
       s,
       color: spec.color,
       mods: c.mods,
@@ -541,6 +576,15 @@ const DAYLIGHT = { fog: rgb(0xbcd9ee), fogSun: rgb(0xffdca4) }; // the yard, als
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
+  if (SHOW.last !== G.car) {
+    if (SHOW.last !== undefined) SHOW.hop = 1;
+    SHOW.last = G.car;
+  }
+  const flown = SHOW.hop;
+  SHOW.hop = Math.max(0, (SHOW.hop || 0) - dt * 2.1);
+  SHOW.flat ||= { x: 0, v: 0 };
+  if (flown > 0 && !SHOW.hop) SHOW.flat.v -= 5.5;
+  swing(SHOW.flat, 0, Math.min(dt, 1 / 30), 300, 9);
   const front = G.at === "home" && !G.tv;
   SHOW.side += ((front ? 1 : 0) - SHOW.side) * (1 - Math.exp(-5 * dt));
   const cars = [];
@@ -555,7 +599,8 @@ function drawPicker(dt) {
     cars.push({
       m: models[spec.id],
       x: -off * 5,
-      y: 0.21 * clamp(near * 2, 0, 1),
+      y: 0.21 * clamp(near * 2, 0, 1) + (on ? Math.sin(SHOW.hop * Math.PI) * 0.75 : 0),
+      squash: on ? SHOW.flat.x + Math.sin(SHOW.hop * Math.PI) * 0.1 : 0,
       z: -1.6 * (1 - near),
       yaw: SHOW.yaw[i],
       s: SIZE,
@@ -575,7 +620,7 @@ function drawPicker(dt) {
     R.mirror(false);
   }
   world.drawYard(SHOW.yaw[G.car]);
-  for (const c of cars) blob(c.m, { x: c.x, y: c.y + 0.02, z: c.z, yaw: c.yaw, alpha: 0.7 });
+  for (const c of cars) blob(c.m, { x: c.x, y: Math.min(c.y, 0.21) + 0.02, z: c.z, yaw: c.yaw, alpha: 0.7 });
   R.shadows(true);
   for (const c of cars) R.draw(c.m.far, { ...c, mat: MAT.cast, ground: c.y, alpha: 0.6, both: true });
   R.shadows(false);
