@@ -912,7 +912,7 @@ street (an alley); the net of roads better; enough glass on the tower of the pro
   its gallery, wing on Balfour); the tower of the prophets in steps of mirror glass (`dirt: -1` in the paint shader = a wall of mirrors); St. Elijah, St. John, St. Louis, St. Luke; Beit Salim Bey; Beit Magdalani's turret; palms on
   the squares; a mural, a mosaic wall, washing, pots and stalls in Khoury; old quarters (`old`) with arched windows and shutters; the Shrine of the Bab and the Panorama towers on a Carmel of its true height.
 - **Road 6:** the wall (`acoustic`), a bridge with a real roadway, ramps that run along and merge. The bridge to Harish was called מחלף עירון; that name now stands at the real one. By OpenStreetMap there are still no ramps at Harish.
-- **Loading** (`boot.js`, `sw.js`, `tools/files.mjs`): the page fetches every file once (5 MB) with a bar over `img/splash.webp`, keeps them by the hash of their content and starts from the phone after that, also offline; a new
+- **Loading** (`boot.js`, `sw.js`, `tools/files.mjs`): the page fetches every file once (5 MB) with a bar over a picture by chance from `img/splash/` (never the same twice in a row; a file put there takes part by itself), keeps them by the hash of their content and starts from the phone after that, also offline; a new
   version fetches only what changed and is used only when complete. The same picture stands while a road is being built. Over plain http (home network) and on old TVs nothing is kept. `splash.webp` is a stand-in out of the game: the owner makes the real one (1600 × 900 or larger, same name).
 - **Cost:** small things (`fine`) are only drawn close by: 560k triangles on average in Hadar, as before.
 

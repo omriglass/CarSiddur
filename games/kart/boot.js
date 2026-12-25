@@ -9,18 +9,25 @@
     bar.style.transform = `scaleX(${part.toFixed(3)})`;
     if (t !== undefined) text.textContent = t;
   };
+  /** Out of sight; the picture for the next time is fetched already. */
+  const hide = () => {
+    if (!splash.classList.contains("gone")) return;
+    splash.style.display = "none";
+    window.splashPicture?.();
+  };
   const film = q.has("tv") && (q.has("film") || !document.createElement("canvas").getContext("webgl2")); // a TV without modern graphics only plays video (net/screen.js)
   const go = () => {
     show(1, "");
     const done = () => {
       splash.classList.add("gone");
-      setTimeout(() => (splash.style.display = "none"), 500);
+      setTimeout(hide, 500);
     };
     import(film ? "./net/screen.js" : "./main.js").then(done, done);
   };
-  /** The same picture while a road is being built: that takes a few seconds on a phone. */
+  /** Another picture while a road is being built: that takes a few seconds on a phone. */
   window.splash = {
     on(name) {
+      window.splashPicture?.seen();
       splash.style.display = "";
       splash.classList.add("quick"); // there at once, not faded in: the page stands still in a moment
       splash.classList.remove("gone", "slow");
@@ -34,7 +41,7 @@
       splash.classList.remove("quick", "slow");
       show(1);
       splash.classList.add("gone");
-      setTimeout(() => splash.classList.contains("gone") && (splash.style.display = "none"), 500);
+      setTimeout(hide, 500);
     },
   };
   if (film || !("serviceWorker" in navigator) || !("caches" in window)) return go();
@@ -51,6 +58,8 @@
       clearTimeout(late);
       if (!r.ok) throw 0;
       list = await r.json();
+      const pictures = list.map((f) => f[0].match(/^img\/splash\/(.+)$/)?.[1]).filter(Boolean);
+      if (pictures.length) localStorage.setItem("kart.pictures", pictures.join(","));
     } catch {
       return void (old || 0);
     }

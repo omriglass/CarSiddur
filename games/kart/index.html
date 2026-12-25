@@ -140,7 +140,39 @@
   </head>
   <body>
     <div id="splash">
-      <img src="./img/splash.webp" alt="" onerror="this.remove()" />
+      <img alt="" onerror="this.style.visibility = 'hidden'" />
+      <script>
+        // A picture by chance, never the same twice in a row. Every file in img/splash/ takes part: boot.js reads their names from the list of files and keeps them for the next visit.
+        (function () {
+          var img = document.querySelector("#splash img");
+          var get = function (k) {
+            try {
+              return localStorage.getItem(k);
+            } catch (e) {
+              return null;
+            }
+          };
+          var now = "";
+          /** Another one, still out of sight; seen() = now it is looked at, so the next one is different. */
+          window.splashPicture = function () {
+            var all = (get("kart.pictures") || "haifa.webp,valley.webp").split(",");
+            var last = get("kart.picture");
+            var other = all.filter(function (f) {
+              return f !== last;
+            });
+            now = (other.length ? other : all)[Math.floor(Math.random() * (other.length || all.length))];
+            img.style.visibility = "";
+            img.src = "./img/splash/" + now;
+          };
+          window.splashPicture.seen = function () {
+            try {
+              localStorage.setItem("kart.picture", now);
+            } catch (e) {}
+          };
+          window.splashPicture();
+          window.splashPicture.seen();
+        })();
+      </script>
       <h1>המרוץ להגשמה</h1>
       <div class="bar"><i></i></div>
       <p></p>
