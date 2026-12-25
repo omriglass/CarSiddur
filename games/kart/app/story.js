@@ -392,7 +392,7 @@ export function drawStory(dt) {
   cam.pos[2] += shift * Math.sin(a);
   R.begin(cam, { ...env, ...SHOP.air });
   const o = { x: 0, y: 0.15, z: 0, yaw: V.a, color: CARS.find((c) => c.id === id).color, t: V.t, wind: 0.15, mods };
-  SHOP.draw(V.a, (mirrored) => drawCarModel(R, M, { ...o, flag: mirrored ? null : flag }), glow || [1, 0.68, 0.17]);
+  SHOP.draw(V.a, (mirrored) => drawCarModel(R, M, { ...o, flag: mirrored ? null : flag }), glow || undefined);
   R.end();
   R.day = [1, 1, 1];
   R.lampCount = 0;

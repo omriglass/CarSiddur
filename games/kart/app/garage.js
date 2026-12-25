@@ -341,7 +341,7 @@ export function drawGarage(dt) {
         wheelsOut: work?.wheelsOut,
         spin: work?.spin,
       }),
-    glow || [1, 0.68, 0.17],
+    glow || undefined,
   );
   // light on what is chosen, sparks when it is put on, and the flame to try
   const spr = (p, size, c, al) => R.sprite(p[0], p[1] + 0.15, p[2], size, size, 0, c, al, true);
@@ -377,4 +377,4 @@ const glowFlame = (id) => {
   const h = LOOKS.x.list.find((o) => o.id === (id || "")).hex;
   return [(h >> 16) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 };
-Object.assign(ui, { openGarage, drawGarage });
+Object.assign(ui, { openGarage, drawGarage, SHOP });

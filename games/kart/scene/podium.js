@@ -6,12 +6,8 @@ const STEPS = [
   [-3.75, 1.05, 1.0],
   [3.75, 0.7, 0.35],
 ]; // by place: across, height, when the car lands
-const PAINT = [
-    [1.0, 0.6, 0.1],
-    [0.3, 0.68, 1.05],
-    [0.98, 0.42, 0.58],
-  ], // the steps, by place
-  PAPER = [0xffc233, 0xe2361f, 0x2f86d6, 0x3fae5a, 0xf06a9a, 0xf4f3ee];
+const METAL = ["#ffc52e", "#dbe4f2", "#f09a5e"], // the edge of the steps and the figure on them, by place
+  PAPER = [0xffc52e, 0xff6410, 0xffffff, 0xff9130, 0xdbe4f2, 0xffc52e];
 const rnd = (i) => {
     const s = Math.sin(i * 127.1) * 43758.5453;
     return s - Math.floor(s);
@@ -19,22 +15,19 @@ const rnd = (i) => {
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function makePodium({ R, M, G, models, world, glow, size, env, land, stands }) {
   const plate = R.quadMesh(0.78, 0.46),
-    nums = PAINT.map((_, n) => {
+    nums = METAL.map((metal, n) => {
       const c = document.createElement("canvas");
       c.width = 256;
       c.height = 128;
       const g = c.getContext("2d");
-      g.font = "700 132px Fredoka,Arial,sans-serif";
+      g.font = "italic 900 140px Race,Arial,sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.lineJoin = "round";
-      g.lineWidth = 24;
-      g.strokeStyle = "#20275c";
-      g.strokeText(n + 1, 128, 70);
-      g.fillStyle = "#fff";
-      g.fillText(n + 1, 128, 68);
+      g.fillStyle = metal;
+      g.fillText(n + 1, 122, 70);
       return R.texture(c, true);
-    });
+    }),
+    edge = METAL.map((metal) => rgb(parseInt(metal.slice(1), 16)).map((v) => v * 1.5));
   const S = { t: 0, list: [], landed: 0, pos: [] };
   // the camera round the podium: where it stands (radians), how far a finger has raised it, how fast it still turns, how long nobody has touched it
   const eye = { a: 0, up: 0, spin: 0, rest: 99, held: false, good: 0, far: 17 };
@@ -152,7 +145,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
         R.mirror(false);
       }
       if (scene) scene.draw();
-      else world.drawYard(0, false);
+      else world.drawYard();
       STEPS.forEach(([x, h], n) => {
         put(M.shadow, {
           x: x - 0.6,
@@ -169,19 +162,19 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
           x,
           y: 0,
           z: 0,
-          sy: h - 0.12,
+          sy: h,
           mat: MAT.built,
           tex: world.tex.surf,
-          tint: PAINT[n],
+          tint: [0.17, 0.18, 0.21],
           gloss: 0.4,
         });
         put(M.trim, {
           x,
-          y: h - 0.13,
+          y: h - 0.08,
           z: 0,
           mat: MAT.built,
           tex: world.tex.surf,
-          tint: [1.5, 1.45, 1.35],
+          tint: edge[n],
           gloss: 1,
         });
         for (const e of w?.round ? [1, -1] : [1])

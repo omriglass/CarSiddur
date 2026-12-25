@@ -1,38 +1,30 @@
-/* The look: a sunny animated film. Cream cards with a thick white edge, buttons like toys that go down when they are pressed, dark blue for everything one reads, big round letters.
+/* The look: racing at dusk. Dark glass over the picture, white letters that lean forward, plates cut at an angle, and one hot orange for what matters most.
    Every size is in rem: app/game.js (layout) makes the root as large as the screen allows, so a phone and a wide screen show the same picture. */
 :root {
-  --ink: #20275c;
-  --soft: #5a6298;
-  --cream: #fff8e8;
-  --sand: #f1e2bd;
-  --line: #e6d3a6;
-  --night: #20275ce0;
-  --sun: #ff8f1c;
-  --sun2: #ffb84a;
-  --sunlip: #c45606;
-  --sky: #2aa3ef;
-  --sky2: #6accff;
-  --skylip: #126cb3;
-  --leaf: #37b64d;
-  --leaf2: #79dd7b;
-  --leaflip: #1b7d33;
-  --rose: #f0508a;
-  --rose2: #ff8fb6;
-  --roselip: #ab2a5f;
-  --gold: #ffcf3a;
-  /* letters that stand on a picture: a dark edge all round, thicker below */
-  --ring:
-    -0.05em -0.05em 0 var(--ink), 0.05em -0.05em 0 var(--ink), -0.05em 0.05em 0 var(--ink), 0.05em 0.05em 0 var(--ink),
-    0 -0.07em 0 var(--ink), -0.07em 0 0 var(--ink), 0.07em 0 0 var(--ink), 0 0.09em 0 var(--ink),
-    0.05em 0.12em 0 var(--ink), -0.05em 0.12em 0 var(--ink);
-  --under: 0 0.3rem 0 var(--lip), 0 0.6rem 1.1rem #20275c4d;
-  --spring: cubic-bezier(0.25, 1.5, 0.45, 1);
+  --ink: #0a0e1a;
+  --glass: #0c1120d9;
+  --panel: linear-gradient(165deg, #1c2439fa, #0c1120fa 70%);
+  --plate: #ffffff12;
+  --plate2: #ffffff22;
+  --edge: #ffffff26;
+  --soft: #a9b3cb;
+  --hot: #ff6410;
+  --hot2: #ff9130;
+  --ice: #45c8ff;
+  --lime: #74e052;
+  --bad: #ff3d4d;
+  --gold: #ffc52e;
+  /* everything leans by the same angle as the letters */
+  --lean: -12deg;
+  /* letters that stand on a picture */
+  --shade: 0 0.05em 0.1em #000000b3, 0 0 0.45em #0a0e1ab3;
+  --quick: cubic-bezier(0.16, 0.9, 0.25, 1);
 }
 html,
 body {
   margin: 0;
   height: 100%;
-  background: #15181b;
+  background: #0a0e1a;
   overflow: hidden;
   overscroll-behavior: none;
   position: fixed;
@@ -47,6 +39,7 @@ body {
 }
 button {
   font: inherit;
+  font-stretch: inherit;
   color: inherit;
 }
 /* the stage is always wider than tall; on an upright phone it lies on its side */
@@ -59,10 +52,11 @@ button {
   touch-action: none;
   color: #fff;
   font:
-    600 1.1rem/1.25 Fredoka,
+    600 1.1rem/1.25 Race,
     "Arial Hebrew",
     system-ui,
     sans-serif;
+  font-stretch: 82%;
   container-type: size;
 }
 canvas#gl {
@@ -73,123 +67,142 @@ canvas#gl {
   display: block;
 }
 svg.i {
-  width: 1.35em;
-  height: 1.35em;
+  width: 1.3em;
+  height: 1.3em;
   flex: none;
   display: block;
   fill: currentColor;
 }
+h1,
+h2,
+h3 {
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 68%;
+}
 
-/* ---- buttons ---- */
+/* ---- buttons: the plate behind the words leans, the words lean by themselves ---- */
+.go,
+.alt,
+.metal,
+.money,
+.tag {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 72%;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.go::before,
+.alt::before,
+.metal::before,
+.money::before,
+.tag::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 0.26rem;
+  transform: skewX(var(--lean));
+  background: var(--b, var(--glass));
+  box-shadow: inset 0 0 0 0.07rem var(--e, var(--edge));
+  transition: background 0.12s;
+}
 .go,
 .alt,
 .metal {
-  --c1: #fff3d6;
-  --c2: #fffdf6;
-  --lip: #cfb67c;
-  position: relative;
-  border: 0.17rem solid #fff;
-  border-radius: 1rem;
-  background: linear-gradient(var(--c2), var(--c1) 62%);
-  box-shadow: var(--under);
-  color: var(--ink);
-  font-size: 1.05rem;
-  font-weight: 600;
-  line-height: 1.15;
-  padding: 0.52rem 0.95rem;
-  white-space: nowrap;
   cursor: pointer;
-  transition:
-    transform 0.09s,
-    box-shadow 0.09s,
-    filter 0.15s;
+  font-size: 1.12rem;
+  padding: 0.56rem 1.15rem;
+  transition: transform 0.1s;
 }
 .go {
-  --c1: var(--sun);
-  --c2: var(--sun2);
-  --lip: var(--sunlip);
-  color: #fff;
-  font-size: 1.6rem;
-  font-weight: 700;
-  padding: 0.55rem 2rem;
-  border-radius: 1.25rem;
-  text-shadow: var(--ring);
+  --b: linear-gradient(100deg, var(--hot), var(--hot2));
+  --e: #ffffff40;
+  font-size: 1.75rem;
+  font-weight: 900;
+  padding: 0.5rem 2.2rem 0.55rem;
 }
-/* the light on top of it */
-.go::after,
-#front button::after {
+/* three cuts at its far end */
+.go::after {
   content: "";
   position: absolute;
-  inset: 0.16rem 0.7rem auto;
-  height: 32%;
-  border-radius: 1rem;
-  background: linear-gradient(#ffffff9e, #ffffff14);
-  pointer-events: none;
+  z-index: -1;
+  inset: 0 auto 0 0.5rem;
+  width: 1.05rem;
+  transform: skewX(var(--lean));
+  background: repeating-linear-gradient(90deg, #0a0e1a3d 0 0.17rem, #0000 0.17rem 0.44rem);
 }
 .metal {
-  font-size: 0.95rem;
-  padding: 0.35rem 0.8rem;
+  font-size: 1rem;
+  padding: 0.38rem 0.95rem;
+}
+:is(.sheet, .card, #help, #end, #prize, .deal, .theEnd, .labCard) .alt,
+.card .metal {
+  --b: var(--plate2);
 }
 .go:active,
 .alt:active,
 .metal:active,
 #front button:active {
-  transform: translateY(0.24rem);
-  box-shadow:
-    0 0.06rem 0 var(--lip),
-    0 0.2rem 0.4rem #20275c40;
+  transform: scale(0.96);
+}
+.alt:active,
+.metal:active {
+  --b: #fff !important;
+  color: var(--ink);
 }
 @media (hover: hover) {
-  .go:hover,
   .alt:hover,
-  .metal:hover,
-  #front button:hover {
-    filter: brightness(1.06) saturate(1.06);
+  .metal:hover {
+    --b: #fff !important;
+    color: var(--ink);
+  }
+  .go:hover {
+    --e: #fff;
   }
 }
-button:disabled,
-.go:disabled {
-  --c1: #c9cbd6;
-  --c2: #dfe1e8;
-  --lip: #9a9db0;
-  opacity: 1;
-  filter: none;
-  color: #fff;
+button:disabled {
+  --b: #ffffff1c !important;
+  --e: #0000;
+  color: #ffffff70 !important;
   cursor: default;
+}
+.go:disabled {
+  --b: #3a4258f2 !important;
+}
+.go:disabled::after {
+  display: none;
 }
 .alt.on,
 .alt.lit {
-  --c1: var(--sky);
-  --c2: var(--sky2);
-  --lip: var(--skylip);
-  color: #fff;
+  --b: #fff !important;
+  color: var(--ink);
 }
 .withi {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
 }
 /* back, and close: a picture says it */
 .back,
 .x {
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 3rem;
+  height: 2.5rem;
   padding: 0;
-  border-radius: 50%;
   flex: none;
-}
-.x {
-  --c1: var(--rose);
-  --c2: var(--rose2);
-  --lip: var(--roselip);
-  color: #fff;
 }
 .back svg,
 .x svg {
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.35rem;
+  height: 1.35rem;
 }
 .row {
   display: flex;
@@ -203,63 +216,67 @@ button:disabled,
 /* one of several */
 #levels,
 .seg {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  padding: 0.24rem;
-  border-radius: 1rem;
-  background: var(--sand);
-  box-shadow: inset 0 0.14rem 0.3rem #20275c2e;
-  color: var(--ink);
+  padding: 0.2rem 0.35rem;
+}
+#levels::before,
+.seg::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 0.3rem;
+  transform: skewX(var(--lean));
+  background: var(--plate);
+  box-shadow: inset 0 0 0 0.07rem var(--edge);
 }
 #levels button,
 .seg button {
+  position: relative;
+  isolation: isolate;
   border: 0;
-  border-radius: 0.8rem;
   background: none;
-  padding: 0.4rem 0.85rem;
-  font-size: 1rem;
+  padding: 0.4rem 0.95rem;
+  font-size: 1.05rem;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 72%;
   white-space: nowrap;
   cursor: pointer;
 }
 #levels .sel,
 .seg .sel {
-  background: linear-gradient(var(--sky2), var(--sky) 60%);
-  box-shadow: 0 0.16rem 0 var(--skylip);
-  color: #fff;
+  color: var(--ink);
+}
+#levels .sel::before,
+.seg .sel::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 0.2rem;
+  transform: skewX(var(--lean));
+  background: #fff;
 }
 .money {
   display: inline-flex;
-  gap: 0.4rem;
-  align-items: center;
+  gap: 0.3rem;
+  align-items: baseline;
   direction: ltr;
-  border: 0.14rem solid #fff;
-  border-radius: 99rem;
-  background: var(--night);
-  color: #fff;
-  padding: 0.2rem 0.85rem 0.2rem 0.25rem;
-  font-size: 1.2rem;
+  padding: 0.28rem 0.9rem 0.32rem;
+  font-size: 1.3rem;
 }
 .money b {
   display: inline-block;
-  font-weight: 600;
+  font-weight: 800;
 }
-.money i,
-.coin {
-  font-style: normal;
-  font-weight: 700;
-  color: #8a4a00;
-  background: radial-gradient(circle at 38% 30%, #fff3b8, var(--gold) 45%, #f0a51c);
-  box-shadow:
-    inset 0 0 0 0.12rem #d98a10,
-    0 0.1rem 0 #b86f06;
-  border-radius: 50%;
-  width: 1.6rem;
-  height: 1.6rem;
-  display: grid;
-  place-items: center;
-  font-size: 1rem;
-  line-height: 1;
+.money i {
+  color: var(--gold);
+  font-size: 0.85em;
 }
 
 /* ---- cards that open over everything ---- */
@@ -268,7 +285,7 @@ button:disabled,
   inset: 0;
   display: none;
   place-items: center;
-  background: radial-gradient(#20275c80, #141a45d6);
+  background: #05070fb8;
   z-index: 5;
 }
 .sheet.open {
@@ -276,28 +293,26 @@ button:disabled,
 }
 .sheet > div,
 .card {
-  background: var(--cream);
-  color: var(--ink);
-  border: 0.24rem solid #fff;
-  border-radius: 1.6rem;
+  background: var(--panel);
+  border-radius: 0.5rem;
   box-shadow:
-    0 0.4rem 0 var(--line),
-    0 1.2rem 2.4rem #0d123680;
+    inset 0 0 0 0.07rem var(--edge),
+    0 1.2rem 3rem #000000b3;
 }
 .sheet > div {
   width: min(35rem, 88cqw);
   max-height: 95cqh;
-  padding: 0.9rem 1.25rem 1.05rem;
+  padding: 0.95rem 1.35rem 1.15rem;
   display: grid;
-  gap: 0.6rem;
+  gap: 0.65rem;
   font-size: 1.05rem;
 }
 .sheet.open > div {
-  animation: up 0.32s var(--spring);
+  animation: up 0.22s var(--quick);
 }
 @keyframes up {
   from {
-    transform: translateY(2.4rem) scale(0.93);
+    transform: translateX(3rem);
     opacity: 0;
   }
 }
@@ -315,57 +330,76 @@ button:disabled,
 }
 @keyframes grow {
   from {
-    transform: scale(0.5);
+    transform: translateX(-2rem);
     opacity: 0;
   }
 }
-.sheet h2 {
+.sheet h2,
+#help h2 {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+/* the hot stroke before a title */
+.sheet h2::before,
+#help h2::before,
+.gTop h2::before,
+#lobbyTitle::before {
+  content: "";
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.8em;
+  margin-inline-end: 0.6rem;
+  vertical-align: -0.06em;
+  border-radius: 0.08rem;
+  transform: skewX(var(--lean));
+  background: var(--hot);
 }
 .sheet p {
   margin: 0;
   font-weight: 500;
+  color: #dfe5f3;
 }
 .sheet bdi {
-  color: var(--skylip);
+  color: var(--hot2);
   font-weight: 700;
 }
 .state {
   min-height: 1.3em;
-  color: var(--sunlip);
+  color: var(--hot2) !important;
 }
 .nick,
 .code {
-  color: var(--ink);
-  background: #fff;
-  border: 0.16rem solid var(--line);
-  border-radius: 0.85rem;
+  color: #fff;
+  background: #05070f8c;
+  border: 0;
+  border-bottom: 0.14rem solid #ffffff59;
+  border-radius: 0.25rem 0.25rem 0 0;
   user-select: text;
   -webkit-user-select: text;
   outline: none;
 }
 .nick:focus,
 .code:focus {
-  border-color: var(--sky);
+  border-color: var(--hot);
 }
 .nick {
   flex: 1;
   min-width: 0;
   font-family: inherit;
+  font-stretch: inherit;
   font-size: 1.2rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
   padding: 0.4rem 0.8rem;
 }
 .nick::placeholder {
-  color: #20275c55;
+  color: #ffffff59;
 }
 .code {
   width: 9.5rem;
   font:
-    700 1.9rem/1 Fredoka,
+    italic 900 2rem/1 Race,
     monospace;
   letter-spacing: 0.4rem;
   text-align: center;
@@ -374,8 +408,8 @@ button:disabled,
 }
 /* where one stands in a menu with a controller */
 .onpad {
-  outline: 0.28rem solid var(--gold) !important;
-  outline-offset: 0.18rem;
+  outline: 0.2rem solid var(--gold) !important;
+  outline-offset: 0.16rem;
 }
 @media (prefers-reduced-motion: reduce) {
   #stage *,
@@ -384,7 +418,7 @@ button:disabled,
   }
 }
 
-/* the sweep from one place to another */
+/* the cut from one place to another */
 #sweep {
   position: absolute;
   inset: 0;
@@ -396,11 +430,11 @@ button:disabled,
 #sweep i {
   position: absolute;
   inset: -1% -25%;
-  background: var(--sky);
+  background: var(--ink);
 }
 #sweep i:nth-child(2) {
-  background: #fff;
+  background: var(--hot);
 }
 #sweep i:nth-child(3) {
-  background: var(--sun);
+  background: #fff;
 }

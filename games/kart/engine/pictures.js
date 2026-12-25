@@ -173,29 +173,49 @@ export function surfaceSheet(photos) {
     g.fillStyle = "rgba(0,0,0,.12)";
     for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 2);
   });
+  // two boards across, a frame, and nails: the brace of a crate
+  const brace = (w, h, col, edge, nail) => {
+    const plank = (a, b, c, d, wide) => {
+      for (const [q, k] of [
+        [edge, wide + 5],
+        [col, wide],
+      ]) {
+        g.strokeStyle = q;
+        g.lineWidth = k;
+        g.beginPath();
+        g.moveTo(a, b);
+        g.lineTo(c, d);
+        g.stroke();
+      }
+    };
+    plank(20, 20, w - 20, h - 20, 26);
+    plank(w - 20, 20, 20, h - 20, 26);
+    for (const [q, k] of [
+      [edge, 39],
+      [col, 34],
+    ]) {
+      g.strokeStyle = q;
+      g.lineWidth = k;
+      g.strokeRect(15, 15, w - 30, h - 30);
+    }
+    g.fillStyle = nail;
+    for (const x of [16, w / 2, w - 16])
+      for (const y of [16, h / 2, h - 16]) {
+        g.beginPath();
+        g.arc(x, y, 4.5, 0, 7);
+        g.fill();
+      }
+  };
   on("crate", (w, h) => {
     for (let i = 0; i < 5; i++) {
-      g.fillStyle = `hsl(33,${38 + r() * 8}%,${47 + r() * 8}%)`;
+      g.fillStyle = `hsl(27,${42 + r() * 8}%,${27 + r() * 6}%)`;
       g.fillRect(0, (i * h) / 5, w, h / 5 - 3);
       for (let k = 0; k < 26; k++) {
-        g.fillStyle = `rgba(70,40,15,${r() * 0.18})`;
+        g.fillStyle = `rgba(30,14,4,${r() * 0.3})`;
         g.fillRect(r() * w, (i * h) / 5 + (r() * h) / 5, 30 + r() * 100, 1.4);
       }
     }
-    g.strokeStyle = "#8a6238";
-    g.lineWidth = 30;
-    g.strokeRect(15, 15, w - 30, h - 30);
-    g.strokeStyle = "rgba(50,28,8,.5)";
-    g.lineWidth = 2.5;
-    g.strokeRect(30, 30, w - 60, h - 60);
-    g.font = `900 170px ${FONT}`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = "rgba(255,246,220,.95)";
-    g.strokeStyle = "#3a230d";
-    g.lineWidth = 12;
-    g.strokeText("?", w / 2, h / 2 + 10);
-    g.fillText("?", w / 2, h / 2 + 10);
+    brace(w, h, "#8a5a33", "#2b170a", "#23160c");
   });
   on("straw", (w, h) => {
     g.fillStyle = "#a9853f";
@@ -219,7 +239,7 @@ export function surfaceSheet(photos) {
     g.fillRect(0, h - 16, w, 16);
   });
   on("banner", (w, h) => {
-    g.fillStyle = "#17324f";
+    g.fillStyle = "#0c1120";
     g.fillRect(0, 0, w, h);
     for (let x = 0; x < 160; x += 32)
       for (let y = 0; y < 128; y += 32) {
@@ -228,7 +248,7 @@ export function surfaceSheet(photos) {
         g.fillRect(w - 32 - x, y, 32, 32);
       }
     g.fillStyle = "#f6f2e6";
-    g.font = `800 88px ${FONT}`;
+    g.font = `italic 900 92px ${FONT}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.direction = "rtl";
@@ -251,10 +271,10 @@ export function surfaceSheet(photos) {
       }
     };
   on("petrol", (w, h) => {
-    base("#15903d", w, h, 300, 0.1);
+    base("#bd1f18", w, h, 300, 0.1);
     for (const [o, col] of [
       [3, "rgba(0,0,0,.45)"],
-      [0, "rgba(150,255,170,.5)"],
+      [0, "rgba(255,170,150,.5)"],
     ]) {
       g.strokeStyle = col;
       g.lineWidth = 9;
@@ -267,7 +287,7 @@ export function surfaceSheet(photos) {
       g.strokeRect(17, 17 + o, w - 34, h - 34);
     }
     wear(w, h, 60);
-    label(w, 92, 72, "#f4eee0", "#0d6b2c", "בנזין", 60);
+    label(w, 92, 72, "#f4eee0", "#a81a14", "בנזין", 60);
   });
   on("diesel", (w, h) => {
     base("#1d2124", w, h, 300, 0.12);
@@ -299,21 +319,7 @@ export function surfaceSheet(photos) {
     ].forEach(([a, k]) => q.addColorStop(a, k));
     g.fillStyle = q;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#5c390a";
-    g.lineWidth = 3;
-    g.strokeRect(12, 12, w - 24, h - 24);
-    g.fillStyle = "#fffbe6";
-    g.strokeStyle = "#5c390a";
-    g.lineWidth = 5;
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * 6.283 - 1.571,
-        l = i % 2 ? 18 : 42;
-      g.lineTo(w / 2 + Math.cos(a) * l, h / 2 + 3 + Math.sin(a) * l);
-    }
-    g.closePath();
-    g.stroke();
-    g.fill();
+    brace(w, h, "#f0b32a", "#7a4c08", "#fff3c0");
   });
   on("rust", (w, h) => {
     base("#8d8f8c", w, h, 400, 0.12);

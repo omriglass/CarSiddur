@@ -1,5 +1,5 @@
 // The filling stations one can drive through (race/pumps.js has the lanes and islands): a green strip with a hedge, a canopy with lights over both lanes, pumps between them, the shop behind,
-// and the words on the asphalt in the colours of the cans: green = petrol, yellow = diesel.
+// and the words on the asphalt in the colours of the cans: red = petrol, yellow = diesel.
 import { block, face, level } from "./land.js";
 import { BAY, island, ISLANDS, LANE, spot, WIDE } from "../race/pumps.js";
 const UP = [0, 1, 0];
@@ -7,7 +7,7 @@ const WHITE = [1, 1, 0.98];
 const DARK = [0.13, 0.15, 0.17];
 const STEEL = [0.66, 0.69, 0.71];
 const KERB = [0.86, 0.85, 0.8];
-const PETROL = { bg: "#12913f", fg: "#fff", weight: 900 };
+const PETROL = { bg: "#c4231b", fg: "#fff", weight: 900 };
 const DIESEL = { bg: "#f0a91c", fg: "#15181c", weight: 900 };
 /** ink = the letters on white, main = the end of the band, sweep = the stripe between. */
 const LOOKS = {

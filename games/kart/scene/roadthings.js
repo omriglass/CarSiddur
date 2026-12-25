@@ -19,17 +19,13 @@ export function makeRoadThings({ R, M, T, G, models, tex, glow, sprite, size }) 
 
   function crate(b, gold) {
     const t = G.t;
-    const y = 0.5 + Math.abs(SIN(t * 2.4 + b.d)) * 0.28;
-    const thick = 1 + SIN(t * 4.8 + b.d * 2 + 1.5) * 0.05;
+    const y = 0.58 + SIN(t * 1.8 + b.d) * 0.06; // it hovers, and turns slowly
     round(b, 0.9);
     R.draw(gold ? M.gold : M.crate, {
       x: b.x,
       y,
       z: b.z,
       yaw: b.th + t * (gold ? 1.6 : 0.9) + b.d,
-      sx: 2 - thick,
-      sy: thick,
-      sz: 2 - thick,
       ...built,
       gloss: gold ? 1 : 0,
     });

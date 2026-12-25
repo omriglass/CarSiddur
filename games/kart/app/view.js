@@ -243,7 +243,7 @@ function springs(vis, c, dt) {
   }
   vis.lean = clamp(swing(S.lean, clamp((c.yr || 0) * c.v * -0.0026, -0.13, 0.13) + c.drift * 0.05 + shake(), dt, 150, 11), -0.24, 0.24); // prettier-ignore
   vis.dive = clamp(swing(S.dive, clamp(-pull * 0.16, -0.07, 0.09) + shake(), dt, 170, 11), -0.2, 0.18);
-  vis.squash = clamp(swing(S.flat, 0, dt, 420, 13), -0.24, 0.2);
+  vis.squash = clamp(swing(S.flat, 0, dt, 420, 13) * 0.4, -0.1, 0.08); // only a little: these are heavy cars
   vis.slide = (vis.slide || 0) + (c.drift * 0.32 - (vis.slide || 0)) * Math.min(1, dt * 9); // in a drift the nose points further in than the car goes
 }
 /** How a car stands right now, for everything that is drawn of it; null = not worth drawing. */
@@ -569,21 +569,16 @@ const stands = (x, z) => {
   return n > 0;
 };
 export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land, stands });
-/** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
-export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5) }, // side: 1 = it stands beside the title
+/** The car picker, in the workshop: the chosen car turns on the table, its neighbours wait beside it at the same scale. */
+export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5), flat: { x: 0, v: 0 } }, // side: 1 = it stands beside the title
   n8 = CARS.length;
-const DAYLIGHT = { fog: rgb(0xbcd9ee), fogSun: rgb(0xffdca4) }; // the yard, also when a night road is loaded
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
   if (SHOW.last !== G.car) {
-    if (SHOW.last !== undefined) SHOW.hop = 1;
+    if (SHOW.last !== undefined) SHOW.flat.v -= 3; // it comes to a halt, and sits down on its springs
     SHOW.last = G.car;
   }
-  const flown = SHOW.hop;
-  SHOW.hop = Math.max(0, (SHOW.hop || 0) - dt * 2.1);
-  SHOW.flat ||= { x: 0, v: 0 };
-  if (flown > 0 && !SHOW.hop) SHOW.flat.v -= 5.5;
   swing(SHOW.flat, 0, Math.min(dt, 1 / 30), 300, 9);
   const front = G.at === "home" && !G.tv;
   SHOW.side += ((front ? 1 : 0) - SHOW.side) * (1 - Math.exp(-5 * dt));
@@ -599,8 +594,8 @@ function drawPicker(dt) {
     cars.push({
       m: models[spec.id],
       x: -off * 5,
-      y: 0.21 * clamp(near * 2, 0, 1) + (on ? Math.sin(SHOW.hop * Math.PI) * 0.75 : 0),
-      squash: on ? SHOW.flat.x + Math.sin(SHOW.hop * Math.PI) * 0.1 : 0,
+      y: 0.15 * clamp(near * 2, 0, 1),
+      squash: on ? clamp(SHOW.flat.x * 0.4, -0.08, 0.05) : 0,
       z: -1.6 * (1 - near),
       yaw: SHOW.yaw[i],
       s: SIZE,
@@ -611,20 +606,20 @@ function drawPicker(dt) {
       wind: 0.25,
     });
   });
-  const aside = SHOW.side * 2;
-  R.begin({ pos: [aside, 2.3, 11.5], target: [aside, 0.75, 0], fov: 0.37 }, { ...env, ...DAYLIGHT });
-  if (R.fx >= 3) {
-    R.mirror(true);
-    world.yardTall();
-    for (const c of cars) if (c.y < 0.1) drawCarModel(R, c.m, { ...c, flag: null, far: true });
-    R.mirror(false);
-  }
-  world.drawYard(SHOW.yaw[G.car]);
-  for (const c of cars) blob(c.m, { x: c.x, y: Math.min(c.y, 0.21) + 0.02, z: c.z, yaw: c.yaw, alpha: 0.7 });
-  R.shadows(true);
-  for (const c of cars) R.draw(c.m.far, { ...c, mat: MAT.cast, ground: c.y, alpha: 0.6, both: true });
-  R.shadows(false);
-  for (const c of cars) drawCarModel(R, c.m, c);
+  const aside = SHOW.side * clamp((S.w / S.h) * 0.88, 1.2, 2); // in the middle of what the buttons leave free
+  const room = ui.SHOP;
+  const own = glowOf(modsOf(G.car), G.t);
+  env.land = false;
+  room.light(G.t, own);
+  R.begin({ pos: [aside, 2.3, 11.5], target: [aside, 0.75, 0], fov: 0.37 }, { ...env, ...room.air });
+  room.draw(
+    SHOW.yaw[G.car],
+    (mirrored) => {
+      if (!mirrored) for (const c of cars) blob(c.m, { x: c.x, y: c.y + 0.012, z: c.z, yaw: c.yaw, alpha: 0.85 });
+      for (const c of cars) drawCarModel(R, c.m, mirrored ? { ...c, flag: null, far: true } : c);
+    },
+    own || undefined,
+  );
 }
 /** cam: who films instead of the driver: the TV that this page is, or the phone for a TV (then the names over the cars are returned) */
 export function draw(dt, cam = G.tv) {

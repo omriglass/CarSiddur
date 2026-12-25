@@ -9,6 +9,11 @@
 }
 .garage #garage {
   display: block;
+  background: linear-gradient(#060914a6, #06091400 26%, #06091400 52%, #060914cc 84%);
+  pointer-events: none;
+}
+#garage > * {
+  pointer-events: auto;
 }
 :is(.garage, .story) :is(#menu, #tags) {
   display: none;
@@ -17,22 +22,21 @@
   position: absolute;
   z-index: 1;
   top: 0.7rem;
-  left: max(0.85rem, var(--sl));
-  right: max(0.85rem, var(--sr));
+  left: max(0.95rem, var(--sl));
+  right: max(0.95rem, var(--sr));
   display: flex;
   justify-content: space-between;
   align-items: center;
-  pointer-events: none;
-  animation: drop 0.35s var(--spring);
+  pointer-events: none !important;
+  animation: drop 0.25s var(--quick);
 }
 .gTop > * {
   pointer-events: auto;
 }
 .gTop h2 {
   margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
-  text-shadow: var(--ring);
+  font-size: 2.1rem;
+  text-shadow: var(--shade);
 }
 .gCar {
   display: flex;
@@ -42,14 +46,16 @@
 .gCar b {
   min-width: 6.4rem;
   text-align: center;
-  font-size: 2rem;
-  font-weight: 700;
+  font-size: 2.4rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 66%;
   line-height: 1;
-  text-shadow: var(--ring);
+  text-shadow: var(--shade);
 }
 .gCar .back {
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 2.7rem;
+  height: 2.25rem;
 }
 .gCar [data-act="next"] svg {
   transform: scaleX(-1);
@@ -57,32 +63,38 @@
 /* what the car can do, and what the chosen step would add */
 .gSide {
   position: absolute;
-  top: 4.4rem;
+  top: 4rem;
   left: max(0.95rem, var(--sl));
-  width: 9.6rem;
+  width: 9.8rem;
   display: grid;
-  gap: 0.4rem;
+  gap: 0.42rem;
+  padding: 0.6rem 0.9rem 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 0.07rem var(--edge);
   font-size: 0.95rem;
   line-height: 1.05;
-  text-shadow: var(--ring);
+}
+.gSide:empty {
+  display: none;
 }
 .gSide em {
   font-style: normal;
   font-weight: 700;
-  color: #a5f5a2;
+  color: var(--hot2);
   margin-inline-start: 0.35rem;
 }
 .gSide u {
   display: block;
-  height: 0.8rem;
-  margin-top: 0.16rem;
-  border-radius: 99rem;
-  border: 0.13rem solid #fff;
+  height: 0.42rem;
+  margin-top: 0.2rem;
+  border-radius: 0.08rem;
+  transform: skewX(-24deg);
   background:
-    linear-gradient(var(--sky2), var(--sky)) right / var(--o) 100% no-repeat,
-    linear-gradient(var(--leaf2), var(--leaf)) right / var(--a) 100% no-repeat,
-    linear-gradient(#ffe9a8, var(--gold)) right / var(--b) 100% no-repeat,
-    var(--night);
+    linear-gradient(#fff, #fff) right / var(--o) 100% no-repeat,
+    linear-gradient(var(--hot), var(--hot)) right / var(--a) 100% no-repeat,
+    linear-gradient(var(--lime), var(--lime)) right / var(--b) 100% no-repeat,
+    #ffffff24;
   transition: background-size 0.4s;
 }
 .gPanel {
@@ -90,54 +102,67 @@
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 0 max(0.75rem, var(--sr)) 0.85rem max(0.75rem, var(--sl));
-  animation: rise 0.4s var(--spring);
+  padding: 0 max(0.95rem, var(--sr)) 0.9rem max(0.95rem, var(--sl));
+  animation: rise 0.3s var(--quick);
 }
 .gTabs,
 .gList {
   display: flex;
-  gap: 0.45rem;
   overflow: hidden;
   touch-action: none;
 }
 .gTabs {
-  padding: 0.25rem 0.1rem 0.6rem;
+  gap: 0.2rem;
+  padding: 0.25rem 0.1rem 0.5rem;
 }
 .gTabs button {
+  position: relative;
   flex: none;
-  border: 0.14rem solid #ffffffd9;
-  border-radius: 99rem;
-  background: var(--night);
-  padding: 0.2rem 0.85rem 0.26rem;
-  font-size: 0.98rem;
+  border: 0;
+  background: none;
+  padding: 0.25rem 0.8rem 0.4rem;
+  font-size: 1.15rem;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 70%;
+  text-shadow: var(--shade);
+  opacity: 0.82;
   cursor: pointer;
 }
 .gTabs .sel {
-  background: linear-gradient(var(--sky2), var(--sky) 60%);
-  border-color: #fff;
+  opacity: 1;
+}
+.gTabs .sel::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0;
+  height: 0.24rem;
+  transform: skewX(-24deg);
+  background: var(--hot);
 }
 .gRow {
   display: flex;
-  gap: 0.8rem;
+  gap: 0.9rem;
   align-items: stretch;
 }
 .gList {
   flex: 1;
+  gap: 0.35rem;
   padding: 0.15rem;
-  min-height: 5.4rem;
+  min-height: 5.2rem;
 }
 .gList > button {
   flex: none;
   min-width: 6.4rem;
-  border: 0.2rem solid #fff;
-  border-radius: 1.15rem;
-  background: var(--cream);
-  color: var(--ink);
-  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 0.07rem var(--edge);
+  padding: 0.35rem 0.85rem;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 0.12rem;
+  gap: 0.14rem;
   text-align: center;
   cursor: pointer;
 }
@@ -145,40 +170,50 @@
   flex: none;
   margin: 0;
   align-self: center;
-  border-radius: 99rem;
-  background: var(--night);
-  border: 0.13rem solid #ffffffb3;
-  padding: 0.1rem 0.7rem 0.18rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.05rem;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 70%;
+  text-shadow: var(--shade);
   white-space: nowrap;
 }
 .gList b {
-  font-size: 1.1rem;
+  font-size: 1.22rem;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 70%;
   white-space: nowrap;
 }
 .gList small {
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 500;
   color: var(--soft);
   white-space: nowrap;
 }
 .gList > .sel {
-  border-color: var(--sun);
   background: #fff;
+  color: var(--ink);
+}
+.gList > .sel small {
+  color: #4b556e;
 }
 .gList .locked {
-  opacity: 0.62;
+  opacity: 0.6;
 }
 .dab {
   width: 1.95rem;
   height: 1.95rem;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, #fffc, #fff0 42%), var(--c);
+  background: radial-gradient(circle at 34% 26%, #ffffffb3, #fff0 36%), var(--c);
   box-shadow:
-    inset 0 -0.2rem 0.4rem #20275c40,
-    0 0 0 0.12rem #fff,
-    0 0.12rem 0.35rem #20275c80;
+    inset 0 -0.2rem 0.5rem #0a0e1a59,
+    0 0 0 0.09rem #ffffffb3;
+}
+.sel > .dab {
+  box-shadow:
+    inset 0 -0.2rem 0.5rem #0a0e1a59,
+    0 0 0 0.09rem #0a0e1a59;
 }
 .dab.prism {
   background: conic-gradient(#8f7bff, #5aa2ff, #58dfe2, #eef2ff, #ff9ddb, #8f7bff);
@@ -204,146 +239,132 @@
   display: grid;
 }
 .tones .sel {
-  border-color: var(--sun);
+  border-color: var(--hot);
 }
 .pips {
   display: flex;
-  gap: 0.25rem;
-  margin-top: 0.2rem;
+  gap: 0.2rem;
+  margin-top: 0.24rem;
 }
 .pips i {
-  width: 1.25rem;
-  height: 0.5rem;
-  border-radius: 99rem;
-  background: var(--sand);
+  width: 1.35rem;
+  height: 0.38rem;
+  border-radius: 0.06rem;
+  transform: skewX(-24deg);
+  background: #8791aa66;
 }
 .pips .on {
-  background: var(--leaf);
+  background: var(--hot);
 }
 .gDo {
   flex: none;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 0.3rem;
-  min-width: 10.5rem;
+  gap: 0.4rem;
+  min-width: 11.5rem;
 }
 .gDo small {
-  font-size: 0.98rem;
-  text-shadow: var(--ring);
+  font-size: 1rem;
+  text-shadow: var(--shade);
 }
 .gDo .go {
-  font-size: 1.3rem;
-  padding: 0.5rem 1.2rem 0.6rem;
+  font-size: 1.5rem;
+  padding: 0.5rem 1.9rem 0.6rem;
 }
-/* ---- the story: a road over the hills, and who waits beside it ---- */
+/* ---- the story: who waits along the way ---- */
 .story #story {
   display: block;
-  background:
-    repeating-linear-gradient(90deg, #fff 0 2.4rem, #fff0 2.4rem 4.8rem) bottom 0.95rem left / 100% 0.3rem no-repeat,
-    linear-gradient(#fff 0 0.22rem, #6d7391 0) bottom / 100% 2.2rem no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 220' preserveAspectRatio='none'%3E%3Cpath fill='%23a9dd86' d='M0 90C160 20 300 120 480 60s300-50 420 10 200 40 300-10v160H0z'/%3E%3Cpath fill='%238acb6b' d='M0 140c200-60 330 30 560-10s380-40 640 10v80H0z'/%3E%3C/svg%3E")
-      bottom / 100% 48% no-repeat,
-    radial-gradient(circle at 13% 20%, #fff6c9 0 4.5%, #ffe27a 5% 7%, #ffe27a00 22%),
-    linear-gradient(#4fbdf7, #c9efff 62%);
+  background: linear-gradient(#070a14eb, #070a14b8 45%, #070a14f5);
 }
 #story .way {
   position: absolute;
-  inset: 3.7rem 0 0;
-  display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-  touch-action: none;
-  padding: 0 max(1.4rem, var(--sr)) 4rem max(1.4rem, var(--sl));
-}
-.way section {
-  position: relative;
-  flex: none;
-  padding-inline-end: 1.7rem;
-}
-.way .far {
-  filter: saturate(0.6);
-}
-.way h3 {
-  position: relative;
-  margin: 0 0 0.65rem;
-  font-size: 1.55rem;
-  font-weight: 700;
-  line-height: 1.1;
+  inset: 3.9rem 0 0;
   display: flex;
   align-items: center;
+  overflow: hidden;
+  touch-action: none;
+  padding: 0 max(1.8rem, var(--sr)) 1rem max(1.8rem, var(--sl));
+}
+.way section {
+  flex: none;
+  padding-inline-end: 2rem;
+}
+.way .far {
+  filter: brightness(0.62);
+}
+.way h3 {
+  margin: 0 0 0.9rem;
+  font-size: 1.8rem;
+  line-height: 1.1;
+  display: flex;
+  align-items: baseline;
   gap: 0.55rem;
-  text-shadow: var(--ring);
   white-space: nowrap;
 }
 .way h3 i {
-  font-style: normal;
-  width: 2.1rem;
-  height: 2.1rem;
-  border-radius: 50%;
-  border: 0.17rem solid #fff;
-  display: grid;
-  place-items: center;
-  background: var(--sun);
-  font-size: 1.25rem;
+  color: var(--hot);
+  font-size: 2.3rem;
+  line-height: 0.9;
 }
 .way h3 small {
-  text-shadow: var(--ring);
-  font-size: 0.98rem;
-  font-weight: 600;
+  font-size: 1rem;
+  font-style: normal;
+  font-weight: 500;
+  font-stretch: 82%;
+  color: var(--soft);
 }
 .way section > div {
-  position: relative;
   display: flex;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 .way button {
+  --lean: -4deg;
   position: relative;
-  width: 9.4rem;
-  height: 13.3rem;
-  border: 0.22rem solid #fff;
-  border-radius: 1.45rem;
-  background: var(--cream);
-  color: var(--ink);
-  box-shadow:
-    0 0.35rem 0 var(--line),
-    0 0.8rem 1.2rem #20275c4d;
-  padding: 0.35rem 0.35rem 0.55rem;
+  isolation: isolate;
+  width: 9.6rem;
+  height: 14rem;
+  border: 0;
+  background: none;
+  padding: 0 0 0.7rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.05rem;
   cursor: pointer;
   opacity: 1;
-  transition: transform 0.15s var(--spring);
+  transition: transform 0.1s;
 }
-/* on two posts, like a sign beside the road */
 .way button::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 90% 1.9rem auto;
-  height: 3.4rem;
-  border: solid #fff;
-  border-width: 0 0.5rem;
+  inset: 0;
+  border-radius: 0.4rem;
+  transform: skewX(var(--lean));
+  background: linear-gradient(#232c44, #141a2b);
+  box-shadow: inset 0 0 0 0.07rem var(--edge);
 }
 .way button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 .way .pic {
   position: relative;
   width: 100%;
-  height: 7.4rem;
-  border-radius: 1.1rem;
+  height: 8.6rem;
+  border-radius: 0.4rem 0.4rem 0 0;
+  /* the top of the plate, leaning like it */
+  transform: translateX(0.19rem) skewX(var(--lean));
   overflow: hidden;
   display: grid;
   place-items: end center;
-  background: radial-gradient(circle at 50% 30%, #ffffff80, #0000 70%), var(--c);
+  background: linear-gradient(#0a0e1a00 20%, #0a0e1ab3), var(--c);
 }
 .way .pic > svg {
   display: block;
-  width: 7.1rem;
-  height: 7.1rem;
+  width: 7.7rem;
+  height: 7.7rem;
+  transform: skewX(calc(-1 * var(--lean)));
 }
 .way .pic u {
   position: absolute;
@@ -356,14 +377,16 @@
   height: 4rem;
 }
 .way b {
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 68%;
   line-height: 1.15;
-  margin-top: 0.2rem;
+  margin-top: 0.4rem;
   white-space: nowrap;
 }
 .way button small {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 500;
   color: var(--soft);
   min-height: 1.1rem;
@@ -372,27 +395,19 @@
   align-items: center;
   white-space: nowrap;
 }
-.way .now {
-  border-color: var(--sun);
+.way .now::before {
   box-shadow:
-    0 0.35rem 0 var(--sunlip),
-    0 0.8rem 1.4rem #20275c66;
-  animation: hello 1.1s ease-in-out infinite alternate;
-}
-@keyframes hello {
-  to {
-    transform: translateY(-0.5rem);
-  }
+    0 0 0 0.17rem var(--hot),
+    0 0 1.8rem #ff641080;
 }
 .way .locked {
-  background: #e4e7f0;
-  box-shadow: 0 0.35rem 0 #aab0c6;
+  color: #ffffff80 !important;
 }
 .way .locked .pic {
-  background: #b7bdd1;
+  background: #2c3650;
 }
 .way .locked svg {
-  filter: brightness(0) opacity(0.35);
+  filter: brightness(0) opacity(0.5);
 }
 .way .locked .stars {
   visibility: hidden;
@@ -400,7 +415,7 @@
 .moon {
   width: 1.05rem;
   height: 1.05rem;
-  fill: #5a6bd8;
+  fill: var(--ice);
   vertical-align: -0.15rem;
   margin-inline-end: 0.2rem;
 }
@@ -413,18 +428,14 @@
 #talk li i,
 #prize li i {
   flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
-  fill: #e2d5b4;
-  stroke: #cbb98c;
-  stroke-width: 1.4;
+  width: 1.55rem;
+  height: 1.55rem;
+  fill: #ffffff26;
 }
 .stars .on,
 #talk .on i,
 #prize .on i {
   fill: var(--gold);
-  stroke: #c98508;
-  stroke-width: 1.8;
 }
 /* ---- somebody speaks ---- */
 .story #story:has(~ #talk.open) {
@@ -432,12 +443,13 @@
 }
 .story #talk.open {
   display: block;
+  background: linear-gradient(#06091400 45%, #060914b3);
 }
 #talk .who {
   position: absolute;
-  right: max(0.4rem, var(--sr));
-  bottom: 5rem;
-  filter: drop-shadow(0 0.5rem 0.8rem #0d123699);
+  right: max(0.6rem, var(--sr));
+  bottom: 6.4rem;
+  filter: drop-shadow(0 0.3rem 1rem #000000b3);
 }
 #talk .who svg {
   display: block;
@@ -445,72 +457,74 @@
   height: 15rem;
 }
 #talk .who.in {
-  animation: pop 0.45s var(--spring);
+  animation: pop 0.3s var(--quick);
 }
 @keyframes pop {
   from {
-    transform: translate(9rem, 3rem) rotate(9deg);
+    transform: translateX(9rem);
+    opacity: 0;
   }
 }
+/* the words stand on a dark band from edge to edge, the name on a plate over it */
 #talk .says {
   position: absolute;
-  bottom: 0.9rem;
-  right: max(0.85rem, var(--sr));
-  left: max(0.85rem, var(--sl));
-  min-height: 7.3rem;
-  background: var(--cream);
-  color: var(--ink);
-  border: 0.24rem solid #fff;
-  border-radius: 1.6rem;
-  box-shadow:
-    0 0.4rem 0 var(--line),
-    0 1rem 2rem #0d123680;
-  padding: 0.55rem 1.4rem 0.75rem;
+  inset: auto 0 0;
+  min-height: 7.6rem;
+  background: #0a0e1af0;
+  border-top: 0.16rem solid var(--hot);
+  padding: 1.35rem max(1.6rem, var(--sr)) 0.9rem max(1.2rem, var(--sl));
 }
 #talk .says h3 {
+  position: absolute;
+  isolation: isolate;
+  top: -1.25rem;
+  right: max(1.4rem, var(--sr));
   margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--sunlip);
+  padding: 0.1rem 1.2rem 0.2rem;
+  font-size: 1.6rem;
+}
+#talk .says h3::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 0.24rem;
+  transform: skewX(var(--lean));
+  background: linear-gradient(100deg, var(--hot), var(--hot2));
 }
 #talk .says h3 small {
   margin-inline-start: 0.55rem;
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--soft);
+  font-size: 1.02rem;
+  font-style: normal;
+  font-weight: 600;
+  font-stretch: 82%;
 }
 #talk .says p {
-  margin: 0.1rem 0 0;
+  margin: 0;
   padding-inline-end: 2.4rem;
-  font-size: 1.42rem;
+  font-size: 1.5rem;
   font-weight: 500;
-  line-height: 1.32;
+  line-height: 1.3;
 }
 #talk .says span {
   position: absolute;
-  left: 1.1rem;
-  bottom: 0.7rem;
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 50%;
-  background: var(--sun);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 1.7rem;
-  line-height: 0;
-  padding-bottom: 0.2rem;
-  animation: nudge 0.6s infinite alternate;
+  left: max(1.2rem, var(--sl));
+  bottom: 0.9rem;
+  color: var(--hot2);
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 0.6;
+  animation: nudge 0.5s infinite alternate;
 }
 @keyframes nudge {
   to {
-    transform: translateX(-0.35rem);
+    transform: translateX(-0.3rem);
   }
 }
 #talk .skip {
   position: absolute;
   top: 0.75rem;
-  left: max(0.85rem, var(--sl));
+  left: max(0.95rem, var(--sl));
 }
 /* ---- the deal, and what came of it ---- */
 #talk .who.still {
@@ -520,25 +534,23 @@
 #prize > div,
 .theEnd .week {
   position: absolute;
-  background: var(--cream);
-  color: var(--ink);
-  border: 0.24rem solid #fff;
-  border-radius: 1.6rem;
+  background: var(--panel);
+  border-radius: 0.5rem;
   box-shadow:
-    0 0.4rem 0 var(--line),
-    0 1.2rem 2.4rem #0d123680;
+    inset 0 0 0 0.07rem var(--edge),
+    0 1.2rem 3rem #000000b3;
 }
 #talk .deal,
 #prize > div {
   top: 50%;
   transform: translateY(-50%);
-  padding: 0.8rem 1.35rem 1.1rem;
+  padding: 0.9rem 1.45rem 1.2rem;
 }
 #talk .deal {
   left: max(1.1rem, var(--sl));
   width: min(28.5rem, 54%);
   transform-origin: left top;
-  animation: slideleft 0.45s var(--spring);
+  animation: slideleft 0.3s var(--quick);
 }
 @keyframes slideleft {
   from {
@@ -546,69 +558,69 @@
   }
 }
 #talk h3 em {
-  font-style: normal;
-  color: var(--sun);
-  font-size: 0.75em;
+  font-style: inherit;
+  color: var(--hot);
+  font-size: 0.72em;
 }
 #talk .deal h3 {
   margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
+  font-size: 2.45rem;
   line-height: 1.1;
 }
 #talk .deal > small,
 #prize > div > small {
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 500;
   color: var(--soft);
 }
 #talk ul,
 #prize ul {
   list-style: none;
-  margin: 0.55rem 0;
+  margin: 0.65rem 0;
   padding: 0;
   display: grid;
-  gap: 0.28rem;
-  font-size: 1.15rem;
+  gap: 0.3rem;
+  font-size: 1.18rem;
 }
 #talk li,
 #prize li {
   display: flex;
-  gap: 0.55rem;
+  gap: 0.6rem;
   align-items: center;
 }
 .pays {
   display: flex;
-  gap: 0.6rem;
+  gap: 1.1rem;
   align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+.pays .money {
+  --b: var(--plate2);
 }
 .gift {
-  background: var(--leaf);
-  color: #fff;
-  border-radius: 99rem;
-  padding: 0.24rem 0.9rem 0.3rem;
-  font-size: 1rem;
+  color: var(--lime);
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 #talk .deal .row,
 #prize .row {
   justify-content: flex-start;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 #talk .deal .go,
 #prize .go {
   flex: 1;
   min-width: 0;
-  padding-inline: 0.8rem;
-  font-size: 1.5rem;
+  padding-inline: 0.9rem;
+  font-size: 1.7rem;
 }
 #prize .row {
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
 #prize .alt {
-  font-size: 1rem;
-  padding-inline: 0.65rem;
+  font-size: 1.05rem;
+  padding-inline: 0.75rem;
 }
 #prize.open {
   display: block;
@@ -617,15 +629,15 @@
 #prize > div {
   right: max(0.85rem, var(--sr));
   width: 22.5rem;
-  padding: 0.6rem 1rem 0.95rem;
+  padding: 0.6rem 1.1rem 1.05rem;
   transform-origin: right top; /* it is moved up by half of its own height, which shrinks with it */
-  animation: slide 0.45s var(--spring);
+  animation: slide 0.35s var(--quick);
 }
 #prize .say {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  margin: -0.2rem -0.3rem 0.1rem 0;
+  margin: -0.2rem -0.3rem 0.2rem 0;
 }
 #prize .say svg {
   flex: none;
@@ -634,10 +646,10 @@
 }
 #prize .say p {
   margin: 0;
-  background: #fff;
-  border-radius: 1.1rem;
-  padding: 0.35rem 0.8rem 0.45rem;
-  font-size: 1rem;
+  background: var(--plate);
+  border-radius: 0.35rem;
+  padding: 0.4rem 0.85rem 0.5rem;
+  font-size: 1.02rem;
   font-weight: 500;
   line-height: 1.25;
 }
@@ -645,34 +657,33 @@
   display: inline;
   margin: 0;
   margin-inline-end: 0.55rem;
-  font-size: 1.9rem;
-  font-weight: 700;
+  font-size: 2.4rem;
 }
 #prize ul {
-  font-size: 1.05rem;
+  font-size: 1.08rem;
   gap: 0.15rem;
-  margin: 0.25rem 0 0.5rem;
+  margin: 0.25rem 0 0.6rem;
 }
 #prize li {
-  opacity: 0.65;
+  opacity: 0.6;
 }
 #prize .on {
   opacity: 1;
 }
 #prize .on i {
-  animation: win 0.5s var(--d) backwards cubic-bezier(0.2, 1.8, 0.4, 1);
+  animation: win 0.3s var(--d) backwards var(--quick);
 }
 @keyframes win {
   from {
-    transform: scale(3) rotate(-120deg);
+    transform: scale(3);
     opacity: 0;
   }
 }
 #prize .news {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.97rem;
   font-weight: 500;
-  color: var(--sunlip);
+  color: var(--hot2);
 }
 .tale #end {
   display: none !important;
@@ -682,8 +693,8 @@
   gap: 0.75rem;
   margin-top: 0.9rem;
 }
-.choice .go {
-  font-size: 1.4rem;
+.choice :is(.go, .alt) {
+  font-size: 1.5rem;
 }
 /* ---- the end of the story ---- */
 .theEnd {
@@ -692,51 +703,53 @@
 }
 .theEnd h1 {
   margin: 0;
-  font-size: 2.6rem;
+  font-size: 3.1rem;
   line-height: 1.05;
-  font-weight: 700;
-  color: var(--sun);
+  color: var(--hot);
 }
 .theEnd small {
-  font-size: 0.95rem;
+  font-size: 0.97rem;
   font-weight: 500;
 }
 .theEnd .week {
   top: 1rem;
   right: max(1.1rem, var(--sr));
   width: 22rem;
-  padding: 0.55rem 1.1rem 0.8rem;
+  padding: 0.55rem 1.1rem 0.9rem;
   transform-origin: right top;
 }
 #talk .week ul {
   margin: 0.35rem 0 0.1rem;
-  gap: 0.2rem;
+  gap: 0.18rem;
   font-size: 1.05rem;
 }
 .week li {
-  background: #fff;
-  border-radius: 0.7rem;
-  padding: 0.18rem 0.6rem;
+  background: var(--plate);
+  border-radius: 0.2rem;
+  padding: 0.2rem 0.7rem;
 }
 .week li b {
   width: 3.6rem;
-  color: var(--skylip);
+  color: var(--hot2);
 }
 .week li em {
   font-style: normal;
 }
 .week li span {
   margin-inline-start: auto;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--soft);
 }
 .week .me {
-  background: var(--sun);
-  color: #fff;
+  background: #fff;
+  color: var(--ink);
 }
-.week .me :is(b, span) {
-  color: inherit;
+.week .me span {
+  color: #4b556e;
+}
+.week .me b {
+  color: var(--hot);
 }
 .theEnd .last {
   position: absolute;
@@ -756,12 +769,15 @@
 }
 .crowd svg {
   flex: none;
-  filter: drop-shadow(0 0.1rem 0.2rem #0d1236b3);
+  filter: drop-shadow(0 0.1rem 0.2rem #000000b3);
 }
 .theEnd p {
   margin: 0.25rem 0;
-  font-size: 1.3rem;
-  text-shadow: var(--ring);
+  font-size: 1.35rem;
+  text-shadow: var(--shade);
+}
+.theEnd .last small {
+  text-shadow: var(--shade);
 }
 .theEnd .row {
   justify-content: center;
@@ -777,31 +793,32 @@
 .tale:not(.podium) #goal {
   display: flex;
   gap: 0.4rem;
-  top: 3.35rem;
+  top: 3.3rem;
   left: calc(50% + 2.2rem);
   transform: translateX(-50%);
   white-space: nowrap;
   z-index: 2;
 }
+/* a thin line under each says whether it stands well */
 #goal span {
-  background: var(--leaf);
-  border: 0.13rem solid #fff;
-  border-radius: 99rem;
-  padding: 0.05rem 0.75rem 0.12rem;
-  font-size: 0.95rem;
+  background: var(--glass);
+  border-radius: 0.2rem;
+  box-shadow: inset 0 -0.17rem 0 var(--lime);
+  padding: 0.1rem 0.75rem 0.26rem;
+  font-size: 0.97rem;
 }
 #goal .bad {
-  background: var(--rose);
+  box-shadow: inset 0 -0.17rem 0 var(--bad);
 }
 .tale.race #taunt.on {
   display: flex;
   align-items: flex-end;
-  gap: 0.1rem;
-  bottom: 0.4rem;
+  gap: 0.3rem;
+  bottom: 0;
   left: 43%;
   max-width: 24rem;
   transform: translateX(-50%);
-  animation: slide2 0.35s var(--spring);
+  animation: slide2 0.22s var(--quick);
 }
 .tale #feed {
   top: 6rem;
@@ -813,19 +830,17 @@
 }
 #taunt svg {
   flex: none;
-  width: 5rem;
-  height: 5rem;
+  width: 5.2rem;
+  height: 5.2rem;
 }
 #taunt p {
-  margin: 0 0 0.5rem;
-  background: var(--cream);
-  color: var(--ink);
-  border: 0.18rem solid #fff;
-  border-radius: 1.2rem 1.2rem 0.2rem 1.2rem;
-  padding: 0.35rem 0.95rem 0.45rem;
-  font-size: 1.15rem;
+  margin: 0 0 0.8rem;
+  background: var(--glass);
+  border-radius: 0.3rem;
+  box-shadow: inset -0.2rem 0 0 var(--hot);
+  padding: 0.35rem 1.1rem 0.45rem 0.95rem;
+  font-size: 1.18rem;
   line-height: 1.22;
-  box-shadow: 0 0.25rem 0 var(--line);
 }
 /* the best moment once more: two dark bars, and few words */
 #replay {
@@ -849,12 +864,14 @@
 #replay b {
   position: absolute;
   bottom: 12%;
-  inset-inline-start: calc(var(--sr) + 0.8rem);
+  inset-inline-start: calc(var(--sr) + 1rem);
   z-index: 1;
-  font-weight: 700;
-  font-size: 2.6rem;
+  font-size: 3.2rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 66%;
   line-height: 1.2;
-  text-shadow: var(--ring);
+  text-shadow: var(--shade);
 }
 #replay span {
   position: absolute;
@@ -862,10 +879,10 @@
   height: 11%;
   display: flex;
   align-items: center;
-  inset-inline-start: calc(var(--sr) + 0.8rem);
+  inset-inline-start: calc(var(--sr) + 1rem);
   z-index: 1;
   font-size: 1.2rem;
-  color: var(--gold);
+  color: var(--hot2);
 }
 .race.replay #replay {
   display: block;

@@ -44,20 +44,20 @@
     <style>
       /* the first thing one sees, before anything else is there: always sideways, like the stage */
       @font-face {
-        font-family: Fredoka;
-        font-weight: 400 700;
+        font-family: Race;
+        font-weight: 500 900;
+        font-stretch: 62.5% 87.5%;
         font-display: swap;
-        src: url(./fonts/fredoka-hebrew.woff2) format("woff2");
-        unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+        src: url(./fonts/noto-hebrew.woff2) format("woff2");
+        unicode-range: U+0590-05FF, U+200E-200F, U+20AA;
       }
       @font-face {
-        font-family: Fredoka;
-        font-weight: 400 700;
+        font-family: Race;
+        font-weight: 500 900;
+        font-stretch: 62.5% 87.5%;
         font-display: swap;
-        src: url(./fonts/fredoka-latin.woff2) format("woff2");
-        unicode-range:
-          U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191,
-          U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+        src: url(./fonts/noto-latin.woff2) format("woff2");
+        unicode-range: U+0000-00FF, U+2010-2026, U+2039-203A, U+20AC, U+2122, U+2212;
       }
       html,
       body {
@@ -69,9 +69,10 @@
         z-index: 90;
         inset: 0;
         overflow: hidden;
-        background: linear-gradient(#5cc4ff, #ffd79a 58%, #ffb45c);
+        background: linear-gradient(#2b3550, #7a4a35 62%, #0a0e1a);
         color: #fff;
-        font-family: Fredoka, system-ui, Arial, sans-serif;
+        font-family: Race, system-ui, Arial, sans-serif;
+        font-stretch: 78%;
         text-align: center;
         transition: opacity 0.45s;
       }
@@ -100,15 +101,15 @@
         content: "";
         position: absolute;
         inset: auto 0 0;
-        height: 42%;
-        background: linear-gradient(transparent, #141a45d9);
+        height: 52%;
+        background: linear-gradient(transparent, #0a0e1af2);
       }
       #splash .logo {
         position: absolute;
         z-index: 1;
         left: 50%;
-        bottom: 3.9rem;
-        width: 17rem;
+        bottom: 3.5rem;
+        width: 19rem;
         transform: translateX(-50%);
         overflow: visible;
       }
@@ -116,23 +117,17 @@
         position: absolute;
         z-index: 1;
         left: 50%;
-        bottom: 2.3rem;
+        bottom: 2.35rem;
         width: min(27rem, 70%);
-        height: 1.15rem;
-        transform: translateX(-50%);
-        border: 0.2rem solid #fff;
-        border-radius: 99rem;
-        background: #20275c;
-        box-shadow: 0 0.3rem 0 #0d1236;
+        height: 0.5rem;
+        transform: translateX(-50%) skewX(-24deg);
+        background: #ffffff40;
         overflow: hidden;
       }
       #splash .bar i {
         display: block;
         height: 100%;
-        border-radius: 99rem;
-        background:
-          linear-gradient(#ffffff80, #fff0 55%),
-          repeating-linear-gradient(115deg, #ff8f1c 0 0.9rem, #ffb84a 0.9rem 1.8rem);
+        background: #ff6410;
         transform: scaleX(0);
         transform-origin: right;
         transition: transform 0.25s;
@@ -151,16 +146,18 @@
         font-size: 1.05rem;
         font-weight: 600;
         min-height: 1.3em;
-        text-shadow: 0 0.1rem 0.3rem #0d1236;
+        text-shadow: 0 0.1rem 0.3rem #0a0e1a;
       }
       #logo text {
         font:
-          700 100px Fredoka,
+          italic 900 100px Race,
           system-ui,
           sans-serif;
-        text-anchor: middle;
+        font-stretch: 62.5%;
         direction: rtl;
-        stroke-linejoin: round;
+      }
+      .logo {
+        filter: drop-shadow(0 0.12rem 0.35rem #0a0e1acc);
       }
       @media (orientation: portrait) and (pointer: coarse) {
         #splash {
@@ -173,7 +170,7 @@
         }
       }
     </style>
-    <link rel="preload" href="./fonts/fredoka-hebrew.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/noto-hebrew.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/menu.css" />
     <link rel="stylesheet" href="./styles/race.css" />
@@ -182,65 +179,16 @@
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <defs>
-        <linearGradient id="hot" x2="0" y2="1">
-          <stop offset=".15" stop-color="#fff3a0" />
-          <stop offset=".5" stop-color="#ffc32e" />
-          <stop offset=".9" stop-color="#ff7a14" />
-        </linearGradient>
-        <linearGradient id="milk" x2="0" y2="1">
-          <stop offset=".3" stop-color="#fff" />
-          <stop offset="1" stop-color="#bfe6ff" />
-        </linearGradient>
-        <pattern id="check" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path fill="#fff" d="M0 0h20v20H0z" />
-          <path fill="#20275c" d="M0 0h10v10H0zM10 10h10v10H10z" />
-        </pattern>
         <symbol id="logo" viewBox="0 0 690 270">
-          <g transform="rotate(-3 345 135)">
-            <g transform="translate(118 4) rotate(-8)">
-              <path d="M4 6v104" stroke="#fff" stroke-width="22" stroke-linecap="round" />
-              <path
-                d="M8 8c26-16 48 14 82 0v52c-34 14-56-16-82 0z"
-                fill="#fff"
-                stroke="#fff"
-                stroke-width="20"
-                stroke-linejoin="round"
-              />
-              <path d="M4 6v104" stroke="#20275c" stroke-width="11" stroke-linecap="round" />
-              <path
-                d="M8 8c26-16 48 14 82 0v52c-34 14-56-16-82 0z"
-                fill="url(#check)"
-                stroke="#20275c"
-                stroke-width="8"
-                stroke-linejoin="round"
-              />
-            </g>
-            <g stroke="#fff" stroke-width="42">
-              <text x="400" y="98" style="font-size: 104px">המרוץ</text>
-              <text x="345" y="226" style="font-size: 148px">להגשמה</text>
-            </g>
-            <g stroke="#20275c" stroke-width="25">
-              <text x="400" y="98" style="font-size: 104px">המרוץ</text>
-              <text x="345" y="226" style="font-size: 148px">להגשמה</text>
-              <text x="400" y="105" style="font-size: 104px">המרוץ</text>
-              <text x="345" y="235" style="font-size: 148px">להגשמה</text>
-            </g>
-            <text x="400" y="98" style="font-size: 104px" fill="url(#milk)">המרוץ</text>
-            <text x="345" y="226" style="font-size: 148px" fill="url(#hot)">להגשמה</text>
-          </g>
+          <text x="668" y="88" style="font-size: 108px" fill="#fff">המרוץ</text>
+          <text x="662" y="252" style="font-size: 200px" fill="#fff">להגשמה</text>
+          <path fill="#ff6410" d="M190 46h190l-9 34H181zM118 46h52l-9 34h-52zM70 46h28l-9 34H61zM36 46h14l-9 34H27z" />
         </symbol>
         <symbol id="i-back" viewBox="0 0 24 24">
-          <path
-            d="M9 5l7 7-7 7"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
+          <path d="M8 3.500 16.500 12 8 20.500" fill="none" stroke="currentColor" stroke-width="4" />
         </symbol>
         <symbol id="i-x" viewBox="0 0 24 24">
-          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" />
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="3.6" />
         </symbol>
         <symbol id="i-flag" viewBox="0 0 24 24">
           <path

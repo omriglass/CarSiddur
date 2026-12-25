@@ -20,7 +20,7 @@ Golani tree and the emblem of the Nahal (Wikipedia, CC BY-SA 3.0), השומר ה
 
 ## Letters (`../fonts/`)
 
-Fredoka (Copyright 2016 The Fredoka Project Authors, https://github.com/hafontia/Fredoka-One), SIL Open Font License 1.1: https://openfontlicense.org. The Hebrew and the Latin part, unchanged.
+Noto Sans Hebrew (Copyright 2022 The Noto Project Authors, https://github.com/notofonts/hebrew), SIL Open Font License 1.1: https://openfontlicense.org. Cut down to the letters, signs and widths the game uses.
 
 ## Pictures of the tracks (`tracks/`)
 

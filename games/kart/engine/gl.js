@@ -824,6 +824,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
       gl.uniform1f(U.uT, R.time % 7);
       gl.uniform1f(U.uAsp, R.asp);
       gl.uniform1f(U.uCold, R.cold);
+      gl.uniform1f(U.uLate, env?.flat ? 0 : (R.dark ?? 1 - R.day[0])); // by night the shade is deep enough
       gl.uniform3fv(U.uHole, R.hole || [0, 0, 0]);
       gl.uniform2f(U.uTilt, big ? R.tilt : 0, R.focus);
     });

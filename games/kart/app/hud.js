@@ -28,8 +28,8 @@ function whereSign() {
   $("where").classList.toggle("on", !!show);
 }
 /** Something is new here: it jumps up and settles. */
-export const bounce = (el, from = 1.7) =>
-  el.animate?.([{ transform: `scale(${from})` }, { transform: "scale(1)" }], { duration: 320, easing: "cubic-bezier(.25,1.6,.45,1)" }); // prettier-ignore
+export const bounce = (el, from = 1.5) =>
+  el.animate?.([{ transform: `scale(${from})` }, { transform: "scale(1)" }], { duration: 200, easing: "cubic-bezier(.16,.9,.25,1)" }); // prettier-ignore
 /** Write into the page only what has changed. */
 const set = (id, v, f = (el, x) => (el.textContent = x)) => {
   if (G.shown[id] !== v) {
@@ -80,8 +80,8 @@ function drawRoad() {
   for (const C of T.def.toy ? [] : T.cuts) line(C.pts, false); // on a toy track that one is for whoever finds it
   g.lineJoin = "round";
   for (const [w, c] of [
-    [16, "#20275c"],
-    [8, "#fff"],
+    [14, "#0a0e1a"],
+    [6.5, "#fff"],
   ]) {
     g.lineWidth = w;
     g.strokeStyle = c;
@@ -97,7 +97,7 @@ export function drawMap(always = false) {
   }
   mc.clearRect(0, 0, 224, 176);
   mc.drawImage(road, 0, 0);
-  const dot = (o, col, r, edge = "#15181b") => {
+  const dot = (o, col, r, edge = "#0a0e1a") => {
     const [x, y] = mp(o.x, o.z);
     mc.beginPath();
     mc.arc(x, y, r, 0, 7);
@@ -163,12 +163,12 @@ export function hud() {
     });
     set("fuel", `${c.fuel}${c.nitro > 0 ? "!" : ""}`, (el) => {
       el.className = "hud" + (c.fuel ? " has" : "") + (c.nitro > 0 ? " burn" : "");
+      if (c.fuel > had) bounce(el.firstElementChild, 1.2);
+      had = c.fuel;
     });
-    set(
-      "fuelFill",
-      Math.round((Math.min(3, c.fuel + (c.batt || 0)) / 3) * 60),
-      (el, v) => (el.style.transform = `translateY(${60 - v}px)`),
-    );
+    // in colour only what can be burnt now; a portion that good driving is still filling is a pale shadow until it is whole
+    set("fuelFill", c.fuel, level);
+    set("fuelSoon", Math.round(Math.min(3, c.fuel + (c.batt || 0)) * 20) / 20, level);
     // only what the thumb has to do, and only when it is time to do it
     const looks = race.fishes.some((h) => h.by !== race.me && h.t > RULES.fish.chant - 0.5);
     const w = looks ? "לא לזוז!" : (G.warn && callFor(G.warn)) || pedal;
@@ -192,6 +192,12 @@ export function hud() {
   whereSign();
   drawMap();
 }
+let had = 0; // so many portions there were
+let tops = []; // how high none, one, two and three portions stand in the can
+const level = (el, v) => {
+  const [a, b] = [tops[Math.floor(v)], tops[Math.ceil(v)]];
+  el.style.transform = `translateY(${a + (b - a) * (v % 1) - 5}px)`;
+};
 const ROLL = Object.keys(ITEMS);
 /** The word for a danger, once it is near enough; most dangers one sees, and need none. */
 function callFor(w) {
@@ -204,17 +210,20 @@ const SHAPE = {
     "M10 22h26v-7h10v7h2a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z",
     '<path d="M18 30l28 28M46 30 18 58"/>',
     "M14 22v-9h19v9",
-    "#23b455",
+    "#ff3026",
+    [65, 50, 36, 5], // three equal parts of what one sees
   ],
   diesel: [
     "M12 12q20-8 40 0v10q3 1 0 3v13q3 1 0 3v13q3 1 0 3v3q-20 8-40 0v-3q-3-2 0-3V41q-3-2 0-3V25q-3-2 0-3z",
-    '<path d="M12 23q20 7 40 0M12 40q20 7 40 0M12 12q20 7 40 0"/>',
+    '<path d="M12 12q20 7 40 0"/>',
     "",
-    "#f0a91c",
+    "#ffb21e",
+    [65, 45, 25, 5],
   ],
 };
 export function buildGauge(f) {
-  const [d, inner, handle, col] = SHAPE[f];
+  const [d, inner, handle, col, at] = SHAPE[f];
+  tops = at;
   $("fuel").innerHTML =
-    `<svg viewBox="0 0 64 68"><clipPath id="can"><path d="${d}"/></clipPath><path d="${d}${handle}" fill="none" stroke="#fff" stroke-width="12" stroke-linejoin="round"/><path d="${d}${handle}" fill="none" stroke="#20275c" stroke-width="6.5" stroke-linejoin="round"/><path d="${d}" fill="#fff"/><g clip-path="url(#can)"><g id="fuelFill"><rect x="0" y="5" width="64" height="62" fill="${col}"/><path d="M0 5h64v5H0z" fill="#fff" opacity=".45"/></g><path d="M0 25h64M0 45h64" stroke="#20275c" stroke-width="2" opacity=".55"/><path d="M13 0h8v68h-8z" fill="#fff" opacity=".35"/></g><g fill="none" stroke="#20275c" stroke-width="2.500" opacity=".35">${inner}</g></svg><span>${f === "diesel" ? "סולר" : "בנזין"}</span>`; // prettier-ignore
+    `<svg viewBox="0 0 64 68"><clipPath id="can"><path d="${d}"/></clipPath><path d="${d}${handle}" fill="none" stroke="#0a0e1a" stroke-width="10" stroke-linejoin="round"/><path d="${d}${handle}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="${d}" fill="#1a2133"/><g clip-path="url(#can)"><rect id="fuelSoon" x="0" y="5" width="64" height="62" fill="#fff" opacity=".2"/><g id="fuelFill"><rect x="0" y="5" width="64" height="62" fill="${col}"/></g><path d="M0 ${at[1]}h64M0 ${at[2]}h64" stroke="#0a0e1a" stroke-width="3"/></g><g fill="none" stroke="#fff" stroke-width="2.500" opacity=".3">${inner}</g></svg><span>${f === "diesel" ? "סולר" : "בנזין"}</span>`; // prettier-ignore
 }

@@ -482,7 +482,7 @@ export function buildWorld(R, T, photos) {
       cast: up(cast),
       solid: up(solid),
     };
-  // the yard of the car picker: asphalt, a steel turntable, houses and trees behind
+  // the yard where the podium of the test track stands: asphalt, houses and trees behind
   const yard = new MB(),
     yb = new MB(),
     yl = new MB(),
@@ -532,16 +532,7 @@ export function buildWorld(R, T, photos) {
   }
   for (const y of [0.45, 0.9])
     face(yb, [-30, y, -7.4], [30, y, -7.4], [30, y + 0.08, -7.4], [-30, y + 0.08, -7.4], [0, 0.3, 1], "concrete");
-  const table = new MB();
-  table.cyl(0, 0.1, 0, 2.95, 0.2, rgb(0xa39c8d), "y", 2.95, 64);
-  table.disc(0, 0.205, 0, 2.95, 2.95, rgb(0x3a6480), 64);
-  table.ring(0, 0.21, 0, 2.55, 2.72, rgb(0xb8b1a2), 64);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 6.2832,
-      p = (r, o) => [Math.cos(a) * r - Math.sin(a) * o, 0.211, Math.sin(a) * r + Math.cos(a) * o];
-    table.quad(p(2.1, -0.09), p(2.1, 0.09), p(2.35, 0.09), p(2.35, -0.09), rgb(0xd9a93a), null, UP);
-  }
-  const Y = { yard: up(yard), built: up(yb), leaf: up(yl), dark: up(yd), table: up(table), solid: up(ys) };
+  const Y = { yard: up(yard), built: up(yb), leaf: up(yl), dark: up(yd), solid: up(ys) };
   return {
     tex,
     box: { x0, x1, z0, z1 },
@@ -567,12 +558,11 @@ export function buildWorld(R, T, photos) {
       this.drawTall();
       drawVerge(R, M.tuft, tex.grass);
     },
-    drawYard(yaw, table = true) {
+    drawYard() {
       R.draw(Y.yard, { mat: MAT.road, gloss: 0 });
       R.draw(M.field, { mat: MAT.field, gloss: 0, x: -cx, z: -cz, y: -0.1 });
       R.draw(Y.dark, { mat: MAT.shade, tex: tex.round, alpha: 0.6 });
       this.yardTall();
-      if (table) R.draw(Y.table, { yaw, gloss: 0.25 });
     },
     yardTall() {
       R.draw(Y.built, { mat: MAT.built, tex: tex.surf, gloss: 0, both: true });
@@ -637,13 +627,13 @@ export function buildBits(R) {
     gold: mk((m) => block(m, 0, 0, 0, 0.78, 1.56, 0.78, 0, "gold", "gold")),
     // petrol = a jerrycan with a handle and a spout; diesel = a steel barrel; urea = a blue drum with a neck
     petrol: mk((m) => {
-      const green = [0.07, 0.5, 0.19];
+      const red = [0.66, 0.11, 0.08];
       block(m, 0, 0, 0, 0.62, 1.3, 0.27, 0, "petrol", "plain", W);
       m.v.forEach((q) => {
-        if (q.n[1] > 0.5) q.c = green;
+        if (q.n[1] > 0.5) q.c = red;
       });
-      for (const u of [-0.42, -0.05]) block(m, u, 1.3, 0, 0.05, 0.22, 0.07, 0, "plain", "plain", green);
-      block(m, -0.235, 1.48, 0, 0.24, 0.08, 0.08, 0, "plain", "plain", green);
+      for (const u of [-0.42, -0.05]) block(m, u, 1.3, 0, 0.05, 0.22, 0.07, 0, "plain", "plain", red);
+      block(m, -0.235, 1.48, 0, 0.24, 0.08, 0.08, 0, "plain", "plain", red);
       block(m, 0.4, 1.3, 0, 0.13, 0.26, 0.13, 0, "plain", "plain", plain);
     }),
     diesel: mk((m) => {
@@ -754,7 +744,7 @@ export function buildBits(R) {
       }
     }),
     step: mk((m) => block(m, 0, 0, 0, 1.8, 1, 2.35, 0, "plain", "plain")),
-    trim: mk((m) => block(m, 0, 0, 0, 1.86, 0.13, 2.41, 0, "gold", "steel")),
+    trim: mk((m) => block(m, 0, 0, 0, 1.82, 0.08, 2.37, 0, "plain", null)), // the shining edge of a step
     paper: mk((m) => m.flat(0, 0, 0, 0.1, 0.06, W)),
     // Tosia's three trailers: a low box on one axle with a cage of five bars, a spare wheel and a V drawbar; each with its own load
     wagons: [

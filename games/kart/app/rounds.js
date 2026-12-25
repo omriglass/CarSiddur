@@ -38,7 +38,7 @@ function botGhost() {
 const pt = (c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.th.toFixed(3), +c.prog.toFixed(1)];
 /** At "go" the way the phone is held means straight ahead. */
 export const off = () => steering.way === "tilt" && levelTilt();
-/** From one place to another: three bright bands sweep over the picture. */
+/** From one place to another: three bands cut over the picture. */
 const bands = document.createElement("div");
 bands.id = "sweep";
 bands.innerHTML = "<i></i><i></i><i></i>";
@@ -47,7 +47,7 @@ function sweep() {
   if (G.tv || document.getElementById("splash").style.display !== "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) return; // prettier-ignore
   bands.style.display = "block";
   [...bands.children].forEach((b, i) => {
-    const a = b.animate([{ transform: "translateX(0) skewX(-14deg)" }, { transform: "translateX(-165%) skewX(-14deg)" }], { duration: 460, delay: 60 + (2 - i) * 70, easing: "cubic-bezier(.6,0,.35,1)", fill: "both" }); // prettier-ignore
+    const a = b.animate([{ transform: "translateX(0) skewX(-14deg)" }, { transform: "translateX(-165%) skewX(-14deg)" }], { duration: 340, delay: 30 + (2 - i) * 45, easing: "cubic-bezier(.6,0,.35,1)", fill: "both" }); // prettier-ignore
     if (!i) a.onfinish = () => (bands.style.display = "none");
   });
 }

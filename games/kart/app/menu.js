@@ -125,7 +125,7 @@ export function help(on) {
       ];
   const signs = [
     tip("חץ צהוב", "פנייה חדה. אדום: מהר מדי. כחול: היציאה מהכיכר"),
-    tip("בנזין וסולר", "ירוק וצהוב. הסוג הלא נכון מוחק מנה"),
+    tip("בנזין וסולר", "אדום וצהוב. הסוג הלא נכון מוחק מנה"),
     tip("פס האטה", "קופצים מעליו, וגם מעל מדרגות"),
     tip("זינוק", "לחיצה מיד אחרי ״סעו!״"),
   ];
@@ -366,8 +366,8 @@ function outline(c, t) {
   if (t.laps > 1) g.closePath();
   g.lineJoin = g.lineCap = "round";
   for (const [w, s] of [
-    [24, "#20275c"],
-    [11, "#ffffff"],
+    [22, "#0a0e1a"],
+    [9, "#ffffff"],
   ]) {
     g.lineWidth = w;
     g.strokeStyle = s;
@@ -376,15 +376,15 @@ function outline(c, t) {
   for (const [i, s] of t.laps > 1
     ? []
     : [
-        [0, "#7ee08a"],
-        [L.length - 2, "#ff6a4d"],
+        [0, "#74e052"],
+        [L.length - 2, "#ff3d4d"],
       ]) {
     g.beginPath();
     g.arc(...q(i), 15, 0, 7);
     g.fillStyle = s;
     g.fill();
     g.lineWidth = 6;
-    g.strokeStyle = "#20275c";
+    g.strokeStyle = "#0a0e1a";
     g.stroke();
   }
 }

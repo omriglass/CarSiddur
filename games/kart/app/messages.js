@@ -17,7 +17,7 @@ export function say(t, ms = 900, small = false) {
   el.textContent = el.dataset.t = t;
   el.className = small ? "small" : "";
   if (fresh && t)
-    el.animate?.([{ transform: "scale(1.9)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: small ? 180 : 300, easing: "cubic-bezier(.25,1.6,.45,1)" }); // prettier-ignore
+    el.animate?.([{ transform: "scale(1.5)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: small ? 130 : 200, easing: "cubic-bezier(.16,.9,.25,1)" }); // prettier-ignore
   clearTimeout(say.t);
   say.t = setTimeout(() => ($("msg").textContent = ""), ms);
 }

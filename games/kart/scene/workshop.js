@@ -1,5 +1,5 @@
-// The workshop of the kibbutz on a sunny morning: cream walls over a blue skirting, tools on the wall, a painted sign, the big doors open on the fields, and the car on a turntable.
-// Daylight comes in, two tubes hang under the ceiling, a warm lamp over the bench, and there is whatever colour the car has under its belly (engine/shaders.js, lamps()).
+// The workshop of the kibbutz: concrete walls over a dark skirting, a polished floor, tools on a black board, a lit sign, the big doors open on the fields, and the car on a graphite turntable.
+// The last light of the day comes in, long strips of light hang under the ceiling, a warm lamp over the bench, and there is whatever colour the car has under its belly (engine/shaders.js, lamps()).
 import { MAT, MB, rgb } from "../engine/gl.js";
 import { BRIGHT } from "../world/toybits.js";
 
@@ -11,10 +11,10 @@ const GATE = 3.7; // how high the open doors are
 function buildRoom() {
   const mb = new MB();
   const lit = new MB();
-  const wall = rgb(0xf6e2bb);
-  const low = rgb(0x3f9fd0);
+  const wall = rgb(0xaeb0b3);
+  const low = rgb(0x23272e);
   const q = (m, a, b, c, d, col, n) => m.quad(a, b, c, d, col, null, n);
-  // walls in panels, blue below, with a white line all round. open = [from, to]: there the big door is up, and one sees the fields
+  // walls in panels, dark below, with an orange line all round. open = [from, to]: there the big door is up, and one sees the fields
   const side = (ax, az, bx, bz, n, open = [9, 9]) => {
     const long = hyp(bx - ax, bz - az);
     const k = Math.round(long / 1.1);
@@ -22,8 +22,8 @@ function buildRoom() {
     if (open[1] > open[0] + 1) {
       const [a, b] = open;
       q(mb, P0(a, GATE), P0(b, GATE), P0(b, HIGH), P0(a, HIGH), wall, n);
-      for (let j = 0; j < 4; j++) q(mb, P0(a, GATE + j * 0.16), P0(b, GATE + j * 0.16), P0(b, GATE + 0.13 + j * 0.16), P0(a, GATE + 0.13 + j * 0.16), j % 2 ? rgb(0xffffff) : rgb(0xe8edf2), n.map((v) => v * 1.01)); // prettier-ignore
-      for (const u of open) { const [x, , z] = P0(u, 0); mb.box(x, 0, z, 0.14, GATE + 0.1, 0.14, rgb(0xff8f1c)); } // prettier-ignore
+      for (let j = 0; j < 4; j++) q(mb, P0(a, GATE + j * 0.16), P0(b, GATE + j * 0.16), P0(b, GATE + 0.13 + j * 0.16), P0(a, GATE + 0.13 + j * 0.16), j % 2 ? rgb(0x3a4048) : rgb(0x30353c), n.map((v) => v * 1.01)); // prettier-ignore
+      for (const u of open) { const [x, , z] = P0(u, 0); mb.box(x, 0, z, 0.14, GATE + 0.1, 0.14, rgb(0x14171b)); } // prettier-ignore
     }
     for (let i = 0; i < k; i++) {
       if ((i * long) / k > open[0] - 0.4 && ((i + 1) * long) / k < open[1] + 0.4) continue;
@@ -38,36 +38,37 @@ function buildRoom() {
         low.map((v) => v * t),
         n,
       );
-      q(mb, P(i, 1.25), P(i + 1, 1.25), P(i + 1, 1.36), P(i, 1.36), rgb(0xffffff), n);
+      q(mb, P(i, 1.25), P(i + 1, 1.25), P(i + 1, 1.33), P(i, 1.33), rgb(0xff6410), n);
       q(
         mb,
-        P(i, 1.36),
-        P(i + 1, 1.36),
+        P(i, 1.33),
+        P(i + 1, 1.33),
         P(i + 1, HIGH),
         P(i, HIGH),
         wall.map((v) => v * t),
         n,
       );
-      q(mb, P(i, 0), P(i + 0.03, 0), P(i + 0.03, HIGH), P(i, HIGH), rgb(0xe0c795), n);
+      q(mb, P(i, 0), P(i + 0.03, 0), P(i + 0.03, 1.25), P(i, 1.25), rgb(0x15181c), n);
+      q(mb, P(i, 1.33), P(i + 0.03, 1.33), P(i + 0.03, HIGH), P(i, HIGH), rgb(0x8f9296), n);
     }
   };
   side(-WIDE, -DEEP, WIDE, -DEEP, [0, 0, 1], [8.8, 13.6]);
   side(-WIDE, DEEP, -WIDE, -DEEP, [1, 0, 0], [6.6, 13.2]);
   side(WIDE, -DEEP, WIDE, DEEP, [-1, 0, 0]);
   side(WIDE, DEEP, -WIDE, DEEP, [0, 0, -1], [6.6, 15.4]);
-  q(mb, [-WIDE, HIGH, -DEEP], [WIDE, HIGH, -DEEP], [WIDE, HIGH, DEEP], [-WIDE, HIGH, DEEP], rgb(0xe9d3a4), [0, -1, 0]);
-  for (let i = -3; i <= 3; i++) mb.box(0, HIGH - 0.35, i * 2.4, WIDE, 0.22, 0.09, rgb(0xb98a54));
-  // the tubes under the ceiling
+  q(mb, [-WIDE, HIGH, -DEEP], [WIDE, HIGH, -DEEP], [WIDE, HIGH, DEEP], [-WIDE, HIGH, DEEP], rgb(0x3b4047), [0, -1, 0]);
+  for (let i = -3; i <= 3; i++) mb.box(0, HIGH - 0.35, i * 2.4, WIDE, 0.22, 0.09, rgb(0x1b1f24));
+  // strips of light under the ceiling
   for (const e of [-1, 1]) {
-    mb.box(e * 3.6, HIGH - 0.75, 0, 0.3, 0.1, 3.4, rgb(0xf2f4f6));
-    lit.box(e * 3.6, HIGH - 0.83, 0, 0.12, 0.08, 3.3, [3.2, 3.4, 3.7]);
+    mb.box(e * 3.6, HIGH - 0.75, 0, 0.16, 0.08, 6.2, rgb(0x15181c));
+    lit.box(e * 3.6, HIGH - 0.81, 0, 0.1, 0.06, 6.1, [3.4, 3.5, 3.7]);
   }
   // a bench with a vice, tins and a warm lamp; the board with tools over it
   mb.box(-6.4, 0.86, -DEEP + 0.65, 2.9, 0.09, 0.6, rgb(0x9a6a3c));
   for (const x of [-9, -7.4, -5.6, -3.8]) mb.box(x, 0, -DEEP + 0.65, 0.07, 0.86, 0.5, rgb(0x33383d));
   mb.box(-7.2, 0.18, -DEEP + 0.6, 0.75, 0.66, 0.5, rgb(0xb3261e));
   for (let i = 0; i < 4; i++) mb.box(-7.2, 0.24 + i * 0.155, -DEEP + 1.12, 0.62, 0.02, 0.02, rgb(0xd9dde0));
-  mb.box(-6.4, 1.75, -DEEP + 0.06, 2.8, 1.5, 0.04, rgb(0xc98a4b));
+  mb.box(-6.4, 1.75, -DEEP + 0.06, 2.8, 1.5, 0.04, rgb(0x1f2329));
   for (let i = 0; i < 9; i++) {
     const [x, y, l] = [-8.9 + i * 0.6, 2.05, 0.42 + ((i * 5) % 4) * 0.12];
     const c = [rgb(0xc9cfd4), rgb(0xc8321f), rgb(0xc9cfd4), rgb(0x2a66e0)][i % 4];
@@ -121,57 +122,145 @@ function buildRoom() {
   for (let i = 0; i < 9; i++) mb.sphere(5.25 + (i % 3) * 0.34, 0.5, -8.35 + Math.floor(i / 3) * 0.26, 0.16, 0.16, 0.16, rgb(0xff8f1c), 8, 6); // prettier-ignore
   return { mb, lit };
 }
-/** What one sees through the doors: grass, hills, a few round trees, the sky. */
-function buildFields() {
+const [ROUND, LOW, TOP] = [46, -0.5, 17.5]; // the picture outside: how far away, from what height to what height
+/** What one sees through the doors, painted: the sun going down behind the hills, the water tower, trees, a few windows with light. It shines by itself (colours over 2). */
+function buildDusk() {
   const mb = new MB();
-  const N = 40;
-  const P = (i, r, y) => [Math.sin((i / N) * TAU) * r, y, Math.cos((i / N) * TAU) * r];
+  const N = 48;
   for (let i = 0; i < N; i++) {
-    const inn = [-Math.sin(((i + 0.5) / N) * TAU), 0, -Math.cos(((i + 0.5) / N) * TAU)];
-    const hill = (k, u) => 1.6 + k + Math.sin((i + u) * 0.63 + k * 3) * 0.9 + Math.sin((i + u) * 0.25) * 0.7;
-    const band = (r, y0, y1, col) => mb.quad(P(i, r, y0(0)), P(i + 1, r, y0(1)), P(i + 1, r, y1(1)), P(i, r, y1(0)), col, null, inn); // prettier-ignore
-    const flat = (r0, r1, col) => mb.quad(P(i, r0, -0.03), P(i + 1, r0, -0.03), P(i + 1, r1, -0.03), P(i, r1, -0.03), col, null, [0, 1, 0]); // prettier-ignore
-    flat(8, 17, [0.62, 0.5, 0.3]);
-    flat(17, 40, i % 3 ? [0.36, 0.55, 0.16] : [0.62, 0.56, 0.2]);
-    band(
-      40,
-      () => -0.5,
-      (u) => hill(0, u),
-      [0.33, 0.5, 0.2],
-    );
-    band(
-      44,
-      () => -0.5,
-      (u) => hill(2, u),
-      [0.42, 0.58, 0.34],
-    );
-    band(
-      48,
-      () => -0.5,
-      () => 9,
-      [0.95, 1.12, 1.25],
-    );
-    band(
-      48,
-      () => 9,
-      () => 24,
-      [0.5, 0.85, 1.25],
-    );
-    if (i % 4 === 1) {
-      const [x, , z] = P(i, 24 + (i % 3) * 4, 0);
-      mb.cyl(x, 1, z, 0.28, 2, [0.4, 0.28, 0.16], "y", 0.22, 7);
-      for (const [a, b, c, r] of [[0, 2.9, 0, 1.6], [1, 2.5, 0.4, 1.15], [-0.9, 2.6, -0.3, 1.2]]) mb.sphere(x + a, b, z + c, r, r * 0.9, r, [0.2, 0.42, 0.12], 9, 7); // prettier-ignore
-    }
+    const P = (k, up) => {
+      const a = (k / N) * TAU;
+      return { p: [Math.sin(a) * ROUND, up ? TOP : LOW, Math.cos(a) * ROUND], n: [-Math.sin(a), 0, -Math.cos(a)], c: [2.1, 2.1, 2.1], u: [0.5 - (k / N) * 4, up ? 0 : 1] }; // prettier-ignore
+    };
+    mb.v.push(P(i, 0), P(i + 1, 0), P(i + 1, 1), P(i, 0), P(i + 1, 1), P(i, 1));
   }
+  return mb;
+}
+function duskPicture() {
+  const [W, H, M] = [1536, 384, 384 / (TOP - LOW)]; // M = pixels in a metre
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [W, H];
+  const g = c.getContext("2d");
+  const [X, Y] = [(x) => W / 2 + x * M, (y) => H - (y - LOW) * M];
+  const sky = g.createLinearGradient(0, Y(1.5), 0, 0);
+  for (const [at, col] of [[0, "#ffd98c"], [0.16, "#ffad58"], [0.34, "#ef6f45"], [0.55, "#a2475a"], [0.78, "#4d3560"], [1, "#22264a"]]) sky.addColorStop(at, col); // prettier-ignore
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  // the sun, and what it does to the air
+  const glow = g.createRadialGradient(X(1.6), Y(3.1), 0, X(1.6), Y(3.1), 9 * M);
+  glow.addColorStop(0, "#fff2c4");
+  glow.addColorStop(0.1, "#fff0b8");
+  glow.addColorStop(0.13, "#ffdc8ab8");
+  glow.addColorStop(1, "#ff9a4000");
+  g.fillStyle = glow;
+  g.fillRect(0, 0, W, H);
+  // thin clouds, lit from below
+  for (let i = 0; i < 26; i++) {
+    const [x, y, w] = [((i * 373) % W) - 60, Y(5 + ((i * 7) % 11)), 90 + ((i * 53) % 170)];
+    g.fillStyle = i % 3 ? "#ffb27538" : "#3b2a5230";
+    g.beginPath();
+    g.ellipse(x, y, w, 2 + (i % 4), 0, 0, 7);
+    g.fill();
+  }
+  const ridge = (col, base, a, b, k) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(0, H);
+    for (let x = 0; x <= W; x += 8) g.lineTo(x, Y(base + a * Math.sin((x / W) * TAU * k + base) + b * Math.sin((x / W) * TAU * 3 * k)));
+    g.lineTo(W, H);
+    g.fill();
+  }; // prettier-ignore
+  ridge("#b3565a", 2.5, 0.6, 0.2, 2);
+  ridge("#6b3550", 1.7, 0.45, 0.16, 3);
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = "#ffdf9a";
+    g.fillRect((i * 211) % W, Y(0.75 + ((i * 3) % 5) * 0.12), 2.5, 2.5);
+  }
+  const dark = "#1a1424";
+  ridge(dark, 0.55, 0.2, 0.08, 2);
+  g.fillStyle = dark;
+  const round = (x, h, r) => {
+    g.fillRect(X(x) - 3, Y(h), 6, h * M);
+    for (const [a, b, q] of [[0, 0.3, 1], [-0.75, -0.1, 0.72], [0.8, -0.15, 0.7], [0.25, 0.85, 0.66]]) {
+      g.beginPath();
+      g.arc(X(x + a * r), Y(h + b * r), q * r * M, 0, 7);
+      g.fill();
+    }
+  }; // prettier-ignore
+  const cypress = (x, h) => {
+    g.beginPath();
+    g.moveTo(X(x), Y(h));
+    g.quadraticCurveTo(X(x + 0.85), Y(h * 0.3), X(x + 0.3), Y(0));
+    g.lineTo(X(x - 0.3), Y(0));
+    g.quadraticCurveTo(X(x - 0.85), Y(h * 0.3), X(x), Y(h));
+    g.fill();
+  };
+  for (const [x, h] of [
+    [5.4, 4.6],
+    [6.7, 5.3],
+    [8, 4.2],
+    [-12, 5],
+    [-20, 4.4],
+    [26, 5.2],
+    [27.3, 4.3],
+    [-31, 5],
+  ])
+    cypress(x, h);
+  for (const [x, h, w] of [[-9.6, 2.7, 1.5], [12.5, 2.8, 1.7], [18, 2.2, 1.2], [-16, 2.4, 1.3], [-25, 3, 1.8], [33, 2.6, 1.5]]) round(x, h, w); // prettier-ignore
+  // the water tower
+  const t = -4;
+  g.lineWidth = 3;
+  g.strokeStyle = dark;
+  g.beginPath();
+  for (const e of [-1, 1]) {
+    g.moveTo(X(t + e * 0.7), Y(0));
+    g.lineTo(X(t + e * 0.5), Y(2.6));
+  }
+  for (const [y0, y1] of [
+    [0.5, 1.5],
+    [1.5, 2.5],
+  ]) {
+    g.moveTo(X(t - 0.62), Y(y0));
+    g.lineTo(X(t + 0.58), Y(y1));
+    g.moveTo(X(t + 0.62), Y(y0));
+    g.lineTo(X(t - 0.58), Y(y1));
+  }
+  g.stroke();
+  g.beginPath();
+  g.moveTo(X(t - 0.95), Y(2.6));
+  g.lineTo(X(t - 0.95), Y(3.6));
+  g.lineTo(X(t), Y(4.05));
+  g.lineTo(X(t + 0.95), Y(3.6));
+  g.lineTo(X(t + 0.95), Y(2.6));
+  g.fill();
+  // the shader squares a colour that shines, and films it (engine/shaders.js): what comes out is to be what was painted
+  const film = (v) => Math.sqrt(Math.min(1, (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14)));
+  const back = new Uint8ClampedArray(256);
+  for (let t = 0, o = 0; o < 256; o++) {
+    while (t < 255 && film(0.82 * 0.4 * (2.1 * (t / 255)) ** 2) * 255 < o) t++;
+    back[o] = t;
+  }
+  const D = g.getImageData(0, 0, W, H);
+  for (let i = 0; i < D.data.length; i++) if (i % 4 < 3) D.data[i] = back[D.data[i]];
+  g.putImageData(D, 0, 0);
+  return c;
+}
+/** The yard in front of the doors, and the fields behind it. */
+function buildYard() {
+  const mb = new MB();
+  const P = (i, r) => [Math.sin((i / 24) * TAU) * r, -0.03, Math.cos((i / 24) * TAU) * r];
+  for (let i = 0; i < 24; i++)
+    for (const [a, b, col] of [[8, 17, [0.36, 0.3, 0.28]], [17, 28, [0.27, 0.2, 0.18]], [28, ROUND, [0.17, 0.12, 0.13]]])
+      mb.quad(P(i, a), P(i + 1, a), P(i + 1, b), P(i, b), col, null, [0, 1, 0]); // prettier-ignore
   return mb;
 }
 function buildTable() {
   const mb = new MB();
-  mb.cyl(0, 0.07, 0, 2.75, 0.14, rgb(0xa39c8d), "y", 2.7, 48);
-  mb.cyl(0, 0.143, 0, 2.62, 0.006, rgb(0x3a6480), "y", 2.62, 48);
+  mb.cyl(0, 0.07, 0, 2.75, 0.14, rgb(0x14171b), "y", 2.7, 48);
+  mb.cyl(0, 0.143, 0, 2.62, 0.006, rgb(0x2b2a2c), "y", 2.62, 48);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
-    mb.box(Math.sin(a) * 2.35, 0.146, Math.cos(a) * 2.35, 0.05, 0.006, 0.05, i % 2 ? rgb(0xd9a93a) : rgb(0xcfc8b8));
+    mb.box(Math.sin(a) * 2.35, 0.146, Math.cos(a) * 2.35, 0.05, 0.006, 0.05, i % 6 ? rgb(0x6a717c) : rgb(0xff6410));
   }
   const ring = new MB();
   for (let i = 0; i < 60; i++) {
@@ -181,30 +270,30 @@ function buildTable() {
   }
   return { mb, ring };
 }
-/** A board painted by hand, with a thick white edge. */
+/** The sign: white letters on a dark plate, and three orange cuts. */
 function board(R, text) {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 256;
   const g = c.getContext("2d");
-  const plate = (x, col) => {
-    g.fillStyle = col;
+  g.fillStyle = "#12151b";
+  g.fillRect(0, 0, 1024, 256);
+  g.fillStyle = "#ff6410";
+  for (const [x, w] of [[60, 60], [150, 34], [214, 16]]) {
     g.beginPath();
-    g.roundRect(x, x, 1024 - 2 * x, 256 - 2 * x, 70 - x);
+    g.moveTo(x + 34, 48);
+    g.lineTo(x + w + 34, 48);
+    g.lineTo(x + w, 208);
+    g.lineTo(x, 208);
     g.fill();
-  };
-  plate(4, "#fff");
-  plate(20, "#ff8f1c");
-  g.textAlign = "center";
+  } // prettier-ignore
+  g.textAlign = "right";
   g.textBaseline = "middle";
   g.direction = "rtl";
-  g.font = '700 128px Fredoka,"Arial Hebrew",Arial,sans-serif';
-  g.lineJoin = "round";
-  g.lineWidth = 26;
-  g.strokeStyle = "#20275c";
-  g.strokeText(text, 512, 140);
+  g.fontStretch = "condensed";
+  g.font = 'italic 900 150px Race,"Arial Hebrew",Arial,sans-serif';
   g.fillStyle = "#fff";
-  g.fillText(text, 512, 134);
+  g.fillText(text, 968, 136, 700);
   return R.texture(c, true);
 }
 
@@ -216,13 +305,13 @@ export function makeWorkshop(R) {
     const floor = new MB();
     for (let x = -WIDE; x < WIDE; x += 1.1)
       for (let z = -DEEP; z < DEEP; z += 1.0) {
-        const t = (Math.round(x / 1.1) + Math.round(z)) % 2 ? 1 : 0.8;
+        const t = 0.94 + ((Math.round(x * 3) * 7 + Math.round(z) * 5) % 4) * 0.02; // slabs of polished concrete
         floor.quad(
           [x, 0, z],
           [x + 1.1, 0, z],
           [x + 1.1, 0, z + 1],
           [x, 0, z + 1],
-          [0.74 * t, 0.62 * t, 0.46 * t],
+          [0.185 * t, 0.195 * t, 0.215 * t],
           null,
           [0, 1, 0],
         );
@@ -235,7 +324,9 @@ export function makeWorkshop(R) {
       floor: R.upload(floor),
       sign: R.quadMesh(3.1, 0.78),
       board: board(R, "המוסך של צביקה"),
-      fields: R.upload(buildFields()),
+      yard: R.upload(buildYard()),
+      dusk: R.upload(buildDusk()),
+      sky: R.texture(duskPicture(), false, true),
     };
   };
   const LAMPS = [
@@ -243,6 +334,7 @@ export function makeWorkshop(R) {
     { x: 3.6, y: HIGH - 1, z: 1.4, r: 13, c: [0.75, 0.72, 0.62] },
     { x: 0, y: 3.4, z: 5.6, r: 11, c: [0.6, 0.57, 0.5] }, // somebody holds a lamp where we stand
     { x: -8.4, y: 1.6, z: -8, r: 6, c: [1.2, 0.7, 0.3] },
+    { x: 0.6, y: 1.8, z: -8.4, r: 9, c: [1.7, 0.75, 0.25] }, // the evening comes in
   ];
   return {
     /** Before R.begin: the light of the room. glow = [r, g, b] of the lamps under the car. */
@@ -254,14 +346,15 @@ export function makeWorkshop(R) {
       if (glow) for (const e of [-1, 1]) all.push({ x: e * 0.7, y: 0.4, z: 0, r: 4.5, c: glow.map((v) => v * 1.9) });
       R.light(all, 0, 0);
     },
-    /** The air: pale blue where one looks out. */
-    air: { fog: [0.72, 0.88, 1], fogSun: [0.8, 0.92, 1], far: 95, flat: true },
+    /** The air: warm haze where one looks out. */
+    air: { fog: [0.5, 0.26, 0.22], fogSun: [0.6, 0.32, 0.22], far: 400, flat: true },
     /** car(mirrored) draws what stands on the table. */
-    draw(yaw, car, tone = [1, 0.68, 0.17]) {
+    draw(yaw, car, tone = [1, 0.4, 0.07]) {
       if (!kit) build();
       const things = (upside) => {
         R.draw(kit.room, { gloss: 0.12, both: true });
-        R.draw(kit.fields, { gloss: 0, both: true });
+        R.draw(kit.yard, { gloss: 0, both: true });
+        R.draw(kit.dusk, { gloss: 0, both: true, mat: MAT.built, tex: kit.sky });
         R.draw(kit.lit, { gloss: 0, both: true });
         R.draw(kit.table, { yaw, gloss: 0.5 });
         R.draw(kit.ring, { gloss: 0, both: true, tint: tone.map((v) => 0.35 + v * 0.7) });

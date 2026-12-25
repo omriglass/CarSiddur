@@ -318,7 +318,7 @@ export const RAYS =
 export const GRADE =
   PRE +
   `
-varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold; uniform vec3 uHole; uniform vec2 uTilt;
+varying vec2 vP; uniform sampler2D uS, uB, uL; uniform float uRush, uRay, uT, uAsp, uBloom, uCold, uLate; uniform vec3 uHole; uniform vec2 uTilt;
 void main(){
   vec2 u = vP * 0.5 + 0.5; if (uHole.z > 0.0) { vec2 w = (u - uHole.xy) * vec2(uAsp, 1.0); float e = length(w) / uHole.z, k = smoothstep(5.0, 1.0, e) * 0.55 / max(e, 0.7), a = k * 1.1; w = mat2(cos(a), sin(a), -sin(a), cos(a)) * w * (1.0 - k); u = clamp(uHole.xy + w / vec2(uAsp, 1.0), 0.002, 0.998); } // a black hole bends the picture round it
   vec2 q = u - vec2(0.5, 0.46); float r = length(q * vec2(uAsp, 1.0)); vec3 c = texture2D(uS, u).rgb;
@@ -328,10 +328,10 @@ void main(){
   if (uRush > 0.01) { float k = uRush * 0.75 * smoothstep(0.34, 1.0, r); vec3 m = c; float j = fract(sin(dot(u, vec2(12.9898, 78.233)) + uT) * 43758.5); for (int i = 0; i < 7; i++) m += texture2D(uS, u - q * k * 0.15 * (float(i) + j) / 7.0).rgb; c = mix(c, m / 8.0, smoothstep(0.0, 0.05, k)); }
   if (uBloom > 0.5) { c += texture2D(uB, u).rgb * 0.26; c += texture2D(uL, u).rgb * vec3(1.0, 0.78, 0.5) * uRay; }
   vec3 high = max(c - 0.78, 0.0); c = min(c, 0.78) + high / (1.0 + 2.6 * high); // bright places keep their colour instead of burning out
-  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.2); // a sunny film: strong colours, warm where the sun is, cool in the shade, and white stays white
-  c *= mix(vec3(0.95, 1.0, 1.10), vec3(1.03, 1.0, 0.95), smoothstep(0.04, 0.62, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
+  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.08); // a film of a race at the end of the day: full colours, deep shade, warm where the sun is, cool in the shade, and white stays white
+  c *= mix(vec3(0.95, 1.0, 1.10), vec3(1.03, 1.0, 0.95), smoothstep(0.04, 0.62, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), mix(0.44, 0.16, uLate));
   if (uCold > 0.0) { float g = dot(c, vec3(0.3, 0.59, 0.11)), keep = smoothstep(0.5, 0.75, c.r - c.b); c = mix(c, vec3(0.62, 0.86, 1.12) * g * 0.92, uCold * (1.0 - keep)); c *= 1.0 - uCold * 0.5 * smoothstep(0.3, 1.0, r); } // slow motion: everything but gold loses its colour
-  c *= 1.0 - 0.14 * smoothstep(0.55, 1.3, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
+  c *= 1.0 - mix(0.22, 0.1, uLate) * smoothstep(0.5, 1.3, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
 }`;
 
 /** Sparks, smoke, lamps and flames: soft round pictures that face the camera, all drawn in one go. */
