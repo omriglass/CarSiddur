@@ -1516,3 +1516,61 @@
 .tv #tags div {
   font-size: 1.5cqw;
 }
+
+/* ---- the show race, when nobody is there ---- */
+#reel {
+  display: none;
+}
+#stage.reel {
+  cursor: none;
+}
+#stage.reel > :not(#gl, #reel, #sweep) {
+  display: none !important;
+}
+.reel #reel {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border: solid #000;
+  border-width: 9cqh 0;
+  pointer-events: none;
+}
+#reel .logo {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.6rem;
+  width: 7.5rem;
+}
+#reel :is(b, span, small) {
+  position: absolute;
+  bottom: 1.3rem;
+  font-style: italic;
+  font-stretch: 70%;
+  text-shadow: 0 0 0.6em #0a0e1acc;
+}
+#reel b {
+  right: 1.8rem;
+  bottom: 3.7rem;
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1;
+}
+#reel span {
+  right: 1.8rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--gold);
+}
+#reel small {
+  left: 1.8rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  animation: beat 1.1s infinite alternate ease-in-out;
+}
+#reel u {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.45s;
+}

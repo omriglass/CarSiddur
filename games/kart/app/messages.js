@@ -143,7 +143,7 @@ function remark(race, e, me) {
 /** Sparks, sounds and words for what has just happened. On a TV nobody in the race is "me". */
 export function react(ev) {
   const R0 = G.race,
-    me = G.tv ? -1 : R0.me;
+    me = G.tv || G.reel ? -1 : R0.me;
   for (const e of ev) {
     const c = R0.cars[e.c],
       mine = e.c === me,

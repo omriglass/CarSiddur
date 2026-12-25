@@ -21,6 +21,9 @@ import { LESSON } from "./app/school.js";
 import { waiting } from "./app/story.js";
 import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
+// a page of an earlier version with this code (the first visit after an update, when that version did not know better yet): once more, now everything is there
+if (!document.documentElement.dataset.build && navigator.serviceWorker?.controller && !sessionStorage.getItem("kart.fresh")) { sessionStorage.setItem("kart.fresh", 1); location.reload(); } // prettier-ignore
+
 if (Q.has("tv"))
   G.tv = makeTv({
     useTrack,

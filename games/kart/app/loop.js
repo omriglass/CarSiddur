@@ -12,6 +12,7 @@ import { draw } from "./view.js";
 import { hud } from "./hud.js";
 import { ambience } from "./ambience.js";
 import { replaying, showReplay } from "./replay.js";
+import { reel } from "./reel.js";
 
 // ---------- loop ----------
 let last = performance.now(),
@@ -39,6 +40,7 @@ export function frame(now) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   G.t += dt;
+  if (reel(dt)) return; // nobody is there: the show race
   if (!G.tv) hearPad(dt);
   if (G.tv) G.tv.frame(dt);
   else if (G.mode === "race" || G.mode === "end") {

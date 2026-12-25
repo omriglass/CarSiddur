@@ -27,12 +27,14 @@
         this.closePath();
       };
       if (!CSS.supports("width", "1cqw"))
-        Promise.all(
-          ["base", "menu", "race", "story"].map((f) => fetch(`./styles/${f}.css`).then((r) => r.text())),
-        ).then((all) => {
-          const t = all.join("\n");
+        addEventListener("DOMContentLoaded", async () => {
+          const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
+          const all = await Promise.all(links.map((l) => fetch(l.href).then((r) => r.text())));
           const own = document.createElement("style");
-          own.textContent = t.replace(/([0-9.])cqw/g, "$1vw").replace(/([0-9.])cqh/g, "$1vh");
+          own.textContent = all
+            .join("\n")
+            .replace(/([0-9.])cqw/g, "$1vw")
+            .replace(/([0-9.])cqh/g, "$1vh");
           document.head.append(own);
         });
     </script>

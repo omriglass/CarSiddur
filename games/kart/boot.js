@@ -47,7 +47,13 @@
   if (film || !("serviceWorker" in navigator) || !("caches" in window)) return go();
   const base = new URL("./", location.href).href.split("?")[0];
   const key = ([f, h]) => base + f + "?h=" + h;
+  const again = q.has("kept"); // the page that belongs to the files that are kept (see below): nothing is fetched now
+  if (again) {
+    q.delete("kept");
+    history.replaceState(null, "", location.pathname + `?${q}`.replace(/\?$/, "") + location.hash);
+  }
   (async () => {
+    if (again) return;
     const box = await caches.open("kart");
     const old = await box.match(base + "files.json?kept").then((r) => (r ? r.json() : null));
     let list;
@@ -98,11 +104,22 @@
   })()
     .catch(() => {}) // no room on the phone, or the network broke off: play from the network
     .then(async () => {
-      await navigator.serviceWorker.register("./sw.js");
+      const reg = await navigator.serviceWorker.register("./sw.js");
+      reg.update().catch(() => {}); // by itself the browser looks for a newer one only some time later
       const wait = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
       if (!navigator.serviceWorker.controller) await wait(new Promise((ok) => navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true })), 2500); // prettier-ignore
       const sw = navigator.serviceWorker.controller;
       if (sw) await wait(new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; sw.postMessage("new list", [c.port2]); }), 1500); // prettier-ignore
+    })
+    .then(async () => {
+      // The page and the files must be of one version: the page is always the newest, but the files are the old ones when the network broke off half way; or the other way round, when the page was slow.
+      const mine = document.documentElement.dataset.build;
+      const r = mine && !again && (await (await caches.open("kart")).match(base + "files.json?kept"));
+      const kept = r && (await r.json()).find((f) => f[0] === "build.txt")?.[1];
+      if (!kept || kept === mine || !navigator.serviceWorker.controller) return;
+      q.set("kept", "");
+      location.replace(location.pathname + "?" + q + location.hash);
+      return new Promise(() => {}); // the other page comes
     })
     .catch(() => {})
     .then(go);
