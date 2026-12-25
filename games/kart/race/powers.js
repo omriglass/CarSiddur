@@ -12,6 +12,9 @@ export const SPECIALS = {
   michel: "barrage",
   pnina: "pearls",
 };
+/** One car has no power of its own: each time it borrows that of another one, by chance. */
+export const BORROWED = { he: "הפתעה", how: "כל פעם כוח של רכב אחר" };
+export const powerOf = (id, r) => SPECIALS[id] || Object.values(SPECIALS)[Math.floor(r() * 0.9999 * Object.keys(SPECIALS).length)]; // prettier-ignore
 /** he = name, how = one line in the game, en = the overview: what, who, aim, evade, skill, look; mk = the closest thing in Mario Kart. */
 export const INFO = {
   shield: {

@@ -139,6 +139,15 @@ function roomAt(T, x, z) {
   }
   return m;
 }
+/** Is this place on a short cut (or less than more metres beside it)? Whoever comes out of one must see an open road. */
+export function onShortCut(T, x, z, more) {
+  for (const c of T.cuts || [])
+    for (let s = c.s0; s < c.s0 + c.len; s += 2) {
+      const p = T.at(s);
+      if (Math.hypot(p.x - x, p.z - z) < p.half + more) return true;
+    }
+  return false;
+}
 /** A bend in a town, where one or more streets go on and only the race turns off. All of them look alike, so that one learns to read them: barriers along the outer edge, tall boards of arrows that one
  *  sees from far down the street, a green sign over the road with the name of the street one turns into, arrows on the asphalt. at = a point near the bend. ring = a roundabout: only the sign. */
 export function markBend(c, { at, text, ring }, level) {
@@ -186,17 +195,19 @@ function outerEdge(c, b, out, edge, level) {
   const row = [];
   for (const s of S) {
     const p = edge(s, 1.15);
-    if (shut.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.9)) row.push([]);
+    if (shut.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.9) || onShortCut(T, ...p, 1.6)) row.push([]);
     else (row.at(-1) || row[row.push([]) - 1]).push(p);
     c.mark(...edge(s, 1.6), 2.4);
   }
   const lines = row.filter((L) => L.length > 1);
   for (const L of lines) barrierRow(home(...L[L.length >> 1]).solid, L, level);
   T.lamps = [...(T.lamps || []), ...lines.flat().filter((_, i) => i % 3 === 0).map(([x, z]) => [x, 1.12, z])]; // prettier-ignore
-  // the boards: as many as the bend is sharp, each turned to whoever comes
+  // the boards: as many as the bend is sharp, each turned to whoever comes, none in the mouth of a short cut
+  const free = S.filter((s) => !onShortCut(T, ...edge(s, 1.7), 3.6));
   const many = Math.abs(b.turn) > 1.15 ? [0.2, 0.42, 0.64, 0.86] : [0.25, 0.5, 0.75];
   for (const u of many) {
-    const s = S[Math.round(u * (S.length - 1))];
+    const s = free[Math.round(u * (free.length - 1))];
+    if (s === undefined) break;
     const more = [2.3, 1.7, 1.3].find((m) => roomAt(T, ...edge(s, m)) > 0.35 || m === 1.3);
     const [x, z] = edge(s, more);
     const from = T.on(Math.max(b.from - 38, s - 40), 0);

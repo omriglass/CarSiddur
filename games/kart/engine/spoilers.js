@@ -11,6 +11,7 @@ export const TAIL = {
   arkana: [436, "boot"],
   combo: [404, "roof"],
   tiggo8: [420, "roof"],
+  susita: [322, "roof"],
 };
 /** y0 = the sheet it stands on, up() = how much higher it has to be on a boot than on a roof. */
 const seat = (M, id) => {

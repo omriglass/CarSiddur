@@ -4,11 +4,13 @@ import { TRACKS, buildTrack } from "../race/track.js";
 import { ROADS } from "../maps/index.js";
 import { makeWorlds } from "./worlds.js";
 import { CARS, FEEL, DT, SEATS } from "../race/sim.js";
+import { free } from "./career.js";
 import { buildWorld, buildBits } from "../world/circuit.js";
 import { buildCarModel } from "../engine/carkit.js";
 import { FLAGS, loadFlags } from "../engine/flags.js";
 import megane from "../cars/megane.js";
 import mazda2 from "../cars/mazda2.js";
+import susita from "../cars/susita.js";
 import p2008 from "../cars/p2008.js";
 import focus from "../cars/focus.js";
 import arkana from "../cars/arkana.js";
@@ -58,7 +60,7 @@ try {
 if (Q.has("fx")) R.fx = +Q.get("fx");
 export const world = buildWorld(R, T, photos),
   M = buildBits(R),
-  MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8 };
+  MODELS = { megane, mazda2, p2008, focus, arkana, combo, tiggo8, susita };
 world.stand();
 export const models = Object.fromEntries(CARS.map((c) => [c.id, buildCarModel(R, MODELS[c.model], c.name)]));
 loadFlags(R);
@@ -102,7 +104,7 @@ export const G = {
   bots: clamp(+store.get("bots", 7) || 0, 0, SEATS - 1),
   ready: false,
   was: new Map(),
-  car: clamp(store.get("car", 3), 0, CARS.length - 1),
+  car: free(clamp(store.get("car", 3), 0, CARS.length - 1)) ? clamp(store.get("car", 3), 0, CARS.length - 1) : 3, // prettier-ignore
   race: null,
   me: null,
   prev: [],

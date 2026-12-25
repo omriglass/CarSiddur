@@ -66,12 +66,37 @@ export const angDiff = (a, b) => {
   return d;
 };
 
+/** Between two villages the map has a few metres of field track in the middle of the asphalt: they are paved, and belong to the village, or one meets a brown hole in the road. */
+function paved(land, least = 60) {
+  if (!land?.dirt || !land.length) return land;
+  const [dirt, town] = [[...land.dirt], [...(land.town || "")]];
+  const step = land.length / (dirt.length - 1);
+  for (let a = 0; a < dirt.length; a++) {
+    if (dirt[a] !== "1") continue;
+    let b = a;
+    while (dirt[b + 1] === "1") b++;
+    if (a > 0 && b < dirt.length - 1 && (b - a + 1) * step < least) {
+      dirt.fill("0", a, b + 1);
+      const at = (i) => Math.round((i / (dirt.length - 1)) * (town.length - 1));
+      let [c, d] = [at(a), at(b)];
+      while (c > 0 && town[c] === "0") c--;
+      while (d < town.length - 1 && town[d] === "0") d++;
+      if ((d - c) * (land.length / (town.length - 1)) < least * 1.5) town.fill(town[c], c, d + 1);
+    }
+    a = b;
+  }
+  return { ...land, dirt: dirt.join(""), town: town.join("") };
+}
 /** The compiled map of a real place (maps/<id>.js, made by games/tools/map) as a track. */
-export const roadOf = (map) =>
-  withAvenues({
-    ...withPlace(map),
+export const roadOf = (map) => {
+  const all = withPlace(map);
+  const long = map.line.reduce((s, v, i) => (i > 1 && i % 2 ? s + Math.hypot(v - map.line[i - 2], map.line[i - 1] - map.line[i - 3]) : s), 0); // prettier-ignore
+  return withAvenues({
+    ...all,
+    land: all.land && paved({ ...all.land, length: long }),
     pts: Array.from({ length: map.line.length / 2 }, (_, i) => [map.line[i * 2], map.line[i * 2 + 1]]),
   });
+};
 const nthOf = (open) => (open ? (i, m) => Math.max(0, Math.min(m - 1, i)) : wrap);
 /** Resample control points to even steps of about `step` metres, with place, direction and curvature. */
 function curve(P, open, step, half) {

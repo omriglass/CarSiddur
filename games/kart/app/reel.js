@@ -2,7 +2,7 @@
 // between two black bars, slowly when something happens. Any key, or the mouse, and the menu is back. F, or the small button on the front page, starts it at once.
 import { SPECIALS } from "../race/powers.js";
 import { angDiff } from "../race/track.js";
-import { CARS, DT, hopY } from "../race/sim.js";
+import { DT, FLEET, hopY } from "../race/sim.js";
 import { highY, newRace, stepRace } from "../race/race.js";
 import { dressUp } from "../race/mods.js";
 import { makeDirector } from "../net/director.js";
@@ -73,7 +73,7 @@ async function begin(wanted) {
   if (trackId !== id || !still) return void (V.on && stop());
   V.seen = [...V.seen, id].slice(-4);
   const seed = Date.now() % 1e9;
-  G.race = newRace(T, { me: Math.floor(Math.random() * CARS.length), seed, level: "hard", bots: 7 });
+  G.race = newRace(T, { me: FLEET[Math.floor(Math.random() * FLEET.length)], seed, level: "hard", bots: 7 });
   G.race.auto = true;
   Object.assign(G, { solo: false, net: false, tale: null, ghost: null, count: 0, lastCount: 0, acc: 0, n: 0, parts: [], rec: [], smoke: 0, flash: 0, shake: 0, ended: false, warn: null, gapT: 0 }); // prettier-ignore
   G.race.cars.forEach((c, i) => {

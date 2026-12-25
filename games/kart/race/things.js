@@ -1,7 +1,7 @@
 // Everything that moves or lies on the road and is not a car: one step of each kind.
 import { angDiff } from "./track.js";
 import { DT } from "./sim.js";
-import { SPECIALS } from "./powers.js";
+import { SPECIALS, powerOf } from "./powers.js";
 import { closed } from "./traffic.js";
 import { highY } from "./actions.js";
 import { ahead, clamp, dist, near, ODDS, RULES } from "./rules.js";
@@ -251,8 +251,8 @@ export function stepBoxes(R) {
     act.say("box", i, { x: b.x, z: b.z, gold: rich });
     if (!free) continue;
     if (rich) {
-      c.item = SPECIALS[c.spec.id];
-      c.roll = 0.35;
+      c.item = powerOf(c.spec.id, r);
+      c.roll = SPECIALS[c.spec.id] ? 0.35 : RULES.roll; // whose power will it be this time?
       continue;
     }
     const all = ODDS[c.place === 1 ? 0 : c.place <= cars.length / 2 ? 1 : 2];

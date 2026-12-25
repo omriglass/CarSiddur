@@ -5,7 +5,7 @@ import { connect } from "./net.js";
 import { claim, state, news, hear, see, fade } from "../race/sync.js";
 import { DT } from "../race/sim.js";
 import { clean, dressUp } from "../race/mods.js";
-import { SEATS } from "../race/sim.js";
+import { FLEET, SEATS } from "../race/sim.js";
 /** A nickname as it may be shown: short, one line. */
 export const tidy = (t) =>
   String(t ?? "")
@@ -194,7 +194,7 @@ export function makeRoom({ G, CARS, F, hooks }) {
       shuffle = (L) => L.sort(() => Math.random() - 0.5),
       taken = list.map((p) => M.players.get(p).car);
     // the computer takes the cars that nobody drives; when friends share a car, there are more of those than needed
-    const bots = shuffle(CARS.map((_, i) => i).filter((k) => !taken.includes(k))).slice(0, M.bots());
+    const bots = shuffle(FLEET.filter((k) => !taken.includes(k))).slice(0, M.bots());
     const how = { easy: 0.1, mid: 0.2, hard: 0.35, wild: 0.6 }[G.level];
     const rest = bots.map((car, i) => ({
       owner: 0,

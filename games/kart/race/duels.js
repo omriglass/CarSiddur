@@ -165,7 +165,7 @@ export function stepTremps(R) {
       act.say("dropoff", h.rider, { id: h.id });
       c.fuel = RULES.tank;
       push(c, 1.4, 1.2);
-      present(c);
+      present(R, c);
     }
   }
   R.tremps = alive(R.tremps);

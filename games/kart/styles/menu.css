@@ -876,3 +876,37 @@
   padding: 6px 10px;
   color: #111;
 }
+
+/* the make of the car, for a moment while one walks along them: under the car, where nothing else stands */
+#make {
+  position: absolute;
+  bottom: 6.1rem;
+  left: 50%;
+  opacity: 0;
+  pointer-events: none;
+  color: #fff;
+  font-size: 2.3rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-shadow:
+    0 0 0.7rem #0a0e1a,
+    0 0 0.25rem #0a0e1a;
+}
+#stage:not(.menu, .garage) #make {
+  display: none;
+}
+/* in the garage under the name of the car */
+.garage #make {
+  top: 3.3rem;
+  bottom: auto;
+  font-size: 1.7rem;
+}
+/* on the front page the car stands on the left */
+#stage:has(#menu[data-at="home"]).menu #make {
+  left: 30%;
+  bottom: 3.6rem;
+}

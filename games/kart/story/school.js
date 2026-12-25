@@ -5,7 +5,7 @@
 import { RULES, ahead, highY, newRace } from "../race/race.js";
 import { SPECIALS } from "../race/powers.js";
 import { angDiff } from "../race/track.js";
-import { CARS, DT } from "../race/sim.js";
+import { CARS, DT, FLEET } from "../race/sim.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const GRACE = 5; // steps between the moment and the standstill: time runs out, it does not hit a wall
@@ -66,7 +66,8 @@ const POWER = {
   train: { say: "לחיצה שנייה משחררת אותם", again: 2.2, ok: (o, e) => mine(o, e, "loose") },
   pearls: { say: "כל פעם תרגיל אחר: קפיצה, החלקה, קפיצה", ok: (o, e) => mine(o, e, "pearl") && e.n >= 2 },
 };
-const power = (o) => POWER[SPECIALS[o.c.spec.id]];
+const own = (c) => SPECIALS[c.spec.id] || "quake"; // whoever borrows a power each time learns one of them
+const power = (o) => POWER[own(o.c)];
 /** Is the ring of an aimed power on somebody just now? */
 const onSomebody = (o) => {
   const { aim } = o.c;
@@ -435,15 +436,15 @@ export const LESSONS = [
     stations: [
       {
         id: "own",
-        glow: (o) => ({ barrage: 3.4, vortex: 3, quake: 1.6, train: 2.2 })[SPECIALS[o.c.spec.id]],
+        glow: (o) => ({ barrage: 3.4, vortex: 3, quake: 1.6, train: 2.2 })[own(o.c)],
         title: (c) => c.name || "הכוח שלכם",
-        say: (c) => POWER[SPECIALS[c.spec.id]].say,
+        say: (c) => POWER[own(c)].say,
         s: 1010,
         v: 29,
         long: 430,
         others: [[24, -2.5, 0.92], [36, 2.5, 0.92], [50, 0, 0.92]], // prettier-ignore
         lay(o) {
-          o.c.item = SPECIALS[o.c.spec.id];
+          o.c.item = own(o.c);
         },
         lane(o) {
           const { c, R } = o;
@@ -531,7 +532,7 @@ export const lessonOf = (id) => LESSONS.find((l) => l.id === id);
 /** Everything of a station set up on the track. car = its number in CARS; look = the mods of it. */
 export function stage(T, st, car, show, look = null) {
   const others = st.others || [];
-  const free = CARS.map((_, i) => i).filter((i) => i !== car);
+  const free = FLEET.filter((i) => i !== car);
   const R = newRace(T, { grid: [car, ...others.map((_, i) => free[(i * 3 + 2) % free.length])], slot: 0, people: [0], seed: 7, level: "easy", mods: [look] }); // prettier-ignore
   Object.assign(R, { boxes: [], cans: [], urea: null, calm: true, traffic: [], rounds: [], works: null, show });
   const c = R.cars[0];

@@ -6,7 +6,7 @@ import { CARS, FEEL, newCar, stepCar } from "./sim.js";
 import { newRace, RULES, stepRace } from "./race.js";
 import { onRing, otherWay } from "./ground.js";
 import { cowsOf, ODDS } from "./rules.js";
-import { INFO, ITEMS, SPECIALS } from "./powers.js";
+import { INFO, ITEMS, SPECIALS, powerOf } from "./powers.js";
 import { letGo } from "./duels.js";
 import { dealScenes, inScene } from "./scenes.js";
 
@@ -221,7 +221,9 @@ test("every item and power can be used and does something", () => {
   for (const [item, effect] of Object.entries(EFFECT))
     assert(duel(item, undefined, 10).has(effect), `${item}: no "${effect}"`);
   for (const odds of ODDS) for (const k of Object.keys(odds)) assert(k in ITEMS, k);
-  for (const c of CARS) assert(SPECIALS[c.id] in INFO);
+  for (const c of CARS) assert(c.prize || SPECIALS[c.id] in INFO);
+  const seen = new Set(Array.from({ length: 400 }, (_, i) => powerOf("susita", () => ((i * 37) % 400) / 400)));
+  assert.equal(seen.size, Object.keys(SPECIALS).length, "the borrowed power can be every one of them");
 });
 test("the patrol gives up in a field and is stopped by trailers; wet road makes a car slide", () => {
   assert(duel("police", (R) => (R.cars[1].cars = [{ x: 0, z: 0, th: 0 }]) && (R.cars[1].train = 9)).has("escaped", 1));

@@ -1,6 +1,6 @@
 // The story as pure code: who stands where on the grid of a challenge, what is counted while it is driven, and which of its three stars were won. The words and the people are
 // in data.js, the screens in app/story.js.
-import { CARS } from "../race/sim.js";
+import { CARS, FLEET } from "../race/sim.js";
 import { clean, dressUp } from "../race/mods.js";
 import { rng } from "../race/rules.js";
 import { CHAPTERS, LIST, PEOPLE } from "./data.js";
@@ -11,7 +11,7 @@ export function setup(q, me, seed = 1, tries = 0) {
   const people = q.who.map((id) => ({ id, ...PEOPLE[id] }));
   const cars = people.map((p) => CARS.findIndex((c) => c.id === p.car));
   // the others: first cars nobody drives yet
-  const spare = CARS.map((_, i) => i).sort(() => r() - 0.5);
+  const spare = [...FLEET].sort(() => r() - 0.5);
   spare.sort((a, b) => cars.includes(a) + (a === me.car) - cars.includes(b) - (b === me.car));
   const count = Math.max(0, q.bots - people.length + 1);
   const rest = Array.from({ length: Math.min(count, 7 - people.length) }, (_, i) => spare[i % spare.length]);

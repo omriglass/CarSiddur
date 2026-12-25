@@ -16,6 +16,7 @@ import {
 } from "./carparts.js";
 import { FINISH, PANES, PLATE, makeAddons, rimOf, under } from "./addons.js";
 import { buildBack } from "./stickers.js";
+import { buildHen, buildLoad } from "./susita.js";
 import { PRISM, hexOf } from "../race/mods.js";
 
 /** Smooth curve through [x, y] points that never overshoots (monotone cubic). */
@@ -523,8 +524,16 @@ function buildShape(R, spec) {
     mid = (zs[0] + zs[1]) / 2,
     iw = spec.track / 2 - w.w / 2 - 0.05;
   for (const z of zs) under.box(0, 0.17, z, iw - 0.01, 0.5, spec.arch.r + 0.04, dark);
-  under.box(0, 0.17, mid, spec.halfW * 0.9, F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1, len / 2, dark);
-  under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + 0.55, dark);
+  under.box(
+    0,
+    0.17,
+    mid,
+    spec.halfW * 0.9,
+    F.bottom((spec.axles[0] + spec.axles[1]) / 2) - 0.1,
+    len / 2 - spec.arch.r,
+    dark,
+  ); // from arch to arch: a turned wheel needs its room
+  under.box(0, 0.2, mid, spec.halfW * 0.62, 0.14, len / 2 + (spec.beyond ?? 0.55), dark);
   buildArches(spec, zOf, under);
   if (spec.rails) {
     // roof bars, following the roof
@@ -635,6 +644,7 @@ function buildShape(R, spec) {
     mirrors: [R.upload(mirror), R.upload(orient(flipped(mirror)))],
     mirrorAt: spec.mirror(zOf),
     pieces: buildPieces(share, bits, spec, mb, zOf, F),
+    load: spec.load ? { ...buildLoad(R, spec, zOf, F), hen: buildHen(R) } : null,
     pole: R.upload(pole),
     cloth: R.upload(cloth),
     fringe: R.upload(fringe),
@@ -792,6 +802,20 @@ function model(R, M, o) {
     if (p.T) R.draw(p.T, { ...where, paint: bare(R), tint: lacquer.tint, gloss: { 1: 0.1, 5: 2 }[lacquer.finish] ?? 1, both: true }); // prettier-ignore
     if (p.D) R.draw(p.D, { ...where, paint: bare(R), gloss: 0.45, both: true });
     if (p.G) R.draw(p.G, { ...where, gloss: 0, both: true });
+  }
+  if (M.load) {
+    R.draw(M.load.mesh, { ...base, gloss: 0.35, both: true });
+    if (!speck) {
+      // the hen looks about, and spreads her wings when the car is in the air
+      const t = (o.t || 0) * 1.7;
+      const look = Math.sin(t) + Math.sin(t * 2.3) * 0.6;
+      const hop = Math.abs(Math.sin(t * 3.1)) * 0.015 + (o.air > 0.2 ? 0.1 : 0);
+      const [x, y, z] = M.load.perch;
+      const seat = { ...on(x, y + hop, z), roll: base.roll, s, ref };
+      R.draw(M.load.hen.body, { ...seat, yaw: yaw + 0.35 + (look > 0.9 ? 0.5 : look < -0.9 ? -0.6 : 0), pitch: base.pitch, gloss: 0.05 }); // prettier-ignore
+      const flap = o.air > 0.2 ? 0.9 + Math.sin((o.t || 0) * 34) * 0.5 : 0;
+      for (const e of [-1, 1]) R.draw(M.load.hen.wing[e < 0 ? 0 : 1], { ...seat, yaw: yaw + 0.35, roll: base.roll + e * flap, pitch: base.pitch, gloss: 0.05, both: true }); // prettier-ignore
+    }
   }
   if (!speck)
     M.mirrors.forEach((m, i) => {

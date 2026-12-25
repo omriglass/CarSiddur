@@ -18,7 +18,7 @@ import {
 } from "./shapes.js";
 
 /** The middle of the roof, and its front edge, in centimetres behind the nose. */
-export const ROOF = { mazda2: [255, 200], p2008: [270, 195], megane: [270, 215], focus: [300, 205], arkana: [275, 205], combo: [290, 175], tiggo8: [300, 200] }; // prettier-ignore
+export const ROOF = { mazda2: [255, 200], p2008: [270, 195], megane: [270, 215], focus: [300, 205], arkana: [275, 205], combo: [290, 175], tiggo8: [300, 200], susita: [235, 160] }; // prettier-ignore
 const top = (M, id) => {
   const [at, front] = ROOF[id];
   return { at, front, y: M.top(at) + 0.02, z: M.z(at), w: M.half(at) * 0.6 };

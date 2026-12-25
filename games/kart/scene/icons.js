@@ -310,6 +310,19 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
       },
     ],
   };
+  // whoever borrows a power each time: the car itself, among sparks of all colours
+  S.borrowed = [
+    cam(7.4, 2.4, 0.95, 0.46),
+    royal,
+    () => {
+      car("susita", { yaw: 0.35 });
+      const C = [[1, 0.4, 0.1], [0.2, 0.9, 1], [1, 0.85, 0.2], [0.8, 0.35, 1], [0.35, 1, 0.45]]; // prettier-ignore
+      for (let k = 0; k < 20; k++) {
+        const a = k * 0.314 + 0.1;
+        glow(Math.cos(a) * 2.5, 0.95 + Math.sin(a) * 1.7, -0.6, 0.3 + (k % 3) * 0.16, C[k % 5], 0.9);
+      }
+    },
+  ];
   const out = {},
     fx = R.fx;
   R.resize(size, size, 1 / Math.min(2, window.devicePixelRatio || 1));

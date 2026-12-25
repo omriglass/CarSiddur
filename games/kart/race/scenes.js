@@ -1,7 +1,7 @@
 // What stands beside the road and takes part in the race. The track knows where there is room (T.sites, found once); every race deals its
 // own hand of scenes from the seed, so all phones see the same ones and the next race has others. Pure code: the pictures are in scene/.
 import { ahead, clamp, dist, near, rng, RULES } from "./rules.js";
-import { SPECIALS } from "./powers.js";
+import { powerOf } from "./powers.js";
 import { DT, hopY } from "./sim.js";
 import { makeSolids } from "./ground.js";
 
@@ -341,7 +341,7 @@ const STEP = {
       if (B.taken || !R.act.own(i) || c.done || c.alt > 2 || !near(c, at, 2.2)) return;
       B.taken = true;
       R.act.say("bouquet", i, { id: q.id });
-      present(c);
+      present(R, c);
     });
   },
 
@@ -353,15 +353,15 @@ const STEP = {
       q.found = true;
       R.act.say("found", i, { id: q.id });
       c.fuel = RULES.tank;
-      present(c);
+      present(R, c);
     });
   },
 };
 /** A golden crate's worth: the car's own power, or fuel for whoever has his hands full. */
-export function present(c) {
+export function present(R, c) {
   if (c.item) c.fuel = RULES.tank;
   else {
-    c.item = SPECIALS[c.spec.id];
+    c.item = powerOf(c.spec.id, R.r);
     c.roll = 0.35;
   }
 }

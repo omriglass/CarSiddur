@@ -2,7 +2,7 @@
 // rules.js has the numbers, actions.js what can happen to a car, things.js whatever else moves or lies on the road, bots.js the
 // computer drivers. Here a race is made, and one step of it is taken.
 import { angDiff } from "./track.js";
-import { CARS, FEEL, DT, newCar, stepCar } from "./sim.js";
+import { CARS, FLEET, FEEL, DT, newCar, stepCar } from "./sim.js";
 import { TRAFFIC, planTraffic, planRounds, roundAt, vehicleAt, touching, closed } from "./traffic.js";
 import { ahead, clamp, LEVELS, near, rng, RULES, TIMERS, tollGate } from "./rules.js";
 import { highY, makeActions } from "./actions.js";
@@ -90,7 +90,7 @@ export function newRace(
 ) {
   const r = rng(seed);
   const L = LEVELS[level] || LEVELS.hard;
-  const order = grid || CARS.map((_, i) => i).filter((i) => i !== me);
+  const order = grid || FLEET.filter((i) => i !== me);
   if (!grid) {
     order.sort(() => r() - 0.5);
     order.length = me >= 0 ? Math.min(bots, order.length) : 8;

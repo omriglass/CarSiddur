@@ -18,6 +18,7 @@ const DOORS = {
   arkana: { a: [[146, 112], [139, 109], [132, 90], [131, 60], [134, 43]], b: [[248, 151], [248, 111], [246, 90], [247, 43]], c: [[346, 137], [345, 118], [343, 95], [330, 72], [318, 52], [302, 43]], front: 62, rear: 64, bonnet: 100 }, // prettier-ignore
   combo: { a: [[140, 138], [138, 136], [138, 100], [140, 60], [142, 28]], b: [[256, 178], [256, 100], [252, 60], [245, 28]], c: [[348, 178], [349, 110], [345, 72], [332, 42], [318, 30]], front: 58, rear: 44, bonnet: 80 }, // prettier-ignore
   tiggo8: { a: [[152, 121], [146, 118], [139, 106], [137, 80], [141, 43]], b: [[252, 162], [252, 122], [247, 106], [245, 70], [245, 43]], c: [[354, 159], [354, 131], [350, 108], [338, 88], [322, 62], [318, 43]], front: 60, rear: 66, bonnet: 102 }, // prettier-ignore
+  susita: { a: [[118, 118], [106, 92], [104, 60], [104, 40], [106, 26]], b: [[188, 146], [188, 94], [188, 60], [188, 40], [188, 25]], c: [[326, 136], [332, 95], [334, 70], [312, 48], [300, 27]], front: 46, rear: 48, bonnet: 98 }, // prettier-ignore
 };
 export const doorsOf = (spec) => DOORS[spec.id];
 /** Centimetres of the side view → the pixels a spec is painted in. */
@@ -323,7 +324,7 @@ export function buildCabin(spec, zOf, F) {
   }
   // the driver, on the left
   const [dx, dz] = [side, z(b - 14)];
-  const shirt = rgb({ mazda2: 0x3d6fb4, p2008: 0x4a9a55, megane: 0xc9a02c, focus: 0xb5423a, arkana: 0x7c55a8, combo: 0xd87b2d, tiggo8: 0x2f9c98 }[spec.id]); // prettier-ignore
+  const shirt = rgb({ mazda2: 0x3d6fb4, p2008: 0x4a9a55, megane: 0xc9a02c, focus: 0xb5423a, arkana: 0x7c55a8, combo: 0xd87b2d, tiggo8: 0x2f9c98, susita: 0xe8e2d0 }[spec.id]); // prettier-ignore
   const skin = rgb(0xc98f68);
   pillow(mb, [dx, head - 0.42, dz], [0.2, 0.27, 0.12], shirt, 0.65, null, -0.2);
   pillow(mb, [dx, head - 0.14, dz], [0.05, 0.07, 0.05], skin, 0.8);

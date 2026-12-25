@@ -19,7 +19,7 @@ import { bench, benching } from "./app/bench.js";
 import "./app/garage.js";
 import { LESSON } from "./app/school.js";
 import { waiting } from "./app/story.js";
-import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
+import { greet, menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
 // a page of an earlier version with this code (the first visit after an update, when that version did not know better yet): once more, now everything is there
 if (!document.documentElement.dataset.build && navigator.serviceWorker?.controller && !sessionStorage.getItem("kart.fresh")) { sessionStorage.setItem("kart.fresh", 1); location.reload(); } // prettier-ignore
@@ -85,6 +85,7 @@ window.__kart = {
 if (benching) bench();
 else if (!G.tv) {
   menu(invited || Q.has("track") ? "lobby" : "home");
+  greet();
   pickTrack(Q.get("track") || G.track);
   WORLDS.all();
   WORLDS.soon(waiting());

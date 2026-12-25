@@ -21,7 +21,7 @@ import { face } from "../story/faces.js";
 import * as A from "../sound/audio.js";
 import { pic, $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
 import { G, LISTED, R, WORLDS, env, flagBy, models, useTrack } from "./game.js";
-import { CAREER, LEVEL_PAY, earn, gift, has, modsOf, prize, save } from "./career.js";
+import { CAREER, LEVEL_PAY, PRIZE, earn, gift, hangKey, has, modsOf, prize, save } from "./career.js";
 import { SHOP, openGarage, pull } from "./garage.js";
 import { LESSONS } from "../story/school.js";
 import { setMode, start } from "./rounds.js";
@@ -57,8 +57,14 @@ ui.table = (side) => {
 };
 /** The road of the challenge that waits, and of the one after it: built before anybody asks. */
 export const waiting = () => LIST.slice(Math.max(0, open(CAREER.done) - 1)).slice(0, 2).map((q) => [q.track, !!q.night, !!q.rain]); // prettier-ignore
+let asked = false;
 export function openStory() {
   G.tale = null;
+  // everything is won, but nobody has said yet what becomes of the key
+  if (!CAREER.prize && !asked && LIST.every((q) => starsOf(q.id) & 1)) {
+    asked = true;
+    return ending();
+  }
   WORLDS.soon(waiting());
   talk.classList.remove("open");
   card.classList.remove("open");
@@ -179,7 +185,10 @@ talk.addEventListener("click", (e) => {
   const q = TALK.deal;
   const key = e.target.closest("button")?.dataset.key;
   if (key) return ending.answer(key);
-  if (act === "shop2") return openGarage(openStory, "p");
+  if (act === "take") {
+    talk.classList.remove("open");
+    return ui.menu("lobby");
+  }
   if (act === "skip") {
     clearInterval(TALK.clock);
     TALK.i = TALK.lines.length;
@@ -363,12 +372,9 @@ function ending() {
 function board() {
   TALK.lines = [];
   gift("p", PRISM);
-  V.car = {
-    id: "michel",
-    mods: { e: [0, 0, 0, 0, 0], p: PRISM, o: "surf" },
-    flag: flagBy("shomer"),
-    side: -0.9,
-  };
+  hangKey();
+  ui.take(PRIZE); // it is the next one anybody drives
+  V.car = { id: CARS[PRIZE].id, mods: modsOf(PRIZE), flag: flagBy("shomer"), side: -0.9 };
   const me = G.nick || "אתם";
   const rows = WEEK.map(
     ([day, who, what]) =>
@@ -377,7 +383,7 @@ function board() {
   const all = Object.values(PEOPLE)
     .map((p) => `<i>${face(p.face, "happy", 54)}</i>`)
     .join("");
-  talk.innerHTML = `<div class="theEnd"><div class="week"><h1>ההגשמה</h1><small>רכב מספר 9 בסידור</small><ul>${rows}</ul></div><div class="last"><div class="crowd">${all}</div><p>רכב אחד. כל אחד הביא חלק.<br>עכשיו יש מי שייסע בו.</p><small>הצבע ״ההגשמה״ מחכה במוסך, לכל הרכבים.</small><div class="row"><button class="alt" data-act="map">המפה</button><button class="go" data-act="shop2">למוסך</button></div></div></div>`;
+  talk.innerHTML = `<div class="theEnd"><div class="week"><h1>ההגשמה</h1><small>רכב מספר ${CARS.length} בסידור</small><ul>${rows}</ul></div><div class="last"><div class="crowd">${all}</div><p>סוסיתא אחת. כל אחד הביא חלק.<br>עכשיו מותר לקחת, וצריך להחזיר.</p><small>היא מחכה ברשימת הרכבים, עם כוח אחר בכל פעם.</small><div class="row"><button class="alt" data-act="map">המפה</button><button class="go" data-act="take">לוקחים סיבוב</button></div></div></div>`;
   refit();
   A.sfx.fanfare?.();
 }

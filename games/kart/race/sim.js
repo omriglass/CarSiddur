@@ -174,7 +174,36 @@ export const CARS = [
     handling: 5,
     weight: 1,
   }, // Mazda 2, petrol: the sister of Bruno
+  {
+    id: "susita",
+    model: "susita",
+    fuel: "petrol",
+    prize: true, // at the end of the story (app/career.js); no computer driver ever takes it
+    even: 1.026,
+    road: 1.018,
+    size: [3.2, 1.36],
+    name: "ההגשמה",
+    color: 0xf7f3e6,
+    flag: "red",
+    speed: 4,
+    accel: 5,
+    handling: 5,
+    weight: 2,
+  }, // Susita 12 estate, petrol: the first car of the kibbutz
 ];
+/** The makes, as they are called on the road; in the order of CARS. */
+export const MAKES = {
+  mazda2: "Mazda 2",
+  p2008: "Peugeot 2008",
+  megane: "Renault Megane",
+  focus: "Ford Focus",
+  arkana: "Renault Arkana",
+  combo: "Opel Combo",
+  tiggo8: "Chery Tiggo 8",
+  susita: "Sussita 12",
+};
+/** The numbers of the cars that anybody may drive, the computer too. */
+export const FLEET = CARS.map((_, i) => i).filter((i) => !CARS[i].prize);
 /** So many race together, however many cars there are. */
 export const SEATS = 8;
 const mul = (v, per) => 1 + (v - 3) * per;

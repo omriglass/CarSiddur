@@ -1,6 +1,6 @@
-import { CARS, SEATS } from "../race/sim.js";
+import { CARS, MAKES, SEATS } from "../race/sim.js";
 import { LEVELS } from "../race/race.js";
-import { INFO, ITEMS, POWERS, SPECIALS } from "../race/powers.js";
+import { BORROWED, INFO, ITEMS, POWERS, SPECIALS } from "../race/powers.js";
 import { FLAGS, CHOICE, flagCanvas } from "../engine/flags.js";
 import { randomCode, tidy } from "../net/mp.js";
 import { drawQr } from "../net/qr.js";
@@ -8,7 +8,7 @@ import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, GFX, LIGHT, stage, store, touch, toStage, hex, ui } from "./page.js";
 import { LISTED, G, canNight, useTrack, flagBy } from "./game.js";
-import { CAREER, modsOf } from "./career.js";
+import { CAREER, PRIZE, modsOf, save } from "./career.js";
 import { gains } from "../race/mods.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
 import { keys, paintNames, STEERING, steerBy, steering } from "./input.js";
@@ -23,7 +23,7 @@ import { say } from "./messages.js";
 import { DAMAGE, setDamage } from "./damage.js";
 import { ICON, SHOW, n8 } from "./view.js";
 
-Object.assign(ui, { menu, help, pick, go, roomUi, wide, choose });
+Object.assign(ui, { menu, help, pick, take, go, roomUi, wide, choose });
 
 // ---------- menu ----------
 // Three places: home = the title and what one can do; lobby = a race of one's own, alone or with friends; choose = which car, right before a challenge of the story (G.pending).
@@ -153,16 +153,27 @@ for (const f of CHOICE) {
 }
 /** A bar: blue is the car itself, green what the garage added to it. */
 const bar = (n, v, more = 0) => `<span data-more="${more ? `+${more.toFixed(1).replace(".0", "")}` : ""}">${n}<u style="--w:${(v / 8.2) * 100}%;--m:${(more / 8.2) * 100}%;--k:${v / (v + more)}"></u></span>`; // prettier-ignore
+/** What it says on the back of the car, over the car for a moment, while one walks along them. */
+const make = document.createElement("div");
+make.id = "make";
+make.dir = "ltr";
+stage.append(make);
+export function flash(text, ms = 1900) {
+  make.textContent = text;
+  for (const a of make.getAnimations()) a.cancel();
+  make.animate([{ opacity: 0, transform: "translate(-50%, 0.6rem) scale(.94)" }, { opacity: 1, transform: "translate(-50%, 0)", offset: 0.1 }, { opacity: 1, transform: "translate(-50%, 0)", offset: 0.72 }, { opacity: 0, transform: "translate(-50%, -0.3rem)" }], { duration: ms, easing: "ease-out" }); // prettier-ignore
+}
 /** d: 1 = the car waiting on the left, -1 = the one on the right */
 export function pick(d) {
   if (d) G.ready = false;
   SHOW.to += d;
-  G.car = (((G.car + d) % n8) + n8) % n8;
+  G.car = (((G.car + d) % n8()) + n8()) % n8();
   const c = CARS[G.car];
   G.flag = flagOf(G.car);
   store.set("car", G.car);
   const own = SPECIALS[c.id];
-  $("name").innerHTML = `<img src="${ICON[own]}" alt=""><b>${c.name}</b><small>${POWERS[own]} · ${c.fuel === "diesel" ? "סולר" : "בנזין"}</small>`; // prettier-ignore
+  $("name").innerHTML = `<img src="${ICON[own || "borrowed"]}" alt=""><b>${c.name}</b><small>${POWERS[own] || BORROWED.he} · ${c.fuel === "diesel" ? "סולר" : "בנזין"}</small>`; // prettier-ignore
+  if (d) flash(MAKES[c.model]);
   const g = gains(modsOf(G.car));
   $("stats").innerHTML =
     bar("מהירות", c.speed, g.speed) + bar("תאוצה", c.accel, g.accel) + bar("פניות", c.handling, g.handling) + bar("משקל", c.weight) + bar("דחיפה", 3, g.push) + bar("מיכל", 3, g.tank); // prettier-ignore
@@ -172,6 +183,20 @@ export function pick(d) {
 }
 SHOW.at = SHOW.to = G.car;
 pick(0);
+/** Whoever had finished the story before there was a car at its end finds it at the door. */
+export function greet() {
+  if (!CAREER.fresh) return;
+  CAREER.fresh = 0;
+  save();
+  take(PRIZE);
+  flash("ההגשמה הגיעה", 6000);
+}
+/** The number of the car to take; without walking there. */
+export function take(i) {
+  G.car = SHOW.at = SHOW.to = i;
+  G.ready = false;
+  pick(0);
+}
 $("next").onclick = () => pick(1);
 $("prev").onclick = () => pick(-1);
 let swipe = null;

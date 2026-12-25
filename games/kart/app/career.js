@@ -1,5 +1,5 @@
 // What a player has on this phone: money, what was done to each car, and how far the story has come (app/story.js). Only here, never on a server.
-import { CARS } from "../race/sim.js";
+import { CARS, FLEET } from "../race/sim.js";
 import { clean, LOOKS, MOST, PRISM, STOCK, TUNE } from "../race/mods.js";
 import { store } from "./page.js";
 
@@ -9,10 +9,22 @@ for (const o of Object.values(CAREER.cars)) o.has = o.has.map((q) => (q === "p:g
 export const save = () => store.set("career", CAREER);
 const own = (id) => (CAREER.cars[id] ||= { mods: clean(null), has: [] });
 
-/** What a car wears; i = its number in CARS. */
+/** The car at the end of the story hangs on the board for whoever has hung up its key. Whoever did that before there was such a car (6.6 and earlier) is known by the present of that evening. */
+export const PRIZE = CARS.findIndex((c) => c.prize);
+if (!CAREER.prize && FLEET.every((i) => CAREER.cars[CARS[i].id]?.has.includes(`p:${PRISM}`)))
+  Object.assign(CAREER, { prize: 1, fresh: 1 }); // fresh: not seen yet
+export const free = (i) => i !== PRIZE || !!CAREER.prize;
+export const hangKey = () => {
+  Object.assign(CAREER, { prize: 1, fresh: 0 });
+  save();
+};
+/** What a car wears; i = its number in CARS. The prize stays as everybody's parts made it: only its rims, stickers and lights are one's own. */
 export const modsOf = (i) => {
   const o = CAREER.cars[CARS[i].id];
-  return o ? clean(o.mods) : clean(STOCK);
+  if (!o) return clean(STOCK);
+  if (i !== PRIZE) return clean(o.mods);
+  const { e, w, n, g, l, x } = o.mods;
+  return clean({ e, w, n, g, l, x });
 };
 export const has = (id, k, what) => !what || own(id).has.includes(`${k}:${what}`);
 export const optionOf = (k, id) => LOOKS[k].list.find((o) => o.id === id);

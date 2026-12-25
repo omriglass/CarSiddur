@@ -11,7 +11,7 @@ import { makeDuelView } from "../scene/duelview.js";
 import { makePodium } from "../scene/podium.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { hexOf } from "../race/mods.js";
-import { modsOf } from "./career.js";
+import { PRIZE, free, modsOf } from "./career.js";
 import { nameOf } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, lerp, S, stage, toStage, ui } from "./page.js";
@@ -571,8 +571,9 @@ const stands = (x, z) => {
 };
 export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, land: () => land, stands });
 /** The car picker, in the workshop: the chosen car turns on the table, its neighbours wait beside it at the same scale. */
-export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5), flat: { x: 0, v: 0 } }, // side: 1 = it stands beside the title
-  n8 = CARS.length;
+export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5), flat: { x: 0, v: 0 } }; // side: 1 = it stands beside the title
+/** So many cars one can walk along: all that are free (the one at the end of CARS may not be, yet). A screen shows whatever the phones have. */
+export const n8 = () => (G.tv || free(PRIZE) ? CARS.length : CARS.length - 1);
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;
@@ -584,8 +585,10 @@ function drawPicker(dt) {
   const front = G.at === "home" && !G.tv;
   SHOW.side += ((front ? 1 : 0) - SHOW.side) * (1 - Math.exp(-5 * dt));
   const cars = [];
+  const n = n8();
   CARS.forEach((spec, i) => {
-    const off = ((((i - SHOW.at + n8 / 2) % n8) + n8) % n8) - n8 / 2;
+    if (i >= n) return;
+    const off = ((((i - SHOW.at + n / 2) % n) + n) % n) - n / 2;
     if (Math.abs(off) > (front ? 0.5 : 1.6)) return;
     const on = i === G.car,
       near = clamp(1 - Math.abs(off), 0, 1);

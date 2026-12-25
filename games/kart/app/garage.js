@@ -55,6 +55,8 @@ const el = $("garage");
 el.innerHTML = `<div class="gTop"><button class="alt back" data-act="back" aria-label="חזרה">${pic("back")}</button><div class="gCar"><button class="alt back" data-act="prev" aria-label="הרכב הקודם">${pic("back")}</button><b></b><button class="alt back" data-act="next" aria-label="הרכב הבא">${pic("back")}</button></div><div class="money"><i>₪</i><b></b></div></div><div class="gSide"></div><div class="gPanel"><div class="gTabs"></div><div class="gRow"><div class="gList"></div><div class="gDo"></div></div></div>`;
 const [top, sideBox, tabs, list, act] = [".gTop", ".gSide", ".gTabs", ".gList", ".gDo"].map((q) => el.querySelector(q));
 const car = () => CARS[Z.car];
+/** ההגשמה stays as everybody's parts made it. */
+const tabsOf = () => (car().prize ? TABS.filter((k) => /^(engine|w|n|g|l|x)$/.test(k)) : TABS);
 const worn = () => modsOf(Z.car);
 const shekel = (n) => n.toLocaleString("he-IL");
 
@@ -95,7 +97,7 @@ function paintSide() {
       : "";
 }
 function paintTabs() {
-  tabs.innerHTML = TABS.map((k) => `<button data-tab="${k}" class="${k === Z.tab ? "sel" : ""}">${k === "engine" ? "ביצועים" : k === "g" ? "שמשה אחורית" : LOOKS[k].he}</button>`).join(""); // prettier-ignore
+  tabs.innerHTML = tabsOf().map((k) => `<button data-tab="${k}" class="${k === Z.tab ? "sel" : ""}">${k === "engine" ? "ביצועים" : k === "g" ? "שמשה אחורית" : LOOKS[k].he}</button>`).join(""); // prettier-ignore
   tabs.querySelector(".sel")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 const swatch = (o) => (o.hex !== undefined ? `<i class="dab ${o.id === PRISM ? "prism" : ""}" style="--c:${o.hex === null ? "transparent" : hex(o.hex)}"></i>` : ""); // prettier-ignore
@@ -232,6 +234,7 @@ el.addEventListener("click", (e) => {
   else if (d.act === "prev" || d.act === "next") {
     ui.pick(d.act === "next" ? 1 : -1);
     Object.assign(Z, { car: G.car, trial: null, job: null });
+    if (!tabsOf().includes(Z.tab)) Z.tab = "engine";
     paint();
   }
 });
@@ -252,6 +255,7 @@ for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => (hold 
 /** back = where to go afterwards; tab = what to show first. */
 export function openGarage(back = null, tab = "engine") {
   Object.assign(Z, { on: true, tab, trial: null, job: null, back, car: G.car, turn: 0, up: 0, cam: null, open: 0 });
+  if (!tabsOf().includes(Z.tab)) Z.tab = "engine";
   setMode("garage");
   paint();
 }
