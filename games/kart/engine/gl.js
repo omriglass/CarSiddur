@@ -470,6 +470,18 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     };
   };
   let L = null; // the ground that is stood on now
+  /** Its heights, its picture and its banks lie in places of their own on the graphics card. Whatever else is built meanwhile uses the same places: so they are put back after it. */
+  const lay = () => {
+    for (const [unit, t] of [
+      [11, L?.h],
+      [12, L?.p],
+      [13, L?.b],
+    ]) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t || null);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  };
   const dropLand = (l) => l && [l.h, l.b, l.p].forEach((t) => gl.deleteTexture(t));
   /** A second desk for building a world while another one is on the screen: the same renderer, but with a ground of its own, and it remembers what was made on it.
    *  use() = this world is the one that is drawn from now on; clear() = all of it goes. What a world sets while it is drawn (the hour, the rain, the lamps) reaches the real one. */
@@ -484,7 +496,10 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     const pits = [];
     for (const k of ["day", "wet", "dark", "head", "lampCount", "lights", "pits"])
       Object.defineProperty(B, k, { get: () => R[k], set: (v) => (R[k] = v) });
-    B.setLand = (...a) => (mine = makeLand(...a));
+    B.setLand = (...a) => {
+      mine = makeLand(...a);
+      lay();
+    };
     B.groundAt = (x, z) => (B.lift ? B.lift(x, z) : mine ? baseAt(x, z, mine) + bankAt(x, z, mine) : 0);
     const note = (m) => {
       made.add(m);
@@ -504,6 +519,7 @@ export function createRenderer(canvas, photos, post = true, frugal = false) {
     };
     B.use = () => {
       L = mine;
+      lay();
       Object.assign(R, { stone: B.stone, lift: B.lift, pits, day: [1, 1, 1], wet: 0, dark: null, head: null, lampCount: 0 }); // prettier-ignore
     };
     B.clear = () => {
