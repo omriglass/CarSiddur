@@ -80,6 +80,15 @@ export const bike = (mb, x, z, yaw, k, y = 0.17) =>
     t.box(lean * 1.7, 0.86, 0.5, 0.09, 0.12, 0.05, [0.85, 0.85, 0.8]);
   }, 1, y); // prettier-ignore
 
+/** Is this before a court with its own fence, or before the way in beside it (open)? No garden wall stands there. */
+const onCourt = (c, x, z) =>
+  (c.M.marks || []).some(({ kind, open: L }) => {
+    if (kind !== "court" || hyp(x - L[0][0], z - L[0][1]) > 70) return false;
+    let inn = false;
+    for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > z !== L[j][1] > z && x < ((L[j][0] - L[i][0]) * (z - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) inn = !inn; // prettier-ignore
+    return inn;
+  });
+
 /** Everything that stands beside point i of the race on one side (e): the pavement is laid already (hadar.js). d = metres to the first house, 0 = none. */
 export function furnish(c, st, { i, p, e, k, d, fits, near }) {
   const { P, h, at, rnd, piece, T } = c;
@@ -88,7 +97,14 @@ export function furnish(c, st, { i, p, e, k, d, fits, near }) {
   const wide = st.wide || 9;
   const room = !d || d > h + wide + 1.5;
   const m = piece(p);
-  const walled = !near && st.wall && room && rnd(Math.floor(i / 9) + k * 50, 97) < 0.86 && !(st.hoard === e);
+  const ahead = st.wall ? at(p, e * (h + wide + 3.4)) : null;
+  const walled =
+    !near &&
+    st.wall &&
+    room &&
+    !onCourt(c, ahead[0], ahead[2]) &&
+    rnd(Math.floor(i / 9) + k * 50, 97) < 0.86 &&
+    !(st.hoard === e);
   const Wall = (d0, y0, y1, skin, col, mesh = m.close) => face(mesh, at(p, e * d0, y0), at(z2, e * d0, y0), at(z2, e * d0, y1), at(p, e * d0, y1), [-p.rx * e, 0, -p.rz * e], skin, col); // prettier-ignore
   const Lid = (d0, d1, y, skin, col, y2 = y) => face(m.close, at(p, e * d0, y), at(z2, e * d0, y), at(z2, e * d1, y2), at(p, e * d1, y2), UP, skin, col); // prettier-ignore
   if (i % 2 === 0 && fits(wide + 0.4, 0.3)) {
@@ -295,6 +311,7 @@ export const GIVATAYIM = {
       const west = E0(mb, 12.6, -7, Math.PI / 2);
       for (const y of [1.9, 4.9, 7.9])
         for (const u of [-3.2, 1.8]) barred(west, u, y, 0.6, 1.2, y + u, u > 0 ? 1.15 : 0);
+      const WOOD = [0.33, 0.16, 0.1];
       // the wing: its upper floor hangs out over the pavement
       mass(mb, 0.6, 6, -0.6, -12, -0.6, 3.5, TILES);
       mass(mb, 0.4, 6.1, 1.1, -12, 3.5, 8.1, PALE);
@@ -312,16 +329,22 @@ export const GIVATAYIM = {
       // the entrance: a brown frame, dark inside
       C.rect(-1.9, 0.03, 0.95, 1.25, 2.7, [0.34, 0.2, 0.14]);
       C.rect(-1.9, 0.06, 0.95, 1.02, 2.45, night ? [1.9, 1.3, 0.65] : [0.1, 0.075, 0.065]);
-      C.slab(-1.9, 0, 3.7, 1.7, 0.16, 1.3, [0.75, 0.73, 0.69]);
+      // the awning over it, as deep as the terrace is before the door, on two posts
+      C.slab(-1.9, 0, 3.78, 2.1, 0.2, 3, WOOD);
+      C.slab(-1.9, 0, 3.98, 2.2, 0.07, 3.1, [0.36, 0.17, 0.11]);
+      for (const u of [-3.8, 0]) C.slab(u, 2.75, 0.9, 0.08, 2.9, 0.16, WOOD);
       // the old house round the corner: two floors, eaves of wood, flat tiles
       mass(mb, -11.6, -6.2, -2, -12.6, -0.6, 6.6, TILES);
-      const WOOD = [0.33, 0.16, 0.1];
-      for (const [a, b, y] of [[-12.5, -5.6, 6.6]]) {
-        mass(mb, a, b, -1.1, -13.5, y, y + 0.32, WOOD);
-        const [mid, up] = [(a + b) / 2, y + 2];
-        for (const [e, t] of [[1, -1.1], [-1, -13.5]]) mb.quad(F.Q(a, t, y + 0.3), F.Q(b, t, y + 0.3), F.Q(mid, -7.3 + e * 2.5, up), F.Q(mid, -7.3 + e * 2.5, up), [0.36, 0.17, 0.11], null, F.n(0, e, 2)); // prettier-ignore
-        for (const [e, u] of [[-1, a], [1, b]]) mb.quad(F.Q(u, -1.1, y + 0.3), F.Q(u, -13.5, y + 0.3), F.Q(mid, -9.8, up), F.Q(mid, -4.8, up), [0.33, 0.155, 0.1], null, F.n(e, 0, 1.2)); // prettier-ignore
-      }
+      /** Eaves of wood round a … b and t0 … t1, and four slopes of shingles up to a ridge that runs away from the street. */
+      const shingled = (a, b, t0, t1, y, rise) => {
+        mass(mb, a, b, t0, t1, y, y + 0.32, WOOD);
+        const [mid, up, deep] = [(a + b) / 2, y + rise, (t0 + t1) / 2];
+        const half = Math.max(0.6, (t0 - t1 - (b - a)) / 2);
+        for (const [e, t] of [[1, t0], [-1, t1]]) mb.quad(F.Q(a, t, y + 0.3), F.Q(b, t, y + 0.3), F.Q(mid, deep + e * half, up), F.Q(mid, deep + e * half, up), [0.36, 0.17, 0.11], null, F.n(0, e, 2)); // prettier-ignore
+        for (const [e, u] of [[-1, a], [1, b]]) mb.quad(F.Q(u, t0, y + 0.3), F.Q(u, t1, y + 0.3), F.Q(mid, deep - half, up), F.Q(mid, deep + half, up), [0.33, 0.155, 0.1], null, F.n(e, 0, 1.2)); // prettier-ignore
+      };
+      shingled(-12.5, -5.6, -1.1, -13.5, 6.6, 2);
+      shingled(-7, 1.4, -1.7, -13.4, 9.6, 2.2); // the middle has the same roof, one floor higher
       const D = E0(mb, -11.6, -7.3, -Math.PI / 2);
       for (const [u, w, s] of [[-3.3, 1.05, 1], [1.9, 0.95, 2]]) { barred(D, u, 4.1, w, 1.3, s); D.pane(u, 0.02, 1.1, w, 1.4, { frame: [0.9, 0.9, 0.88], seed: s + 5 }); } // prettier-ignore
       const D2 = E0(mb, -8.9, -2);
@@ -399,11 +422,17 @@ export const GIVATAYIM = {
       banana(mb, F.Q(-14.3, -7, 0.4 + lie(-14.3, -7)), 4.5, 2);
       banana(mb, F.Q(-13.5, -2.2, 0.4 + lie(-13.5, -2.2)), 2.8, 3);
     });
+    // the way to the back, between the house and the fence of the court
+    for (let t = -1.4; t > -30; t -= 3.6) { const q = [[12.7, t], [22.4, t], [22, t - 3.6], [12.7, t - 3.6]].map(([u, v]) => { const [x, z] = F.P(u, v); return [x, 0.06, z]; }); face(c.home(q[0][0], q[0][2]).built, ...q, UP, "paving", [0.66, 0.5, 0.45]); } // prettier-ignore
+    const [bx, bz] = F.P(16, -9);
+    level(c.home(bx, bz).fine, bx, bz, (mb) => parkedCar(mb, bx, bz, F.a + 0.04, [0.1, 0.12, 0.2], 1));
+    c.shade(c.home(bx, bz).dark, bx, bz, 0.9, 2.3, 1.1);
+    for (let t = -1; t > -28; t -= 2.5) for (const u of [14, 17, 20]) c.mark(...F.P(u, t), 1.6);
     const [px, pz] = F.P(10.9, 1.9);
     level(c.home(px, pz).fine, px, pz, (mb) => parkedCar(mb, px, pz, F.a, [0.62, 0.64, 0.66], 3));
     c.shade(c.home(px, pz).dark, px, pz, 0.9, 2.3, 1.1);
     // the trees that hide half of it
-    for (const [u, t, name, s] of [[-12.4, 0.6, "ficus", 0.72], [-8.4, 1.6, "mango", 0.8], [1.6, 3.7, "umbrella", 0.95], [4.2, 3.6, "light", 0.8], [0.2, 3.9, "mango", 0.55], [-14.4, -11.5, "mango", 1.05], [-13.8, 2.6, "bush", 1.1], [-10.4, 3.9, "bush", 0.9], [2.9, 4, "bush", 0.8], [-2.2, 4.1, "bush", 0.5], [-14.6, -9, "bush", 1]]) grown(c, name, ...F.P(u, t), s); // prettier-ignore
+    for (const [u, t, name, s] of [[-12.4, 0.6, "ficus", 0.72], [-8.4, 1.6, "mango", 0.8], [1.6, 3.7, "umbrella", 0.95], [21.6, 0.6, "umbrella", 0.9], [4.2, 3.6, "light", 0.8], [0.2, 3.9, "mango", 0.55], [-14.4, -11.5, "mango", 1.05], [-13.8, 2.6, "bush", 1.1], [-10.4, 3.9, "bush", 0.9], [2.9, 4, "bush", 0.8], [-2.2, 4.1, "bush", 0.5], [-14.6, -9, "bush", 1]]) grown(c, name, ...F.P(u, t), s); // prettier-ignore
     // the two at the top of the steps
     const [a, b] = [
       [-6.5, 5.45],
@@ -446,6 +475,96 @@ export const GIVATAYIM = {
     ); // his stick
     c.shade(m.dark, ...F.P(-2, -2), 12, 14, 8);
     for (let u = -16; u <= 13; u += 2.5) for (let t = -14; t <= 4.5; t += 2.5) c.mark(...F.P(u, t), 1.6);
+  },
+
+  /** The court next to it: tartan with lines for two games, goals with hoops over them, and a fence of bars three times as high as a man. field = its four corners, those at the street first; open = where no garden wall stands. */
+  court(c, { field: [A, B, C, D] }) {
+    /** s = 0 … 1 along the street, t = 0 … 1 away from it */
+    const Q = (s, t) => [0, 1].map((q) => (A[q] * (1 - s) + B[q] * s) * (1 - t) + (D[q] * (1 - s) + C[q] * s) * t);
+    const [wide, long] = [hyp(B[0] - A[0], B[1] - A[1]), hyp(D[0] - A[0], D[1] - A[1])];
+    const lay = (s0, s1, t0, t1, y, col) => {
+      const [n, m] = [Math.max(1, Math.round(((s1 - s0) * wide) / 4)), Math.max(1, Math.round(((t1 - t0) * long) / 4))];
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < m; j++) {
+          const [a, b] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
+          const [u, v] = [t0 + ((t1 - t0) * j) / m, t0 + ((t1 - t0) * (j + 1)) / m];
+          const P = [[a, u], [b, u], [b, v], [a, v]].map(([g, k]) => { const [x, z] = Q(g, k); return [x, y, z]; }); // prettier-ignore
+          face(c.home(P[0][0], P[0][2]).built, ...P, UP, "plain", col);
+        }
+    };
+    const [ms, mt] = [1 / wide, 1 / long]; // one metre, across and along
+    lay(0, 1, 0, 1, 0.07, [0.5, 0.2, 0.15]);
+    const [s0, s1, t0, t1] = [2 * ms, 1 - 2 * ms, 2.4 * mt, 1 - 2.4 * mt];
+    lay(s0, s1, t0, t1, 0.1, [0.17, 0.4, 0.24]);
+    const LINE = [0.9, 0.9, 0.88];
+    const w = 0.07;
+    for (const s of [s0, s1]) lay(s - w * ms, s + w * ms, t0, t1, 0.13, LINE);
+    for (const t of [t0, 0.5, t1]) lay(s0, s1, t - w * mt, t + w * mt, 0.13, LINE);
+    for (let i = 0; i < 24; i++) {
+      const on = (k, r) => { const g = (k / 24) * Math.PI * 2; const [x, z] = Q(0.5 + Math.sin(g) * r * ms, 0.5 + Math.cos(g) * r * mt); return [x, 0.13, z]; }; // prettier-ignore
+      face(c.home(...Q(0.5, 0.5)).built, on(i, 2.6), on(i + 1, 2.6), on(i + 1, 2.75), on(i, 2.75), UP, "plain", LINE);
+    }
+    for (const [t, e] of [
+      [t0, 1],
+      [t1, -1],
+    ]) {
+      const box = 6 * mt * e;
+      for (const s of [0.5 - 5 * ms, 0.5 + 5 * ms]) lay(s - w * ms, s + w * ms, Math.min(t, t + box), Math.max(t, t + box), 0.13, LINE); // prettier-ignore
+      lay(0.5 - 5 * ms, 0.5 + 5 * ms, t + box - w * mt, t + box + w * mt, 0.13, LINE);
+      // the goal, and over it a board with a hoop
+      const [gx, gz] = Q(0.5, t);
+      const [fx, fz] = Q(0.5, 0.5);
+      level(c.home(gx, gz).solid, gx, gz, (mb) => {
+        const G = front([gx, gz], [fx, fz]);
+        const WHITE = [0.9, 0.9, 0.89];
+        for (const u of [-1.5, 1.5]) { stick(mb, G.Q(u, 0, 0), G.Q(u, 0, 2.05), 0.05, WHITE, 5); stick(mb, G.Q(u, 0, 2.05), G.Q(u, -0.9, 0.1), 0.035, WHITE, 4); } // prettier-ignore
+        stick(mb, G.Q(-1.5, 0, 2.05), G.Q(1.5, 0, 2.05), 0.05, WHITE, 5);
+        stick(mb, G.Q(0, -1.1, 0), G.Q(0, -1.1, 3.5), 0.09, [0.2, 0.28, 0.5], 6);
+        stick(mb, G.Q(0, -1.1, 3.3), G.Q(0, 0.3, 3.4), 0.06, [0.2, 0.28, 0.5], 5);
+        const E = easel(mb, G);
+        E.slab(0, 0.3, 2.95, 0.9, 1.05, 0.06, WHITE);
+        E.rect(0, 0.38, 3.1, 0.3, 0.45, [0.75, 0.16, 0.1]);
+        E.rect(0, 0.39, 3.15, 0.24, 0.35, WHITE);
+        for (let q = 0; q < 10; q++) { const o = (k) => G.Q(Math.sin((k / 10) * 6.2832) * 0.23, 0.65 + Math.cos((k / 10) * 6.2832) * 0.23, 3.05); stick(mb, o(q), o(q + 1), 0.018, [0.9, 0.35, 0.08], 4); } // prettier-ignore
+      });
+    }
+    // the fence: a post every three metres, bars between them
+    const TALL = 6;
+    const GREY = [0.66, 0.68, 0.7];
+    [
+      [A, B],
+      [B, C],
+      [C, D],
+      [D, A],
+    ].forEach(([a, b]) => {
+      const l = hyp(b[0] - a[0], b[1] - a[1]);
+      const n = Math.round(l / 3);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = a.map((v, q) => v + ((b[q] - v) * i) / n);
+        const [x1, z1] = a.map((v, q) => v + ((b[q] - v) * (i + 1)) / n);
+        const m = c.home(x, z);
+        const g = c.R.groundAt(x1, z1) - c.R.groundAt(x, z);
+        const on = (u, y) => [x + (x1 - x) * u, y + g * u, z + (z1 - z) * u];
+        level(m.solid, x, z, (mb) => {
+          stick(mb, on(0, -0.2), on(0, TALL + 0.1), 0.05, GREY, 5);
+          for (const y of [0.3, 2.2, 4.1, TALL]) stick(mb, on(0, y), on(1, y), 0.03, GREY, 4);
+        });
+        level(m.fine, x, z, (mb) => {
+          for (let u = 1; u < 20; u++) stick(mb, on(u / 20, 0.3), on(u / 20, TALL), 0.011, GREY, 3);
+          for (let y = 0.8; y < TALL; y += 0.5) stick(mb, on(0, y), on(1, y), 0.008, GREY, 3);
+        });
+        c.mark(x, z, 1.4);
+      }
+    });
+    for (let s = 0; s <= 1; s += 0.12) for (let t = 0; t <= 1; t += 0.07) c.mark(...Q(s, t), 1.8);
+    // a game
+    const kids = [[0.34, 0.24, 0.6, [0.75, 0.15, 0.13], "stand"], [0.62, 0.33, -1.9, [0.15, 0.3, 0.65], "stand"], [0.5, 0.075, 0, [0.85, 0.7, 0.15], "stand"], [0.7, 0.56, 2.6, [0.75, 0.15, 0.13], "cheer"], [0.27, 0.5, 2, [0.15, 0.3, 0.65], "stand"]]; // prettier-ignore
+    kids.forEach(([s, t, yaw, shirt, pose], k) => {
+      const [x, z] = Q(s, t);
+      level(c.home(x, z).close, x, z, (mb) => person(mb, { x, z, y: 0.1, yaw, pose, shirt, legs: [0.14, 0.15, 0.2], skin: k, hair: k, s: 0.86 })); // prettier-ignore
+    });
+    const [bx, bz] = Q(0.44, 0.27);
+    level(c.home(bx, bz).close, bx, bz, (mb) => mb.sphere(bx, 0.22, bz, 0.12, 0.12, 0.12, [0.92, 0.92, 0.9], 8, 6));
   },
 
   /** The Mamluk pharmacy, empty for years: one room high, flat roof, the plaster yellow and coming off, a rolling shutter half down, high weeds before the steps. */
