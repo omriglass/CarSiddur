@@ -500,7 +500,9 @@ export function* trackSteps(def, step = 2) {
       const onRoad = Math.abs(q.d) < q.p.half + 1.5 && (spot.dist > g.r1 - 1.5 || !spot.left);
       // in front of the strip that divides a street the paving of the roundabout goes over into both roadways
       if (spot.dist > g.r1 - 1 && Math.abs(q.d) < q.p.half + 6 && cuts.some((c) => c.avenue && c.base === -1 && Math.min(Math.abs(q.s - c.from), Math.abs(q.s - c.to)) < 26)) return q; // prettier-ignore
-      const o = spot.left && !onRoad ? ringSpot(T, g, spot) : q;
+      const other = spot.left && !onRoad;
+      const o = other ? ringSpot(T, g, spot) : q;
+      if (other) o.street = { d: q.d, p: q.p, edge: q.p.half + 3 };
       o.ring = g;
       o.dist = spot.dist;
       return o;
@@ -521,6 +523,8 @@ export function* trackSteps(def, step = 2) {
   for (const C of cuts) if (C.name && !C.avenue) C.bends = findBends(C);
   // nothing is closed off on the strip between the two halves of a road
   T.closed = closures(T).filter((b) => {
+    // the map also closes stumps that point at the island of a roundabout: a barrier would stand in the way of whoever goes round the other side
+    if (b.ring && T.rings.some((g) => Math.hypot(b.x - g.x, b.z - g.z) < g.r1)) return false;
     const end = pts[N - 1];
     const beside = road(b.x, b.z);
     if (

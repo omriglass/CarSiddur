@@ -360,6 +360,7 @@ function crash(c, nx, nz, depth, F, ev, way) {
 }
 
 const LEAD = { keep: 0.45, most: 15 };
+const WIDE = 15; // metres over which the edge of a roundabout runs over into the edge of the street
 
 /** What the place itself has standing there, and what this race has put there. */
 function touch(track, x, z, r, hit) {
@@ -389,7 +390,23 @@ function obstacles(c, q, track, F, dt, ev) {
     const nx = (c.x - g.x) / q.dist;
     const nz = (c.z - g.z) / q.dist;
     if (q.dist < g.r0 + body) crash(c, nx, nz, g.r0 + body - q.dist, F, ev, q.p);
-    else if (g.town && q.off !== undefined && q.dist > g.r1 + 2.2) crash(c, -nx, -nz, q.dist - g.r1 - 2.2, F, ev, q.p);
+    else if (g.town && q.off !== undefined) {
+      // the edge of the other way round: a circle that runs over into the edge of the street without a corner
+      const ring = q.dist - g.r1 - 2.2;
+      const street = q.street ? Math.abs(q.street.d) - q.street.edge : 99;
+      const near = Math.max(0, 1 - Math.abs(ring - street) / WIDE);
+      const over = Math.min(ring, street) - (near * near * WIDE) / 4;
+      if (over > 0) {
+        const w = clamp(0.5 + (street - ring) / (2 * WIDE), 0, 1); // 1 = the circle alone
+        const side = q.street ? Math.sign(q.street.d) : 0;
+        const [x, z] = [
+          -nx * w - (q.street?.p.rx || 0) * side * (1 - w),
+          -nz * w - (q.street?.p.rz || 0) * side * (1 - w),
+        ];
+        const l = Math.hypot(x, z) || 1;
+        crash(c, x / l, z / l, over, F, ev, q.p);
+      }
+    }
     if (q.off !== undefined) return;
   }
   const hand = q.d > 0 ? 1 : 0;

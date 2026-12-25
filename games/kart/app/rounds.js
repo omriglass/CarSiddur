@@ -22,6 +22,12 @@ import { hud, buildGauge } from "./hud.js";
 
 const REC = 6; // a sample of the run every 6 steps = 10 a second
 const bestKey = () => `best2.${trackId}`;
+/** The best run on this road; null when it was driven before the start was moved. */
+const bestRun = () => {
+  const b = store.get(bestKey(), null);
+  const p = T.on(T.start);
+  return b?.pts?.length && Math.hypot(b.pts[0][0] - p.x, b.pts[0][1] - p.z) < 80 ? b : null;
+};
 /** The first echo, until there is a best run of your own: a decent computer driver does it in advance. */
 function botGhost() {
   const q = newRace(T, { grid: [3], solo: true, level: "mid" }),
@@ -132,7 +138,7 @@ export function start(solo = false, m = null, slot = 0) {
   G.me = G.race.cars[G.race.me];
   G.race.cars.forEach((c, i) => (c.flag = m ? flagBy(m.flags[i]) : c === G.me ? G.flag : flagBy(c.spec.flag)));
   G.race.cars.forEach((c, i) => (c.nick = m ? tidy(m.names[i]) : c === G.me ? G.nick : ""));
-  G.ghost = solo ? store.get(bestKey(), null) || botGhost() : null;
+  G.ghost = solo ? bestRun() || botGhost() : null;
   G.vis = G.race.cars.map(() => ({ spin: 0 }));
   clearDamage();
   forget();
@@ -176,7 +182,7 @@ export function finish() {
   const c = G.me;
   G.ended = true;
   if (G.solo) {
-    const old = store.get(bestKey(), null),
+    const old = bestRun(),
       best = !old || c.t < old.time,
       d = G.ghost.time - c.t;
     G.rec.push(pt(c));

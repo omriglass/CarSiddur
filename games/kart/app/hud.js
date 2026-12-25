@@ -87,6 +87,32 @@ function drawRoad() {
     g.strokeStyle = c;
     g.stroke();
   }
+  if (!T.open) startMark(g, mp(T.pts[0].x, T.pts[0].z), mp(T.pts[4].x, T.pts[4].z));
+}
+/** Where a lap begins: a chequered bar across the road, and an arrow the way one drives. */
+export function startMark(g, a, b, size = 1) {
+  g.save();
+  g.translate(...a);
+  g.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+  g.scale(size, size);
+  g.fillStyle = "#0a0e1a";
+  g.fillRect(-6.5, -14.5, 13, 29);
+  for (let i = 0; i < 2; i++)
+    for (let k = 0; k < 5; k++) {
+      g.fillStyle = (i + k) % 2 ? "#0a0e1a" : "#fff";
+      g.fillRect(-5 + i * 5, -12.5 + k * 5, 5, 5);
+    }
+  g.beginPath();
+  g.moveTo(11, -7.5);
+  g.lineTo(23, 0);
+  g.lineTo(11, 7.5);
+  g.closePath();
+  g.fillStyle = "#ff6410";
+  g.strokeStyle = "#0a0e1a";
+  g.lineWidth = 3;
+  g.stroke();
+  g.fill();
+  g.restore();
 }
 export function drawMap(always = false) {
   if (!always && G.t - drawnAt < 0.05 && G.t >= drawnAt) return;

@@ -1,5 +1,7 @@
 // Ordinary traffic and roadworks on real roads. Everything here follows from the seed and the clock of the race alone, so every phone and the
 // TV see the same cars in the same places without a word between them. World rules: drive on the right; + = the right-hand side of the racers.
+import { angDiff } from "./track.js";
+
 export const TRAFFIC = {
   pace: 33, // how fast the field is expected, metres a second: traffic sets out to meet it
   gap: [4.6, 8.6], // seconds between two cars coming towards you on one stretch
@@ -175,9 +177,11 @@ export function planTraffic(T, seed, rows = []) {
 /** On some roundabouts somebody just keeps going round, the way the law wants it: harmless for those who do the same. */
 export function planRounds(T, seed) {
   const r = rng(seed ^ 0x2f1b);
+  // but not where the race leaves to the left and the other way is no shorter: whoever takes it there has nothing to gain, and would only meet him head on
+  const idle = (g) => g.sweep < 2.6 && angDiff(T.on(g.b + 8).th, T.on(Math.max(0, g.a - 12)).th) > 0.5;
   return T.rings
     .map((g, id) => ({ id, g, r: g.r0 + 2.7, v: 7.5, phase: r() * 6.283, look: Math.floor(r() * 1e6), on: r() < 0.6 }))
-    .filter((v) => v.on);
+    .filter((v) => v.on && !idle(v.g));
 }
 /** Where it is at time t; way = the race road goes round the same way. */
 export function roundAt(v, t) {

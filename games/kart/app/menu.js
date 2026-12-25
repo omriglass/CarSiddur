@@ -16,6 +16,7 @@ import { pad } from "./pad.js";
 import { ACTIONS, bind, bound, mine, nameFor, unbind } from "./bindings.js";
 import { leave, LESSON, startLesson } from "./school.js";
 import { VERSION } from "./version.js";
+import { startMark } from "./hud.js";
 import { LIST } from "../story/data.js";
 import { setMode, start } from "./rounds.js";
 import { say } from "./messages.js";
@@ -374,6 +375,7 @@ function outline(c, t) {
     g.strokeStyle = s;
     g.stroke();
   }
+  if (t.laps > 1) startMark(g, q(0), q(2), 1.1);
   for (const [i, s] of t.laps > 1
     ? []
     : [

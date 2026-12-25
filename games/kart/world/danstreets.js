@@ -149,6 +149,7 @@ export function furnish(c, st, { i, p, e, k, d, fits, near }) {
     const [x, , z] = at(p, e * (h + o));
     return [x + p.tx * t, z + p.tz * t];
   };
+  if (T.rings.some((g) => hyp(g.x - p.x, g.z - p.z) < g.r1 + 14)) return; // the mouths of a roundabout stay free
   // the row on the kerb
   if (st.row && i % st.step === 2 + k && fits(3.4, 0.6) && (!d || d > h + 4.4)) {
     const j = Math.floor(i / st.step);

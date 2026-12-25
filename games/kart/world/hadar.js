@@ -424,6 +424,7 @@ export function* hadarStreet(c) {
       const stretch = Math.floor(i / 22);
       const [mx, , mz] = at(p, e * (h + 6));
       if ((c.M.marks || []).some((o) => o.kind !== "stalls" && hyp(o.at[0] - mx, o.at[1] - mz) < 15)) continue; // the front of a landmark stays free
+      if (T.rings.some((g) => hyp(g.x - mx, g.z - mz) < g.r1 + 16)) continue; // and so do the mouths of a roundabout, on both sides
       const calm = rnd(stretch * 2 + k, 90) < 0.6; // here one sees the shops: half as many trees
       if (calm && i % 14 === 9) continue;
       if (i % 7 === 2) {

@@ -762,7 +762,8 @@ export function* buildLand(R, T, photos, shared) {
             paved.add(Math.floor((x + a) / 2) * 1e5 + Math.floor((z + b) / 2));
     });
   yield;
-  for (const [x, z, , r] of M.rounds) mark(x, z, r + 1);
+  // the mouths of a roundabout one can go round on both sides stay clear of trees
+  for (const [x, z, , r] of M.rounds) mark(x, z, r + (hadar && T.rings.some((g) => hyp(g.x - x, g.z - z) < 5) ? 9 : 1));
   const polys = M.houses.map((a) => {
     const L = [];
     for (let i = 2; i + 1 < a.length; i += 2) L.push([a[i] / 10, a[i + 1] / 10]);
