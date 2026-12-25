@@ -56,18 +56,20 @@ export function easel(mb, F, night = false) {
 }
 /** The same quads, but of real stone: skin = "ashlar" (hewn) or "coop" (sawn). What an easel paints with it goes into the mesh of walls. */
 const mason = (mb, skin) => ({ quad: (a, b, c, d, col, _, n) => face(mb, a, b, c, d, n, skin, col) });
-/** A flag on a pole. stripes: Israel; else the blue and white of the city. */
-function flag(mb, F, u, t, y, high, city = false) {
+/** A flag on a pole: Israel, or that of a city: the blue and white of Haifa (true), the blue with a green crest of Ramat Gan ("ramat"). size = 1: 2.7 m wide. */
+export function flag(mb, F, u, t, y, high, city = false, size = 1) {
   stick(mb, F.Q(u, t, y), F.Q(u, t, y + high), 0.06, [0.82, 0.83, 0.84], 6);
-  const [W, H] = [2.7, 1.8];
+  const [W, H] = [2.7 * size, 1.8 * size];
   const N = 6;
-  const wave = (k) => Math.sin(k * 1.5) * 0.16;
+  const wave = (k) => Math.sin(k * 1.5) * 0.16 * size;
   const Q = (k, v) => F.Q(u + 0.06 + (W * k) / N, t + wave(k), y + high - 0.1 - H + v * H - k * 0.05);
-  const bands = city ? [[0, 0.33, [0.12, 0.3, 0.68]], [0.33, 0.67, [0.93, 0.94, 0.96]], [0.67, 1, [0.12, 0.3, 0.68]]] : [[0, 0.12, null], [0.12, 0.27, 1], [0.27, 0.73, null], [0.73, 0.88, 1], [0.88, 1, null]]; // prettier-ignore
+  const bands = city === "ramat" ? [[0, 1, [0.08, 0.14, 0.48]]] : city ? [[0, 0.33, [0.12, 0.3, 0.68]], [0.33, 0.67, [0.93, 0.94, 0.96]], [0.67, 1, [0.12, 0.3, 0.68]]] : [[0, 0.12, null], [0.12, 0.27, 1], [0.27, 0.73, null], [0.73, 0.88, 1], [0.88, 1, null]]; // prettier-ignore
   for (let k = 0; k < N; k++) for (const [a, b, c] of bands) mb.quad(Q(k, a), Q(k + 1, a), Q(k + 1, b), Q(k, b), Array.isArray(c) ? c : c ? [0.1, 0.24, 0.72] : [0.94, 0.95, 0.97], null, F.n(0, 1)); // prettier-ignore
+  if (city === "ramat") mb.quad(F.Q(u + W * 0.38, t + wave(3) + 0.03, y + high - 0.1 - H * 0.8), F.Q(u + W * 0.66, t + wave(3) + 0.03, y + high - 0.1 - H * 0.8), F.Q(u + W * 0.66, t + wave(3) + 0.03, y + high - 0.1 - H * 0.24), F.Q(u + W * 0.38, t + wave(3) + 0.03, y + high - 0.1 - H * 0.24), [0.2, 0.55, 0.28], null, F.n(0, 1)); // prettier-ignore
   if (city) return;
   // the star: two triangles, as outlines
-  const mid = (a, b) => F.Q(u + 0.06 + W * 0.5 + a, t + wave(3) + 0.03, y + high - 0.1 - H * 0.5 - 0.15 + b);
+  const mid = (a, b) =>
+    F.Q(u + 0.06 + W * 0.5 + a * size, t + wave(3) + 0.03, y + high - 0.1 - H * 0.5 - 0.15 * size + b * size);
   for (const e of [1, -1])
     for (let i = 0; i < 3; i++) {
       const g = (i * 2 * Math.PI) / 3 + (e * Math.PI) / 2;

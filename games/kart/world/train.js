@@ -41,7 +41,11 @@ function engine() {
   return m;
 }
 
-export function train(c, { line }) {
+/** The engine and one coach, for a train that stands somewhere. */
+export const wagons = (night) => [engine(), coach(night)];
+
+/** line = where it goes. pin = [z from, z to, y]: there it runs at this height, as through a station. flat = no bank; speed in metres a second. */
+export function train(c, { line, pin, flat, speed = SPEED }) {
   const { R, T } = c;
   // the way it goes, in even steps
   const P = [];
@@ -55,7 +59,8 @@ export function train(c, { line }) {
   for (let i = 1; i < P.length; i++) at.push(at[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   // its height is even too: a bank levels the ground
   let Y = P.map((p) => R.groundAt(...p) + 1);
-  for (let r = 0; r < 200; r++) Y = Y.map((v, i) => (Y[Math.max(0, i - 1)] + v + Y[Math.min(Y.length - 1, i + 1)]) / 3);
+  const pinned = P.map((p) => pin && p[1] > pin[0] && p[1] < pin[1]);
+  for (let r = 0; r < 200; r++) Y = Y.map((v, i) => (pinned[i] ? pin[2] : (Y[Math.max(0, i - 1)] + v + Y[Math.min(Y.length - 1, i + 1)]) / 3)); // prettier-ignore
   const long = at.at(-1);
   const on = (s) => {
     let i = Math.min(P.length - 2, Math.max(0, Math.floor((s / long) * P.length)));
@@ -76,7 +81,7 @@ export function train(c, { line }) {
       const [x, z] = [o[0] + n[0] * d, o[1] + n[1] * d];
       return [x, up === null ? -0.5 : Y[j] + up - R.groundAt(x, z), z];
     };
-    for (const e of [-1, 1]) bank.quad(V(q, i - 1, e * 6, null), V(p, i, e * 6, null), V(p, i, e * 2.4, -0.05), V(q, i - 1, e * 2.4, -0.05), GRASS, null, [n[0] * e * 0.6, 0.8, n[1] * e * 0.6]); // prettier-ignore
+    if (!flat) for (const e of [-1, 1]) bank.quad(V(q, i - 1, e * 6, null), V(p, i, e * 6, null), V(p, i, e * 2.4, -0.05), V(q, i - 1, e * 2.4, -0.05), GRASS, null, [n[0] * e * 0.6, 0.8, n[1] * e * 0.6]); // prettier-ignore
     bank.quad(
       V(q, i - 1, -2.4, -0.05),
       V(p, i, -2.4, -0.05),
@@ -92,7 +97,7 @@ export function train(c, { line }) {
   const track = R.upload(bank);
   const whole = long + (COACHES + 1) * LONG;
   /** How far its nose has come; it runs in and out of nothing at both ends, which are far away in the mist. */
-  const nose = () => ((R.time || 0) % (whole / SPEED + PAUSE)) * SPEED;
+  const nose = () => ((R.time || 0) % (whole / speed + PAUSE)) * speed;
   c.movers.push({
     draw() {
       R.draw(track, { gloss: 0, both: true, haze: FAR });

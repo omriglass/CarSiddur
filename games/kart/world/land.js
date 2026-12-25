@@ -26,6 +26,8 @@ import { HAIFA } from "./haifa.js";
 import { DOWNTOWN } from "./downtown.js";
 import { DAN, done as doneTowers } from "./towers.js";
 import { GIVATAYIM } from "./danstreets.js";
+import { PLAYGROUND } from "./playground.js";
+import { RAMATGAN } from "./ramatgan.js";
 import { stonePicture, STONE_TILE } from "../engine/stone.js";
 import { hadarHouse, hadarStreet } from "./hadar.js";
 import { cityStreet, cityHouse, mallHouse, schoolYard } from "./city.js";
@@ -1821,7 +1823,9 @@ export function* buildLand(R, T, photos, shared) {
             HAIFA[k.kind] ||
             DOWNTOWN[k.kind] ||
             DAN[k.kind] ||
-            GIVATAYIM[k.kind])(ctx, k);
+            GIVATAYIM[k.kind] ||
+            PLAYGROUND[k.kind] ||
+            RAMATGAN[k.kind])(ctx, k);
   }
   yield;
   // rows of trees along the road: [kind, side, from, to, metres beside the asphalt, step, height]
@@ -2166,7 +2170,11 @@ export function* buildLand(R, T, photos, shared) {
       shade(m.dark, X, Z, S * 0.16, S * 0.3, S * 0.14);
     };
     // a sculpture stands alone on its island
-    if (!(M.marks || []).some((k) => k.kind === "brothers" && hyp(k.at[0] - x, k.at[1] - z) < r0)) {
+    if (
+      !(M.marks || []).some(
+        (k) => (k.kind === "brothers" || k.kind === "exchange") && hyp(k.at[0] - x, k.at[1] - z) < r0,
+      )
+    ) {
       put("oak", 0.6, rim * 0.16, 0.6);
       put("oak", 2.7, rim * 0.42, 0.46);
       put("oak", 4.8, rim * 0.42, 0.5);
