@@ -182,6 +182,12 @@ export function makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, fl
           glow(x, y, z, on ? 0.6 : 0.16, [1, 0.6, 0.1], on ? 0.95 : 0.5);
         });
       }
+      // along a bend where the street goes on and the race does not (world/closures.js): they run one after the other, the way it goes
+      (T.lamps || []).forEach(([x, y, z], k) => {
+        if (!near({ x, z }, 230)) return;
+        const on = Math.floor(t * 9 + k * 5) % 6 < 2;
+        glow(x, y, z, on ? 0.7 : 0.16, [1, 0.6, 0.1], on ? 0.95 : 0.4);
+      });
       if (me.i >= T.N || me.alt > 1.5) return;
       for (const k of [0, 1]) {
         const e = k ? 1 : -1;

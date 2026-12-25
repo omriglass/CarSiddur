@@ -5,7 +5,7 @@
 import { MB, MAT, SUN, rgb } from "../engine/gl.js";
 import { TREES, TOWN, townSheet } from "../engine/pictures.js";
 import { LANDMARK } from "./landmarks.js";
-import { barrierRow, closeRoads, townRailing } from "./closures.js";
+import { barrierRow, closeRoads, markBend, townRailing } from "./closures.js";
 import { makeBoards } from "./boards.js";
 import { store, mallYard } from "./shops.js";
 import { SIGHT } from "./sights.js";
@@ -1812,7 +1812,8 @@ export function* buildLand(R, T, photos, shared) {
   yield;
   for (const k of M.marks || []) {
     yield;
-    if (k.kind !== "cars")
+    if (k.kind === "turn") markBend(ctx, k, level);
+    else if (k.kind !== "cars")
       (k.kind === "train"
         ? train
         : k.kind === "acoustic"

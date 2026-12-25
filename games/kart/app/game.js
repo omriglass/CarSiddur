@@ -132,7 +132,7 @@ export async function useTrack(id, night = false, rain = false, rush = false) {
   if (id === trackId && night === dark && rain === wet) return;
   const w = id === "mat1" ? null : await WORLDS.get(id, night, rain, rush);
   if (mine !== wish || (!w && id !== "mat1")) return; // meanwhile another one was chosen
-  Object.assign(T, { home: undefined }, w ? w.track : buildTrack(TRACKS.mat1));
+  Object.assign(T, { home: undefined, lamps: undefined }, w ? w.track : buildTrack(TRACKS.mat1));
   const def = T.def;
   land = w?.land || null;
   WORLDS.now = WORLDS.keyOf(id, night, rain);

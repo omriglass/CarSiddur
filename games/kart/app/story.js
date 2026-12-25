@@ -119,6 +119,7 @@ function next() {
   const line = TALK.lines[++TALK.i];
   if (!line) {
     clearInterval(TALK.clock);
+    TALK.lines = []; // all is said: a touch or Enter on what comes next is for that
     return TALK.then?.();
   }
   const [who, text, mood = "smug"] = line;

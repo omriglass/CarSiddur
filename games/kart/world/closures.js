@@ -61,19 +61,20 @@ export function barrierRow(mesh, line, level) {
 }
 
 /** A black board with yellow arrows. */
-function arrowBoard(mb, F, w) {
-  const [y0, y1, t] = [1.2, 2.15, 0.02];
+function arrowBoard(mb, F, w, [y0, y1] = [1.2, 2.15]) {
+  const t = 0.02;
+  const big = (y1 - y0) / 0.95;
   const mid = (y0 + y1) / 2;
   const tall = (y1 - y0) / 2 - 0.1;
   const back = F.normal.map((v) => -v);
   mb.quad(F.at(-w, y0, t), F.at(w, y0, t), F.at(w, y1, t), F.at(-w, y1, t), BLACK, null, F.normal);
   mb.quad(F.at(-w, y0, -t), F.at(w, y0, -t), F.at(w, y1, -t), F.at(-w, y1, -t), STEEL, null, back);
-  const n = Math.max(2, Math.round((w * 2) / 0.95));
+  const n = Math.max(2, Math.round((w * 2) / (0.95 * big)));
   for (let i = 0; i < n; i++) {
     const c = (i - (n - 1) / 2) * ((w * 2) / n);
     for (const e of [-1, 1]) {
-      const tip = (o) => F.at(c + F.arrow * (0.26 + o), mid, 0.05);
-      const end = (o) => F.at(c + F.arrow * (-0.18 + o), mid + e * tall, 0.05);
+      const tip = (o) => F.at(c + F.arrow * (0.26 + o) * big, mid, 0.05);
+      const end = (o) => F.at(c + F.arrow * (-0.18 + o) * big, mid + e * tall, 0.05);
       mb.quad(tip(-0.13), tip(0.13), end(0.13), end(-0.13), YELLOW, null, F.normal);
     }
   }
@@ -126,6 +127,75 @@ export function closeRoads({ T, home }, level, shade) {
     shade(m.dark, b.x, b.z, 1.1, b.half * 2, 0.5);
     b.lamps = [-b.half + 0.2, 0, b.half - 0.2].map((u) => F.at(u, 1.12, 0));
   }
+}
+
+/** A bend where the street goes on straight ahead, open and wide, and only the race turns off: barriers along its outer edge, tall boards of arrows that one sees from far down the street, a sign
+ *  with the name of the street one turns into, arrows on the asphalt. at = a point near the bend. */
+export function markBend(c, { at, text }, level) {
+  const { T, home } = c;
+  const near = T.locate(...at).s;
+  const b = T.bends.reduce((a, q) => (Math.abs((q.from + q.to) / 2 - near) < Math.abs((a.from + a.to) / 2 - near) ? q : a)); // prettier-ignore
+  const out = b.turn > 0 ? -1 : 1; // the outer side of it: 1 = to the right of the road
+  const edge = (s, more) => {
+    const p = T.at(s);
+    const d = out * (p.lim[out > 0 ? 1 : 0] + more);
+    return [p.x + p.rx * d, p.z + p.rz * d];
+  };
+  const S = [];
+  for (let s = b.from - 4; s <= b.to + 7; s += 2) S.push(s);
+  const line = S.map((s) => edge(s, 1.15));
+  barrierRow(home(...line[line.length >> 1]).solid, line, level);
+  const back = [];
+  for (const u of [0.2, 0.42, 0.64, 0.86]) {
+    const s = S[Math.round(u * (S.length - 1))];
+    const [x, z] = edge(s, 2.3);
+    // they look down the street from which one comes
+    const from = T.on(b.from - 38, 0);
+    const th = Math.atan2(from.x - x, from.z - z);
+    const F = frame({ x, z, th, s: b.to + 12 }, T);
+    // the arrows point the way the race goes, whatever stands where
+    const right = [F.normal[2], -F.normal[0]];
+    const go = T.at(b.to + 12);
+    const see = [Math.sin(th), 0, Math.cos(th)];
+    const G = { at: (a, y, t) => [x + Math.cos(th) * a + see[0] * t, y, z - Math.sin(th) * a + see[2] * t], normal: see, arrow: Math.sign(go.tx * Math.cos(th) - go.tz * Math.sin(th)) || Math.sign(right[0]) }; // prettier-ignore
+    level(home(x, z).solid, x, z, (mb) => arrowBoard(mb, G, 2.5, [1.35, 3.25]));
+    c.shade(home(x, z).dark, x, z, 1.2, 5, 0.6);
+    c.mark(x, z, 3.5);
+    back.push([x, z]);
+  }
+  T.lamps = [...(T.lamps || []), ...line.filter((_, i) => i % 3 === 0).map(([x, z]) => [x, 1.12, z])];
+  // arrows on the road, three of them, further and further apart from the bend
+  for (const m of [13, 27, 44]) {
+    const p = T.at(b.from - m);
+    const Q = (u, t) => [p.x + p.rx * u + p.tx * t, 0.07, p.z + p.rz * u + p.tz * t];
+    const e = -out;
+    const mb = c.piece(p).solid;
+    const quad = (...L) => mb.quad(...L.map((q) => Q(...q)), WHITE, null, UP);
+    for (const lane of [-2.6, 2.6]) {
+      quad([lane - 0.22, -2.6], [lane + 0.22, -2.6], [lane + 0.22, 0.9], [lane - 0.22, 0.9]);
+      quad([lane - e * 0.22, 0.46], [lane + e * 0.9, 0.46], [lane + e * 0.9, 0.9], [lane - e * 0.22, 0.9]);
+      mb.tri(Q(lane + e * 0.9, -0.12), Q(lane + e * 0.9, 1.48), Q(lane + e * 1.95, 0.68), WHITE, null, UP);
+    }
+  }
+  // the name of the street one turns into hangs over the road before the bend, on an arm
+  if (!text) return;
+  const p = T.at(b.from - 36);
+  const Q = (u, y, t = 0) => [p.x + p.rx * u + p.tx * t, y, p.z + p.rz * u + p.tz * t];
+  const e = -out; // the side to which one turns
+  const post = e * (p.lim[e > 0 ? 1 : 0] + 0.9);
+  const [u0, u1] = [e * 1.2 - 2.7, e * 1.2 + 2.7];
+  const n = [-p.tx, 0, -p.tz];
+  const [x, z] = [Q(post, 0)[0], Q(post, 0)[2]];
+  level(home(p.x, p.z).solid, p.x, p.z, (mb) => {
+    for (const s of [n, n.map((v) => -v)]) {
+      mb.quad(Q(post - 0.12, -1), Q(post + 0.12, -1), Q(post + 0.12, 7.4), Q(post - 0.12, 7.4), STEEL, null, s);
+      mb.quad(Q(post, 7.1), Q(e * -1.2, 7.1), Q(e * -1.2, 7.3), Q(post, 7.3), STEEL, null, s);
+    }
+    mb.quad(Q(u0, 5.2, 0.08), Q(u1, 5.2, 0.08), Q(u1, 7.05, 0.08), Q(u0, 7.05, 0.08), STEEL, null, [p.tx, 0, p.tz]);
+  });
+  level(home(p.x, p.z).board, p.x, p.z, (mb) => c.boards.panel(mb, Q(u0, 5.2, -0.04), Q(u1, 5.2, -0.04), Q(u1, 7.05, -0.04), Q(u0, 7.05, -0.04), n, e > 0 ? `${text} →` : `← ${text}`, "green")); // prettier-ignore
+  c.shade(home(x, z).dark, x, z, 1, 1, 0.6);
+  c.mark(x, z, 2);
 }
 
 /** Along a town road: a steel railing where the pavement ends for cars. */

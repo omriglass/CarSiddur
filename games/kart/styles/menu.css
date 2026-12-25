@@ -129,6 +129,48 @@
   opacity: 0.7;
   text-shadow: var(--shade);
 }
+/* the show race: only where there are keys */
+#front #toReel {
+  display: none;
+}
+@media (pointer: fine) {
+  #front #toReel {
+    position: absolute;
+    bottom: 0.4rem;
+    left: 3.4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: auto;
+    min-height: 0;
+    padding: 0.15rem 0.3rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    opacity: 0.75;
+    text-shadow: var(--shade);
+    cursor: pointer;
+    transform: none;
+  }
+  #front #toReel::before,
+  #front #toReel::after {
+    content: none;
+  }
+  #front #toReel:hover {
+    opacity: 1;
+  }
+  #toReel kbd {
+    padding: 0.02rem 0.42rem 0.08rem;
+    border-radius: 0.2rem;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    text-shadow: none;
+  }
+}
 /* ---- the lobby ---- */
 #menu:not([data-at="home"]) {
   background: linear-gradient(#060914b8, #06091400 34%);

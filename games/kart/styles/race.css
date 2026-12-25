@@ -846,58 +846,58 @@
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: 0.75rem;
   width: max-content;
-  max-width: 34rem;
-  padding: 0 1.1rem 0 0.9rem;
+  max-width: calc(100cqw - 21rem);
+  padding: 0.18rem 0.9rem 0.28rem;
+  border-radius: 0.3rem;
   background: var(--glass);
-  overflow: hidden;
   pointer-events: none;
 }
 #lesson .card button {
   pointer-events: auto;
-  font-size: 1rem;
-  padding: 0.35rem 0.9rem;
+  font-size: 0.95rem;
+  padding: 0.2rem 0.8rem;
 }
-#lesson .coach {
-  align-self: flex-end;
-  flex: none;
-  height: 4.3rem;
-}
-#lesson .coach svg {
-  display: block;
-  width: 4.5rem;
-  height: 4.5rem;
+/* the button that glows and the word in the middle say it all */
+[data-cue]:not([data-cue=""]) #lesson .card {
+  visibility: hidden;
 }
 #lesson h3 {
   margin: 0;
-  font-size: 1.55rem;
-  line-height: 1.1;
-}
-#lesson h3 small {
-  margin-inline-start: 0.6rem;
-  color: var(--hot2);
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 #lesson p {
-  margin: 0.05rem 0 0;
-  font-size: 1.12rem;
+  margin: 0;
+  font-size: 1.02rem;
   font-weight: 500;
-  line-height: 1.22;
+  line-height: 1.2;
 }
-#lesson .why {
+#lesson .bad p {
   color: var(--hot2);
   font-weight: 700;
+}
+#lesson .calm p {
+  animation: gone 0.4s 3.2s forwards;
+}
+@keyframes gone {
+  to {
+    opacity: 0;
+    max-width: 0;
+    max-height: 1.2em;
+    margin-inline-start: -0.75rem;
+    overflow: hidden;
+  }
 }
 #lesson .dots {
   display: flex;
-  gap: 0.25rem;
-  margin-inline-start: 0.5rem;
+  gap: 0.2rem;
 }
 #lesson .dots i {
-  width: 0.42rem;
-  height: 1.15rem;
+  width: 0.34rem;
+  height: 0.85rem;
   border-radius: 0.06rem;
   transform: skewX(var(--lean));
   background: #ffffff2e;
@@ -911,7 +911,6 @@
 .marks {
   display: flex;
   gap: 0.4rem;
-  margin: 0.2rem 0 0.3rem;
 }
 .marks span {
   padding: 0.05rem 0.6rem 0.12rem;
@@ -1151,6 +1150,195 @@
 }
 .licAct .go {
   flex: 1;
+}
+/* out of it, always in the same corner */
+.licX {
+  position: absolute;
+  top: 0.9rem;
+  right: max(1rem, var(--sr));
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.3rem;
+  background: var(--glass);
+  color: #fff;
+  box-shadow: inset 0 0 0 0.07rem var(--edge);
+  cursor: pointer;
+}
+.licX svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+/* ---- the diploma ---- */
+.diploma {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 37rem;
+  max-width: calc(100cqw - 9rem);
+  transform: translate(-50%, calc(-50% - 1.9rem));
+  padding: 0.9rem 1.8rem 1.15rem;
+  box-sizing: border-box;
+  border-radius: 0.3rem;
+  background: linear-gradient(140deg, #fbf5e4, #ecdfc0);
+  color: var(--ink);
+  text-align: center;
+  box-shadow:
+    inset 0 0 0 0.3rem #fbf5e4,
+    inset 0 0 0 0.42rem #b98a2f,
+    inset 0 0 0 0.6rem #fbf5e4,
+    inset 0 0 0 0.66rem #b98a2f,
+    0 1.4rem 3.4rem #000000c7;
+  animation: up 0.35s var(--quick);
+}
+.diploma > small {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #6d5a30;
+}
+.diploma h2 {
+  margin: 0;
+  font-size: 3rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 1;
+}
+.diploma p {
+  margin: 0.05rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #4a4231;
+}
+.diploma strong {
+  display: inline-block;
+  max-width: 24rem;
+  margin: 0.1rem 0 0.3rem;
+  padding: 0 1.6rem;
+  border-bottom: 0.08rem solid #b98a2f;
+  font-size: 1.9rem;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diploma .tries {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.diploma .tries > b {
+  font-size: 2.5rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 1;
+  color: #c43c00;
+}
+.diploma .tries > span {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+#talk .diploma ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.35rem;
+  width: auto;
+  max-width: 25rem;
+  margin: 0 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+#talk .diploma li {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.06rem 0.5rem 0.12rem;
+  border-radius: 0.2rem;
+  background: #0a0e1a14;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+#talk .diploma li bdi {
+  font-weight: 900;
+}
+#talk .diploma .worst {
+  background: #c43c00;
+  color: #fff;
+}
+.diploma q {
+  display: block;
+  margin: 0.3rem 0 0.35rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  quotes: none;
+}
+.diploma footer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.18rem 1.1rem 0.28rem;
+  border-radius: 0.25rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.diploma footer svg {
+  color: var(--hot2);
+}
+.diploma .seal {
+  position: absolute;
+  top: 1rem;
+  left: 1.5rem;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 6.4rem;
+  height: 6.4rem;
+  border-radius: 50%;
+  border: 0.24rem double #c42a12;
+  box-shadow: inset 0 0 0 0.24rem #c42a1238;
+  color: #c42a12;
+  transform: rotate(-13deg);
+  animation: seal 0.3s 0.55s backwards cubic-bezier(0.3, 0, 0.7, 1);
+}
+.diploma .seal b {
+  font-size: 1.75rem;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+}
+.diploma .seal .stars i {
+  fill: #c42a1233;
+}
+.diploma .seal .stars .on {
+  fill: #c42a12;
+}
+.diploma .seal .stars svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+@keyframes seal {
+  from {
+    transform: rotate(8deg) scale(2.6);
+    opacity: 0;
+  }
+}
+.dipAct {
+  position: absolute;
+  bottom: 0.9rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: max-content;
 }
 /* ---- the test ground ---- */
 #lab {

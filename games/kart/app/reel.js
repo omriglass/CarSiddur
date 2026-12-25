@@ -1,5 +1,5 @@
 // The show race: on a computer, when nobody has touched anything for a minute, eight cars race by themselves on one of the roads and the director of the TV films them (net/director.js),
-// between two black bars, slowly when something happens. Any key, or the mouse, and the menu is back.
+// between two black bars, slowly when something happens. Any key, or the mouse, and the menu is back. F, or the small button on the front page, starts it at once.
 import { SPECIALS } from "../race/powers.js";
 import { angDiff } from "../race/track.js";
 import { CARS, DT, hopY } from "../race/sim.js";
@@ -7,7 +7,7 @@ import { highY, newRace, stepRace } from "../race/race.js";
 import { dressUp } from "../race/mods.js";
 import { makeDirector } from "../net/director.js";
 import { ROADS } from "../maps/index.js";
-import { LIGHT, Q, S, clamp, fmt, stage, touch, ui } from "./page.js";
+import { Q, S, clamp, fmt, stage, touch, ui } from "./page.js";
 import { F, G, R, T, WORLDS, canNight, flagBy, trackId, useTrack } from "./game.js";
 import { CAST, LAB, ROOM } from "./services.js";
 import { clearDamage } from "./damage.js";
@@ -48,9 +48,10 @@ const DIR = makeDirector({
 /** Only from the front page, with nothing open, nobody else in the room, and somebody who might be looking. */
 const free = () => G.mode === "menu" && /^(home|lobby)$/.test(G.at || "home") && !G.tale && !ROOM.friends() && !CAST.on && !LAB.on && !document.hidden && !document.querySelector(".sheet.open, #talk.open") && document.getElementById("splash").style.display === "none"; // prettier-ignore
 
-async function begin() {
+/** asked = somebody wants to see it now. */
+async function begin(wanted) {
   V.busy = true;
-  const asked = V.last;
+  const since = V.last;
   // a road that stands already, and not the one before
   const all = ROADS.map((t) => t.id).filter((id) => id !== V.seen.at(-1));
   const ready = all.filter((id) => WORLDS.has(id, false, false));
@@ -60,13 +61,16 @@ async function begin() {
   try {
     veil.style.opacity = 1;
     if (V.on) await new Promise((ok) => setTimeout(ok, 450));
-    await useTrack(id, canNight(id) && WORLDS.has(id, true, false) && Math.random() < 0.3, false, V.on);
+    if (wanted && !ready.length) await window.splash?.on(ui.shortName(id));
+    await useTrack(id, canNight(id) && WORLDS.has(id, true, false) && Math.random() < 0.3, false, V.on || !!wanted);
   } catch {
-    V.busy = false;
     return;
+  } finally {
+    V.busy = false;
+    if (wanted) window.splash?.off();
   }
-  V.busy = false;
-  if (trackId !== id || asked !== V.last || (!V.on && !free())) return void (V.on && stop());
+  const still = V.on || (wanted ? G.mode === "menu" : since === V.last && free()); // the picture of the loading is still there when it was asked for
+  if (trackId !== id || !still) return void (V.on && stop());
   V.seen = [...V.seen, id].slice(-4);
   const seed = Date.now() % 1e9;
   G.race = newRace(T, { me: Math.floor(Math.random() * CARS.length), seed, level: "hard", bots: 7 });
@@ -106,8 +110,7 @@ function stop() {
 /** Once per picture, always. */
 export function reel(dt) {
   if (!V.on) {
-    if (!V.busy && !touch && !LIGHT && !G.tv && !benching && (performance.now() - V.last) / 1000 > IDLE && free())
-      begin();
+    if (!V.busy && !touch && !G.tv && !benching && (performance.now() - V.last) / 1000 > IDLE && free()) begin();
     return false;
   }
   if ([...(navigator.getGamepads?.() || [])].some((p) => p?.buttons.some((b) => b.pressed))) wake();
@@ -147,9 +150,15 @@ function wake(e) {
   stop();
 }
 let was = null;
+const ask = () => !V.on && !V.busy && !touch && free() && begin(true);
+document.getElementById("toReel").onclick = ask;
+addEventListener("keydown", (e) => e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.matches?.("input") && ask()); // prettier-ignore
 for (const k of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(k, wake, { capture: true, passive: false }); // prettier-ignore
 addEventListener("pointermove", (e) => {
-    const p = [e.clientX, e.clientY];
+    const now = performance.now();
+    const p = [e.clientX, e.clientY, now];
+    if (V.on && V.clock < 1.2) return void (was = p); // it just pressed the button
+    if (was && now - was[2] > 500) return void (was = p); // so slowly only a hand moves that rests on it
     if (was && Math.hypot(p[0] - was[0], p[1] - was[1]) < clamp(S.w * 0.01, 4, 16)) return; // a table that shakes is nobody
     if (was) wake();
     was = p;

@@ -13,8 +13,6 @@ import {
   starsFor,
   verdict,
 } from "../story/school.js";
-import { PEOPLE } from "../story/data.js";
-import { face } from "../story/faces.js";
 import * as A from "../sound/audio.js";
 import { $, pic, stage, store, touch, ui } from "./page.js";
 import { G, T, WORLDS, flagBy, trackId, useTrack } from "./game.js";
@@ -36,11 +34,14 @@ const PRAISE = ["יפה!", "בדיוק!", "ככה!", "מצוין!"];
 export function startLesson(id = "basic", then = null) {
   store.set("taught", 1);
   document.querySelectorAll(".sheet.open").forEach((e) => e.classList.remove("open"));
-  Object.assign(L, { les: lessonOf(id), then, missed: 0, on: false });
+  Object.assign(L, { les: lessonOf(id), then, missed: 0, on: false, tries: [] });
   const road = L.les.track || "mat1";
   useTrack(road).catch(() => {}); // while he talks
   setMode("story");
+  let gone = false; // two quick touches begin it once
   ui.speak(L.les.intro, async () => {
+    if (gone) return;
+    gone = true;
     const wait = road !== trackId && !WORLDS.has(road);
     if (wait) await window.splash?.on(ui.shortName?.(road));
     try {
@@ -62,6 +63,7 @@ function run(k, mode) {
   const st = L.les.stations[k];
   if (k !== L.k || !L.st) L.fails = 0;
   if (st.alone) mode = "alone";
+  if (mode === "alone") L.tries[k] = (L.tries[k] || 0) + 1;
   const o = setStage(T, st, G.car, mode === "show", modsOf(G.car));
   Object.assign(L, {
     k,
@@ -177,11 +179,12 @@ export function schoolFrame(dt) {
 const text = (v) => (typeof v === "function" ? v(L.o.c) : v);
 function paint() {
   const { les, st, k, mode, phase, o } = L;
-  const mood = phase === "bad" ? "shock" : phase === "good" ? "happy" : "smug";
   const ways = Object.entries(STEERING).map(([id, w]) => `<button data-way="${id}" class="${id === steering.way ? "sel" : ""}"><b>${w.he}</b><small>${w.how}</small></button>`); // prettier-ignore
   const marks = st.marks?.map((t, i) => `<span class="${o.got?.[i] ? "on" : ""}">${t}</span>`).join("");
+  // one line at the top; what it says goes away while one drives alone, and comes back with a reason when it did not work
+  const calm = mode === "alone" && phase === "run" && !marks;
   $("lesson").innerHTML =
-    `<div class="card"><i class="coach">${face(PEOPLE.zvika.face, mood, 62)}</i><div class="words"><h3>${text(st.title)}<small>${mode === "show" ? "ביחד" : st.alone ? "" : "לבד"}</small></h3><p class="${L.why ? "why" : ""}">${L.why || text(st.say)}</p>${marks ? `<div class="marks">${marks}</div>` : ""}</div><div class="dots">${les.stations.map((_, i) => `<i class="${i < k ? "on" : i === k ? "now" : ""}"></i>`).join("")}</div>` +
+    `<div class="card ${L.why ? "bad" : ""} ${calm ? "calm" : ""}"><h3>${text(st.title)}</h3>${marks ? `<div class="marks">${marks}</div>` : `<p>${L.why || text(st.say)}</p>`}<div class="dots">${les.stations.map((_, i) => `<i class="${i < k ? "on" : i === k ? "now" : ""}"></i>`).join("")}</div>` +
     (L.fails > 3 ? `<button class="alt" data-go="on">הלאה</button>` : "") +
     `</div>${phase === "choose" ? `<div class="pickway"><div class="ways">${ways.join("")}</div><button class="go" data-go="ready">קדימה</button></div>` : ""}<div id="cue"></div>`; // prettier-ignore
   L.shown = "";
@@ -220,36 +223,62 @@ export function leave() {
   ui.openStory();
 }
 function finish() {
-  const { les, missed } = L;
+  const { les, missed, tries } = L;
   const stars = starsFor(missed);
   const first = !done()[les.id];
   close();
   done()[les.id] = Math.max(stars, done()[les.id] || 0);
+  (CAREER.tries ||= {})[les.id] = tries.reduce((a, b) => a + b, 0);
   save();
   if (first) earn(les.pay);
-  licence({ les, stars, pay: first ? les.pay : 0 });
+  diploma({ les, stars, missed, tries, first, pay: first ? les.pay : 0 });
+}
+
+// ---------- the diploma: what one gets at the end of every lesson, with every attempt written down ----------
+const JABS = [
+  [0, "מהניסיון הראשון. צביקה בודק אם זה חוקי."],
+  [2, "צביקה ראה גרועים מזה. לא הרבה."],
+  [5, "הקונוסים מבקשים לא להיפגש שוב."],
+  [9, "צביקה כבר הזמין מגבים, בולמים וקפה."],
+  [1e9, "על ההתמדה: מאה. על הנהיגה: עוד נדבר."],
+];
+const EXIT = `<button class="licX" data-lic="on" aria-label="סגירה">${pic("x")}</button>`;
+const stars3 = (n) => `<span class="stars">${[1, 2, 3].map((k) => `<i class="${k <= n ? "on" : ""}">${STAR}</i>`).join("")}</span>`; // prettier-ignore
+function diploma({ les, stars, missed, tries, first, pay }) {
+  setMode("story");
+  ui.table(0);
+  const has = done();
+  const total = tries.reduce((a, b) => a + b, 0);
+  const worst = Math.max(...tries);
+  const got = LESSONS.every((l) => has[l.id]) ? "כל החותמות: הרישיון עכשיו זהב" : les.id === "basic" ? (first ? "מעכשיו יש לך רישיון לסידור" : "הרישיון לסידור חודש") : "חותמת חדשה ברישיון"; // prettier-ignore
+  const talk = $("talk");
+  talk.classList.add("open");
+  talk.innerHTML = `<div class="diploma"><small>מוסך צביקה · בית הספר לנהיגה</small><h2>תעודת סיום</h2><p>${les.id === "basic" ? "קורס נהיגה לסידור" : `קורס: ${les.name}`}</p><strong></strong><div class="tries"><b>${total}</b><span>${total === 1 ? "ניסיון" : "ניסיונות"}</span><ul>${les.stations.map((st, i) => `<li class="${tries[i] > 1 && tries[i] === worst ? "worst" : ""}">${typeof st.title === "function" ? st.title(G.race?.me === undefined ? { spec: CARS[G.car] } : G.race.cars[G.race.me]) : st.title}<bdi dir="ltr">×${tries[i] || 1}</bdi></li>`).join("")}</ul></div><q>${JABS.find(([n]) => missed <= n)[1]}</q><div class="seal"><b>מאושר</b>${stars3(stars)}</div><footer>${pic("card")}${got}</footer></div><div class="dipAct"><button class="alt" data-lic="again">שוב</button><button class="alt" data-lic="card">הרישיון שלי</button>${pay ? `<span class="money"><i>₪</i><b>+${pay}</b></span>` : ""}<button class="go" data-lic="on">${L.then ? "למרוץ!" : "המשך"}</button></div>${EXIT}`; // prettier-ignore
+  talk.querySelector("strong").textContent = G.nick || "בלי שם";
+  A.sfx.fanfare?.();
 }
 
 // ---------- the licence ----------
 const STAR = '<svg viewBox="0 0 24 24"><path d="m12 1.800 3.100 6.700 7.300.900-5.400 5 1.400 7.200L12 18l-6.400 3.600 1.400-7.200-5.400-5 7.300-.900z"/></svg>'; // prettier-ignore
 /** A number that is always the same for the same name. */
 const numberOf = (nick) => String([...(nick || "פפו")].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9e6, 71) + 1e6).replace(/(\d{2})(\d{3})/, "$1-$2-"); // prettier-ignore
-export function licence(now = null) {
+export function licence() {
   setMode("story");
   ui.table(1.25);
   const has = done();
   const all = LESSONS.every((l) => has[l.id]);
   const best = Math.min(3, ...LESSONS.filter((l) => has[l.id]).map((l) => has[l.id]));
+  const tried = Object.values(CAREER.tries || {}).reduce((a, b) => a + b, 0);
   const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
   const talk = $("talk");
   talk.classList.add("open");
-  talk.innerHTML = `<div class="licence ${all ? "gold" : ""}"><header><b>${has.basic ? "רישיון לסידור" : "רישיון זמני"}</b><small>מוסך צביקה</small></header><dl>${row("שם", "<em></em>")}${row("רכב", CARS[G.car].name)}${row("מספר", `<bdi dir="ltr">${numberOf(G.nick)}</bdi>`)}${row("דרגה", `<span class="stars">${[1, 2, 3].map((n) => `<i class="${n <= best ? "on" : ""}">${STAR}</i>`).join("")}</span>`)}</dl><div class="stamps">${LESSONS.map((l) => `<span class="${has[l.id] ? "on" : ""} ${now?.les === l ? "new" : ""}">${pic(l.icon)}<small>${l.name}</small></span>`).join("")}</div><p>בתוקף עד שמישהו אחר צריך את הרכב</p></div><div class="licAct">${now?.pay ? `<span class="money"><i>₪</i><b>+${now.pay}</b></span>` : ""}${now ? `<button class="alt" data-lic="again">שוב</button>` : ""}<button class="go" data-lic="on">${L.then ? "למרוץ!" : "המשך"}</button></div>`; // prettier-ignore
+  talk.innerHTML = `<div class="licence ${all ? "gold" : ""}"><header><b>${has.basic ? "רישיון לסידור" : "רישיון זמני"}</b><small>מוסך צביקה</small></header><dl>${row("שם", "<em></em>")}${row("רכב", CARS[G.car].name)}${row("מספר", `<bdi dir="ltr">${numberOf(G.nick)}</bdi>`)}${row("דרגה", stars3(best))}</dl><div class="stamps">${LESSONS.map((l) => `<span class="${has[l.id] ? "on" : ""} ">${pic(l.icon)}<small>${l.name}</small></span>`).join("")}</div><p>${tried ? `${tried} ניסיונות עד הלום · ` : ""}בתוקף עד שמישהו אחר צריך את הרכב</p></div><div class="licAct"><button class="go" data-lic="on">${L.then ? "למרוץ!" : "המשך"}</button></div>${EXIT}`; // prettier-ignore
   talk.querySelector("dd em").textContent = G.nick || "בלי שם";
-  if (now) A.sfx.fanfare?.();
 }
 $("talk").addEventListener("click", (e) => {
   const act = e.target.closest("[data-lic]")?.dataset.lic;
   if (!act) return;
+  if (act === "card") return licence();
   if (act === "again") return startLesson(L.les.id, L.then);
   const { then } = L;
   L.then = null;
