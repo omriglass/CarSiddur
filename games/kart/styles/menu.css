@@ -562,7 +562,7 @@
   max-height: calc(95cqh - 8.4rem);
   overflow: auto;
   padding: 0.1rem 0.25rem 0.5rem;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 #trackList h3 {
   grid-column: 1 / -1;

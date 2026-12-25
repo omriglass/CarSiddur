@@ -90,15 +90,15 @@
   stroke: #fff;
   stroke-width: 3.2;
 }
-#speed .way {
+#speed .rest {
   stroke: #ffffff30;
   stroke-width: 9;
 }
-#speed .now {
+#speed .full {
   stroke: var(--sun2);
   stroke-width: 9;
 }
-#speed.hot .now {
+#speed.hot .full {
   stroke: #ff5f8f;
 }
 #speed b {

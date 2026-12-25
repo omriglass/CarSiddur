@@ -14,8 +14,9 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
   const shade = (x, z, s) =>
     R.draw(M.shadow, { x, y: 0.01, z, s, mat: MAT.shade, tex: tex.round, alpha: 0.9, both: true });
   const cam = (d, h, y, fov, x = 0.62) => ({ pos: [d * x, h, d], target: [0, y, 0], fov }),
-    bg = [0.13, 0.15, 0.18],
-    road = [0.27, 0.27, 0.28];
+    bg = [0.2, 0.56, 0.88], // a clear sky
+    royal = [0.36, 0.2, 0.66], // behind the golden ones
+    road = [0.4, 0.42, 0.5];
   const S = {
     shield: [
       cam(8, 2.6, 0.8, 0.46),
@@ -37,7 +38,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     hole: [cam(4.4, 4.4, 0, 0.62, 0), road, () => R.draw(M.hole, { gloss: 0, s: 1.15 })],
     water: [
       cam(5, 1.9, 0.9, 0.62, 0.7),
-      [0.12, 0.17, 0.2],
+      [0.33, 0.7, 0.93],
       () => {
         R.draw(M.sprinkler, { yaw: 2.4, s: 1.5, gloss: 0.6 });
         for (let k = 0; k < 46; k++) {
@@ -62,7 +63,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     herd: [
       cam(5.2, 1.9, 0.95, 0.56, 0.9),
-      [0.24, 0.3, 0.2],
+      [0.5, 0.78, 0.34],
       () => {
         const cow = cowKit(R);
         cow({ x: 0.2, z: 0.5, th: 0.35, i: 0 }, 0.4);
@@ -109,7 +110,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     matkot: [
       cam(4.4, 1.1, 0.75, 0.5, 0.1),
-      [0.2, 0.3, 0.36],
+      [0.36, 0.76, 0.95],
       () => {
         for (const e of [-1, 1])
           R.draw(stage("bat"), { x: e * 0.75, y: 0.1, yaw: -e * 0.3, roll: e * 0.35, s: 1.6, both: true, gloss: 0.3 });
@@ -119,7 +120,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     fish: [
       cam(13, 0.8, 0.3, 0.62, 0.22),
-      [0.12, 0.2, 0.26],
+      [0.25, 0.68, 0.92],
       () => R.draw(stage("fish"), { yaw: 0.15, roll: 0.12, y: 0.4, both: true, gloss: 0.9 }),
     ],
     drums: [
@@ -138,7 +139,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     tremp: [
       cam(4.4, 1.5, 1, 0.54, -0.25),
-      [0.3, 0.27, 0.2],
+      [1.0, 0.76, 0.36],
       () => R.draw(stage("hiker0"), { yaw: -0.25, x: -0.2, both: true, gloss: 0 }),
     ],
     rope: [
@@ -162,7 +163,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     pool: [
       cam(9, 3.6, 1.3, 0.56, 0.3),
-      [0.07, 0.3, 0.14],
+      [0.3, 0.72, 0.42],
       () => {
         for (const x of [-1.9, 1.9])
           for (const z of [-2.6, 2.2])
@@ -185,7 +186,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     swarm: [
       cam(6, 2.4, 0.6, 0.5, 0.45),
-      bg,
+      royal,
       () => {
         [
           [0, 0.5, 1, 0.2],
@@ -200,7 +201,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     quake: [
       cam(9, 3.4, 1.4, 0.56, 0.3),
-      bg,
+      royal,
       () => {
         for (const s of [1.8, 2.7, 3.6]) light(M.ring, { y: 0.02, s, tint: [0.45, 1, 0.3], alpha: 1.2 - s * 0.2 });
         light(M.wallRing, { sx: 3.5, sz: 3.5, sy: 1.1, tint: [0.45, 1, 0.3], alpha: 0.8 });
@@ -209,7 +210,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     slowmo: [
       cam(9, 2.9, 0.6, 0.5, 1),
-      bg,
+      royal,
       () => {
         for (let k = 4; k > 0; k--)
           R.draw(models.hushi.far, {
@@ -226,7 +227,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     pearls: [
       cam(8, 2.7, 0.55, 0.52, 0.5),
-      bg,
+      royal,
       () => {
         car("pnina", { yaw: 0.45 });
         for (let k = 0; k < 14; k++) {
@@ -239,7 +240,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     vortex: [
       cam(8, 2.4, 0, 0.6, 0),
-      [0.03, 0.02, 0.05],
+      [0.2, 0.1, 0.42],
       () => {
         for (let k = 0; k < 40; k++) {
           const a = k * 2.4,
@@ -257,7 +258,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     skyway: [
       { pos: [2.5, 4.6, -10], target: [0, 1, 4], fov: 0.6 },
-      [0.1, 0.07, 0.2],
+      [0.26, 0.15, 0.55],
       () => {
         for (let k = -2; k < 14; k++) light(M.deck, { z: k * 3, y: Math.max(0, k) ** 2 * 0.02, tint: [1, 0.9, 1.25] });
         car("silvia", { y: 0.1, yaw: 0 });
@@ -266,7 +267,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     portal: [
       cam(9, 2.4, 0, 0.5, 0.35),
-      bg,
+      royal,
       () => {
         R.draw(M.disc, { s: 2.9, mat: MAT.built, tex: skyTex, tint: [0.5, 0.42, 0.55], gloss: 0, both: true });
         light(M.hoop, { s: 3, tint: [1, 0.5, 0.12] });
@@ -279,7 +280,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     train: [
       cam(6.4, 3.1, 0.85, 0.6, 1.1),
-      bg,
+      royal,
       () => {
         for (let k = 0; k < 3; k++) {
           const o = { x: 0.5 - k * 0.5, z: 1.9 - k * 2.9, yaw: 0.1 + k * 0.14 };
@@ -290,7 +291,7 @@ export function makeIcons({ R, M, models, tex, skyTex, glow, stage }, size = 176
     ],
     barrage: [
       cam(7, 1, 0, 0.5, 0.1),
-      bg,
+      royal,
       () => {
         [
           [0, 0.5, 0],
