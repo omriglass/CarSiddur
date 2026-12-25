@@ -13,17 +13,17 @@ const hyp = Math.hypot;
 
 /** Trees: [picture, metres high, its green]. The pictures are dark; what stands in a watered garden is not. */
 const TREE = {
-  ficus: ["shady", 13.5, [0.92, 1.3, 0.62]],
-  mango: ["shady", 8.6, [0.8, 1.28, 0.5]],
-  umbrella: ["oak", 8.2, [1.05, 1.6, 0.62]],
-  light: ["acacia", 8.8, [1.15, 1.75, 0.7]],
+  ficus: ["shady", 13.5, [0.86, 1.07, 0.71]],
+  mango: ["shady", 8.6, [0.75, 1.05, 0.57]],
+  umbrella: ["oak", 8.2, [0.99, 1.31, 0.71]],
+  light: ["acacia", 8.8, [1.08, 1.43, 0.8]],
   lilac: ["acacia", 8, [1.05, 0.62, 4.2]],
-  gold: ["shady", 6.6, [2.5, 1.7, 0.55]],
-  young: ["oak", 5.4, [1.2, 1.7, 0.7]],
-  tall: ["palm", 13.5, [0.8, 0.95, 0.65]],
-  palm: ["palm", 9.5, [0.8, 0.98, 0.62]],
-  cypress: ["cypress", 11, [0.9, 1.2, 0.75]],
-  bush: ["bush", 2.5, [0.72, 1.02, 0.42]],
+  gold: ["shady", 6.6, [2.35, 1.39, 0.63]],
+  young: ["oak", 5.4, [1.13, 1.39, 0.8]],
+  tall: ["palm", 13.5, [0.75, 0.78, 0.75]],
+  palm: ["palm", 9.5, [0.75, 0.8, 0.71]],
+  cypress: ["cypress", 11, [0.85, 0.98, 0.86]],
+  bush: ["bush", 2.5, [0.68, 0.84, 0.48]],
 };
 /** pave = [two shades of the slabs]; wide = metres of pavement before the wall; wall = [what it is made of, its shade, how high]; hedge = metres above the wall; row = the trees on the kerb, step = every so many
  *  points of the road (2 m); garden = what grows behind the wall; poles = wooden ones with wires, on this side. */

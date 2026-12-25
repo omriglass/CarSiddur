@@ -19,7 +19,7 @@ import {
 import { EPILOGUE, WEEK } from "../story/data.js";
 import { face } from "../story/faces.js";
 import * as A from "../sound/audio.js";
-import { $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
+import { pic, $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
 import { G, LISTED, R, WORLDS, env, flagBy, models, useTrack } from "./game.js";
 import { CAREER, LEVEL_PAY, earn, gift, has, modsOf, prize, save } from "./career.js";
 import { SHOP, openGarage, pull } from "./garage.js";
@@ -36,7 +36,7 @@ const MOON = '<svg class="moon" viewBox="0 0 24 24" aria-label="בלילה"><pat
 const RAIN = '<svg class="moon rainy" viewBox="0 0 24 24" aria-label="בגשם"><path d="M12 2.500c4 5.500 6.500 8.700 6.500 12.200a6.500 6.500 0 0 1-13 0C5.500 11.200 8 8 12 2.500z"/></svg>'; // prettier-ignore
 
 // ---------- the map ----------
-map.innerHTML = `<div class="gTop"><button class="alt" data-act="back">חזרה</button><h2>הדרך להגשמה</h2><div class="row"><button class="alt" data-act="shop">מוסך</button><div class="money"><i>₪</i><b></b></div></div></div><div class="way"></div>`;
+map.innerHTML = `<div class="gTop"><button class="alt back" data-act="back" aria-label="חזרה">${pic("back")}</button><h2>הדרך להגשמה</h2><div class="row"><button class="alt withi" data-act="shop">${pic("tool")}מוסך</button><div class="money"><i>₪</i><b></b></div></div></div><div class="way"></div>`;
 const way = map.querySelector(".way");
 pull(way);
 const V = { car: null, x: 0, a: 0.6, t: 0 }; // who stands on the table behind the words
@@ -147,7 +147,7 @@ function contract(q) {
     .map((g, i) => `<li class="${bits & (1 << i) ? "on" : ""}"><i>${STAR}</i>${g}</li>`)
     .join(
       "",
-    )}</ul><div class="pays"><span class="money"><i>₪</i><b>${bits & 1 ? "" : "עד "}${shekel(bits & 1 ? replay(q, 1) : q.pay * 1.7)}</b></span>${q.gift && !(bits & 1) ? `<span class="gift">מתנה · ${giftName(q.gift)}</span>` : ""}</div><div class="row"><button class="alt" data-act="map">חזרה</button><button class="alt" data-act="shop">מוסך</button><button class="go" data-act="drive">לבחור רכב</button></div></div>`;
+    )}</ul><div class="pays"><span class="money"><i>₪</i><b>${bits & 1 ? "" : "עד "}${shekel(bits & 1 ? replay(q, 1) : q.pay * 1.7)}</b></span>${q.gift && !(bits & 1) ? `<span class="gift">מתנה · ${giftName(q.gift)}</span>` : ""}</div><div class="row"><button class="alt back" data-act="map" aria-label="חזרה">${pic("back")}</button><button class="alt withi" data-act="shop">${pic("tool")}מוסך</button><button class="go" data-act="drive">לבחור רכב</button></div></div>`;
   TALK.lines = [];
   TALK.deal = q;
   refit();
@@ -277,11 +277,13 @@ export function taleEnd(order) {
 /** A few of a long list, spread over it. */
 const pickSome = (L, n) =>
   Array.from({ length: Math.min(n, L.length) }, (_, i) => L[Math.floor(((i + 0.5) * L.length) / n)]);
+/** So many hundredths of the picture as it was drawn (844 wide), on this screen. */
+const rem = (n) => (n / 16) * parseFloat(document.documentElement.style.fontSize || 16);
 /** A card must fit on the smallest phone: first it gets wider, and what is still too high is drawn smaller. */
 function fit(el, wide) {
   el.style.width = el.style.scale = "";
-  const room = S.h - 14;
-  if (el.offsetHeight > room) el.style.width = `${Math.min(wide, S.w * 0.62)}px`;
+  const room = S.h - 24;
+  if (el.offsetHeight > room) el.style.width = `${Math.min(rem(wide), S.w * 0.62)}px`;
   if (el.offsetHeight > room) el.style.scale = (room / el.offsetHeight).toFixed(3);
 }
 addEventListener("resize", () => refit());
@@ -388,7 +390,7 @@ export function drawStory(dt) {
   };
   cam.pos[0] -= shift * Math.cos(a);
   cam.pos[2] += shift * Math.sin(a);
-  R.begin(cam, { ...env, fog: [0.02, 0.022, 0.028], fogSun: [0.02, 0.022, 0.028], far: 60, flat: true });
+  R.begin(cam, { ...env, ...SHOP.air });
   const o = { x: 0, y: 0.15, z: 0, yaw: V.a, color: CARS.find((c) => c.id === id).color, t: V.t, wind: 0.15, mods };
   SHOP.draw(V.a, (mirrored) => drawCarModel(R, M, { ...o, flag: mirrored ? null : flag }), glow || [1, 0.68, 0.17]);
   R.end();

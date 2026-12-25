@@ -537,7 +537,7 @@ export const POD = makePodium({ R, M, G, models, world, glow, size: SIZE, env, l
 /** The car picker: the chosen car turns on a table, its neighbours wait beside it at the same scale. */
 export const SHOW = { at: 0, to: 0, side: 1, yaw: CARS.map(() => -0.5) }, // side: 1 = it stands beside the title
   n8 = CARS.length;
-const DAYLIGHT = { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) }; // the yard, also when a night road is loaded
+const DAYLIGHT = { fog: rgb(0xbcd9ee), fogSun: rgb(0xffdca4) }; // the yard, also when a night road is loaded
 function drawPicker(dt) {
   SHOW.at += (SHOW.to - SHOW.at) * (1 - Math.exp(-9 * dt));
   if (Math.abs(SHOW.to - SHOW.at) < 0.002) SHOW.at = SHOW.to;

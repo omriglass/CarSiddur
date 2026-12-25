@@ -115,7 +115,7 @@ function steerWith(x, y, now) {
   }
   const u = d / RANGE;
   thumb.steer = Math.sign(u) * Math.abs(u) ** 1.25;
-  $("knob").style.transform = `translateX(${thumb.steer * 50}px)`;
+  $("knob").style.transform = `translateX(${thumb.steer * 3.2}rem)`;
 }
 
 stage.addEventListener("pointerdown", (e) => {

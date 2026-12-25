@@ -7,7 +7,7 @@ import { drawQr } from "../net/qr.js";
 import { callIt } from "../net/director.js";
 import * as A from "../sound/audio.js";
 import { $, clamp, GFX, LIGHT, store, touch, toStage, hex, ui } from "./page.js";
-import { LISTED, models, G, canNight, useTrack, flagBy } from "./game.js";
+import { LISTED, G, canNight, useTrack, flagBy } from "./game.js";
 import { CAREER, modsOf } from "./career.js";
 import { gains } from "../race/mods.js";
 import { FLY, ROOM, CAST, LAB } from "./services.js";
@@ -108,9 +108,29 @@ export function help(on) {
   const own = Object.fromEntries(CARS.map((c) => [SPECIALS[c.id], c.name])),
     row = (k) =>
       `<div><img src="${ICON[k]}" alt=""><p><b>${INFO[k].he}</b>${own[k] ? ` <i>${own[k]}</i>` : ""}<br>${INFO[k].how}</p></div>`;
-  const [K, P] = ["keys", "pad"].map((kind) => (a) => nameFor(kind, a));
+  const [K, P] = ["keys", "pad"].map((kind) => (a) => `<kbd>${nameFor(kind, a)}</kbd>`);
+  const tip = (t, what) => `<div><b>${t}</b>${what}</div>`;
+  const ways = touch
+    ? [
+        tip("הגה", STEERING[steering.way].how),
+        tip("קפיצה", "נגיעה קצרה בצד ימין"),
+        tip("החלקה", "לחיצה ארוכה בפנייה. משחררים ומקבלים דחיפה"),
+        tip("דלק", "החלקה מהירה למעלה, בצד שמאל"),
+      ]
+    : [
+        tip("גז ובלם", `${K("gas")}${K("brake")}${P("gas")}${P("brake")}<br>הבלם אחרי עצירה הוא רוורס`),
+        tip("הגה", `${K("left")}${K("right")}<br>או המקל השמאלי`),
+        tip("קפיצה והחלקה", `${K("drift")}${P("drift")}<br>לחיצה ארוכה בפנייה, ואז דחיפה`),
+        tip("פריט ודלק", `${K("item")}${P("item")} פריט<br>${K("fuel")}${P("fuel")} דלק`),
+      ];
+  const signs = [
+    tip("חץ צהוב", "פנייה חדה. אדום: מהר מדי. כחול: היציאה מהכיכר"),
+    tip("בנזין וסולר", "ירוק וצהוב. הסוג הלא נכון מוחק מנה"),
+    tip("פס האטה", "קופצים מעליו, וגם מעל מדרגות"),
+    tip("זינוק", "לחיצה מיד אחרי ״סעו!״"),
+  ];
   $("helpBody").innerHTML =
-    `<p>${touch ? `הגז אוטומטי. ${STEERING[steering.way].how}. החלקה מהירה למעלה בצד שמאל שורפת דלק. צד ימין: נגיעה קצרה לקפיצה; לחיצה ארוכה בפנייה: החלקה, ושחרור אחריה נותן דחיפה.` : `<b>מקלדת:</b> ${K("gas")} גז, ${K("brake")} בלם, ואחרי העצירה רוורס, ${K("left")} ו־${K("right")} הגה. ${K("drift")}: קפיצה, ולחיצה ארוכה בפנייה: החלקה. ${K("item")} פריט, ${K("fuel")} דלק.</p><p><b>שלט:</b> ${P("gas")} גז, ${P("brake")} בלם ורוורס, המקל השמאלי הגה. ${P("drift")} קפיצה והחלקה, ${P("item")} פריט, ${P("fuel")} דלק. אפשר לשנות הכול בהעדפות.`}</p><p>חץ צהוב: פנייה חדה. אדום: מהר מדי. חץ כחול: לאן יוצאים מהכיכר. בשדה נוסעים, רק לאט; מחסום אדום־לבן אומר שהכביש סגור. לחיצה מיד אחרי ״סעו!״ היא זינוק מושלם.</p><p>בנזין בג׳ריקן ירוק, סולר בחבית צהובה. תחנת דלק שעוברים בה ממלאת עד הסוף. פס האטה ומדרגות: קופצים. בגשם הצמיגים מחזיקים פחות, אבל החלקה נטענת מהר יותר. הסוג הלא נכון מוחק מנה. החלקות ארוכות, כמעט־התנגשויות והתחמקויות ממלאות את המיכל.</p><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`;
+    `<div class="tips">${ways.join("")}${signs.join("")}</div><h3>ארגזים רגילים</h3><section>${Object.keys(ITEMS).map(row).join("")}</section><h3>הארגז הזהוב: הכוח של הרכב שלך</h3><section class="gold">${Object.keys(POWERS).map(row).join("")}</section>`; // prettier-ignore
 }
 $("howBtn").onclick = () => help(true);
 $("helpX").onclick = () => help(false);
@@ -130,19 +150,18 @@ for (const f of CHOICE) {
   };
   $("flags").append(b);
 }
-/** A bar: what the car has by itself, and in green what the garage added to it. */
-const bar = (n, v, more = 0) => `<span>${n}${more ? `<em>+${more.toFixed(1).replace(".0", "")}</em>` : ""}<u style="--w:${(v / 8.2) * 100}%;--m:${(more / 8.2) * 100}%"></u></span>`; // prettier-ignore
+/** A bar: blue is the car itself, green what the garage added to it. */
+const bar = (n, v, more = 0) => `<span data-more="${more ? `+${more.toFixed(1).replace(".0", "")}` : ""}">${n}<u style="--w:${(v / 8.2) * 100}%;--m:${(more / 8.2) * 100}%;--k:${v / (v + more)}"></u></span>`; // prettier-ignore
 /** d: 1 = the car waiting on the left, -1 = the one on the right */
 export function pick(d) {
   if (d) G.ready = false;
   SHOW.to += d;
   G.car = (((G.car + d) % n8) + n8) % n8;
-  const c = CARS[G.car],
-    m = models[c.id];
+  const c = CARS[G.car];
   G.flag = flagOf(G.car);
   store.set("car", G.car);
-  $("name").innerHTML =
-    `${c.name}<small>אורך ${m.len.toFixed(1)} מ׳ · גובה ${m.high.toFixed(1)} מ׳ · ${c.fuel === "diesel" ? "סולר" : "בנזין"} · הכוח: ${POWERS[SPECIALS[c.id]]}</small>`;
+  const own = SPECIALS[c.id];
+  $("name").innerHTML = `<img src="${ICON[own]}" alt=""><b>${c.name}</b><small>${POWERS[own]} · ${c.fuel === "diesel" ? "סולר" : "בנזין"}</small>`; // prettier-ignore
   const g = gains(modsOf(G.car));
   $("stats").innerHTML =
     bar("מהירות", c.speed, g.speed) + bar("תאוצה", c.accel, g.accel) + bar("פניות", c.handling, g.handling) + bar("משקל", c.weight) + bar("דחיפה", 3, g.push) + bar("מיכל", 3, g.tank); // prettier-ignore
@@ -309,6 +328,10 @@ const shortName = (id) => {
   return (id === "loop" ? parts[0] : parts.pop()).trim();
 };
 ui.shortName = shortName;
+/** A picture of the place, taken in the game (img/tracks/). */
+const pictureOf = (id) => `url(./img/tracks/${id}.webp)`;
+const longOf = (t) =>
+  t.laps > 1 ? `${t.laps} הקפות · ${((t.length * t.laps) / 1000).toFixed(1)} ק״מ` : `${(t.length / 1000).toFixed(1)} ק״מ`; // prettier-ignore
 const trackOf = (id) => LISTED.find((t) => t.id === id) || LISTED[0];
 export function pickTrack(id) {
   G.track = trackOf(id).id;
@@ -340,8 +363,8 @@ function outline(c, t) {
   if (t.laps > 1) g.closePath();
   g.lineJoin = g.lineCap = "round";
   for (const [w, s] of [
-    [13, "#0b1a20"],
-    [7, "#ffcf7a"],
+    [24, "#20275c"],
+    [11, "#ffffff"],
   ]) {
     g.lineWidth = w;
     g.strokeStyle = s;
@@ -354,9 +377,12 @@ function outline(c, t) {
         [L.length - 2, "#ff6a4d"],
       ]) {
     g.beginPath();
-    g.arc(...q(i), 10, 0, 7);
+    g.arc(...q(i), 15, 0, 7);
     g.fillStyle = s;
     g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = "#20275c";
+    g.stroke();
   }
 }
 const KINDS = [
@@ -394,8 +420,10 @@ function addTrack(t) {
     c = document.createElement("canvas");
   outline(c, t);
   const p = document.createElement("p");
-  p.innerHTML = `<b></b><br>${t.laps > 1 ? `${t.laps} הקפות של ${(t.length / 1000).toFixed(1)} ק״מ` : `${(t.length / 1000).toFixed(1)} ק״מ, מהתחלה לסוף`}`;
-  p.firstChild.textContent = t.name;
+  p.innerHTML = `<b></b><br>${longOf(t)}`;
+  p.firstChild.textContent = shortName(t.id);
+  b.title = t.name;
+  b.style.backgroundImage = pictureOf(t.id);
   b.append(c, p);
   b.dataset.id = t.id;
   b.onclick = () => {
@@ -453,9 +481,11 @@ export function roomUi() {
   }
   {
     const id = lead ? G.track : ROOM.leader()?.track || "mat1";
-    $("trackBtn").lastElementChild.textContent = hourly(id, lead ? G : ROOM.leader());
+    $("trackBtn").querySelector("b").textContent = hourly(id, lead ? G : ROOM.leader());
     if ($("trackBtn").dataset.id !== id) {
       $("trackBtn").dataset.id = id;
+      $("trackBtn").querySelector("small").textContent = longOf(trackOf(id));
+      $("trackBtn").style.backgroundImage = pictureOf(id);
       outline($("trackBtn").firstElementChild, trackOf(id));
     }
     $("trackBtn").classList.toggle("off", !lead);
@@ -483,7 +513,7 @@ export function roomUi() {
   const bots = code && n ? ROOM.bots() : Math.max(1, G.bots),
     most = SEATS - Math.max(1, ROOM.phones.length);
   $("botsN").textContent = bots;
-  $("rivalsBtn").textContent =
+  $("rivalsBtn").lastElementChild.textContent =
     `${LEVELS[G.level].name}, ${bots === 0 ? "בלי בוטים" : bots === 1 ? "בוט אחד" : `${bots} בוטים`}`;
   $("rivalsBtn").classList.toggle("off", !lead);
   $("botsLess").disabled = bots <= (n ? 0 : 1);

@@ -1,0 +1,798 @@
+/* the front page, the lobby and the cards that open from them */
+#menu {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  padding: 0.75rem max(1rem, var(--sr)) 0.85rem max(1rem, var(--sl));
+}
+.menu #menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+#front,
+#menu[data-at="home"] > :not(#front),
+#menu[data-at="choose"] :is(#lobby, #castBtn) {
+  display: none;
+}
+/* ---- the front page: the title, three ways on, and the car beside them ---- */
+#menu[data-at="home"] #front {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 0.68rem;
+  width: 22rem;
+}
+#front .logo {
+  width: 21rem;
+  overflow: visible;
+  margin: 0 0.2rem -0.2rem auto;
+  filter: drop-shadow(0 0.35rem 0 #20275c40);
+  animation:
+    land 0.7s var(--spring) backwards,
+    breathe 5s 1s ease-in-out infinite alternate;
+}
+@keyframes land {
+  from {
+    transform: translateY(-9rem) rotate(-7deg) scale(1.2);
+    opacity: 0;
+  }
+}
+@keyframes breathe {
+  to {
+    transform: rotate(1deg) scale(1.02);
+  }
+}
+#front button {
+  --c1: #fff3d6;
+  --c2: #fffdf6;
+  --lip: #cfb67c;
+  position: relative;
+  display: grid;
+  grid-template: auto auto / 3.1rem 1fr;
+  align-items: center;
+  column-gap: 0.85rem;
+  text-align: right;
+  border: 0.2rem solid #fff;
+  border-radius: 1.4rem;
+  padding: 0.42rem 0.8rem 0.5rem 1rem;
+  background: linear-gradient(var(--c2), var(--c1) 62%);
+  box-shadow: var(--under);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    transform 0.09s,
+    box-shadow 0.09s,
+    filter 0.15s;
+  animation: fromright 0.45s var(--spring) backwards;
+}
+#front #toStory {
+  --c1: var(--sun);
+  --c2: var(--sun2);
+  --lip: var(--sunlip);
+  color: #fff;
+  animation-delay: 0.1s;
+}
+#front #toRace {
+  --c1: var(--sky);
+  --c2: var(--sky2);
+  --lip: var(--skylip);
+  color: #fff;
+  animation-delay: 0.18s;
+}
+#front #toPrefs {
+  animation-delay: 0.26s;
+}
+@keyframes fromright {
+  from {
+    transform: translateX(24rem);
+  }
+}
+#front button .i {
+  grid-row: 1 / 3;
+  width: 2.5rem;
+  height: 2.5rem;
+  justify-self: center;
+}
+#front :is(#toStory, #toRace) .i {
+  filter: drop-shadow(0 0.14rem 0 var(--ink));
+}
+#front button b {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.12;
+}
+#front button small {
+  font-size: 0.98rem;
+  font-weight: 500;
+  line-height: 1.15;
+  opacity: 0.95;
+}
+#front :is(#toStory, #toRace) b {
+  text-shadow: var(--ring);
+}
+#version {
+  position: absolute;
+  bottom: 0.5rem;
+  left: max(0.8rem, var(--sl));
+  font-size: 0.8rem;
+  font-weight: 500;
+  opacity: 0.7;
+  text-shadow: 0 0 0.3rem #20275c;
+}
+/* ---- the lobby ---- */
+#lobbyTop {
+  animation: drop 0.35s var(--spring);
+}
+#lobbyTitle {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow: var(--ring);
+}
+#garageBtn {
+  padding-inline-end: 0.35rem;
+}
+#garageBtn .money {
+  border-color: #0000;
+  font-size: 1rem;
+  padding-block: 0.08rem;
+}
+#lobby {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  animation: drop 0.4s 0.05s var(--spring) backwards;
+}
+#menu[data-at="lobby"] #lobby {
+  display: flex;
+}
+#trackBtn {
+  position: relative;
+  width: 12.6rem;
+  height: 5.6rem;
+  border: 0.2rem solid #fff;
+  border-radius: 1.15rem;
+  background: #4aa5d8 center / cover;
+  box-shadow:
+    0 0.3rem 0 #cfb67c,
+    0 0.6rem 1.1rem #20275c4d;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+}
+#trackBtn:active {
+  transform: translateY(0.2rem);
+}
+#trackBtn canvas {
+  position: absolute;
+  left: 0.25rem;
+  top: 0.2rem;
+  width: 5.2rem;
+  height: 3rem;
+}
+#trackBtn span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1.1rem 0.7rem 0.3rem;
+  text-align: right;
+  background: linear-gradient(#20275c00, #20275ce6 62%);
+  line-height: 1.1;
+}
+#trackBtn b {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#trackBtn small {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+#trackBtn.off,
+#rivalsBtn.off {
+  pointer-events: none;
+  opacity: 0.75;
+}
+#party,
+#roomList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+#party:empty,
+#roomList:empty {
+  display: none;
+}
+#party :is(b, span),
+#roomList span {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  background: var(--cream);
+  color: var(--ink);
+  border: 0.13rem solid #fff;
+  border-radius: 99rem;
+  padding: 0.18rem 0.7rem;
+  box-shadow: 0 0.14rem 0 var(--line);
+}
+:is(#party, #roomList) i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.1rem #20275c40;
+}
+:is(#party, #roomList) .me {
+  background: linear-gradient(var(--sun2), var(--sun));
+  color: #fff;
+}
+#party .out {
+  opacity: 0.5;
+}
+:is(#party, #roomList) u {
+  text-decoration: none;
+}
+:is(#party, #roomList) u::after {
+  content: "בוחר/ת…";
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+:is(#party, #roomList) .ok u::after {
+  content: "✓";
+  font-size: 1rem;
+  color: var(--leaflip);
+  opacity: 1;
+}
+.me.ok u::after {
+  color: #fff !important;
+}
+.many {
+  gap: 0.2rem !important;
+  font-size: 0.75rem !important;
+}
+.many :is(span, b) {
+  padding: 0.08rem 0.45rem !important;
+}
+#party.many span:not(.ok) u::after {
+  content: "…";
+}
+#menu .mid {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+}
+.arrow {
+  width: 3.7rem;
+  height: 3.7rem;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.arrow .i {
+  width: 2rem;
+  height: 2rem;
+}
+#next .i {
+  transform: scaleX(-1);
+}
+/* the car: its name and power, what it is good at, its flag, and off we go */
+#card {
+  position: relative;
+  display: flex;
+  gap: 1.1rem;
+  align-items: center;
+  background: var(--cream);
+  color: var(--ink);
+  border: 0.22rem solid #fff;
+  border-radius: 1.5rem;
+  box-shadow:
+    0 0.35rem 0 var(--line),
+    0 0.9rem 1.8rem #20275c59;
+  padding: 0.45rem 1.1rem 0.5rem 0.6rem;
+  animation: rise 0.45s var(--spring);
+}
+#name {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.6rem;
+  align-items: center;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+#name img {
+  grid-row: 1 / 3;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 0.95rem;
+  border: 0.16rem solid var(--gold);
+  box-shadow: 0 0.18rem 0 #d99a0b;
+  background: var(--ink);
+}
+#name b {
+  font-size: 1.75rem;
+  font-weight: 700;
+  align-self: end;
+}
+#name small {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--soft);
+  align-self: start;
+}
+#stats {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.22rem 0.9rem;
+  font-size: 0.84rem;
+  line-height: 1;
+  font-weight: 600;
+  min-width: 0;
+}
+#stats span {
+  display: grid;
+  position: relative;
+  grid-template-columns: 2.9rem 1fr;
+  gap: 0.35rem;
+  align-items: center;
+  white-space: nowrap;
+}
+#stats span::after {
+  content: attr(data-more);
+  position: absolute;
+  left: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--leaflip);
+  font-weight: 700;
+}
+#stats u {
+  grid-column: 2;
+  display: block;
+  height: 0.95rem;
+  border-radius: 99rem;
+  background: var(--sand);
+  overflow: hidden;
+  box-shadow: inset 0 0.1rem 0.15rem #20275c30;
+}
+#stats u::before {
+  content: "";
+  display: block;
+  height: 100%;
+  width: calc(var(--w) + var(--m, 0%));
+  border-radius: 99rem;
+  background:
+    linear-gradient(#ffffff70, #fff0 50%),
+    linear-gradient(var(--sky), var(--sky)) right / calc(100% * var(--k, 1)) 100% no-repeat,
+    var(--leaf);
+  transition: width 0.35s var(--spring);
+}
+#flags {
+  display: grid;
+  grid-template-columns: repeat(4, 2.05rem);
+  gap: 0.35rem 0.38rem;
+}
+#flags button {
+  aspect-ratio: 3/2;
+  border: 0.12rem solid #fff;
+  border-radius: 0.42rem;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 0.1rem 0.3rem #20275c66;
+  cursor: pointer;
+  transition: transform 0.15s var(--spring);
+}
+#flags canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#flags button.sel {
+  box-shadow: 0 0 0 0.17rem var(--ink);
+  transform: scale(1.1);
+}
+#card .go {
+  align-self: stretch;
+  min-width: 10rem;
+  font-size: 1.9rem;
+  animation: call 1.7s ease-in-out infinite alternate;
+}
+@keyframes call {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.1) drop-shadow(0 0 0.7rem #ffb84aa6);
+  }
+}
+/* ---- preferences ---- */
+#prefs > div {
+  width: min(42rem, 94cqw);
+}
+.sets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem 1.6rem;
+}
+.set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  background: #fff;
+  border-radius: 1rem;
+  padding: 0.25rem 0.9rem 0.3rem 0.45rem;
+}
+.set b {
+  white-space: nowrap;
+}
+.set .nick {
+  width: 8.5rem;
+  flex: none;
+}
+.switch {
+  position: relative;
+  width: 3.9rem;
+  height: 2.05rem;
+  border: 0;
+  border-radius: 99rem;
+  background: var(--leaf);
+  box-shadow: inset 0 0.16rem 0.2rem #1b7d3399;
+  font-size: 0;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 50%;
+  background: linear-gradient(#fff, #e9eef5);
+  box-shadow: 0 0.12rem 0.25rem #20275c80;
+  transition: left 0.22s var(--spring);
+}
+.switch.off {
+  background: #b9bccb;
+  box-shadow: inset 0 0.16rem 0.2rem #20275c55;
+}
+.switch.off::after {
+  left: 2.05rem;
+}
+.learn {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+  padding-top: 0.3rem;
+}
+.learn button {
+  flex: 1;
+  justify-content: center;
+  text-shadow: 0 0.08rem 0 #126cb3;
+}
+/* which key does what */
+.binds {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 0.35rem 0.7rem;
+  align-items: center;
+}
+.binds > b,
+.binds > i {
+  text-align: center;
+  font-size: 0.9rem;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--soft);
+}
+.binds button {
+  padding: 0.2rem 0.5rem 0.25rem;
+}
+.binds button.wait {
+  --c1: var(--sun);
+  --c2: var(--sun2);
+  --lip: var(--sunlip);
+  color: #fff;
+}
+/* how to steer */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+}
+.ways button {
+  border: 0.2rem solid var(--line);
+  border-radius: 1.1rem;
+  background: #fff;
+  color: var(--ink);
+  padding: 0.6rem 0.7rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.ways button.sel {
+  border-color: var(--sky);
+  background: #e6f5ff;
+}
+.ways b {
+  display: block;
+  font-size: 1.2rem;
+}
+.ways small {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--soft);
+}
+/* ---- the tracks ---- */
+#tracks > div {
+  width: min(50rem, 96cqw);
+  padding-inline: 1rem;
+}
+#trackList {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  max-height: calc(95cqh - 8.4rem);
+  overflow: auto;
+  padding: 0.1rem 0.25rem 0.5rem;
+  touch-action: pan-y;
+}
+#trackList h3 {
+  grid-column: 1 / -1;
+  margin: 0.1rem 0 -0.35rem;
+  font-size: 1.05rem;
+  color: var(--soft);
+}
+#trackList button {
+  position: relative;
+  border: 0.22rem solid #fff;
+  border-radius: 1.15rem;
+  height: 7.8rem;
+  padding: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #4aa5d8 center / cover;
+  box-shadow: 0 0.25rem 0 var(--line);
+  cursor: pointer;
+  transition: transform 0.15s var(--spring);
+}
+#trackList button:active {
+  transform: scale(0.97);
+}
+#trackList button.sel {
+  border-color: var(--sun);
+  box-shadow: 0 0.25rem 0 var(--sunlip);
+}
+#trackList canvas {
+  position: absolute;
+  left: 0.3rem;
+  top: 0.25rem;
+  width: 5.4rem;
+  height: 3.1rem;
+}
+#trackList p {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 1.3rem 0.65rem 0.35rem;
+  text-align: right;
+  background: linear-gradient(#20275c00, #20275ceb 58%);
+  font-size: 0.82rem;
+  line-height: 1.12;
+}
+#trackList b {
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+#tracks .state {
+  font-size: 0.7rem;
+  color: var(--soft);
+  min-height: 0;
+}
+#nightBtn.lit {
+  --c1: #3a4bb0;
+  --c2: #6d80ea;
+  --lip: #232e78;
+}
+/* ---- rivals, room, television ---- */
+#rivals > div {
+  width: min(27rem, 90cqw);
+}
+#rivals #levels button {
+  flex: 1;
+  padding: 0.65rem 0.4rem;
+  font-size: 1.15rem;
+}
+#rivals #bots {
+  justify-content: space-between;
+}
+#rivals #bots button {
+  background: linear-gradient(var(--sky2), var(--sky) 60%);
+  box-shadow: 0 0.16rem 0 var(--skylip);
+  color: #fff;
+  padding: 0.15rem 1.6rem 0.3rem;
+  font-size: 1.7rem;
+  line-height: 1.1;
+}
+#rivals #bots button:disabled {
+  background: #c9cbd6;
+  box-shadow: 0 0.16rem 0 #9a9db0;
+}
+#rivals #bots b {
+  font-size: 1.8rem;
+}
+#nickRow {
+  justify-content: flex-start;
+}
+#roomCode {
+  font:
+    700 3.6rem/1.05 Fredoka,
+    monospace;
+  letter-spacing: 0.5rem;
+  direction: ltr;
+  text-align: right;
+  color: var(--sun);
+  -webkit-text-stroke: 0.05rem var(--sunlip);
+  margin: 0.1rem 0 0.4rem;
+}
+#roomQr {
+  width: 9rem;
+  height: 9rem;
+  border-radius: 1rem;
+  border: 0.3rem solid #fff;
+}
+#roomType {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+#roomSolo {
+  justify-self: center;
+}
+/* ---- how to play ---- */
+#help {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--cream);
+  color: var(--ink);
+  padding: 0.75rem max(1.1rem, var(--sr)) 0 max(1.1rem, var(--sl));
+}
+#help.open {
+  display: flex;
+  animation: rise 0.3s ease-out;
+}
+#help h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+#helpBody {
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding-bottom: 1.2rem;
+}
+#help h3 {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+#help .tips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.6rem;
+}
+#help .tips div {
+  background: #fff;
+  border-radius: 1.1rem;
+  padding: 0.55rem 0.8rem 0.65rem;
+  border-top: 0.3rem solid var(--sky);
+  line-height: 1.25;
+}
+#help .tips b {
+  display: block;
+  font-size: 1.15rem;
+}
+#help .tips kbd {
+  display: inline-block;
+  font:
+    600 0.85rem/1 Fredoka,
+    system-ui;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 0.4rem;
+  padding: 0.22rem 0.5rem;
+  margin: 0.15rem 0 0 0.25rem;
+}
+#help section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 0.8rem;
+}
+#help section div {
+  display: grid;
+  grid-template-columns: 3.3rem 1fr;
+  gap: 0.75rem;
+  align-items: center;
+  background: #fff;
+  border-radius: 1.1rem;
+  padding: 0.4rem 0.5rem;
+}
+#help img {
+  width: 3.3rem;
+  height: 3.3rem;
+  border-radius: 0.8rem;
+  display: block;
+}
+#help .gold img {
+  box-shadow: 0 0 0 0.17rem var(--gold);
+}
+#help section p {
+  margin: 0;
+  line-height: 1.22;
+}
+#help section b {
+  font-size: 1.08rem;
+}
+#help i {
+  font-style: normal;
+  color: var(--sunlip);
+  font-weight: 600;
+}
+/* sliders for whoever builds this */
+#tune {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 270px;
+  background: #12161aee;
+  overflow: auto;
+  padding: 8px 10px;
+  display: none;
+  font-size: 13px;
+  direction: ltr;
+  touch-action: pan-y;
+}
+#tune.open {
+  display: block;
+}
+#tune label {
+  display: grid;
+  grid-template-columns: 82px 1fr 42px;
+  gap: 6px;
+  align-items: center;
+}
+#tune input {
+  width: 100%;
+}
+#tune button {
+  color: #111;
+}
+#tuneBtn {
+  display: none;
+  position: absolute;
+  bottom: 12px;
+  right: 45%;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #111;
+}

@@ -84,7 +84,7 @@ uniform sampler2D uTex, uNoise, uAsph, uGrass, uGreen, uGravel, uSoil, uEnv;
 varying vec3 vT, vB, vObj; varying float vDent;
 uniform sampler2D uMatl, uPart; uniform vec4 uGoneL, uGoneR, uGoneM, uGoneW; uniform float uPass, uOnly, uFinish; uniform vec4 uPane; uniform vec3 uCut; // uCut: only the part before (y = 1) or behind (-1) the place x along the car, z = how ragged the edge is
 #endif
-const vec3 SUNK = vec3(3.05, 2.42, 1.68), SKYK = vec3(0.50, 0.62, 0.86), EARTHK = vec3(0.30, 0.26, 0.21);
+const vec3 SUNK = vec3(3.00, 2.52, 1.86), SKYK = vec3(0.55, 0.71, 0.98), EARTHK = vec3(0.36, 0.32, 0.26);
 // Night, and the dark under the ground. uDay = how much there is of the sun, of the sky, of what shines in lacquer, and whether lamps burn; uDeep = below y = 0 no daylight comes in
 uniform vec2 uWet; // rain: how wet everything is, and a clock for the rings in the puddles
 uniform vec4 uDay, uLampP[8], uHeadP; uniform vec3 uLampC[8], uHeadD; uniform float uDeep; uniform float uDug; uniform vec4 uPit[8]; uniform vec2 uPitS[8];
@@ -118,7 +118,7 @@ vec3 landAt(vec3 big, vec3 mid, vec3 dry, vec3 lush, out float rowed){
   L = mix(L, vec4(mix(vec3(0.62, 0.55, 0.32), vec3(0.38, 0.42, 0.21), step(0.5, h)) * (0.85 + 0.3 * h), 0.0), out_);
   float top = max(L.r, max(L.g, L.b)), low = min(L.r, min(L.g, L.b)), grey = 1.0 - smoothstep(0.02, 0.06, top - low), far = 1.0 - smoothstep(12.0, 75.0, vDist), an = L.a * 3.14159; rowed = step(0.06, L.a);
   float row = sin(dot(p, vec2(cos(an), sin(an))) * 4.6 + (mid.r - 0.5) * 1.1); vec3 soil = texture2D(uSoil, vW.xz * 0.19).rgb, tone = L.rgb / max(0.2, dot(L.rgb, vec3(0.333)));
-  vec3 crop = mix(dry, lush * vec3(0.9, 0.98, 0.8), smoothstep(-0.03, 0.1, L.g - L.r + (big.r - 0.5) * 0.22 + (mid.b - 0.5) * 0.12)); crop *= mix(vec3(1.0), tone, 0.35) * (0.6 + 0.75 * big.g) * (0.36 + 0.95 * dot(L.rgb, vec3(0.333)));
+  vec3 crop = mix(dry, lush * vec3(0.9, 0.98, 0.8), smoothstep(-0.07, 0.06, L.g - L.r + (big.r - 0.5) * 0.22 + (mid.b - 0.5) * 0.12)); crop *= mix(vec3(1.0), tone, 0.35) * (0.6 + 0.75 * big.g) * (0.36 + 0.95 * dot(L.rgb, vec3(0.333)));
   vec3 c = mix(crop, mix(soil * tone, crop, smoothstep(-0.4, 0.3, row)), rowed * far * 0.8); return mix(c, vec3(0.2 + 0.75 * texture2D(uAsph, p * 0.24).r) * (0.75 + 0.4 * big.g) * (0.6 + top * 0.8), grey);
 }
 #endif
@@ -195,13 +195,14 @@ void main(){
 #elif M == 5
   vec4 t = texture2D(uTex, vUV), b = texture2D(uTex, vUV + vec2(0.0, 0.25)); if (t.a < 0.3) discard; // lit from the front, lit from behind
   vec2 to = normalize(uCam.xz - vW.xz), l = normalize(uLight.xz); float k = dot(to, l) * 0.5 + 0.5;
-  vec3 c = mix(b.rgb / max(b.a, 0.05) * vec3(1.18, 1.02, 0.78), t.rgb / t.a * vec3(1.12, 1.0, 0.82), k) * vCol; c *= sqrt(max(vec3(0.0), vec3(gSun * 0.62 + gSky * 0.38) + lamps(vec3(0.0, 1.0, 0.0)) * 0.45));
+  vec3 c = mix(b.rgb / max(b.a, 0.05) * vec3(1.18, 1.02, 0.78), t.rgb / t.a * vec3(1.12, 1.0, 0.82), k) * vCol; c = mix(c, c * vec3(0.97, 1.22, 0.64), smoothstep(0.0, 0.07, c.g - c.b)); c *= sqrt(max(vec3(0.0), vec3(gSun * 0.62 + gSky * 0.38) + lamps(vec3(0.0, 1.0, 0.0)) * 0.45));
   out4(c, uRoughA2C > 0.5 ? clamp((t.a - 0.3) * 2.2, 0.0, 1.0) : 1.0);
 #else
   vec3 n = normalize(vN), v = normalize(uCam - vW), base = vCol * uTint;
  #if M == 3 || M == 4 || M == 11
   vec3 big = texture2D(uNoise, vW.xz * 0.011).rgb, mid = texture2D(uNoise, vW.xz * 0.083).rgb; float near = 1.0 - smoothstep(12.0, 80.0, vDist);
   vec3 dry = mix(texture2D(uGrass, vW.xz * 0.21).rgb, texture2D(uGrass, vW.zx * 0.047).rgb, 0.45), lush = mix(texture2D(uGreen, vW.xz * 0.24).rgb, texture2D(uGreen, vW.zx * 0.053).rgb, 0.4);
+  dry *= vec3(1.12, 1.02, 0.62); lush *= vec3(0.80, 1.07, 0.50); // golden and green, as in a film
  #endif
  #if M == 4 // a field: rows of a crop with soil between them
   float row = sin(vUV.x * 5.5 + (mid.r - 0.5) * 1.3), far = 1.0 - smoothstep(25.0, 130.0, vDist); vec3 soil = texture2D(uSoil, vW.xz * 0.19).rgb;
@@ -214,15 +215,15 @@ void main(){
  #elif M == 3 // the road across its whole width: asphalt, worn paint, gravel, grass. vUV = metres from the middle, metres along; vCol = how much paint: all, edge lines, middle line
   float d = vCol.r < -0.5 ? 0.0 : abs(vUV.x), s = vUV.y, // vCol.r = -1: nothing but asphalt
     soft = 0.03 + vDist * 0.0022; vec3 A = texture2D(uAsph, vUV * 0.24).rgb, A2 = texture2D(uAsph, vUV.yx * 0.051).rgb;
-  float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.98, 0.98, 1.0) * (0.16 + lum * 0.72) * (0.82 + 0.3 * big.g);
-  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.86, smoothstep(0.66, 0.68, big.b)); if (vCol.r < -0.5) tar *= 0.9; if (vCol.r < -1.5) { vec3 k = texture2D(uGravel, vW.xz * 0.31).rgb; tar = vec3(0.86, 0.82, 0.73) * (0.34 + 0.95 * dot(k, vec3(0.333))) * (0.84 + 0.26 * mid.r) * (0.9 + 0.2 * big.g); if (vCol.r < -2.5) tar *= vec3(0.68, 0.58, 0.45) * (1.0 - 0.2 * wheel) * (0.8 + 0.4 * big.r); } // -2: kurkar, whitish gravel; -3: a field track of brown earth with two ruts // patches
+  float lum = mix(A.r, A2.r, 0.4); vec3 tar = vec3(0.93, 0.96, 1.05) * (0.25 + lum * 0.58) * (0.86 + 0.24 * big.g);
+  float wheel = smoothstep(1.4, 0.2, abs(d - 2.6)); tar *= 1.0 - 0.14 * wheel; tar = mix(tar, tar * 0.92, smoothstep(0.66, 0.68, big.b)); if (vCol.r < -0.5) tar *= 0.9; if (vCol.r < -1.5) { vec3 k = texture2D(uGravel, vW.xz * 0.31).rgb; tar = vec3(0.86, 0.82, 0.73) * (0.34 + 0.95 * dot(k, vec3(0.333))) * (0.84 + 0.26 * mid.r) * (0.9 + 0.2 * big.g); if (vCol.r < -2.5) tar *= vec3(0.68, 0.58, 0.45) * (1.0 - 0.2 * wheel) * (0.8 + 0.4 * big.r); } // -2: kurkar, whitish gravel; -3: a field track of brown earth with two ruts // patches
   float edge = 1.0 - smoothstep(0.09, 0.09 + soft, abs(d - uHalf + uLane.x)), dash = (1.0 - smoothstep(0.08, 0.08 + soft, abs(d - uLane.y))) * step(fract(s / 9.0), 0.42), line = max(vCol.r, 0.0) * max(edge * vCol.g, dash * vCol.b) * smoothstep(0.1, 0.42, mid.b * 0.5 + A.r * 0.8);
   tar = mix(tar, vec3(0.84, 0.83, 0.78), line);
   float t = d - uHalf + (mid.b - 0.5) * 1.3, on = smoothstep(0.2, -0.12, t);
-  vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.35, 0.6, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;
+  vec3 grass = mix(dry, lush * vec3(0.84, 0.98, 0.74), smoothstep(0.30, 0.52, big.r * 0.6 + mid.b * 0.4)) * (0.8 + 0.4 * mid.r), gravel = texture2D(uGravel, vW.xz * 0.28).rgb;
   base = mix(gravel, tar, on); float g = smoothstep(0.7, 2.6, t + (big.b - 0.5) * 4.0 + max(dot(dry, vec3(1.0)) - 1.4, -0.45) * 2.0); if (uHigh > 0.5) { float rowed; grass = mix(grass, landAt(big, mid, dry, lush, rowed), smoothstep(1.5, 6.0, t + mid.r * 2.0)); } base = mix(base, grass, g);
   vec2 bump = (A.gb * 2.0 - 1.0) * on * near; n = normalize(vN + vec3(bump.x * 0.55, 0.0, bump.y * 0.55));
-  float pool = big.r * 0.62 + mid.b * 0.38 + 0.05 * wheel - 0.14 * (lum - 0.35), wet = on * smoothstep(0.63, 0.74, pool); // a wet patch here and there, the rest is dry
+  float pool = big.r * 0.62 + mid.b * 0.38 + 0.05 * wheel - 0.14 * (lum - 0.35), wet = on * smoothstep(0.71, 0.79, pool); // a wet patch here and there, the rest is dry
   if (uWet.x > 0.0) { // rain: all of it shines, and the hollows are full
     float full = smoothstep(0.52, 0.6, pool); wet = max(wet, on * uWet.x * (0.42 + 0.58 * full)); base *= 1.0 - 0.3 * uWet.x * (1.0 - on * 0.4);
     vec2 cell = floor(vW.xz * 1.6), at = fract(vW.xz * 1.6) - 0.5; float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453), age = fract(uWet.y * (0.8 + 0.5 * h) + h * 7.0), q = length(at) - age * 0.45;
@@ -279,7 +280,7 @@ varying vec2 vP; uniform vec3 uR, uU, uF, uSun, uFogCol, uFogSun; uniform vec2 u
 void main(){ // below the horizon the same sky again, upside down: that is what a damp road mirrors
   vec3 d = normalize(uF + uR * vP.x * uTan.x + uU * vP.y * uTan.y); float y = abs(d.y);
   vec3 c = texture2D(uSky, vec2(atan(d.z, d.x) / 6.2831853 + uTurn, clamp(1.0 - asin(y) * 0.63661977, 0.004, 0.996))).rgb;
-  float s = max(dot(vec3(d.x, y, d.z), uSun), 0.0); vec3 f = mix(uFogCol, uFogSun, pow(s, 4.0)); c = pow(c, vec3(1.5, 1.4, 1.22)) * mix(vec3(0.98), vec3(0.72, 0.82, 0.98), smoothstep(0.02, 0.6, y)); // the photograph is bright: deeper towards the top, so that clouds keep their shape
+  float s = max(dot(vec3(d.x, y, d.z), uSun), 0.0); vec3 f = mix(uFogCol, uFogSun, pow(s, 4.0)); c = pow(c, vec3(1.22, 1.14, 1.04)) * mix(vec3(1.0), vec3(0.52, 0.79, 1.06), smoothstep(0.04, 0.62, y)); // the photograph is bright: deeper towards the top, so that clouds keep their shape
   c = mix(f, c, smoothstep(0.0, 0.16, y)); c += vec3(1.0, 0.66, 0.30) * (0.16 * pow(s, 10.0) + 0.8 * pow(s, 900.0));
   if (uNight > 0.0) { // the same clouds by moonlight, and stars where there are none
     float l = dot(c, vec3(0.3, 0.59, 0.11)); vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -326,10 +327,10 @@ void main(){
   if (uRush > 0.01) { float k = uRush * 0.75 * smoothstep(0.34, 1.0, r); vec3 m = c; float j = fract(sin(dot(u, vec2(12.9898, 78.233)) + uT) * 43758.5); for (int i = 0; i < 7; i++) m += texture2D(uS, u - q * k * 0.15 * (float(i) + j) / 7.0).rgb; c = mix(c, m / 8.0, smoothstep(0.0, 0.05, k)); }
   if (uBloom > 0.5) { c += texture2D(uB, u).rgb * 0.26; c += texture2D(uL, u).rgb * vec3(1.0, 0.78, 0.5) * uRay; }
   vec3 high = max(c - 0.78, 0.0); c = min(c, 0.78) + high / (1.0 + 2.6 * high); // bright places keep their colour instead of burning out
-  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.04); // evening: warm where the sun is, cool in the shade, and white stays white
-  c *= mix(vec3(0.90, 0.98, 1.10), vec3(1.045, 1.0, 0.93), smoothstep(0.04, 0.62, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.2); // a sunny film: strong colours, warm where the sun is, cool in the shade, and white stays white
+  c *= mix(vec3(0.95, 1.0, 1.10), vec3(1.03, 1.0, 0.95), smoothstep(0.04, 0.62, l)); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
   if (uCold > 0.0) { float g = dot(c, vec3(0.3, 0.59, 0.11)), keep = smoothstep(0.5, 0.75, c.r - c.b); c = mix(c, vec3(0.62, 0.86, 1.12) * g * 0.92, uCold * (1.0 - keep)); c *= 1.0 - uCold * 0.5 * smoothstep(0.3, 1.0, r); } // slow motion: everything but gold loses its colour
-  c *= 1.0 - 0.3 * smoothstep(0.5, 1.2, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
+  c *= 1.0 - 0.14 * smoothstep(0.55, 1.3, r); c += (fract(sin(dot(u + uT, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
 }`;
 
 /** Sparks, smoke, lamps and flames: soft round pictures that face the camera, all drawn in one go. */

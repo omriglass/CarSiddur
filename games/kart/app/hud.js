@@ -27,6 +27,9 @@ function whereSign() {
   if (show) $("where").textContent = show;
   $("where").classList.toggle("on", !!show);
 }
+/** Something is new here: it jumps up and settles. */
+export const bounce = (el, from = 1.7) =>
+  el.animate?.([{ transform: `scale(${from})` }, { transform: "scale(1)" }], { duration: 320, easing: "cubic-bezier(.25,1.6,.45,1)" }); // prettier-ignore
 /** Write into the page only what has changed. */
 const set = (id, v, f = (el, x) => (el.textContent = x)) => {
   if (G.shown[id] !== v) {
@@ -73,14 +76,11 @@ export function drawMap() {
       else mc.moveTo(x, y);
     });
   mc.lineJoin = "round";
-  mc.lineWidth = 15;
-  mc.strokeStyle = "rgba(60,200,230,.22)";
+  mc.lineWidth = 16;
+  mc.strokeStyle = "#20275c";
   mc.stroke();
   mc.lineWidth = 8;
-  mc.strokeStyle = "#0b1a20";
-  mc.stroke();
-  mc.lineWidth = 5;
-  mc.strokeStyle = "#a9ecf7";
+  mc.strokeStyle = "#fff";
   mc.stroke();
   const dot = (o, col, r, edge = "#15181b") => {
     const [x, y] = mp(o.x, o.z);
@@ -133,13 +133,18 @@ export function hud() {
       el.className = "tag hud " + (d <= 0 ? "good" : "bad");
     }
   } else {
-    set("place", c.place, (el, v) => (el.innerHTML = `${v}<small>מתוך ${race.cars.length}</small>`));
+    set("place", c.place, (el, v) => {
+      el.innerHTML = `<b>${v}</b><small>מתוך ${race.cars.length}</small>`;
+      el.dataset.n = v;
+      if (c.t > 1) bounce(el.firstChild);
+    });
     const roll = c.roll > 0 && !(c.item in POWERS) ? ROLL[Math.floor(G.t * 14) % ROLL.length] : c.item,
       gold = roll in POWERS;
     set("item", (roll || "") + (c.roll > 0 ? "~" : ""), (el) => {
       el.className = "hud" + (roll ? " has" : "") + (gold ? " gold" : "");
       el.style.setProperty("--pic", roll ? `url(${ICON[roll]})` : "none");
       el.innerHTML = `<i></i><span>${roll && c.roll <= 0 ? INFO[roll].he : ""}</span>`;
+      if (roll && c.roll <= 0) bounce(el.firstChild, 1.35);
     });
     set("fuel", `${c.fuel}${c.nitro > 0 ? "!" : ""}`, (el) => {
       el.className = "hud" + (c.fuel ? " has" : "") + (c.nitro > 0 ? " burn" : "");
@@ -196,5 +201,5 @@ const SHAPE = {
 export function buildGauge(f) {
   const [d, inner, handle, col] = SHAPE[f];
   $("fuel").innerHTML =
-    `<svg viewBox="0 0 64 68"><linearGradient id="tube"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".3" stop-color="#fff" stop-opacity=".4"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient><linearGradient id="steel" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#98a2a8"/><stop offset=".55" stop-color="#59636a"/><stop offset="1" stop-color="#dde2e5"/></linearGradient><clipPath id="can"><path d="${d}"/></clipPath><path d="${d}" fill="#0c0f12cc"/><g clip-path="url(#can)"><g id="fuelFill"><rect x="0" y="5" width="64" height="62" fill="${col}"/><rect x="0" y="5" width="64" height="62" fill="url(#tube)"/><ellipse cx="32" cy="6" rx="30" ry="3.500" fill="#fff" opacity=".55"/></g><path d="M0 25h64M0 45h64" stroke="#000a" stroke-width="1.5"/><path d="M8 0h14v68H8z" fill="#fff" opacity=".16"/></g><g fill="none" stroke="#fff" stroke-width="2" opacity=".35">${inner}</g><path d="${d}${handle}" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round" opacity=".6"/><path d="${d}${handle}" fill="none" stroke="url(#steel)" stroke-width="3.600" stroke-linejoin="round"/></svg><span>${f === "diesel" ? "סולר" : "בנזין"}</span>`;
+    `<svg viewBox="0 0 64 68"><clipPath id="can"><path d="${d}"/></clipPath><path d="${d}${handle}" fill="none" stroke="#fff" stroke-width="12" stroke-linejoin="round"/><path d="${d}${handle}" fill="none" stroke="#20275c" stroke-width="6.5" stroke-linejoin="round"/><path d="${d}" fill="#fff"/><g clip-path="url(#can)"><g id="fuelFill"><rect x="0" y="5" width="64" height="62" fill="${col}"/><path d="M0 5h64v5H0z" fill="#fff" opacity=".45"/></g><path d="M0 25h64M0 45h64" stroke="#20275c" stroke-width="2" opacity=".55"/><path d="M13 0h8v68h-8z" fill="#fff" opacity=".35"/></g><g fill="none" stroke="#20275c" stroke-width="2.500" opacity=".35">${inner}</g></svg><span>${f === "diesel" ? "סולר" : "בנזין"}</span>`; // prettier-ignore
 }

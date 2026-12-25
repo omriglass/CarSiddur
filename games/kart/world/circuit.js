@@ -533,13 +533,13 @@ export function buildWorld(R, T, photos) {
   for (const y of [0.45, 0.9])
     face(yb, [-30, y, -7.4], [30, y, -7.4], [30, y + 0.08, -7.4], [-30, y + 0.08, -7.4], [0, 0.3, 1], "concrete");
   const table = new MB();
-  table.cyl(0, 0.1, 0, 2.95, 0.2, rgb(0x3b4146), "y", 2.95, 64);
-  table.disc(0, 0.205, 0, 2.95, 2.95, rgb(0x9aa2a7), 64);
-  table.ring(0, 0.21, 0, 2.6, 2.68, rgb(0x565d62), 64);
+  table.cyl(0, 0.1, 0, 2.95, 0.2, rgb(0xffffff), "y", 2.95, 64);
+  table.disc(0, 0.205, 0, 2.95, 2.95, rgb(0x4fb4ec), 64);
+  table.ring(0, 0.21, 0, 2.55, 2.72, rgb(0xffffff), 64);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * 6.2832,
       p = (r, o) => [Math.cos(a) * r - Math.sin(a) * o, 0.211, Math.sin(a) * r + Math.cos(a) * o];
-    table.quad(p(0.4, -0.012), p(0.4, 0.012), p(2.6, 0.012), p(2.6, -0.012), rgb(0x7b8388), null, UP);
+    table.quad(p(2.1, -0.09), p(2.1, 0.09), p(2.35, 0.09), p(2.35, -0.09), rgb(0xffcf3a), null, UP);
   }
   const Y = { yard: up(yard), built: up(yb), leaf: up(yl), dark: up(yd), table: up(table), solid: up(ys) };
   return {

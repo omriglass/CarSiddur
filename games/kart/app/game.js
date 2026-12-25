@@ -19,7 +19,7 @@ import { $, stage, Q, clamp, store, touch, S, LIGHT } from "./page.js";
 
 export const CAM = { dist: 8.2, height: 3.7, ahead: 7, lag: 6.5, fov: 0.98 };
 export const F = { ...FEEL, ...(Q.has("tune") ? store.get("feel", {}) : {}) };
-export const env = { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c), far: 560, half: 8 };
+export const env = { fog: rgb(0xbcd9ee), fogSun: rgb(0xffdca4), far: 560, half: 8 };
 // T is one object for the whole page: choosing another track fills it with that one (useTrack). "mat1" = laps on the first track; the others are roads that exist.
 export const T = buildTrack(TRACKS.mat1),
   LISTED = [
@@ -69,6 +69,9 @@ export function layout() {
   S.turned = touch && H > W;
   S.w = S.turned ? H : W;
   S.h = S.turned ? W : H;
+  // everything on the screen is measured in rem: a larger screen gets a larger picture, a small phone one that can still be read
+  const k = Math.min(S.w / 844, S.h / 390);
+  document.documentElement.style.fontSize = `${(16 * (k < 1 ? Math.max(0.84, k) : Math.min(2.6, k ** 0.86))).toFixed(2)}px`;
   stage.style.width = S.w + "px";
   stage.style.height = S.h + "px";
   stage.style.transform = S.turned ? `translate(${W}px,0) rotate(90deg)` : "none";
@@ -148,7 +151,7 @@ export async function useTrack(id, night = false, rain = false, rush = false) {
       ? { fog: rgb(0x0b101c), fogSun: rgb(0x121a2c) }
       : def.rain
         ? { fog: rgb(0x8b949c), fogSun: rgb(0x8b949c) }
-        : { fog: rgb(0xaeb6bd), fogSun: rgb(0xf0c78c) },
+        : { fog: rgb(0xbcd9ee), fogSun: rgb(0xffdca4) },
   );
   Object.assign(
     env,

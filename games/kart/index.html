@@ -27,13 +27,14 @@
         this.closePath();
       };
       if (!CSS.supports("width", "1cqw"))
-        fetch("./style.css")
-          .then((r) => r.text())
-          .then((t) => {
-            const own = document.createElement("style");
-            own.textContent = t.replace(/([0-9.])cqw/g, "$1vw").replace(/([0-9.])cqh/g, "$1vh");
-            document.head.append(own);
-          });
+        Promise.all(
+          ["base", "menu", "race", "story"].map((f) => fetch(`./styles/${f}.css`).then((r) => r.text())),
+        ).then((all) => {
+          const t = all.join("\n");
+          const own = document.createElement("style");
+          own.textContent = t.replace(/([0-9.])cqw/g, "$1vw").replace(/([0-9.])cqh/g, "$1vh");
+          document.head.append(own);
+        });
     </script>
     <meta
       name="viewport"
@@ -42,6 +43,22 @@
     <title>המרוץ להגשמה</title>
     <style>
       /* the first thing one sees, before anything else is there: always sideways, like the stage */
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 400 700;
+        font-display: swap;
+        src: url(./fonts/fredoka-hebrew.woff2) format("woff2");
+        unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+      }
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 400 700;
+        font-display: swap;
+        src: url(./fonts/fredoka-latin.woff2) format("woff2");
+        unicode-range:
+          U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191,
+          U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
       html,
       body {
         margin: 0;
@@ -52,9 +69,9 @@
         z-index: 90;
         inset: 0;
         overflow: hidden;
-        background: linear-gradient(#f0a35a, #c9563b 45%, #1a2233 46%, #0d1420);
+        background: linear-gradient(#5cc4ff, #ffd79a 58%, #ffb45c);
         color: #fff;
-        font-family: system-ui, Arial, sans-serif;
+        font-family: Fredoka, system-ui, Arial, sans-serif;
         text-align: center;
         transition: opacity 0.45s;
       }
@@ -64,49 +81,60 @@
       }
       #splash img {
         position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
+        inset: -2%;
+        width: 104%;
+        height: 104%;
         object-fit: cover;
         object-position: 50% 45%;
+        animation: drift 14s ease-in-out infinite alternate;
+      }
+      @keyframes drift {
+        from {
+          transform: scale(1);
+        }
+        to {
+          transform: scale(1.06) translateY(-1%);
+        }
       }
       #splash::after {
         content: "";
         position: absolute;
         inset: auto 0 0;
-        height: 45%;
-        background: linear-gradient(transparent, rgba(8, 12, 20, 0.82));
+        height: 42%;
+        background: linear-gradient(transparent, #141a45d9);
       }
-      #splash h1 {
+      #splash .logo {
         position: absolute;
         z-index: 1;
-        inset: auto 0 4.4rem;
-        margin: 0;
-        font-size: 2.6rem;
-        font-weight: 900;
-        text-shadow:
-          0 2px 0 #7a2415,
-          0 6px 22px rgba(0, 0, 0, 0.7);
+        left: 50%;
+        bottom: 3.9rem;
+        width: 17rem;
+        transform: translateX(-50%);
+        overflow: visible;
       }
       #splash .bar {
         position: absolute;
         z-index: 1;
-        bottom: 2.9rem;
         left: 50%;
-        width: min(24rem, 62%);
-        height: 0.6rem;
-        margin-left: calc(min(24rem, 62%) / -2);
-        border-radius: 9px;
-        background: rgba(255, 255, 255, 0.22);
+        bottom: 2.3rem;
+        width: min(27rem, 70%);
+        height: 1.15rem;
+        transform: translateX(-50%);
+        border: 0.2rem solid #fff;
+        border-radius: 99rem;
+        background: #20275c;
+        box-shadow: 0 0.3rem 0 #0d1236;
         overflow: hidden;
       }
       #splash .bar i {
         display: block;
         height: 100%;
+        border-radius: 99rem;
+        background:
+          linear-gradient(#ffffff80, #fff0 55%),
+          repeating-linear-gradient(115deg, #ff8f1c 0 0.9rem, #ffb84a 0.9rem 1.8rem);
         transform: scaleX(0);
-        transform-origin: 100% 50%;
-        border-radius: 9px;
-        background: linear-gradient(90deg, #ffd34d, #ff7a2f);
+        transform-origin: right;
         transition: transform 0.25s;
       }
       #splash.quick {
@@ -118,11 +146,21 @@
       #splash p {
         position: absolute;
         z-index: 1;
-        inset: auto 0 1.2rem;
+        inset: auto 0 0.55rem;
         margin: 0;
-        font-size: 0.95rem;
-        opacity: 0.85;
-        min-height: 1.2em;
+        font-size: 1.05rem;
+        font-weight: 600;
+        min-height: 1.3em;
+        text-shadow: 0 0.1rem 0.3rem #0d1236;
+      }
+      #logo text {
+        font:
+          700 100px Fredoka,
+          system-ui,
+          sans-serif;
+        text-anchor: middle;
+        direction: rtl;
+        stroke-linejoin: round;
       }
       @media (orientation: portrait) and (pointer: coarse) {
         #splash {
@@ -135,10 +173,148 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="preload" href="./fonts/fredoka-hebrew.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/menu.css" />
+    <link rel="stylesheet" href="./styles/race.css" />
     <link rel="stylesheet" href="./styles/story.css" />
   </head>
   <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="hot" x2="0" y2="1">
+          <stop offset=".15" stop-color="#fff3a0" />
+          <stop offset=".5" stop-color="#ffc32e" />
+          <stop offset=".9" stop-color="#ff7a14" />
+        </linearGradient>
+        <linearGradient id="milk" x2="0" y2="1">
+          <stop offset=".3" stop-color="#fff" />
+          <stop offset="1" stop-color="#bfe6ff" />
+        </linearGradient>
+        <pattern id="check" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path fill="#fff" d="M0 0h20v20H0z" />
+          <path fill="#20275c" d="M0 0h10v10H0zM10 10h10v10H10z" />
+        </pattern>
+        <symbol id="logo" viewBox="0 0 690 270">
+          <g transform="rotate(-3 345 135)">
+            <g transform="translate(118 4) rotate(-8)">
+              <path d="M4 6v104" stroke="#fff" stroke-width="22" stroke-linecap="round" />
+              <path
+                d="M8 8c26-16 48 14 82 0v52c-34 14-56-16-82 0z"
+                fill="#fff"
+                stroke="#fff"
+                stroke-width="20"
+                stroke-linejoin="round"
+              />
+              <path d="M4 6v104" stroke="#20275c" stroke-width="11" stroke-linecap="round" />
+              <path
+                d="M8 8c26-16 48 14 82 0v52c-34 14-56-16-82 0z"
+                fill="url(#check)"
+                stroke="#20275c"
+                stroke-width="8"
+                stroke-linejoin="round"
+              />
+            </g>
+            <g stroke="#fff" stroke-width="42">
+              <text x="400" y="98" style="font-size: 104px">המרוץ</text>
+              <text x="345" y="226" style="font-size: 148px">להגשמה</text>
+            </g>
+            <g stroke="#20275c" stroke-width="25">
+              <text x="400" y="98" style="font-size: 104px">המרוץ</text>
+              <text x="345" y="226" style="font-size: 148px">להגשמה</text>
+              <text x="400" y="105" style="font-size: 104px">המרוץ</text>
+              <text x="345" y="235" style="font-size: 148px">להגשמה</text>
+            </g>
+            <text x="400" y="98" style="font-size: 104px" fill="url(#milk)">המרוץ</text>
+            <text x="345" y="226" style="font-size: 148px" fill="url(#hot)">להגשמה</text>
+          </g>
+        </symbol>
+        <symbol id="i-back" viewBox="0 0 24 24">
+          <path
+            d="M9 5l7 7-7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-flag" viewBox="0 0 24 24">
+          <path
+            d="M4.500 2a1.500 1.500 0 0 1 1.500 1.500c4-1.800 7 2 13.500-.3v10C13 15.500 10 11.700 6 13.500v7.500a1.500 1.500 0 0 1-3 0v-17.500A1.500 1.500 0 0 1 4.500 2z"
+          />
+        </symbol>
+        <symbol id="i-people" viewBox="0 0 24 24">
+          <circle cx="8.500" cy="7.500" r="4" />
+          <circle cx="17" cy="8.500" r="3.200" />
+          <path
+            d="M1.500 19.500c0-4.500 3-7 7-7s7 2.500 7 7c0 .8-.5 1-1 1h-12c-.5 0-1-.2-1-1zM17 13c3.500 0 5.500 2.200 5.500 6 0 .8-.4 1-1 1h-4c.2-2.700-.6-5-2.200-6.700.500-.200 1.100-.300 1.700-.300z"
+          />
+        </symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24">
+          <path
+            fill-rule="evenodd"
+            d="M10 1.500h4l.6 3 2 .9 2.600-1.700 2.800 2.800-1.700 2.600.9 2 3 .6v4l-3 .6-.9 2 1.700 2.600-2.800 2.800-2.600-1.700-2 .9-.6 3h-4l-.6-3-2-.9-2.600 1.700L2 20.900l1.700-2.600-.9-2-3-.6v-4l3-.6.9-2L2 6.500 4.800 3.700l2.600 1.700 2-.9zM12 8.300a3.800 3.800 0 1 0 0 7.600 3.800 3.800 0 0 0 0-7.600z"
+            transform="translate(1.200 .3) scale(.9)"
+          />
+        </symbol>
+        <symbol id="i-tool" viewBox="0 0 24 24">
+          <path
+            d="M21.500 6.600 17.800 10.300l-3.300-.8-.8-3.300 3.700-3.700a6.500 6.500 0 0 0-8.200 8.300L2.600 17.400a2.800 2.800 0 0 0 4 4l6.600-6.600a6.500 6.500 0 0 0 8.300-8.200z"
+          />
+        </symbol>
+        <symbol id="i-tv" viewBox="0 0 24 24">
+          <path
+            fill-rule="evenodd"
+            d="M4 4h16a2.500 2.500 0 0 1 2.500 2.500v9A2.500 2.500 0 0 1 20 18h-5l1 2.500H8L9 18H4a2.500 2.500 0 0 1-2.500-2.500v-9A2.500 2.500 0 0 1 4 4zm.5 3v8h15V7z"
+          />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M20.500 14.700A9 9 0 0 1 9.300 3.500a9 9 0 1 0 11.200 11.200z" />
+        </symbol>
+        <symbol id="i-rain" viewBox="0 0 24 24">
+          <path d="M12 2c4 5.500 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7.500 7-13z" />
+        </symbol>
+        <symbol id="i-fly" viewBox="0 0 24 24">
+          <path
+            d="M12 5c5 0 8.800 3 10.500 7-1.700 4-5.500 7-10.500 7S3.200 16 1.500 12C3.200 8 7 5 12 5zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
+            fill-rule="evenodd"
+          />
+          <circle cx="12" cy="12" r="2" />
+        </symbol>
+        <symbol id="i-bot" viewBox="0 0 24 24">
+          <path
+            fill-rule="evenodd"
+            d="M10.800 1.500h2.400V5H18a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h4.800zM8.500 9.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 15.500V17.300h8v-1.800z"
+          />
+        </symbol>
+        <symbol id="i-help" viewBox="0 0 24 24">
+          <path
+            d="M8 8.500C8 5.500 10 4 12.200 4s4.300 1.400 4.300 4c0 3.200-4 3.400-4 6.700"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3.600"
+            stroke-linecap="round"
+          />
+          <circle cx="12.400" cy="19.600" r="2.200" />
+        </symbol>
+        <symbol id="i-school" viewBox="0 0 24 24">
+          <path
+            fill-rule="evenodd"
+            d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3.200c2.700 0 5 1.500 6.100 3.800H5.900A6.800 6.800 0 0 1 12 5.200zM5.300 12h3.400l1.800 6.400A6.800 6.800 0 0 1 5.300 12zm8.200 6.400 1.800-6.400h3.400a6.800 6.800 0 0 1-5.200 6.400z"
+          />
+        </symbol>
+        <symbol id="i-lab" viewBox="0 0 24 24">
+          <path
+            d="M3 11.500 12 3l9 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 20.500zM12 8.500l-1.300 2.900-3.200.3 2.400 2.100-.7 3.100 2.800-1.600 2.800 1.600-.7-3.100 2.400-2.100-3.200-.3z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+      </defs>
+    </svg>
     <div id="splash">
       <img alt="" onerror="this.style.visibility = 'hidden'" />
       <script>
@@ -173,7 +349,7 @@
           window.splashPicture.seen();
         })();
       </script>
-      <h1>המרוץ להגשמה</h1>
+      <svg class="logo" viewBox="0 0 690 270" role="img" aria-label="המרוץ להגשמה"><use href="#logo" /></svg>
       <div class="bar"><i></i></div>
       <p></p>
     </div>
@@ -194,53 +370,72 @@
       <div class="hud" id="pace"></div>
       <div class="hud turn" id="goLeft">‹</div>
       <div class="hud turn" id="goRight">›</div>
-      <div class="hud" id="drift">קפיצה<br />החלקה</div>
+      <div class="hud" id="drift"><b>קפיצה</b><small>החלקה</small></div>
       <div class="hud" id="item" data-act="item"></div>
       <div class="hud" id="fuel" data-act="fuel"></div>
-      <div class="tag hud" id="urea"><span>אוריאה</span><u></u></div>
+      <div class="hud" id="urea"><span>אוריאה</span><u></u></div>
       <div class="hud" id="place"></div>
       <div class="hud" id="warn"><b></b></div>
       <div id="feed"></div>
-      <button id="quit">יציאה</button>
+      <button id="quit" aria-label="יציאה">
+        <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+      </button>
       <div id="msg"></div>
       <div id="where" aria-hidden="true"></div>
       <div id="menu" data-at="home">
         <div id="front">
-          <h1>המרוץ<br />להגשמה</h1>
-          <button id="toStory"><b>מצב סיפור</b><small></small></button>
-          <button id="toRace"><b>מרוץ עם חברים</b><small></small></button>
-          <button id="toPrefs"><b>העדפות</b><small>הגה, צליל, נזקים, הדרכה</small></button>
+          <svg class="logo" viewBox="0 0 690 270" role="img" aria-label="המרוץ להגשמה"><use href="#logo" /></svg>
+          <button id="toStory">
+            <svg class="i" aria-hidden="true"><use href="#i-flag" /></svg><b>מצב סיפור</b><small></small>
+          </button>
+          <button id="toRace">
+            <svg class="i" aria-hidden="true"><use href="#i-people" /></svg><b>מרוץ עם חברים</b><small></small>
+          </button>
+          <button id="toPrefs">
+            <svg class="i" aria-hidden="true"><use href="#i-gear" /></svg><b>העדפות</b><small>הגה, צליל, הדרכה</small>
+          </button>
           <small id="version"></small>
         </div>
         <div class="row" id="lobbyTop">
           <div class="row">
-            <button class="alt" id="menuX">חזרה</button>
+            <button class="alt back" id="menuX" aria-label="חזרה">
+              <svg class="i" aria-hidden="true"><use href="#i-back" /></svg>
+            </button>
             <h1 id="lobbyTitle"></h1>
           </div>
           <div class="row">
-            <button class="alt" id="castBtn">שידור לטלוויזיה</button
-            ><button class="alt" id="garageBtn">
-              מוסך <small>₪ <b></b></small>
+            <button class="alt withi" id="castBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-tv" /></svg>שידור</button
+            ><button class="alt withi" id="garageBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-tool" /></svg>מוסך<span class="money"
+                ><i>₪</i><b></b
+              ></span>
             </button>
           </div>
         </div>
-        <div class="row" id="lobby">
-          <button class="alt" id="trackBtn" title="בחירת מסלול">
-            <canvas width="260" height="150"></canvas><span></span></button
-          ><button class="alt" id="rivalsBtn" title="רמת קושי ובוטים"></button>
+        <div id="lobby">
+          <button id="trackBtn" title="בחירת מסלול">
+            <canvas width="260" height="150"></canvas>
+            <span><b></b><small></small></span></button
+          ><button class="alt withi" id="rivalsBtn" title="רמת קושי ובוטים">
+            <svg class="i" aria-hidden="true"><use href="#i-bot" /></svg><span></span></button
+          ><button class="alt withi" id="friends">
+            <svg class="i" aria-hidden="true"><use href="#i-people" /></svg>הזמנת חברים
+          </button>
           <div id="party"></div>
         </div>
         <div class="mid">
-          <button class="arrow" id="prev" aria-label="הרכב הקודם">›</button
-          ><button class="arrow" id="next" aria-label="הרכב הבא">‹</button>
+          <button class="alt arrow" id="prev" aria-label="הרכב הקודם">
+            <svg class="i" aria-hidden="true"><use href="#i-back" /></svg></button
+          ><button class="alt arrow" id="next" aria-label="הרכב הבא">
+            <svg class="i" aria-hidden="true"><use href="#i-back" /></svg>
+          </button>
         </div>
         <div id="card">
           <div id="name"></div>
           <div id="stats"></div>
-          <div class="starts">
-            <button class="go" id="go">למרוץ</button><button class="alt" id="friends">הזמנת חברים</button>
-          </div>
           <div id="flags"></div>
+          <button class="go" id="go">למרוץ</button>
         </div>
       </div>
       <div id="garage"></div>
@@ -262,29 +457,30 @@
         <div>
           <div class="row">
             <h2>העדפות</h2>
-            <button class="alt" id="prefsX">סגירה</button>
+            <button class="alt x" id="prefsX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <div class="sets">
             <label class="set"
               ><b>הכינוי שלך</b><input class="nick" id="nick2" maxlength="14" autocomplete="off" placeholder="פפו המלך"
             /></label>
-            <div class="set" id="keysSet"><b>מקשים ושלט</b><button class="alt" id="keysBtn">בחירה</button></div>
-            <div class="set" id="steerSet"><b>איך פונים</b><button class="alt" id="steerBtn"></button></div>
             <div class="set">
-              <b>צליל</b
-              ><button class="alt" id="mute">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 9v6h4l5 4.5V4.5L7 9z" fill="currentColor" />
-                  <path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.2a8 8 0 0 1 0 11.6" />
-                  <path class="no" d="M16 9.5l5 5M21 9.5l-5 5" /></svg
-                ><span></span>
-              </button>
+              <b>צליל</b><button class="switch" id="mute"><span></span></button>
             </div>
+            <div class="set" id="keysSet"><b>מקשים ושלט</b><button class="alt" id="keysBtn">בחירה</button></div>
+            <div class="set"><b>נזקים לרכב</b><button class="switch" id="damageBtn"></button></div>
+            <div class="set" id="steerSet"><b>איך פונים</b><button class="alt" id="steerBtn"></button></div>
             <div class="set"><b>גרפיקה</b><button class="alt" id="gfxBtn"></button></div>
-            <div class="set"><b>נזקים לרכב</b><button class="alt" id="damageBtn"></button></div>
-            <div class="set"><b>הדרכה של דקה</b><button class="alt" id="lessonBtn">מתחילים</button></div>
-            <div class="set"><b>החפצים והכוחות</b><button class="alt" id="howBtn">איך משחקים</button></div>
-            <div class="set"><b>לנסות כל רכב</b><button class="alt" id="labBtn">מגרש ניסויים</button></div>
+          </div>
+          <div class="learn">
+            <button class="alt withi on" id="lessonBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-school" /></svg>הדרכה של דקה</button
+            ><button class="alt withi on" id="howBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-help" /></svg>החפצים והכוחות</button
+            ><button class="alt withi on" id="labBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-lab" /></svg>מגרש ניסויים
+            </button>
           </div>
         </div>
       </div>
@@ -293,7 +489,9 @@
           <div class="row">
             <h2>מקשים ושלט</h2>
             <button class="alt" id="keysReset">איפוס</button>
-            <button class="alt" id="keysX">סגירה</button>
+            <button class="alt x" id="keysX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <div id="keysBody"></div>
           <p class="state" id="keysState"></p>
@@ -303,7 +501,9 @@
         <div>
           <div class="row">
             <h2>איך פונים</h2>
-            <button class="alt" id="steerX">סגירה</button>
+            <button class="alt x" id="steerX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <div class="ways" id="steerWays"></div>
           <p class="state" id="steerState"></p>
@@ -344,7 +544,9 @@
         <div>
           <div class="row">
             <h2>מרוץ עם חברים</h2>
-            <button class="alt" id="roomX">סגירה</button>
+            <button class="alt x" id="roomX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <label class="row" id="nickRow"
             >הכינוי שלך: <input class="nick" id="nick" maxlength="14" autocomplete="off" placeholder="פפו המלך"
@@ -382,7 +584,9 @@
         <div>
           <div class="row">
             <h2>היריבים</h2>
-            <button class="alt" id="rivalsX">סגירה</button>
+            <button class="alt x" id="rivalsX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <p>רמת קושי</p>
           <div id="levels" role="group" aria-label="רמת קושי"></div>
@@ -398,8 +602,15 @@
           <div class="row">
             <h2>בחירת מסלול</h2>
             <div class="row">
-              <button class="alt" id="nightBtn">לילה</button><button class="alt" id="rainBtn">גשם</button
-              ><button class="alt" id="flyBtn">סיור מהאוויר</button><button class="alt" id="tracksX">סגירה</button>
+              <button class="alt withi" id="nightBtn">
+                <svg class="i" aria-hidden="true"><use href="#i-moon" /></svg>לילה</button
+              ><button class="alt withi" id="rainBtn">
+                <svg class="i" aria-hidden="true"><use href="#i-rain" /></svg>גשם</button
+              ><button class="alt withi" id="flyBtn">
+                <svg class="i" aria-hidden="true"><use href="#i-fly" /></svg>סיור</button
+              ><button class="alt x" id="tracksX" aria-label="סגירה">
+                <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
             </div>
           </div>
           <div id="trackList"></div>
@@ -410,7 +621,9 @@
         <div>
           <div class="row">
             <h2>לשחק על הטלוויזיה</h2>
-            <button class="alt" id="castX">סגירה</button>
+            <button class="alt x" id="castX" aria-label="סגירה">
+              <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+            </button>
           </div>
           <button class="go" id="castGo" style="display: none">שידור לטלוויזיה</button>
           <p>1. פותחים בדפדפן של הטלוויזיה, או במחשב שמחובר אליה: <bdi dir="ltr" id="castAddr"></bdi></p>
@@ -431,7 +644,9 @@
       <div id="help">
         <div class="row">
           <h2>איך משחקים</h2>
-          <button class="alt" id="helpX">סגירה</button>
+          <button class="alt x" id="helpX" aria-label="סגירה">
+            <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+          </button>
         </div>
         <div id="helpBody"></div>
       </div>

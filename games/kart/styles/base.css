@@ -1,0 +1,385 @@
+/* The look: a sunny animated film. Cream cards with a thick white edge, buttons like toys that go down when they are pressed, dark blue for everything one reads, big round letters.
+   Every size is in rem: app/game.js (layout) makes the root as large as the screen allows, so a phone and a wide screen show the same picture. */
+:root {
+  --ink: #20275c;
+  --soft: #5a6298;
+  --cream: #fff8e8;
+  --sand: #f1e2bd;
+  --line: #e6d3a6;
+  --night: #20275ce0;
+  --sun: #ff8f1c;
+  --sun2: #ffb84a;
+  --sunlip: #c45606;
+  --sky: #2aa3ef;
+  --sky2: #6accff;
+  --skylip: #126cb3;
+  --leaf: #37b64d;
+  --leaf2: #79dd7b;
+  --leaflip: #1b7d33;
+  --rose: #f0508a;
+  --rose2: #ff8fb6;
+  --roselip: #ab2a5f;
+  --gold: #ffcf3a;
+  /* letters that stand on a picture: a dark edge all round, thicker below */
+  --ring:
+    -0.05em -0.05em 0 var(--ink), 0.05em -0.05em 0 var(--ink), -0.05em 0.05em 0 var(--ink), 0.05em 0.05em 0 var(--ink),
+    0 -0.07em 0 var(--ink), -0.07em 0 0 var(--ink), 0.07em 0 0 var(--ink), 0 0.09em 0 var(--ink),
+    0.05em 0.12em 0 var(--ink), -0.05em 0.12em 0 var(--ink);
+  --under: 0 0.3rem 0 var(--lip), 0 0.6rem 1.1rem #20275c4d;
+  --spring: cubic-bezier(0.25, 1.5, 0.45, 1);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #15181b;
+  overflow: hidden;
+  overscroll-behavior: none;
+  position: fixed;
+  inset: 0;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+/* the stage is always wider than tall; on an upright phone it lies on its side */
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  touch-action: none;
+  color: #fff;
+  font:
+    600 1.1rem/1.25 Fredoka,
+    "Arial Hebrew",
+    system-ui,
+    sans-serif;
+  container-type: size;
+}
+canvas#gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+svg.i {
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
+  display: block;
+  fill: currentColor;
+}
+
+/* ---- buttons ---- */
+.go,
+.alt,
+.metal {
+  --c1: #fff3d6;
+  --c2: #fffdf6;
+  --lip: #cfb67c;
+  position: relative;
+  border: 0.17rem solid #fff;
+  border-radius: 1rem;
+  background: linear-gradient(var(--c2), var(--c1) 62%);
+  box-shadow: var(--under);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.15;
+  padding: 0.52rem 0.95rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.09s,
+    box-shadow 0.09s,
+    filter 0.15s;
+}
+.go {
+  --c1: var(--sun);
+  --c2: var(--sun2);
+  --lip: var(--sunlip);
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  padding: 0.55rem 2rem;
+  border-radius: 1.25rem;
+  text-shadow: var(--ring);
+}
+/* the light on top of it */
+.go::after,
+#front button::after {
+  content: "";
+  position: absolute;
+  inset: 0.16rem 0.7rem auto;
+  height: 32%;
+  border-radius: 1rem;
+  background: linear-gradient(#ffffff9e, #ffffff14);
+  pointer-events: none;
+}
+.metal {
+  font-size: 0.95rem;
+  padding: 0.35rem 0.8rem;
+}
+.go:active,
+.alt:active,
+.metal:active,
+#front button:active {
+  transform: translateY(0.24rem);
+  box-shadow:
+    0 0.06rem 0 var(--lip),
+    0 0.2rem 0.4rem #20275c40;
+}
+@media (hover: hover) {
+  .go:hover,
+  .alt:hover,
+  .metal:hover,
+  #front button:hover {
+    filter: brightness(1.06) saturate(1.06);
+  }
+}
+button:disabled,
+.go:disabled {
+  --c1: #c9cbd6;
+  --c2: #dfe1e8;
+  --lip: #9a9db0;
+  opacity: 1;
+  filter: none;
+  color: #fff;
+  cursor: default;
+}
+.alt.on,
+.alt.lit {
+  --c1: var(--sky);
+  --c2: var(--sky2);
+  --lip: var(--skylip);
+  color: #fff;
+}
+.withi {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+/* back, and close: a picture says it */
+.back,
+.x {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+}
+.x {
+  --c1: var(--rose);
+  --c2: var(--rose2);
+  --lip: var(--roselip);
+  color: #fff;
+}
+.back svg,
+.x svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.row > button {
+  flex: none;
+}
+/* one of several */
+#levels,
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.24rem;
+  border-radius: 1rem;
+  background: var(--sand);
+  box-shadow: inset 0 0.14rem 0.3rem #20275c2e;
+  color: var(--ink);
+}
+#levels button,
+.seg button {
+  border: 0;
+  border-radius: 0.8rem;
+  background: none;
+  padding: 0.4rem 0.85rem;
+  font-size: 1rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#levels .sel,
+.seg .sel {
+  background: linear-gradient(var(--sky2), var(--sky) 60%);
+  box-shadow: 0 0.16rem 0 var(--skylip);
+  color: #fff;
+}
+.money {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  direction: ltr;
+  border: 0.14rem solid #fff;
+  border-radius: 99rem;
+  background: var(--night);
+  color: #fff;
+  padding: 0.2rem 0.85rem 0.2rem 0.25rem;
+  font-size: 1.2rem;
+}
+.money b {
+  display: inline-block;
+  font-weight: 600;
+}
+.money i,
+.coin {
+  font-style: normal;
+  font-weight: 700;
+  color: #8a4a00;
+  background: radial-gradient(circle at 38% 30%, #fff3b8, var(--gold) 45%, #f0a51c);
+  box-shadow:
+    inset 0 0 0 0.12rem #d98a10,
+    0 0.1rem 0 #b86f06;
+  border-radius: 50%;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* ---- cards that open over everything ---- */
+.sheet {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: radial-gradient(#20275c80, #141a45d6);
+  z-index: 5;
+}
+.sheet.open {
+  display: grid;
+}
+.sheet > div,
+.card {
+  background: var(--cream);
+  color: var(--ink);
+  border: 0.24rem solid #fff;
+  border-radius: 1.6rem;
+  box-shadow:
+    0 0.4rem 0 var(--line),
+    0 1.2rem 2.4rem #0d123680;
+}
+.sheet > div {
+  width: min(35rem, 88cqw);
+  max-height: 95cqh;
+  padding: 0.9rem 1.25rem 1.05rem;
+  display: grid;
+  gap: 0.6rem;
+  font-size: 1.05rem;
+}
+.sheet.open > div {
+  animation: up 0.32s var(--spring);
+}
+@keyframes up {
+  from {
+    transform: translateY(2.4rem) scale(0.93);
+    opacity: 0;
+  }
+}
+@keyframes drop {
+  from {
+    transform: translateY(-3rem);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(5rem);
+    opacity: 0;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+.sheet h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.sheet p {
+  margin: 0;
+  font-weight: 500;
+}
+.sheet bdi {
+  color: var(--skylip);
+  font-weight: 700;
+}
+.state {
+  min-height: 1.3em;
+  color: var(--sunlip);
+}
+.nick,
+.code {
+  color: var(--ink);
+  background: #fff;
+  border: 0.16rem solid var(--line);
+  border-radius: 0.85rem;
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+.nick:focus,
+.code:focus {
+  border-color: var(--sky);
+}
+.nick {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.4rem 0.8rem;
+}
+.nick::placeholder {
+  color: #20275c55;
+}
+.code {
+  width: 9.5rem;
+  font:
+    700 1.9rem/1 Fredoka,
+    monospace;
+  letter-spacing: 0.4rem;
+  text-align: center;
+  direction: ltr;
+  padding: 0.5rem 0 0.5rem 0.4rem;
+}
+/* where one stands in a menu with a controller */
+.onpad {
+  outline: 0.28rem solid var(--gold) !important;
+  outline-offset: 0.18rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage *,
+  #stage *::before {
+    animation-duration: 0.01s !important;
+  }
+}

@@ -29,6 +29,8 @@ export const touch = matchMedia("(pointer: coarse)").matches;
 export const S = { w: 0, h: 0, turned: false, q: 1 };
 export const toStage = (e) => (S.turned ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
 export const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+/** One of the small pictures of index.html. */
+export const pic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 export const hex = (c) => "#" + c.toString(16).padStart(6, "0");
 /** What the menu does for the other parts (menu.js fills it in), so that nobody has to wait for the menu to be there. */
 export const ui = {};

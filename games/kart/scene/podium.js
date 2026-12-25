@@ -6,11 +6,11 @@ const STEPS = [
   [-3.75, 1.05, 1.0],
   [3.75, 0.7, 0.35],
 ]; // by place: across, height, when the car lands
-const METAL = [
-    ["#fff3c0", "#d9971f", "#7c4e0c"],
-    ["#ffffff", "#a9b3b9", "#50595f"],
-    ["#ffd9b8", "#b8733a", "#5c300f"],
-  ],
+const PAINT = [
+    [1.0, 0.6, 0.1],
+    [0.3, 0.68, 1.05],
+    [0.98, 0.42, 0.58],
+  ], // the steps, by place
   PAPER = [0xffc233, 0xe2361f, 0x2f86d6, 0x3fae5a, 0xf06a9a, 0xf4f3ee];
 const rnd = (i) => {
     const s = Math.sin(i * 127.1) * 43758.5453;
@@ -19,21 +19,20 @@ const rnd = (i) => {
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function makePodium({ R, M, G, models, world, glow, size, env, land, stands }) {
   const plate = R.quadMesh(0.78, 0.46),
-    nums = METAL.map((m, n) => {
+    nums = PAINT.map((_, n) => {
       const c = document.createElement("canvas");
       c.width = 256;
       c.height = 128;
-      const g = c.getContext("2d"),
-        q = g.createLinearGradient(0, 14, 0, 116);
-      m.forEach((k, i) => q.addColorStop(i / 2, k));
-      g.font = "italic 900 132px Arial,sans-serif";
+      const g = c.getContext("2d");
+      g.font = "700 132px Fredoka,Arial,sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.lineWidth = 9;
-      g.strokeStyle = "#0009";
+      g.lineJoin = "round";
+      g.lineWidth = 24;
+      g.strokeStyle = "#20275c";
       g.strokeText(n + 1, 128, 70);
-      g.fillStyle = q;
-      g.fillText(n + 1, 128, 70);
+      g.fillStyle = "#fff";
+      g.fillText(n + 1, 128, 68);
       return R.texture(c, true);
     });
   const S = { t: 0, list: [], landed: 0, pos: [] };
@@ -173,8 +172,8 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
           sy: h - 0.12,
           mat: MAT.built,
           tex: world.tex.surf,
-          tint: [0.2, 0.22, 0.25],
-          gloss: 0.9,
+          tint: PAINT[n],
+          gloss: 0.4,
         });
         put(M.trim, {
           x,
@@ -182,7 +181,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
           z: 0,
           mat: MAT.built,
           tex: world.tex.surf,
-          tint: n === 0 ? [1, 1, 1] : n === 1 ? [0.85, 1.05, 1.5] : [0.95, 0.75, 0.72],
+          tint: [1.5, 1.45, 1.35],
           gloss: 1,
         });
         for (const e of w?.round ? [1, -1] : [1])
@@ -193,8 +192,8 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
             yaw: e > 0 ? 0 : Math.PI,
             s: n === 0 ? 1.25 : n === 1 ? 0.92 : 0.6,
             paint: nums[n],
-            tint: [0.17, 0.19, 0.215],
-            gloss: 0.4,
+            tint: PAINT[n],
+            gloss: 0,
           });
       });
       for (const c of cars)

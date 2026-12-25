@@ -7,7 +7,7 @@ import { makeWorkshop } from "../scene/workshop.js";
 import { makeFitting } from "../scene/fitting.js";
 import { SHEET, SHEET_URL, SIZE } from "../engine/stickers.js";
 import * as A from "../sound/audio.js";
-import { $, S, clamp, hex, lerp, toStage, ui } from "./page.js";
+import { $, S, clamp, hex, lerp, pic, toStage, ui } from "./page.js";
 import { G, R, env, models } from "./game.js";
 import { CAREER, has, modsOf, nextPrice, optionOf, stick, tone, tune, wear } from "./career.js";
 import { setMode } from "./rounds.js";
@@ -52,7 +52,7 @@ const Z = {
   chapter: 0,
 };
 const el = $("garage");
-el.innerHTML = `<div class="gTop"><button class="alt" data-act="back">חזרה</button><div class="gCar"><button class="metal" data-act="prev" aria-label="הרכב הקודם">›</button><b></b><button class="metal" data-act="next" aria-label="הרכב הבא">‹</button></div><div class="money"><i>₪</i><b></b></div></div><div class="gSide"></div><div class="gPanel"><div class="gTabs"></div><div class="gRow"><div class="gList"></div><div class="gDo"></div></div></div>`;
+el.innerHTML = `<div class="gTop"><button class="alt back" data-act="back" aria-label="חזרה">${pic("back")}</button><div class="gCar"><button class="alt back" data-act="prev" aria-label="הרכב הקודם">${pic("back")}</button><b></b><button class="alt back" data-act="next" aria-label="הרכב הבא">${pic("back")}</button></div><div class="money"><i>₪</i><b></b></div></div><div class="gSide"></div><div class="gPanel"><div class="gTabs"></div><div class="gRow"><div class="gList"></div><div class="gDo"></div></div></div>`;
 const [top, sideBox, tabs, list, act] = [".gTop", ".gSide", ".gTabs", ".gList", ".gDo"].map((q) => el.querySelector(q));
 const car = () => CARS[Z.car];
 const worn = () => modsOf(Z.car);
@@ -311,10 +311,7 @@ export function drawGarage(dt) {
   env.land = false;
   const glow = glowOf(mods, Z.t);
   SHOP.light(Z.t, glow);
-  R.begin(
-    { ...Z.cam, fov: 0.62 },
-    { ...env, fog: [0.02, 0.022, 0.028], fogSun: [0.02, 0.022, 0.028], far: 60, flat: true },
-  );
+  R.begin({ ...Z.cam, fov: 0.62 }, { ...env, ...SHOP.air });
   const pulse = 0.5 + 0.5 * Math.sin(Z.t * 5);
   const lit = TUNE[Z.zone].zone;
   const tint = (n) => (engine && n === lit ? [1.35 + pulse * 0.9, 1.15 + pulse * 0.55, 0.75 + pulse * 0.1] : n === "room" || !engine ? [1, 1, 1] : [0.55, 0.57, 0.62]); // prettier-ignore
