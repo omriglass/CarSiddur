@@ -167,11 +167,11 @@ function buildFields() {
 }
 function buildTable() {
   const mb = new MB();
-  mb.cyl(0, 0.07, 0, 2.75, 0.14, rgb(0xffffff), "y", 2.7, 48);
-  mb.cyl(0, 0.143, 0, 2.62, 0.006, rgb(0x52b5ea), "y", 2.62, 48);
+  mb.cyl(0, 0.07, 0, 2.75, 0.14, rgb(0xa39c8d), "y", 2.7, 48);
+  mb.cyl(0, 0.143, 0, 2.62, 0.006, rgb(0x3a6480), "y", 2.62, 48);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
-    mb.box(Math.sin(a) * 2.35, 0.146, Math.cos(a) * 2.35, 0.05, 0.006, 0.05, i % 2 ? rgb(0xffcf3a) : rgb(0xffffff));
+    mb.box(Math.sin(a) * 2.35, 0.146, Math.cos(a) * 2.35, 0.05, 0.006, 0.05, i % 2 ? rgb(0xd9a93a) : rgb(0xcfc8b8));
   }
   const ring = new MB();
   for (let i = 0; i < 60; i++) {
@@ -264,7 +264,7 @@ export function makeWorkshop(R) {
         R.draw(kit.fields, { gloss: 0, both: true });
         R.draw(kit.lit, { gloss: 0, both: true });
         R.draw(kit.table, { yaw, gloss: 0.5 });
-        R.draw(kit.ring, { gloss: 0, both: true, tint: tone.map((v) => 0.8 + v) });
+        R.draw(kit.ring, { gloss: 0, both: true, tint: tone.map((v) => 0.35 + v * 0.7) });
         car(upside);
         R.draw(kit.sign, { x: 0.2, y: 3.75, z: -DEEP + 0.12, tex: kit.board, mat: MAT.built, gloss: 0, both: true }); // prettier-ignore
       };
