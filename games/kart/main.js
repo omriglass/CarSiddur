@@ -5,7 +5,7 @@ import { hopY } from "./race/sim.js";
 import { highY } from "./race/race.js";
 import { makeTv } from "./net/tv.js";
 import * as A from "./sound/audio.js";
-import { $, stage, Q, S, fmt } from "./app/page.js";
+import { $, stage, Q, S, fmt, ui } from "./app/page.js";
 import { CAM, F, T, land, R, G, WORLDS, useTrack, flagBy } from "./app/game.js";
 import { FLY, ROOM, CAST, FILM, LAB } from "./app/services.js";
 import { setMode, start, podium, before, step } from "./app/rounds.js";
@@ -17,6 +17,7 @@ import "./app/tuning.js";
 import { frame } from "./app/loop.js";
 import { bench, benching } from "./app/bench.js";
 import "./app/garage.js";
+import { LESSON } from "./app/school.js";
 import { waiting } from "./app/story.js";
 import { menu, pickTrack, roomUi, sheet, fly } from "./app/menu.js";
 
@@ -55,6 +56,8 @@ if (invited) {
   history.replaceState(null, "", location.pathname + location.search.replace(/[?&]room=\d+/, "").replace(/^&/, "?"));
 }
 window.__kart = {
+  LESSON,
+  ui,
   WORLDS,
   paint: draw,
   FILM,

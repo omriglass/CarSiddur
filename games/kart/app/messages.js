@@ -8,6 +8,7 @@ import { $, stage, store } from "./page.js";
 import { T, G } from "./game.js";
 import { FILM } from "./services.js";
 import { finish, glide } from "./rounds.js";
+import { LESSON } from "./school.js";
 import { burst, glitter, puff } from "./particles.js";
 import { splat } from "./windscreen.js";
 
@@ -67,7 +68,7 @@ const START = {
 const taught = store.get("words", {});
 /** Something worth knowing, but only until it is known. */
 function teach(key) {
-  if ((taught[key] || 0) >= 2) return;
+  if ((taught[key] || 0) >= 2 || LESSON.on) return;
   taught[key] = (taught[key] || 0) + 1;
   store.set("words", taught);
   say(TEACH[key], 1500, true);
@@ -268,7 +269,7 @@ export function react(ev) {
     if (!mine) continue;
     A.sfx[e.e]?.(e);
     if (/^(boost[12]|nitro|pad|sling)$/.test(e.e)) rumble(0.3, 220);
-    if (e.e === "lap") say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
+    if (e.e === "lap" && !LESSON.on) say(c.lap === T.laps ? "הקפה אחרונה!" : `הקפה ${c.lap}`, 1200, true);
     if (e.e === "finish") {
       say("סיום!", 1300);
       if (T.open) stage.classList.add("home");

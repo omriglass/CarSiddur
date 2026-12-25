@@ -395,6 +395,36 @@
   align-items: center;
   white-space: nowrap;
 }
+/* a lesson of the driving school: an outline, because nobody has to */
+.way .lesson {
+  width: 7.4rem;
+}
+.way .lesson::before {
+  background: #0c112099;
+  box-shadow: inset 0 0 0 0.09rem #ffffff59;
+}
+.way .lesson .pic {
+  place-items: center;
+  background: none;
+}
+.way .lesson .pic > svg {
+  width: 3.6rem;
+  height: 3.6rem;
+  color: var(--hot);
+}
+.way .lesson.locked .pic > svg {
+  color: #fff;
+}
+.way .lesson b {
+  font-size: 1.35rem;
+}
+.way .lesson small {
+  font-size: 0.82rem;
+}
+.way .lesson .stars i {
+  width: 1.3rem;
+  height: 1.3rem;
+}
 .way .now::before {
   box-shadow:
     0 0 0 0.17rem var(--hot),

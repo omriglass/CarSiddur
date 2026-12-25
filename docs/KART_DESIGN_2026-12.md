@@ -550,7 +550,7 @@ lets one choose how to steer. Versions have names, so that an earlier one can be
 ### Steering and lesson
 
 גרירה (left thumb), הטיה (the phone as a wheel, `app/tilt.js`; how it is held at "סעו!" is straight ahead; the left thumb brakes; needs https, and an iPhone asks
-once), כפתורים (two buttons). Chosen in the menu or in the lesson (`app/tutorial.js`, six steps on the practice track). The first race with
+once), כפתורים (two buttons). Chosen in the preferences or at the first station of the driving school (§40). The first race with
 version 2 offers the lesson.
 
 ### Look and speed
@@ -984,3 +984,14 @@ in line with Ben Gurion avenue on the real slope (`slope`, 40 × 80 m), with ter
 - **The fuel gauge** showed the portion that good driving is still filling (`batt`) in the same colour as fuel, so there seemed to be something left that could not be burnt. Now only whole portions are in colour; the one that is filling is a pale shadow, and the gauge jumps when it is whole. The three portions take equal parts of the can.
 - **Fixed:** after a race the big place number stayed over the menu, the story and the garage (since 6.0).
 - **Checked:** every screen at 568 × 320, 844 × 390 and 1440 × 810; nine maps built ahead and raced in mixed order; all tracks by day, two by night or in rain; light graphics; an upright phone; keyboard, controller, two devices in a room, offline; the end of the story. Not tried: a real phone, a real controller, sounds by ear.
+
+## 40. Version 6.2 (2026-12-25): Tzvika's driving school
+
+**Asked by the owner:** a training course before the story that gives a licence and teaches "in a very on rails hands on manner" how to drive well and use the powers. **Chosen by the owner:** always optional, taught by צביקה, spread over the story: a short licence first, then one lesson for every chapter. It replaces the lesson of one minute (`app/tutorial.js` is gone).
+
+- **Every station is driven twice.** *Together:* the car steers itself, and at the moment that matters time slows, stands still and loses its colours until the right button is pressed; that button glows, and one word says what to do (עכשיו!, להחזיק, לשחרר!, ימינה). Who lets go too early stands still again. *Alone:* the same once more in full speed. Where the wheel is not what is learnt, the car keeps its lane until somebody steers (`free` = it does not). One short reason when it did not work (מוקדם מדי, מאוחר מדי …), and the car is put back at once; after three times it is shown again, after four there is a button to go on.
+- **Lessons** (`LESSONS` in `story/school.js`): licence: steering between cones (on a phone: which way to steer), jump, slide, start, and a test of three things of which two are enough · fuel: one's own colour, burning, the long slide · crates: mud ball, the shield that throws back, a hole for whoever is behind · open road: slipstream, patrol car · city, on the real streets of Hadar: the stairs, the hairpin · one's own golden power (each car another task), rockets, a small Bruno that clings.
+- **The licence** (`licence` in `app/school.js`): רישיון לסידור, with name, car, number, stars and a stamp for every lesson; gold when all six are there. "בתוקף עד שמישהו אחר צריך את הרכב". It is nobody's permission for anything: no challenge waits for it. The first time a lesson pays 200–300 ₪.
+- **Where:** an outlined card at the beginning of every chapter on the map of the story (open when the chapter is), the preferences, and the question before the first race ever.
+- **How:** `story/school.js` is pure: `stage` sets a station up, `guide` is the pupil on rails (answers null while time stands still), `alone`, `verdict`, `pupil` (a good pupil, for `?auto=1` and the tests). The loop asks `stands()` before every step. `story/school.test.mjs` drives all 19 stations with all nine cars: on rails, without any button (time must stand still), alone and good (must pass), alone and idle (must not).
+

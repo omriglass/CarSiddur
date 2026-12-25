@@ -5,6 +5,7 @@ import { R, T, layout, G } from "./game.js";
 import { ROOM, CAST, FILM, LAB } from "./services.js";
 import { say } from "./messages.js";
 import { off, step } from "./rounds.js";
+import { LESSON, schoolFrame, stands } from "./school.js";
 import { hearPad } from "./input.js";
 import { benchFrame, benching } from "./bench.js";
 import { draw } from "./view.js";
@@ -58,9 +59,14 @@ export function frame(now) {
         }
       }
     }
+    if (LESSON.on) schoolFrame(dt);
     if (G.count <= 0) {
-      G.acc += G.net ? ROOM.pace(dt, G.race.t + G.acc) : dt * (LAB.on ? LAB.rate : 1);
+      G.acc += G.net ? ROOM.pace(dt, G.race.t + G.acc) : dt * (LAB.on ? LAB.rate : LESSON.on ? LESSON.rate : 1);
       while (G.acc >= DT) {
+        if (LESSON.on && stands()) {
+          G.acc = DT * 0.999; // time stands still until the right button is pressed
+          break;
+        }
         G.acc -= DT;
         if (LAB.on) LAB.tick();
         step();

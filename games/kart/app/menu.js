@@ -14,7 +14,7 @@ import { FLY, ROOM, CAST, LAB } from "./services.js";
 import { keys, paintNames, STEERING, steerBy, steering } from "./input.js";
 import { pad } from "./pad.js";
 import { ACTIONS, bind, bound, mine, nameFor, unbind } from "./bindings.js";
-import { leave, LESSON, startLesson } from "./tutorial.js";
+import { leave, LESSON, startLesson } from "./school.js";
 import { VERSION } from "./version.js";
 import { LIST } from "../story/data.js";
 import { setMode, start } from "./rounds.js";
@@ -226,7 +226,7 @@ $("labBtn").onclick = async () => {
   await useTrack("mat1");
   LAB.start();
 };
-// ---------- how to steer, and the lesson ----------
+// ---------- how to steer, and the driving school ----------
 $("version").textContent = VERSION;
 function paintSteering(note = "") {
   $("steerBtn").textContent = STEERING[steering.way].he;
@@ -309,10 +309,11 @@ $("steerWays").onclick = async (e) => {
   if (way) paintSteering((await steerBy(way)) === way ? "" : "הטלפון לא נותן גישה לחיישן ההטיה");
 };
 $("lessonBtn").onclick = $("welcomeGo").onclick = () => {
+  const then = $("welcome").classList.contains("open") ? G.then || go : null; // the race that waited
   G.then = null;
-  sheet("prefs", false);
+  A.unlock();
   wide();
-  startLesson();
+  startLesson("basic", then);
 };
 $("welcomeX").onclick = () => {
   store.set("taught", 1);

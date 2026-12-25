@@ -13,7 +13,7 @@ import { FLY, ROOM, CAST, FILM, LAB } from "./services.js";
 import { clearMarks, after } from "./particles.js";
 import { press, readInput, releaseAll, steering, wakeTilt } from "./input.js";
 import { levelTilt } from "./tilt.js";
-import { LESSON, lesson } from "./tutorial.js";
+import { LESSON, lesson } from "./school.js";
 import { say, react } from "./messages.js";
 import { readySplats } from "./windscreen.js";
 import { POD } from "./view.js";
@@ -43,7 +43,7 @@ const bands = document.createElement("div");
 bands.id = "sweep";
 bands.innerHTML = "<i></i><i></i><i></i>";
 stage.append(bands);
-function sweep() {
+export function sweep() {
   if (G.tv || document.getElementById("splash").style.display !== "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) return; // prettier-ignore
   bands.style.display = "block";
   [...bands.children].forEach((b, i) => {
@@ -71,6 +71,7 @@ export function setMode(m) {
     (LESSON.on ? " lessonOn" : "");
   if (m !== "race") {
     G.shown = {};
+    $("where").classList.remove("on");
     if (m !== "end") for (const id of ["mud", "haze", "flash"]) $(id).style.opacity = 0;
     A.motor(0, false);
     releaseAll();
@@ -263,7 +264,7 @@ export function step() {
   if (G.net) ROOM.before();
   before(R0, DT);
   if (!G.me.done && G.n++ % REC === 0 && G.solo) G.rec.push(pt(G.me));
-  const ev = stepRace(R0, readInput(), F);
+  const ev = stepRace(R0, LESSON.on ? LESSON.q : readInput(), F);
   press.item = press.fuel = false;
   react(ev);
   ev.forEach(FILM.event);

@@ -17,6 +17,7 @@ import * as A from "../sound/audio.js";
 import { $, clamp, lerp, S, stage, toStage, ui } from "./page.js";
 import { CAM, F, env, T, land, R, world, M, models, skyTex, G, layout } from "./game.js";
 import { FLY, LAB } from "./services.js";
+import { LESSON } from "./school.js";
 import { nextRing } from "./pace.js";
 import { skid, burst } from "./particles.js";
 import { dash, ghostAt } from "./rounds.js";
@@ -102,7 +103,7 @@ function camera(dt, c) {
     z = c.z - Math.cos(K.a) * back; // higher and further back, to see over your own wagons
   const up = highY(c, F) - hopY(c, F) + ledge(c);
   K.up = (K.up || 0) + (up - (K.up || 0)) * Math.min(1, dt * 9);
-  R.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : 0) - R.cold) * Math.min(1, dt * 7);
+  R.cold += ((c.slowmo > 0 || c.slowed > 0 ? 1 : LESSON.on && LESSON.still ? 0.75 : 0) - R.cold) * Math.min(1, dt * 7);
   if (T.open && c.done) K.end = Math.min(1, (K.end || 0) + dt / 5);
   else K.end = 0;
   if (K.end) {

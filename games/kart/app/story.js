@@ -23,6 +23,7 @@ import { pic, $, S, clamp, fmt, lerp, stage, store, ui } from "./page.js";
 import { G, LISTED, R, WORLDS, env, flagBy, models, useTrack } from "./game.js";
 import { CAREER, LEVEL_PAY, earn, gift, has, modsOf, prize, save } from "./career.js";
 import { SHOP, openGarage, pull } from "./garage.js";
+import { LESSONS } from "../story/school.js";
 import { setMode, start } from "./rounds.js";
 import { say } from "./messages.js";
 
@@ -36,7 +37,7 @@ const MOON = '<svg class="moon" viewBox="0 0 24 24" aria-label="בלילה"><pat
 const RAIN = '<svg class="moon rainy" viewBox="0 0 24 24" aria-label="בגשם"><path d="M12 2.500c4 5.500 6.500 8.700 6.500 12.200a6.500 6.500 0 0 1-13 0C5.500 11.200 8 8 12 2.500z"/></svg>'; // prettier-ignore
 
 // ---------- the map ----------
-map.innerHTML = `<div class="gTop"><button class="alt back" data-act="back" aria-label="חזרה">${pic("back")}</button><h2>הדרך להגשמה</h2><div class="row"><button class="alt withi" data-act="shop">${pic("tool")}מוסך</button><div class="money"><i>₪</i><b></b></div></div></div><div class="way"></div>`;
+map.innerHTML = `<div class="gTop"><button class="alt back" data-act="back" aria-label="חזרה">${pic("back")}</button><h2>הדרך להגשמה</h2><div class="row"><button class="alt withi" data-act="licence">${pic("card")}רישיון</button><button class="alt withi" data-act="shop">${pic("tool")}מוסך</button><div class="money"><i>₪</i><b></b></div></div></div><div class="way"></div>`;
 const way = map.querySelector(".way");
 pull(way);
 const V = { car: null, x: 0, a: 0.6, t: 0 }; // who stands on the table behind the words
@@ -48,6 +49,12 @@ const onTable = (who) => {
   if (V.car?.id !== next.id || V.car?.flag !== next.flag) V.a = 0.9;
   V.car = next;
 };
+/** Only the player's own car, a little aside for what stands beside it. */
+ui.table = (side) => {
+  TALK.lines = [];
+  onTable(null);
+  V.car.side = side;
+};
 /** The road of the challenge that waits, and of the one after it: built before anybody asks. */
 export const waiting = () => LIST.slice(Math.max(0, open(CAREER.done) - 1)).slice(0, 2).map((q) => [q.track, !!q.night, !!q.rain]); // prettier-ignore
 export function openStory() {
@@ -58,6 +65,7 @@ export function openStory() {
   onTable(null);
   setMode("story");
   map.querySelector(".money b").textContent = shekel(CAREER.money);
+  map.querySelector("[data-act=licence]").style.display = Object.keys(ui.schooled()).length ? "" : "none";
   const till = open(CAREER.done);
   let k = 0;
   way.innerHTML = CHAPTERS.map((c, n) => {
@@ -69,6 +77,12 @@ export function openStory() {
       const name = against(q);
       return `<button data-id="${q.id}" class="${locked ? "locked" : at === till - 1 ? "now" : ""}" ${locked ? "disabled" : ""}><span class="pic" style="--c:${p.face.shirt}">${face(p.face, starsOf(q.id) & 1 ? "happy" : "smug", 104)}${more}</span><b>${locked ? "???" : name}</b><small>${locked ? "" : (q.night ? MOON : "") + (q.rain ? RAIN : "") + ui.shortName(q.track)}</small>${stars(starsOf(q.id))}</button>`;
     });
+    const l = LESSONS.find((o) => o.chapter === n);
+    const shut = n > chaptersDone(CAREER.done);
+    const got = ui.schooled()[l.id] || 0;
+    items.unshift(
+      `<button data-lesson="${l.id}" class="lesson ${shut ? "locked" : ""}" ${shut ? "disabled" : ""}><span class="pic" style="--c:${PEOPLE.zvika.face.shirt}">${pic(l.icon)}</span><b>${l.name}</b><small>${got ? "" : "שיעור · לא חובה"}</small>${stars((1 << got) - 1)}</button>`,
+    );
     return `<section class="${n > chaptersDone(CAREER.done) ? "far" : ""}"><h3><i>${n + 1}</i>${c.title}<small>${c.sub}</small></h3><div>${items.join("")}</div></section>`;
   }).join("");
   const now = way.querySelector(".now") || way.querySelector("button:last-child");
@@ -80,6 +94,8 @@ map.addEventListener("click", (e) => {
   A.unlock();
   if (b.dataset.act === "back") ui.menu("home");
   else if (b.dataset.act === "shop") openGarage(openStory);
+  else if (b.dataset.act === "licence") ui.licence();
+  else if (b.dataset.lesson) ui.school(b.dataset.lesson);
   else if (b.dataset.id) challenge(b.dataset.id);
 });
 
@@ -412,4 +428,4 @@ addEventListener("keydown", (e) => {
     else ui.menu("home");
   }
 }, true); // prettier-ignore
-Object.assign(ui, { openStory, drawStory, taleStep, taleEnd, challenge, refit, drive, against, contract: (q) => (setMode("story"), contract(q)) }); // prettier-ignore
+Object.assign(ui, { speak, openStory, drawStory, taleStep, taleEnd, challenge, refit, drive, against, contract: (q) => (setMode("story"), contract(q)) }); // prettier-ignore

@@ -201,11 +201,12 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
   /** Once for each picture, before anything is drawn: who can be seen. */
   V.look = (race, clock, dt, loop = false) => {
     V.race = race; /* loop: nobody is racing, so every vehicle drives its stretch again and again */
-    if (key !== race.seed + race.T?.name) {
-      key = race.seed + race.T?.name;
+    if (key !== (race.cones || race.seed + race.T?.name)) {
+      key = race.cones || race.seed + race.T?.name;
       if (works) R.free(works);
       works = race.works ? up(worksMesh(T, race.works)) : null;
       cones = [];
+      for (const q of race.cones || []) cones.push({ ...T.on(q.s, q.d), y: 0 }); // the driving school
       const w = race.works;
       if (w)
         for (let s = w.taper; s < w.a - 0.5; s += 3) {
@@ -311,10 +312,11 @@ export function makeTraffic({ R, M, T, G, models, glow, flat, blob, size }) {
         R.draw(works, { gloss: 0.1 });
         const d = T.on(w.a + 20, w.side * (T.def.half - 1.6));
         R.draw(digger, { x: d.x, z: d.z, yaw: d.th + 0.5 * w.side, gloss: 0.4 });
-        for (const c of cones)
-          if (R.sees(c.x, c.z)) R.draw(cone, { x: c.x, y: c.y, z: c.z, pitch: c.spin || 0, gloss: 0.2, s: 1.15 });
       }
     }
+    for (const c of cones)
+      if (R.sees(c.x, c.z) && Math.hypot(c.x - R.camPos[0], c.z - R.camPos[2]) < 420)
+        R.draw(cone, { x: c.x, y: c.y, z: c.z, pitch: c.spin || 0, gloss: 0.2, s: V.race.cones ? 1.9 : 1.15 });
   };
   V.lights = () => {
     for (const q of V.now) {
