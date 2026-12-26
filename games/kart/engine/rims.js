@@ -106,7 +106,7 @@ export function buildRim(id) {
         const k = Math.abs(x1 - x0) * (inwards ? -1 : 1);
         mb.quad(ring(s * x0, r0, a), ring(s * x0, r0, b), ring(s * x1, r1, b), ring(s * x1, r1, a), col, null, [Math.abs(r0 - r1) * s, Math.sin(m) * k, Math.cos(m) * k]); // prettier-ignore
       };
-      // tyre: tread, shoulder, side with a pale ring; for rough ground with blocks on it
+      // tyre: tread, shoulder, side, all of it black; for rough ground with blocks on it
       D.quad(
         ring(0, tread, a),
         ring(0, tread, b),
@@ -122,7 +122,7 @@ export function buildRim(id) {
         for (let k = 0; k < 4; k++) D.quad(P[0][k], P[0][(k + 1) % 4], P[1][(k + 1) % 4], P[1][k], rgb(0x1d1f22), mid);
       }
       band(D, 0.76, tread, 0.96, 0.93, rgb(0x141517));
-      band(D, 0.96, 0.93, 0.99, 0.84, !o.mud && i % 6 < 2 ? rgb(0xd8d8d2) : rgb(0x17181b));
+      band(D, 0.96, 0.93, 0.99, 0.84, rgb(0x17181b));
       band(D, 0.99, 0.84, 0.9, 0.79, rgb(0x17181b));
       // the rim: outer lip, then a barrel that goes in as deep as the spokes lie
       const [mb, col] = o.rust ? [D, RUST[i % 3]] : [T, W];
