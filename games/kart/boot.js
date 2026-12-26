@@ -47,6 +47,12 @@
   if (film || !("serviceWorker" in navigator) || !("caches" in window)) return go();
   const base = new URL("./", location.href).href.split("?")[0];
   const key = ([f, h]) => base + f + "?h=" + h;
+  /** Is this really the file of the list? In the minute after an update the network may still hand out the old content under the new name: kept once, it would stay wrong. */
+  const right = async (r, [, h]) => {
+    if (!crypto.subtle) return true;
+    const sum = new Uint8Array(await crypto.subtle.digest("SHA-1", await r.clone().arrayBuffer()));
+    return [...sum].map((b) => b.toString(16).padStart(2, "0")).join("").startsWith(h); // prettier-ignore
+  };
   const again = q.has("kept"); // the page that belongs to the files that are kept (see below): nothing is fetched now
   if (again) {
     q.delete("kept");
@@ -70,6 +76,14 @@
       return void (old || 0);
     }
     const have = new Set((await box.keys()).map((r) => r.url));
+    // what was kept before anybody looked is looked at once
+    if (old && !localStorage.getItem("kart.looked"))
+      await Promise.all(
+        list.map(async (f) => {
+          const r = have.has(key(f)) && (await box.match(key(f)));
+          if (r && !(await right(r, f))) have.delete(key(f));
+        }),
+      );
     const missing = list.filter((f) => !have.has(key(f)));
     const all = missing.reduce((s, f) => s + f[2], 0) || 1;
     let got = 0;
@@ -81,12 +95,12 @@
         for (let n = 0; ; n++) {
           try {
             const r = await fetch(key(f), { cache: "no-store" });
-            if (!r.ok) throw 0;
+            if (!r.ok || !(await right(r, f))) throw 0;
             await box.put(key(f), r);
             break;
           } catch (e) {
-            if (n > 2) throw e;
-            await new Promise((ok) => setTimeout(ok, 400 * (n + 1)));
+            if (n > (first ? 12 : 2)) throw e; // who has a version already plays that one; who has none waits a little for the new one
+            await new Promise((ok) => setTimeout(ok, Math.min(2500, 400 * (n + 1))));
           }
         }
         got += f[2];
@@ -99,6 +113,7 @@
       base + "files.json?kept",
       new Response(JSON.stringify(list), { headers: { "content-type": "application/json" } }),
     );
+    localStorage.setItem("kart.looked", "1");
     const keep = new Set(list.map(key));
     for (const r of await box.keys()) if (r.url.includes("?h=") && !keep.has(r.url)) box.delete(r);
   })()

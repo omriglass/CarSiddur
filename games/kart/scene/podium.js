@@ -68,7 +68,7 @@ export function makePodium({ R, M, G, models, world, glow, size, env, land, stan
           glow(p[0], p[1], p[2], ...r);
         };
       const lift = R.lift;
-      if (w?.y) R.lift = () => w.y; // it stands on something: everything of it is so much higher
+      if (w && (w.y || lift)) R.lift = () => w.y || 0; // it stands on something: everything of it is so much higher; on a toy track never as high as the road beside it
       S.t += dt;
       const t = S.t,
         ease = 1 - Math.exp(-t * 0.8),

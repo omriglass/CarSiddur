@@ -611,6 +611,7 @@ export function* buildToy(R, T, photos, shared) {
     const q = track(p);
     if (q.d < HALF + 0.06 && q.y < 1) continue;
     if (T.pipe && nearPit(p)) continue;
+    if (T.def.stand && hyp(p[0] - T.def.stand[0], p[1] - T.def.stand[1]) < 0.8) continue;
     const kind = (campus && dice(i, 8) < 0.3 + green(...p) ? 2 : 0) + (dice(i, 5) < 0.4 ? 1 : 0);
     const [X, Z] = toToy(p);
     upright(cellAt(X, Z).tuft, X, -0.2, Z, 1.6 + dice(i, 6) ** 2 * 3.6, [(kind + 0.02) / 4, 0.002, (kind + 0.98) / 4, 0.249], 0.9 + dice(i, 7) * 0.3); // prettier-ignore
@@ -1061,7 +1062,7 @@ export function* buildToy(R, T, photos, shared) {
     "crayon",
     "bricks",
   ];
-  const taken = [];
+  const taken = T.def.stand ? [[T.def.stand[0], T.def.stand[1], 1]] : []; // [x, z, how much room it needs]; the podium has its place free, and the view of it
   /** Put a thing somewhere, if there is room for it beside the way. */
   const drop = (name, p, y, turn, room, k = 0, seen = "bits") => {
     const q = track(p);
@@ -1355,9 +1356,9 @@ export function* buildToy(R, T, photos, shared) {
     toy: true,
     stand: (() => {
       if (T.def.stand) {
-        const [a, b, turn] = T.def.stand;
+        const [a, b, turn, high = 0] = T.def.stand;
         const [x, z] = toToy([a, b]);
-        return { x, z, y: 0, round: true, th: (turn * Math.PI) / 180 };
+        return { x, z, y: high * H, round: true, th: (turn * Math.PI) / 180 };
       }
       // on the deck of 14, at its edge over the grass, between two posts of the pergola
       const P = plans["13-15"];

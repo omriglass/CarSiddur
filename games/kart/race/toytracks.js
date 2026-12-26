@@ -199,7 +199,7 @@ export const WAYS = {
       [282.55, 27, "בצינורות של נבו"],
     ],
     trees: NEVO.trees,
-    stand: [297.2, -19.5, 200],
+    stand: [290, -2.7, 200], // the podium: where, how it is turned, and how high the ground is there; beside the finish, with room all round
   },
   campus: {
     id: "campus",
@@ -218,7 +218,7 @@ export const WAYS = {
       [244, -45.4, "בצינור הניקוז"],
     ],
     trees: campusTrees.filter(inCampusBox),
-    stand: [231.5, -29.5, 150],
+    stand: [231.5, -29.5, 150, 0.062], // on the paving of the square
     roofs: [
       { id: 1514732358, high: ROOF - 0.06 },
       { id: 1514732357, high: GOLAN - 0.06 },

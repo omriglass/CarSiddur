@@ -628,6 +628,20 @@ function drawPicker(dt) {
     own || undefined,
   );
 }
+/** The workshop, in the menu, the garage and the story. It stands nowhere: the heights of the road that was driven last (R.lift, of a toy track) must not lift it, or the camera. */
+function indoors(dt) {
+  const { lift } = R;
+  R.lift = null;
+  if (G.mode === "garage") ui.drawGarage(dt);
+  else if (G.mode === "story") ui.drawStory(dt);
+  else {
+    R.cold = 0;
+    R.hole = null;
+    drawPicker(dt);
+    R.end();
+  }
+  R.lift = lift;
+}
 /** cam: who films instead of the driver: the TV that this page is, or the phone for a TV (then the names over the cars are returned) */
 export function draw(dt, cam = G.tv) {
   R.time = G.t;
@@ -642,17 +656,7 @@ export function draw(dt, cam = G.tv) {
   R.tilt = T.high && G.mode !== "menu" ? (G.mode === "fly" ? 0.4 : 1 - 0.8 * (G.cam.view || 0)) : 0; // from the glass one is to see far
   R.focus = 0.36;
   env.land = false;
-  if (G.mode === "menu") {
-    R.cold = 0;
-    R.hole = null;
-  }
-  if (G.mode === "menu") {
-    drawPicker(dt);
-    R.end();
-    return;
-  }
-  if (G.mode === "garage") return ui.drawGarage(dt);
-  if (G.mode === "story") return ui.drawStory(dt);
+  if (/^(menu|garage|story)$/.test(G.mode)) return indoors(dt);
   if (G.mode === "podium") {
     drawPodium(dt, cam !== G.tv);
     return;
