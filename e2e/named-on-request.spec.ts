@@ -7,7 +7,7 @@ import { chooseDestination, dayOfWeek, insertRequest, PLACES, PROFILE_IDS, remov
 
 // REQ items 296-297 (production 2026-12-23): member1 names member2 on a request; no other tie between them. member2 filing
 // for the same hours is asked first; when member1 cancels (the day is not published) member2 is told.
-const WEEK = "2041-02-17";
+const WEEK = "2041-02-24"; // its own week: a published fixture week can never be deleted (immutable versions)
 
 test.use({ viewport: { width: 390, height: 844 }, actionTimeout: 15_000 });
 

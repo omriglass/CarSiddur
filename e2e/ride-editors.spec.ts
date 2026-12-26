@@ -76,7 +76,7 @@ test("a named editor sees and removes the owner's request; the owner is told (RE
 
 // REQ item 295 (production 2026-12-23): being named on the request beats every display option — an editor who rides along
 // sees it at once, as their own trip.
-const NAMED_WEEK = "2041-02-10";
+const NAMED_WEEK = "2041-01-20"; // its own week: a published fixture week can never be deleted (immutable versions)
 
 test("an editor named on the owner's request sees it with every option off (REQ item 295)", { tag: ["@my-week"] }, async ({ browser }) => {
   const service = serviceRoleClient();
