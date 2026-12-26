@@ -157,6 +157,11 @@ export function react(ev) {
       glitter({ x: o.x, y: o.h, z: o.z }, mine ? 26 : 8, 2.6);
       if (mine) A.sfx.star();
     }
+    if (e.e === "gate" && T.gates[e.k]) {
+      const o = T.gates[e.k];
+      glitter({ x: o.x, y: 1.3, z: o.z }, mine ? 18 : 5, 2.2);
+      if (mine) A.sfx.gate(e.n);
+    }
     if (e.e === "pad") {
       glitter(c, mine ? 14 : 4, 1.6);
       if (mine) A.sfx.boost1?.();

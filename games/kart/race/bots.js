@@ -8,6 +8,7 @@ import { reaches } from "./things.js";
 import { sweet } from "./duels.js";
 import { pumpLane } from "./pumps.js";
 import { overHump } from "./lanes.js";
+import { ski } from "./gates.js";
 
 /** Something is about to happen to car i: its kind, the seconds left and whether a jump helps; or null. */
 export function threat(R, i) {
@@ -345,6 +346,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
   // where to be on the road
   let want = clamp(far.k * 34, -1, 1) * -0.28 * p.half * (0.4 + skill * 0.6); // lean to the inside of the bend
   let quick = 4;
+  let busy = false; // with somebody just ahead
   m.think = (m.think || 0) - DT;
   if (off) {
     m.want = null;
@@ -366,6 +368,7 @@ export function botInput(R, i, skill = R.cars[i].skill) {
       const q = ahead(T, c.s, o.s);
       if (o === c || q < 1 || q > 11 || o.v > c.v + 1 || Math.abs(want - o.d) > 2.5) continue;
       want = o.d + (c.d >= o.d ? 2.7 : -2.7); // overtake
+      busy = true;
       break;
     }
   if (m.gap) {
@@ -433,6 +436,10 @@ export function botInput(R, i, skill = R.cars[i].skill) {
     m.hold = false;
   if (was && !m.hold) m.wait = 0.5;
   let steer = clamp(-err * (c.drift ? 5 : 3.2), -1, 1);
+  if (T.gates.length && !off && !busy && !m.gap && !c.done && !c.rug && c.hit <= 0) {
+    const s = ski(R, c, m, skill);
+    if (s) [steer, m.hold] = [s.steer, s.hold];
+  }
   if (c.mud > 0) steer = clamp(steer + Math.sin(R.t * 5 + i) * 0.35, -1, 1);
   const brake = c.v > safe + 1.5 && c.v > 14 && !(c.skyway > 0);
 

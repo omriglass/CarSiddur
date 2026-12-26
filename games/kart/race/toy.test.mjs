@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import GIVA from "../places/giva.js";
 import NEVO from "../places/nevo.js";
 import { planOf, within } from "./place.js";
-import { newRace, stepRace } from "./race.js";
+import { OPEN } from "./gates.js";
+import { botInput, newRace, stepRace } from "./race.js";
 import { newCar, stepCar } from "./sim.js";
 import { TOY, TOYTRACKS, toyTrees } from "./toy.js";
 import { buildTrack, TRACKS } from "./track.js";
@@ -169,6 +170,28 @@ for (const id of Object.keys(TOYTRACKS)) {
   ok("down every slope the wheels stay on the road");
   if (T.cuts.length) assert(short > 1000, "nobody takes the short cut");
   ok("24 races, everyone finishes");
+  if (T.def.ski) {
+    // the ski run: gates in turn right and left, all of them on the road, and whoever slides from one to the next is much faster than whoever drives straight on
+    const G = T.gates;
+    assert(G.length > 80, `${G.length} gates`);
+    assert(G.every((g) => Math.abs(g.d) + OPEN < T.def.half));
+    G.slice(1).forEach((g, i) => assert(g.run !== G[i].run || g.d * G[i].d < 0, "right and left in turn"));
+    const lap = (skill) => {
+      const R = newRace(T, { seed: 2, me: 3, bots: 0 });
+      const me = R.cars[R.me];
+      let [row, bumps] = [0, 0];
+      while (!me.done && R.t < 420)
+        for (const e of stepRace(R, R.t > 3 ? botInput(R, R.me, skill) : {})) {
+          if (e.e === "gate") row = Math.max(row, e.n);
+          if (e.e === "bump") bumps++;
+        }
+      return { t: me.doneAt, row, bumps };
+    };
+    const [straight, slides] = [lap(0.3), lap(1)];
+    assert(slides.t < straight.t * 0.92, `sliding pays: ${slides.t} against ${straight.t}`);
+    assert(slides.row > 100 && slides.bumps < 3, `${slides.row} gates in a row, ${slides.bumps} bumps`);
+    ok(`${G.length} gates; straight on ${straight.t.toFixed(0)} s, from gate to gate ${slides.t.toFixed(0)} s`);
+  } else assert.equal(T.gates.length, 0);
   const c = newCar(T, { size: [4, 1.6], handling: 3, accel: 3, speed: 3, weight: 3 });
 
   // the button on the stripe before the great jump gives a push, too early it is only a hop

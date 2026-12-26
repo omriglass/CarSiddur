@@ -1046,3 +1046,16 @@ After the owner's first hours with 6.2–6.4.
 - **All cars:** the floor under the car ran through the space of the wheels, and a turned front wheel stuck in it. It ends at the wheel arches now.
 
 **6.7.1 (2026-12-26).** The tyres of ten garage rims carried five white dashes each, meant as white lettering; they looked like loose pieces. All tyres are plain black now (`buildRim` in `engine/rims.js`).
+
+## 46. Version 6.8 (2026-12-26): the toy cars of the Giva on a ski slope
+
+**Asked by the owner:** the race round the Giva is boring, because on its long stretches there is nothing to do; a little wider, so that one can drift on a straight as well: "a level of drifting ski".
+
+- **Why it was boring, in numbers:** 4,500 of the 5,500 metres of a lap were almost straight, and whoever drove well was only 1% faster than whoever drove straight on.
+- **Wider:** half the road is 8.6 instead of 6.3 (`half` in `race/toytracks.js`). Tried with a driver who slides from side to side with mistakes: from 6.3 to 8.5 he hits the edge almost half as often, beyond that it hardly helps. The pipe grows with the road (`world/pipes.js`: its radius follows from the width).
+- **Gates** (`race/gates.js`, `scene/gates.js`; `ski: true` in the way of a toy track): 95 in a lap, on every long stretch, right and left in turn, 44 m apart and 4.2 m beside the middle: one slide a second, each just long enough for its push. Two thin poles with pennants, red on the right, blue on the left, a star between them. A pole bends when a car touches it and never stops anybody; between the camera and the car it ducks. The roof of the Golan hall keeps its own seven bends, the great jump stays free.
+- **What a gate gives:** a little fuel, twice as much for whoever slides or is still pushed by the last slide, and a tone that climbs with every gate in a row. It is counted for each car by itself, so nobody finds an empty gate. No words, and nothing is lost by driving straight on.
+- **Computer drivers** ski, too (`ski`): the better the driver, the more often. On the slope sliding is now about 14% faster than driving straight on (269 s against 313 s for two laps alone). Against computer drivers: on "medium" somebody who never slides comes second or third, on "hard" seventh; who takes every gate wins there, and has to fight on "wild".
+- **The librarian** (story): her top speed is 3% lower, because she skis now; somebody who slides on about half of the way beats her about every second time. The star for the time: 4:50 instead of 4:58.
+- **Trees:** one oak stood so close to the wider road that the camera flew through its trunk in a slide; on a ski run the thickness of a trunk counts now (`toyTrees`). A whole lap was looked at in pictures.
+- A new toy track with long stretches needs only `ski: true` and enough width.

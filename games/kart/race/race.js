@@ -20,6 +20,7 @@ import {
   stepWaves,
 } from "./things.js";
 import { stepLanes } from "./lanes.js";
+import { passGates } from "./gates.js";
 import { stepPumps } from "./pumps.js";
 import { clean, STOCK } from "./mods.js";
 import { dealScenes, hearScene, stepScenes } from "./scenes.js";
@@ -286,6 +287,7 @@ function playToys(R) {
       act.style(i, 0.12);
       act.say("star", i, { k });
     });
+    if (T.gates.length) passGates(R, c, i);
   });
 }
 

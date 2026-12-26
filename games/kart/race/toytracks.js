@@ -208,6 +208,8 @@ export const WAYS = {
     middle: [206, -44],
     laps: 2,
     scene: "campus",
+    ski: true, // gates on every long stretch (race/gates.js)
+    half: 8.6, // wide enough to slide from side to side on a straight (measured: 6.3 is not, more than this hardly helps)
     through: [],
     names: [
       [192.2, -13.6, "הספרייה"],

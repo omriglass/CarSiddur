@@ -3,8 +3,6 @@
 import { BRIGHT } from "./toybits.js";
 const UP = [0, 1, 0];
 const TAU = Math.PI * 2;
-export const RADIUS = 9.4; // of the pipe, in kart units
-const LOW = 6.7; // so far below its middle lies the road
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
 /** What the pipe is made of, stretch by stretch: colour, how it is ribbed, the light in it. */
@@ -23,6 +21,8 @@ export function buildPipes({ T, raw, at, meshAt, dice }) {
   const { a, b, dig, up } = T.pipe;
   const L = b - a;
   const h = T.def.half;
+  const RADIUS = h + 3.1; // of the pipe, in kart units
+  const LOW = Math.sqrt(RADIUS ** 2 - (h + 0.3) ** 2); // so far below its middle lies the road: there the pipe is just as wide as it
   const point = (s) => {
     const q = T.on(s);
     return { ...q, rx: -Math.cos(q.th), rz: Math.sin(q.th), tx: Math.sin(q.th), tz: Math.cos(q.th) };

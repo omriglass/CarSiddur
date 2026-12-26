@@ -4,6 +4,7 @@
 import NEVO from "../places/nevo.js";
 import { planOf } from "./place.js";
 import { WAYS } from "./toytracks.js";
+import { makeGates } from "./gates.js";
 
 export const TOY = 20; // kart units in a metre
 /** The metres of a place ↔ the units of a toy track whose middle lies there. */
@@ -163,6 +164,7 @@ export function toyTrees(T) {
   const open = T.def.clearing;
   const way = [...T.pts, ...T.cuts.flatMap((C) => C.pts)].map((p) => [...fromToy(p.x, p.z), p.y / TOY]);
   const half = T.def.half / TOY;
+  const thick = T.def.ski ? 0.05 : 0; // who slides swings the camera out over the edge: there the thickness of a trunk counts
   const inHouse = (x, z) =>
     NEVO.houses.some((h) => {
       const r = (h.rot * Math.PI) / 180;
@@ -173,7 +175,7 @@ export function toyTrees(T) {
   const clear = (x, z, kind, high) =>
     way.every(([a, b, y]) => {
       const d = hyp(a - x, b - z);
-      if (d < half + 0.12 && y < high * 1.05 + 0.1) return false; // the trunk
+      if (d < half + 0.12 + thick * high && y < high * 1.05 + 0.1) return false; // the trunk
       return d > CROWN[kind] * high + half * 0.6 || y > high * 1.05 + 0.05 || y + 0.9 < high * 0.2;
     });
   return T.def.trees.map(([x, z, kind, tall]) => {
@@ -317,6 +319,9 @@ export function makeToy(T, cum) {
     row(at(e + 6), 5, 11, (i) => Math.cos(i * 1.1) * 3.4, 1.3);
     row(S("bend") + 6, 4, 11, 0, 1.3);
   } else {
+    row(edge + 6, 5, 9, 0, (i) => (T.high(edge) - landingY(i)) * 0.8 + 5 - i * 0.4);
+  }
+  if (!first && !T.def.ski) {
     const [a, b] = [S("pipe"), S("out")];
     row(at(2), 5, 12, (i) => Math.sin(i * 1.2) * 3.2, 1.3);
     // in the pipe they lead up one wall and down the other
@@ -327,10 +332,15 @@ export function makeToy(T, cum) {
       (i) => Math.sin(i * 0.9) * 4,
       (i) => 1.4 + Math.abs(Math.sin(i * 0.9)) * 1.6,
     );
-    row(edge + 6, 5, 9, 0, (i) => (T.high(edge) - landingY(i)) * 0.8 + 5 - i * 0.4);
     row(at(e + 4), 4, 12, (i) => (i % 2 ? 3 : -3), 1.3);
   }
   T.stars = T.stars.map((o) => ({ ...T.on(o.s, o.d), h: o.h }));
+  if (T.def.ski)
+    T.gates = makeGates(T, [
+      [S("slalom") - 45, S("slalomEnd") + 12], // it has bends of its own
+      [T.lip - 34, T.leap.b + 30],
+      ...["dig", "pipe", "out", "up"].map((k) => [S(k) - 9, S(k) + 9]),
+    ]);
 
   // the height of the road under any place near it, for whatever is drawn with a place only
   const CELL = 12;

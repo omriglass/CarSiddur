@@ -276,6 +276,11 @@ export const sfx = {
   },
   charge1: () => bell(784, 0.25, 0.16),
   star: () => run([1319, 1760], 0.05, 0.28, 0.13),
+  /** The n-th gate in a row: one step higher every time, up to an octave and a half. */
+  gate: (n) => {
+    const f = 659 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19][Math.min(8, n - 1)] / 12);
+    run([f, f * 1.5], 0.05, 0.26, 0.12);
+  },
   charge2: () => run([988, 1319], 0.07, 0.3, 0.17),
   boost1: () => rush(500, 2600, 0.5, 0.8),
   boost2: () => {

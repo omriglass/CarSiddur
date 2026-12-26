@@ -8,6 +8,7 @@ import { makeRoadThings } from "../scene/roadthings.js";
 import { makeIcons } from "../scene/icons.js";
 import { makeScenery } from "../scene/scenery.js";
 import { makeDuelView } from "../scene/duelview.js";
+import { makeGateView } from "../scene/gates.js";
 import { makePodium } from "../scene/podium.js";
 import { drawCarModel, glowOf } from "../engine/carkit.js";
 import { hexOf } from "../race/mods.js";
@@ -380,6 +381,7 @@ function toyLights(race, me) {
       );
     }
   });
+  if (T.gates.length) GATES(race.cars, me.row ? me.gate : -1);
   for (const p of T.pads) {
     const q = T.on(p.s + ((t * 26) % p.long));
     if (close(q.x, q.z, 200))
@@ -535,6 +537,7 @@ const SCENERY = makeScenery({ R, M, T, G, models, tex: world.tex, glow, sprite, 
 export const ICON = makeIcons({ R, M, models, tex: world.tex, skyTex, glow, stage: SCENERY.stage });
 layout(); // the pictures of the items were taken with this renderer, at their own size
 const THINGS = makeRoadThings({ R, M, T, G, models, tex: world.tex, glow, sprite, size: SIZE });
+const GATES = makeGateView({ R, T, G, star: M.star, glow });
 const FXS = makeEffects({ R, M, T, G, models, skyTex, glow, sprite, spot, flat: world.tex, size: SIZE });
 const DUELS = makeDuelView({
   R,

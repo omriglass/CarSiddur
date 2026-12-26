@@ -225,10 +225,10 @@ export const CHAPTERS = [
         track: "campus",
         bots: 5,
         level: "hard",
-        rival: { skill: 0.82, top: 1, wait: 0.05, rush: 0.025 }, // prettier-ignore
+        rival: { skill: 0.82, top: 0.97, wait: 0.05, rush: 0.025 }, // prettier-ignore
         goal: G("beat"),
         second: G("clean", 10, "עד עשר מכות בדרך. ששש."),
-        extra: G("time", 298, "לסיים תוך 4:58"),
+        extra: G("time", 290, "לסיים תוך 4:50"),
         pay: 1500,
         gift: ["d", "wheat"],
         intro: [
